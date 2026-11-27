@@ -1,13 +1,32 @@
 # L1M1T (`hypr`)
 
-Tilings of the hyperbolic plane in the style of Escher's "Circle Limit", set as jewels in a hyperbolic cathedral. Every large tile holds a round jewel that is the next tiling down, and every corner a rosette, so the picture is rose windows within rose windows. The tiles are filled with faceted stones, black opal, star sapphires, cloisonne enamel or agate.
+Tilings of the hyperbolic plane in the style of Escher's "Circle Limit", set in a hyperbolic cathedral of neon. Every large tile holds a round jewel that is the next tiling down, and every corner a medallion, so the picture is rose windows within rose windows. The tiles hold neon fractal mandalas on black in the spirit of DALA62: a quadratic Julia set pulled back through q^m so it has the tile's symmetry, repeated inside its own centre, drawn as a one-pixel neon filament round a dark set, so it stays sharp at every zoom. Some fillings set a ring of smaller mandalas round it, each again a mandala with its own ring.
+
+Since Nov 25 (the owner: "make the fractals actually fractal", no "weird vector design patterns", "go all in" on the dot system):
+- **The fractals fractal.** Every recursive design now grows with the music: a growth value climbs a step on each beat through the first half of the 8-bar phrase and folds back through the second (kicks and impacts punch it), and generation after generation of children grows out of each disc and folds back in. Three fractal families are dealt so neighbouring classes differ: *Julia mandalas* (DALA62's kind: the design zooms forever into its own centre, one generation per 8 beats stepping on the beat, so new rings keep unfolding out of the middle, and its parameter travels along the edge of the Mandelbrot set with the phrase so the set itself morphs), *nested stars* (spokes ending in rings that each hold the star again, generations growing out one by one) and *rings of rings* (a ring of discs round a disc, each again a ring of discs, ending in dot medallions).
+- **No more blobs.** A Julia disc under about 40 px radius used to glow as a solid disc; it now becomes a dot medallion (a ringed dot carrying its own dots, in a ring of ringed dots). Every large disc that is not a nested star is a Julia mandala, with its lit rim and its inward zoom (a ring of rings keeps its ring of children round it). The medallion in the blue beaded ring at each cathedral vertex keeps the owner's favourite look (1.png): one bold Julia flower on black filling the disc, its 22 Nov parameters; one time in four it is a ring of rings instead. The flower moves as a fractal without losing that look (see the music map).
+- **The dot system everywhere.** The echo-line chevrons in the vertex and edge faces and in the star petals and diamonds are gone. Those faces now hold rows of ringed dots on circles round each tile centre and each vertex, every row half the size of the last as it nears its limit circle, with a big ringed dot on every vertex; each dot fits whole between the lines of the web. Large dots carry dots (their ring breaks into small ringed dots with pips), in the faces, in the spandrels of the cathedral (which gained a course of larger dots) and in the medallions. Every disc without children at its edge is lined inside its rim with rows of dots halving toward the rim. The lace design lost its faint checker; the vertex lights are tight neon nodes instead of soft star glows.
+- The web, layout, camera, zoom, timing and colour approach are unchanged.
+
+Since the evening of Nov 22 (round two):
+- **Variety.** Each tiling carries a design seed, new on most phrase changes, which picks one of four design languages for the whole tiling (the corner medallions take the next one) and moves every tile's Julia parameter: *halo* (contours streaming out of the set, stripe filaments), *lace* (the binary-decomposition web: rings at every band edge crossed by rays that double toward the set, like DALA62's leaded glass), *ribbons* (the field lines as lit relief welts with glints) and *stalks* (neon crosses threading out of the set). New parameter families too: dendrites (pure lace, no inside), spiral arms, and a real-axis dendrite for the medallions. No two sections show the same designs.
+- **Hierarchy.** Big structure (the tiling, its rails and straps), medium motif (the mandala), fine linework (contours, rays, echo lines), ink between. A mandala under about 80 px keeps only its silhouette in two hues; its full design and third hue come in as it grows; its inside is dark with crisp rings (it used to fill flat).
+- **No craft.** The glossy panes and dark enamel round the jewels and the flat fills of the star petals are now ink drawn with neon echo lines (offset curves of each face, streaming inward); the gold rope bezel is a neon rail cut into running dashes; the straps are neon tubes; the accent colour of every palette is a neon (it was pale gold / ivory); the bead highlights and vertex sparkles are neon, not white. Cut stones, black opal and agate are no longer dealt (their code stays, unused).
+- **Second scale (HD 1).** Zoomed in, finer external rays (8 and 16 per band), half-band contours and echo lines at a third of the spacing appear wherever they sit several pixels apart.
 
 ## How it moves with the music
 - Beat: the camera glides through the tiling at a speed counted in tiles per beat, surging just after every beat.
-- Kick: a ring of light runs out through the generations of tiles; outlines, girdles and engraved settings flash with it.
-- Snare: the colour classes cycle one step, in a wave running out from the centre.
-- Hats and highs: set the jewels glittering, light the grout and the points of the stars, and brighten alternate shells of the stones.
-- Spectrum: the rays of each star stone are as long as their frequency band is loud.
+- Kick: a ring of light runs out through the generations of tiles; outlines, rails, straps and lace rings flash with it and the echo lines step.
+- Snare: every mandala's colours step one class on and stay there until the next snare (in the micro tiling the step runs out from the centre as a wave); a shock front of brighter linework sweeps from the centre to the edge in about a second; the spandrel lace, beads and jewel rims flash a second hue; the mandala halos bloom.
+- Hats: flare every mandala's filament and glow, flash a second set of contours (halo), light the rays (lace), the glints (ribbons) and the crosses (stalks), the rings inside, the grout, the vertices and the jewel rims.
+- Highs: brighten the filaments, the glow and the field's stripe filaments.
+- Spectrum: each arm of a mandala (and each mandala in a ring) takes one frequency band, its filament and contours brightening with that band's level and onset.
+- Bass: the mandalas breathe (the Julia parameter moves with the bass); the centre dots of the medallions swell; the face dots swell a little.
+- Beat and phrase: the fractals grow a generation step on each beat up to the middle of the phrase and fold back after it; the Julia parameter of the tile mandalas travels with the phrase so the sets morph.
+- Julia flowers (the blue-ring medallions and every Julia disc): they dive forever into their own centre at the design's nesting ratio, so petals keep budding outward from the middle; slowly on their own, faster with the sub and bass (an eased phase that never runs backward); smaller discs dive more slowly and each disc has its own phase, so neighbours never pulse together. The mids bend the flower (its constant moves a little inward and back: petals swell and pinch); each snare turns it half a petal with a quick ease; the kick punches its size inside its ring.
+- Dots: the kick pops every dot in a wave that runs along its row; the bass and sub swell them all; each snare steps every row of dots (and each medallion's ring) half a place round, into the gaps, where they stay until the next snare; the mids turn and re-colour the medallion rings; the hats twinkle the smallest level (the pips and the dots on the rings); each row plays its own band and light runs round the rows with the mids; plain pips take a tint of colour with the music, larger dots only a faint one far below their ring, so every larger dot keeps its ring, its dark gap and its centre dot apart, and answers with size and position.
+- Small discs (under about 40 px) are rings of rings whose generations grow with the bass, the kick and the phrase; the vertex nodes of the web are crisp neon dots that punch with the kick and the hats.
+- Mids: the linework thickens and brightens with the mids (filaments, halo, lace rings, echo lines, spandrel lace, edges, beads); the contours stream outward, light runs out along the lace rings, the echo lines in the faces and petals stream inward, and the bezel dashes run round.
 - Builds: the camera leans in, the travel accelerates, and the picture wipes to a finer tiling.
 - Drops: a new tiling, motif and palette wipe in (sometimes a new view), with a rush of speed; the colour snaps rather than blends. Some drops dive straight into a jewel.
 - Breakdowns: the travel floats, and the camera may pull far back into the cathedral.
@@ -19,14 +38,13 @@ Tilings of the hyperbolic plane in the style of Escher's "Circle Limit", set as 
 - kaleidoscope: folds in about 45% of visits; best folds 6, 8; acceptable 4, 5 and 1 (the left-right mirror). Folded, the jewels form mandalas.
 
 ## Cost
-Light (`cost: 0.9`). Native quality and above (`#if HD>=1`) add veins and finer wire on the petals, cast shadows of the wires, finer banding in the agate and more inclusions in the stones; the largest visible step is from High to Native.
+Light (`cost: 0.9`). The mandalas take more iterations and nest deeper as Detail rises (uDetail). HD 1 (Max / Native) adds the second-scale linework and finer ring nesting. Since Nov 25 the cut-stone renderer (no longer dealt since Nov 22) is not called at all: that dead call doubled the Direct3D compile, and dropping it pays for the new fractal families and the dot system (the stone functions stay in the file, uncalled). The music-response work of Nov 26 raised the compile; it came back down by computing the dot pops' shared terms once per pixel and dropping two per-pixel face measurements (the rows round each vertex now converge on fixed circles; the room test still fits every dot).
 
 ## Known weak points
-- Hats, and the kick on some of the tile fillings, respond weakly at the default zoom.
-- Star sapphires are the softest filling: a glowing dome with a star, less crisp than the others.
-- In the band view, enamel in stretched tiles becomes an ellipse.
-- With the pastel palette and small mosaic panes the dome view is a pale frame.
-- The black opal has faint seams between sectors.
+- At the far views (0.15 to 0.5) the cathedral is still busy: many small discs in many classes.
+- Inside a jewel the scale changes across a disc, so a Julia disc near a jewel's rim can show its Julia on one side blending into its dot medallion on the other (the blend is wide so it reads as a fade, not a seam).
+- Nested stars under about 20 px are dense (hub, spokes and tip rings only).
+- Deep in a jewel the colour class can differ between the sectors of one disc (two-coloured halves on some small jewels, as before); because of it the tiles of a tiling share one fractal family (the medallions and small jewels take others).
 - The same seed and time can give a slightly different camera position from run to run; the cause was not found.
 
 ## Files

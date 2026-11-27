@@ -6,30 +6,41 @@
    v12: eleven world kinds; geometry envelopes for the shader (bass swell, two kick hop rings, hat lids, Rubik twist,
    snare burst, the unfolding box); the dive speed swells with the energy; drops crash through (plunge, burst, the
    box ahead unfolds, confetti); phrase set pieces (pull-outs that show the world was inside a box, unfolding boxes). */
-const BOXX_K = 10, BOXX_TH = 0.5, BOXX_F = [0, -0.6, 0.2], BOXX_P0 = [0, -0.22, -0.94], BOXX_NS = 16;
+const BOXX_AIM = [0.35, 0.45, 0.3], BOXX_K = 10, BOXX_TH = 0.5, BOXX_F = [0, -0.6, 0.2], BOXX_P0 = [0, -0.22, -0.94], BOXX_NS = 22;
 function boxxRotY(v, a) { const c = Math.cos(a), s = Math.sin(a); return [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]]; }
 function boxxHash(x) { const s = Math.sin(x * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); }
 function boxxSS(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
-// world kind of level n: ten truly different worlds in seeded shuffled blocks (a block never starts with the kind that
-// ended the last), so every world comes round once per ten. The fraction is the world's own layout seed.
+// v25 the order of the worlds. One shuffle bag of all twenty-two worlds is kept for the whole session (live play), so a new
+// visit to the scene carries on where the last one stopped: no world comes back before every other one has been seen, the
+// same run of worlds never repeats, and a new bag never opens with any of the last few worlds dealt. Each dealt level also
+// gets its own layout seed. Offline renders (seeded rand) keep a private bag per visit so they stay reproducible.
+const BOXX_BAG = { q: [], last: [], r: null };
+function boxxDeal(c) {
+  const B = c.bag;
+  if (!B.q.length) {
+    const p = Array.from({ length: BOXX_NS }, (_, i) => i);
+    for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(c.rng() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+    // the first few of the new bag must not be among the last few dealt (a swap with a later slot keeps it a permutation)
+    for (let i = 0; i < 4; i++) for (let t = 0; t < 12 && B.last.includes(p[i]); t++) { const j = 4 + Math.floor(c.rng() * (p.length - 4)); [p[i], p[j]] = [p[j], p[i]]; }
+    B.q = p;
+  }
+  const w = B.q.shift(); B.last.push(w); if (B.last.length > 4) B.last.shift();
+  return w;
+}
 function boxxStyle(c, n) {
   n = Math.max(0, n);
-  const N = BOXX_NS, m = Math.floor(n / N);
-  c.perm = c.perm || [];
-  for (let j = c.perm.length; j <= m; j++) {
-    const p = c.order.slice();
-    for (let i = N - 1; i > 0; i--) { const r = Math.floor(boxxHash(c.k + j * 9.7 + i * 1.3) * (i + 1)); [p[i], p[r]] = [p[r], p[i]]; }
-    if (j > 0 && p[0] === c.perm[j - 1][N - 1]) p.push(p.shift());
-    c.perm.push(p);
-  }
-  return c.perm[m][n % N] + Math.min(0.99, boxxHash(n * 7.13 + c.k));
+  if (c.lo === undefined) c.lo = n;
+  // levels before the first one shown (a reveal can pull back a level or two) take a world unlike their neighbour, outside the bag
+  if (n < c.lo) { if (c.pre[n] === undefined) { const nx = boxxStyle(c, n + 1); let w = Math.floor(c.rng() * BOXX_NS); if (w === Math.floor(nx)) w = (w + 1 + Math.floor(c.rng() * (BOXX_NS - 1))) % BOXX_NS; c.pre[n] = w + Math.min(0.99, c.rng()); } return c.pre[n]; }
+  while (c.seq.length <= n - c.lo) c.seq.push(boxxDeal(c) + Math.min(0.99, c.rng()));
+  return c.seq[n - c.lo];
 }
 function boxxInit(s) {
   const k = Math.floor(s[0] * 997) + s[1] * 13;
-  const order = Array.from({ length: BOXX_NS }, (_, i) => i);
-  for (let i = BOXX_NS - 1; i > 0; i--) { const j = Math.floor(boxxHash(k + i * 1.7) * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const live = typeof rand === 'undefined' || rand === Math.random;
+  const rng = mulberry(((s[0] * 4294967296) ^ (s[3] * 2654435761)) >>> 0);
   return {
-    k, order, s: 3 + s[2] * 0.6, v: 0.14, lag: 0, lagT: 0, lt: null, bars: 0, plunge: 0, win: 0, calm: 0, build: 0, en: 0.5,
+    k, rng, seq: [], pre: {}, bag: live ? BOXX_BAG : { q: [], last: [] }, s: 3 + s[2] * 0.6, v: 0.14, lag: 0, lagT: 0, lt: null, bars: 0, plunge: 0, win: 0, calm: 0, build: 0, en: 0.5,
     sw: [0, 0], swV: [0, 0], look: [0, 0], lookV: [0, 0], roll: 0, reveal: 0, revealL: 0.42, lastLev: null, tgt: [0, 0, 0, 0], zk: 1, tf: 0.53,
     ra: 9, rb: 9, dAge: 99, bassG: [0.4], bassV: [0], lid: [0], lidV: [0], tw: [0], twV: [0], twT: 0, ex: [0], exV: [0], exT: 0,
     unf: 0, unfLev: -1, unfE: 0, lastBeat: null,
@@ -72,11 +83,19 @@ function boxxFrame(V, F, dt) {
   if ((F.onBar || F.onSceneBar)) {
     c.bars++;
     if (c.bars % 8 === 0 && !c.reveal && c.zo < 0.1 && boxxHash(c.bars * 0.37 + c.k) < 0.35) {
-      c.reveal = 2 * 4 * 60 / Math.max(60, F.bpm || 120);
-      c.revealL = boxxHash(c.bars * 1.91 + c.k) < 0.5 ? 1.12 : 0.45;
+      c.reveal = 1; c.revT = 0; c.revB = 60 / Math.max(60, F.bpm || 120);
+      c.revealL = boxxHash(c.bars * 1.91 + c.k) < 0.5 ? 1 : 0.45;
     }
   }
-  if (c.reveal > 0) c.reveal = Math.max(0, c.reveal - dt);
+  // Nov 22: the pull-out is one smooth timed move: up over five beats, a beat to look, then back down over eight beats
+  // (smootherstep at both ends, so it starts and lands without a jolt and never rushes the next door)
+  c.revE = 0;
+  if (c.reveal > 0) {
+    c.revT += dt; const b = c.revB || 0.5, t = c.revT, R1 = 5 * b, HO = b, D1 = 8 * b;
+    const sst = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
+    c.revE = t < R1 ? sst(t / R1) : (t < R1 + HO ? 1 : 1 - sst((t - R1 - HO) / D1));
+    if (t >= R1 + HO + D1) { c.reveal = 0; c.revE = 0; }
+  }
   // dive speed: one level per four bars on the beat clock, swelling with the energy (0.55x quiet .. 1.5x loud), a drop
   // plunges; a critically damped spring keeps it smooth (the Motion smoothness dial slows the spring)
   const beatRate = dt > 0 ? dTr / dt : 0;
@@ -100,8 +119,11 @@ function boxxFrame(V, F, dt) {
   // the hold only applies while the pull-back is actually open (it closes over a door passage), so a dive through a door
   // always finishes and the far view arrives a moment later. (computed from c.s directly: the lagged u comes later)
     c.s+=Math.max(.065*(S.speed??1),c.v)*dt*(S.speed>0?1:0);
-  c.lagT = 0.28 * c.build * dz + (c.reveal > 0 ? c.revealL : 0);
-  c.lag += (c.lagT - c.lag) * (1 - Math.exp(-dt / ((c.lagT > c.lag ? 1.6 : 0.7) * (0.6 + 0.6 * ms)))) * 1;
+  c.lagT = 0.28 * c.build * dz;
+  c.lagB = (c.lagB || 0) + (c.lagT - (c.lagB || 0)) * (1 - Math.exp(-dt / ((c.lagT > (c.lagB || 0) ? 1.6 : 1.2) * (0.6 + 0.6 * ms))));
+  // (a drop during a pull-out ends it: the camera then crashes back down over about half a second, as it always did)
+  c.lagR = (c.lagR || 0) + (c.revealL * c.revE - (c.lagR || 0)) * (1 - Math.exp(-dt / (c.reveal > 0 ? 0.12 : 0.7 * (0.6 + 0.6 * ms))));
+  c.lag = c.lagB + c.lagR;
   const sc = c.s - c.lag, n = Math.floor(sc), rawU = sc - n;
   // Periodic speed easing: equal endpoint derivatives preserve the self-similar doorway identity.
   const u=rawU-.055*Math.sin(2*Math.PI*rawU);
@@ -116,8 +138,8 @@ function boxxFrame(V, F, dt) {
     c.lastLev = n; const h = (j) => boxxHash(n * 5.3 + c.bars * 0.11 + j + c.k);
     c.tgt = [(h(1) - 0.5) * 0.9, (h(2) - 0.5) * 0.22, (h(3) - 0.5) * 0.14, (h(4) - 0.5) * 0.08];
   }
-  if (c.unfDrop && u < 0.55) { c.unf = 1; c.unfDrop = false; }
-  if (c.reveal > 0 && c.revealL > 1) c.unf = 1;
+  if (c.unfDrop && u < 0.26) { c.unf = 1; c.unfDrop = false; }
+  if (c.reveal > 0 && c.revealL > 0.9 && u < 0.26) c.unf = 1;
   c.unfE = ease(c.unfE, c.unf, dt, 0.5);
   const tau = 1.1 + 1.6 * ms;
   const bass = F.bassS ?? F.bass, high = F.highS ?? F.high;
@@ -128,11 +150,11 @@ function boxxFrame(V, F, dt) {
   // zoomed in, the camera rides lower down the avenue (street level between the boxes; the path still threads the
   // door, every level the same, so the swaps stay invisible) and looks a little further up the facades
   const zin = boxxSS(0, 1, zi) + 0.15 * Math.max(0, zi - 1);
-  const relY = P0[1] - F0[1] - 0.25 * zin;
+  const relY = P0[1] - F0[1] - 0.17 * zin;
   const rel = [P0[0] - F0[0] + c.sw[0] * a, relY + c.sw[1] * a, P0[2] - F0[2]];
   const ku = Math.pow(K, -u), r = boxxRotY(rel, -BOXX_TH * u);
   let pos = [F0[0] + ku * r[0], F0[1] + ku * r[1], F0[2] + ku * r[2]];
-  const d0 = v3.norm([0, -relY + 0.09 * zin, F0[2] - P0[2]]);
+  const d0 = v3.norm([0, -relY + 0.05 * zin, F0[2] - P0[2]]);
   const t0 = v3.norm([0.57, -0.875, 2.625]);
   let f = v3.norm([d0[0] + t0[0], d0[1] + t0[1], d0[2] + t0[2]]);
   f = boxxRotY(f, -c.look[0] * a);
@@ -142,15 +164,27 @@ function boxxFrame(V, F, dt) {
   // v18: zoomed out the dive still runs at every zoom. Pulled out, each level becomes an arc: the camera rises high over
   // the world soon after its door, looks down on the whole place, then swoops back to thread the next door, so the box
   // dive never stops (the arc is zero at both doors, so the level swap stays invisible).
-  const la = boxxSS(0, 1, zoU), arcW = boxxSS(0.02, 0.32, u) * (1 - boxxSS(0.7, 0.97, u));
-  const bo = la * arcW;
+  // Nov 22: the dive's own path (no sway, no arc) at any phase; its point at the door, and the arc as a glide. The rise is
+  // capped by the distance still to fly to the doorway (a glide that steepens far from the door and is 40 degrees, then level, for the last stretch), so the
+  // camera comes down early and lines up with the opening instead of dropping onto the lid at the last moment.
+  const relP = [P0[0] - F0[0], relY, P0[2] - F0[2]];
+  const pathAt = (uu) => { const k = Math.pow(K, -uu), q = boxxRotY(relP, -BOXX_TH * uu); return [F0[0] + k * q[0], F0[1] + k * q[1], F0[2] + k * q[2]]; };
+  const pB = pos.slice(), xC = pathAt(0.957), dC = Math.hypot(pB[0] - xC[0], pB[1] - xC[1], pB[2] - xC[2]);
+  const la = boxxSS(0, 1, zoU), arcW = boxxSS(0.02, 0.32, u) * (1 - boxxSS(0.8, 0.97, u));
+  let bo = la * arcW;
   if (bo > 0) {
     // the rise is scaled by the camera's distance to the door (ku), so by the time it reaches the door the arc has closed
-    const ar = Math.pow(Math.min(1, ku * 2.2), 0.7);
-    pos = [pos[0] + (F0[0] - pos[0]) * 0.3 * bo * ar, pos[1] + (0.42 + 0.52 * la) * bo * ar, pos[2] + (F0[2] - pos[2]) * 0.3 * bo * ar];
+    const ar0 = Math.pow(Math.min(1, ku * 2.2), 0.7), hR = (0.42 + 0.52 * la) * bo * ar0;
+    const gx = Math.max(1e-6, 0.02 * Math.log(1 + Math.exp(Math.min(30, (dC - 0.05) / 0.02)))), cap = gx * (0.84 + 3.2 * gx), h = hR / Math.pow(1 + Math.pow(hR / cap, 4), 0.25), ar = ar0 * (hR > 1e-6 ? h / hR : 0);
+    pos = [pos[0] + (F0[0] - pos[0]) * 0.3 * bo * ar, pos[1] + h, pos[2] + (F0[2] - pos[2]) * 0.3 * bo * ar];
     const P = [BOXX_F[0], -0.5, BOXX_F[2]], fo = v3.norm([P[0] - pos[0], P[1] - pos[1], P[2] - pos[2]]);
     f = v3.norm(f.map((x, i) => x + (fo[i] - x) * bo * ar));
+    bo *= ar0 > 1e-6 ? ar / ar0 : 0;
   }
+  // look where the dive goes: a point a little further down the path (the same at every level, so the swap stays
+  // invisible). Zoomed in (narrow lens) and pulled out (arc) it keeps the doorway in the middle of the picture.
+  { const pa = pathAt(u + 0.16), fa = v3.norm([pa[0] - pos[0], pa[1] - pos[1], pa[2] - pos[2]]), wA = BOXX_AIM[0] + BOXX_AIM[1] * zin + BOXX_AIM[2] * la;
+    f = v3.norm(f.map((x, i) => x + (fa[i] - x) * wA)); }
   const mt = 0;
   const rollT = (0.05 + 0.5 * c.lookV[0] * a) * (1 - bo);
   c.roll += (rollT - c.roll) * (1 - Math.exp(-dt / (0.4 + 0.6 * ms)));
@@ -209,7 +243,8 @@ function boxxFrame(V, F, dt) {
   V.p4 = [boxxStyle(c, n + 4), c.dAge, c.ra, c.dp[0]];
   // the unfold opens over the approach and is fully shut whenever the level swaps (u = 0 and u = 1 are both closed
   // for the next box, which only opens in its own level)
-  const U = c.unfE * boxxSS(0.28, 0.72, u);
+  // Finish the hinge swing well before the lens reaches the front panel.
+  const U = c.unfE * boxxSS(0.08, 0.40, u);
   // hats tick the avenue's chase lights forward one step each (eased over ~70 ms); packed with calm into p5.z
   if (hatOn) c.chT = (c.chT || 0) + 0.5;
   c.chP = (c.chP || 0) + ((c.chT || 0) - (c.chP || 0)) * (1 - Math.exp(-dt / 0.035));

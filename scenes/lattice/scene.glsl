@@ -159,7 +159,7 @@ vec3 ledGlobe(vec3 n,float K,float f){
   float w=smoothstep(.5,.2,f);
   return vec3(smoothstep(.3+f,.3-f,length(gf))*w,h21(gi+fid*17.3),w);
 }
-float gDr;
+float gDr,gGv=0.;   // v23: groove coverage of the bar rail at this pixel (0 elsewhere)
 float shellHue(float dh){return uP3.w+dh*fract(uM2[2].z)*.25+eK1*.5*sin(dh*.9-uTime*1.3)+gDr;}
 // v12 reboot: lights go out from far to near and boot up from near to far (uM2[2].z integer part = 0..63)
 float bootM(float dh){return clamp((bootF-dh)*.7,0.,1.);}
@@ -239,6 +239,13 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
   float tw=step(.55,h11(par2*1.7+floor(dh*4.)+floor(uTime*2.)*.37));
   float fpm=ledProg(v.y*.5+.5,v.x*4.+4.,par2+floor(dh*4.)*13.);   // the face is an LED panel: columns across, rows up
   vec3 lc=mix(pal(hu+.6+vr*.4+lpH),vec3(1),.1+.3*spr);
+  float phosphor=clamp(v.y*.5+.5,0.,1.);
+  float headroom=1.-smoothstep(.07,.28,abs(phosphor-clamp(spr*.94,0.,1.)));
+  lc=mix(lc,lnc*(.94+.24*onF),headroom*.46);
+  // Separate coloured phosphors share a diode's glass envelope.
+  float triad=cos(TAU*(v.x*12.+.5*floor(v.y*5.)));
+  lc=mix(lc,mix(lc.gbr,lc,triad*.5+.5),.30*smoothstep(.5,3.,uDetail)*(1.-smoothstep(.015,.06,p2l)));
+  c+=lnc*ln*lod2*headroom*(.10+.34*spr);
   c+=lc*led*((.4+3.*spr*spr)*fpm+2.*uHat*tw+2.*rip+3.*onF)*lod2;a=max(a,led*lod2*.8);
   float hr=.3+.06*uBass;
   float hg=smoothstep(hr+p2l+.02,hr*.5,rc2);
@@ -545,6 +552,32 @@ void realm(){
            +(jr*(.1+.5*sp+1.6*onT+.5*rip)+rb*(.16+.35*sp+.6*ch+.5*onT))*(.2+.8*f2))   // v20: rings flash on the onsets of their own band, the beat pulse runs through the ribs
         +mix(pv,vec3(1),.3)*comet*(core*16.+4.*f2*fr)*mix(1.,diode,.6)
         +mix(pal(shellHue(dh)+.5+.17*nPk),vec3(1),.1)*nPu*(core*15.+4.*f2*fr)*mix(1.,diode,.5)*1.;
+      // v23: the dark body of the bar is a machined rail, not a flat black stroke. Across it (xr: 0 at the centre line, 1 at the silhouette):
+      // a recessed centre channel round the filament, a flat face, a bevel with a thin dim highlight along each side; along it, ribs at a
+      // fixed pitch (a finer pitch fades in as the bar grows on screen, so wide bars always carry a pattern). Tone on tone in one colour per
+      // bar (the hue of the face rims it borders). In the channel a chase of three solid segments travels with the beat (uP2.y, the same
+      // phase as the existing chase) and lights with this shell's band and onsets; indicator LEDs at the diode joints fill like a meter.
+      {float tpx=hitPx/max(rE,1e-6),xr=sqrt(max(1.-fr*fr,0.)),gP=smoothstep(1.,.45,tpx)*smoothstep(.97,.9,xr);
+       if(gP>.001){
+         vec3 bc=pal(shellHue(dh)+.83);
+         float ch2=smoothstep(.33+tpx,.29,xr);                                    // the channel
+         float q=fract(s*3.-uP2.y),aq=tpx*3./max(a01*hRc/max(rE,1e-6),1e-3);
+         float seg=smoothstep(0.,.02+aq,q)*smoothstep(.22+aq,.2,q);                // three evenly spaced solid segments
+         vec3 o=bc*seg*ch2*(.12+.8*sp+1.3*onT)*gP;
+         float gS=smoothstep(.45,.22,tpx)*gP;
+         if(gS>.001){
+           // the machined rail, cut to what reads at home zoom: rib grooves across the face at a fixed pitch (every other rib fades in as the
+           // bar grows on screen) and one bevel highlight line along each edge, tone on tone in the bar's greyed hue
+           float sL=s*a01*hRc/max(rE,1e-6),lv=log2(max(tpx*5.,1.)),P=2.*exp2(floor(lv)),fl=fract(lv);
+           float r1=abs(fract(sL/P)-.5)*P,fo=1.-fl*mod(floor(sL/P-.5),2.);
+           float rib=smoothstep(.08*P+tpx*1.5,.04*P,r1)*fo;
+           float face=smoothstep(.29,.33,xr)*smoothstep(.8,.76,xr),edge=smoothstep(.035+tpx,0.,abs(xr-.78));
+           gGv=rib*face*gS;
+           float tone=face*.4*(1.-.9*rib)+.32*edge+.05*smoothstep(.76,.8,xr);
+           o+=mix(vec3(dot(bc,vec3(.3333))),bc,.55)*tone*(.6+.4*fr)*gS;
+         }
+         c+=o;
+       }}
     }
 #if HD>=1
     // v19: the reflection bounce of the tube glass (marched in the mirror pass above)
@@ -560,6 +593,7 @@ void realm(){
   acc+=mix(pal(uP3.w+.6),vec3(1),.4)*gV*.07*(1.+1.5*uHit+1.2*uHat)*bootM(1.);
   float cellA=dot(accF+acc,vec3(.2126,.7152,.0722));accF+=pal(shellHue(2.4)+.06+.12*rd.y+.1*uB1.w)*(.17+.18*uB1.x+.08*uB1.y)*bootM(3.)*(1.-.7*eK2)/(1.+12.*cellA)*(1.-.85*wide);   // v20b: pulled back, the fill wash steps down
   accF*=1.-.5*eK3;
+  accF*=1.-.6*gGv;   // v23: the rail's rib grooves also cut the broad glow over the bar body, so they read as recesses
   acc+=lgF(accF); // all broad light (glass, sheaths, halos, foam) is colour-guarded once
   // v13: seen from outside: a glass rim and an aura on the orb (and on every small orb of the sky), and far diodes
   // twinkling with the hats and the air band between them
@@ -582,6 +616,9 @@ void realm(){
       vec3 lg=ledGlobe(gn,6.,pix*length(ro)/rC*3.8/max(mu,.3));
       float bn=spec(clamp(.04+.9*skH.y,0.,1.)),lit=step(lg.y,.12+1.2*bn);
       vec3 gcl=pal(uP3.w+skH.z+.22*lg.y);
+      float head=1.-smoothstep(.018,.12,abs(lg.y-(.12+bn*.82)));
+      gcl=mix(gcl,gcl.brg*.67+gcl*.33,head*.40);
+      acc+=gcl*lg.x*head*(.20+.50*uO2.x)*orbL;
       acc+=gcl*(lg.x*(.7+1.5*lit*(.35+bn)+1.8*uHat*step(.8,lg.y))+(.07+.14*bn)*(1.-.6*lg.z)+.5*sq(sq(1.-mu)))*(.3+.7*mu)*orbL;
     }
   }

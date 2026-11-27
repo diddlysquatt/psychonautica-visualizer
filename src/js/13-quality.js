@@ -5,7 +5,7 @@
 // as a last resort resolution below the floor. Recovery runs the same ladder upward.
 // MOBILE: the resolution floor is lower (the EASU upscale hides it on a small, dense screen) and Auto starts from a
 // smaller budget (MOBILE_START_BUDGET: ~0.7 resolution at ~0.6x detail) and climbs only if the phone keeps up.
-const AUTO_RES_FLOOR = MOBILE ? 0.7 : 0.85, AUTO_START = AUTO_RES_FLOOR * AUTO_RES_FLOOR;
+const AUTO_RES_FLOOR = MOBILE ? 0.42 : 0.85, AUTO_START = AUTO_RES_FLOOR * AUTO_RES_FLOOR;
 const Q = { scale: 0.75, acc: 0, n: 0, t: 0, ceil: 1, ceilT: 0, realmScale: REALMS.map(() => null), last: 0, lastRi: -1, detailNow: 1 };
 if (MOBILE) Q.lastScale = MOBILE_START_BUDGET;
 function autoDetailFloor() { return clamp(0.5 / Math.max(0.5, E.detail), 0.03, 1); }
@@ -18,10 +18,13 @@ function budgetSplit(b) {
 }
 // A realm not measured yet starts from the budget the last realm settled at instead of restarting low and climbing
 // through several reallocations on every switch; a slow realm still drops within one measurement window.
-function realmStartScale(ri) { return Q.lastScale || AUTO_START; }
+function realmStartScale(ri) {
+  const previous = Q.lastScale || (MOBILE ? MOBILE_START_BUDGET : AUTO_START);
+  return MOBILE ? Math.min(previous, (REALMS[ri]?.cost || 1) >= 2 ? .27 : .42) : previous;
+}
 // above 1 the frame is rendered larger than the screen and averaged down (supersampling) for recording on big GPUs
 const QUALITY = { low: 0.42, medium: 0.58, high: 0.78, ultra: 1.0, cinema: 1.5, insane: 2.0, extreme: 3.0, offline: 4.0 };
-const PIXEL_BUDGET = { auto: 8.5e6, low: 8.5e6, medium: 8.5e6, high: 8.5e6, ultra: 36e6, cinema: 36e6, insane: 36e6, extreme: 64e6, offline: 96e6 };
+const PIXEL_BUDGET = { auto: 8.5e6, low: 8.5e6, medium: 8.5e6, high: 8.5e6, max: 8.5e6, ultra: 36e6, cinema: 36e6, insane: 36e6, extreme: 64e6, offline: 96e6 };
 function autoBudget() {
   if (D.nxt || D.peek || !D.cur) return Q.lastScale || AUTO_START; // hold through a crossfade or a peek
   const ri = D.cur.ri;
@@ -30,30 +33,183 @@ function autoBudget() {
   return (Q.lastScale = Q.realmScale[ri]);
 }
 function targetScale() {
+  if (E.quality === 'max') return MOBILE ? QUALITY.high : OFF.on ? (DBG.maxScale || 1) : maxScaleNow(); // ENGINE v26 (a phone: 'high')
   if (E.quality !== 'auto') return QUALITY[E.quality] || 0.75;
   if (OFF.on) return 1; // a virtual clock has no meaningful realtime performance signal
   return budgetSplit(autoBudget())[0];
 }
+/* ENGINE v26 (sharp): MAX ON A DESKTOP. The owner runs Max on an RTX 5060 at 1920x1080. Max used to be the fixed 'high' tier: 61% of the
+   screen's pixels (scale .78, upscaled) and the phone shader tier HD 0, so none of the #if HD>=1 detail was ever drawn on his PC, and
+   Native (scale 1, HD 1, 2x detail) was not smooth. 'max' separates the two decisions: HD 1 detail first, and a render scale chosen
+   per scene, native first:
+     HD 1 at scale 1.0 -> .9 -> .8 -> .7, and only if HD 1 does not fit even at .7:
+     HD 0 at scale 1.0 -> .9 -> .8 -> .7 -> .6   (R.hdCap = 0 for that scene: its HD 0 program links in the background and swaps in
+                                                  after a warm draw, so nothing stalls; HD 1 is not retried for it in that page).
+   Measured (work/sharp/fps.md): HD 1 costs 1.5 to 4x the GPU time of HD 0 at the same scale in many scenes, and a scene's cost swings
+   2 to 5x with the camera tour and the music, so the controller keeps, per scene and tier, a peak-hold of its cost per pixel
+   (decaying ~3% per window, half-life about 25 s) and only steps up when that peak would still fit.
+   The signal is the GPU's own time for the frame (EXT_disjoint_timer_query_webgl2, 90th percentile of 1.2 s windows), against a
+   budget of 85% of a 60 Hz frame (14.2 ms) (or of the display's own interval when that is slower): down one step per window over 108% of
+   the budget while frames are late (2% of the window) or the GPU passes 15.8 ms, or over 125% in any case (two steps over 150%); up after two windows in a row whose peak-held cost still fits under 95% at the next step
+   (two steps when it fits under 85%), 3 s after the last change. A step up that turns out too slow within 12 s closes that step
+   for the scene for 30 s, then 60, 120 ... (no thrashing). Each scene remembers its tier and step; a scene not seen yet starts
+   where the last one settled. Without the timer query (some browsers) the frame interval decides, as Auto does (slow: > 1/50 s;
+   room: < 1/57 s), with the same back-off and the same HD 0 last resort. Every realm is first prepared at HD 0 (fast, as
+   Balanced) and keeps that warmed program when its HD 1 one swaps in, so the way back to HD 0 is instant. Crossfades, peeks, the first 1.5 s of a visit and the
+   window after a change are not measured. The runtime detail (uDetail) stays at the preset's 1.5x: lowering it saved little.
+   Swaps without stutter: a scene's HD 1 program arrives with a cautious first step (see MAX_HD_UP), a scene never measured at HD 1
+   starts at .8, and a scene whose own HD 0 cost already rules HD 1 out is capped before HD 1 is ever drawn. */
+const MAX_SCALES = [[1, .9, .8, .7, .6], [1, .9, .8, .7]]; // by tier: HD 0, HD 1
+const MAX_RCAS = [0.5, 0.6, 0.7, 0.85]; // see the composite's uSharp
+// HD 1 / HD 0 cost per pixel, measured per scene on the RTX 5060: 1.7 (tess) to 5.2 (GL1PH), most 2.4-3. After a tier change the first
+// step is picked with a cautious guess (going up: 4.5, so it starts low and climbs instead of stuttering; going down: 2), and a
+// scene whose measured HD 0 cost already puts HD 1 30% over the budget at .7 even at the mild ratio is capped before HD 1 is drawn
+const MAX_HD_UP = 4.5, MAX_HD_DOWN = 2, MAX_HD_MILD = 2.4;
+const GT = { ext: null, live: [], free: [], ms: [], on: false };
+function gpuTimerBegin() {
+  if (!GT.ext || MOBILE || OFF.on || E.quality !== 'max' || DBG.noTimer) return null;
+  const q = GT.free.pop() || gl.createQuery(); gl.beginQuery(GT.ext.TIME_ELAPSED_EXT, q); return q;
+}
+function gpuTimerEnd(q) { if (q) { gl.endQuery(GT.ext.TIME_ELAPSED_EXT); GT.live.push(q); } }
+function gpuTimerPoll() {
+  if (!GT.ext) return;
+  while (GT.live.length) {
+    const q = GT.live[0];
+    if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+    const ns = gl.getQueryParameter(q, gl.QUERY_RESULT), disjoint = gl.getParameter(GT.ext.GPU_DISJOINT_EXT);
+    GT.live.shift(); GT.free.push(q);
+    if (!disjoint && ns > 0) { GT.ms.push(ns / 1e6); GT.on = true; if (DBG.gpuRec) DBG.gpuRec.push(ns / 1e6); }
+  }
+  if (GT.live.length > 12) GT.free.push(GT.live.shift()); // results that never arrive: recycle the oldest
+}
+const MXQ = { st: [], last: [1, 1], hold: 1, acc: 0, n: 0, t: 0, dts: [], disp: 1 / 60, log: [], budget: 14.2 };
+function maxState(ri) { // a scene never measured at HD 1 starts there from .8 up
+  if (MXQ.st[ri]) return MXQ.st[ri];
+  maxMemLoad();
+  const R = REALMS[ri], hd = Math.min(1, R.hd || 0), x = MXQ.mem && MXQ.mem.s[R.key];
+  return (MXQ.st[ri] = { hd, i: Math.min(x && x[0] === hd ? x[1] : hd ? Math.max(2, MXQ.last[1]) : MXQ.last[0], MAX_SCALES[hd].length - 1), peak: 0, minI: 0, minT: -1e9, fails: 0, chg: -1e9, upT: -1e9, good: 0, bottom: 0 });
+}
+// the highest step of a tier whose predicted cost (cost per pixel x scale^2) fits under f x budget, else its last step
+function maxFit(hd, perPix, f) { const L = MAX_SCALES[hd]; for (let i = 0; i < L.length; i++) if (perPix * L[i] * L[i] < MXQ.budget * f) return i; return L.length - 1; }
+// the tier a scene draws now can change under the controller (its HD 1 program arrives, or its HD 0 one after a cap): remap the step
+function maxSync(st, R) {
+  const hd = Math.min(1, R.hd || 0);
+  if (st.hd === hd) return;
+  const est = st.peak > 0 ? st.peak * (hd > st.hd ? MAX_HD_UP : 1 / MAX_HD_DOWN) : 0;
+  const x = MXQ.mem && MXQ.mem.s[R.key];
+  st.hd = hd; st.i = Math.min(x && x[0] === hd ? x[1] : est > 0 ? maxFit(hd, est, .95) : MXQ.last[hd], MAX_SCALES[hd].length - 1);
+  st.peak = est * .8; st.minI = 0; st.minT = -1e9; st.fails = 0; st.good = 0; st.bottom = 0; st.chg = TIME;
+}
+function maxScaleNow() {
+  if (D.nxt || D.peek || !D.cur) return MXQ.hold; // hold through a crossfade or a peek
+  const st = maxState(D.cur.ri); maxSync(st, D.cur.R);
+  return (MXQ.hold = MAX_SCALES[st.hd][st.i]);
+}
+function maxUpdate(dt) {
+  gpuTimerPoll();
+  Q.detailNow = 1;
+  const ri = D.cur.ri, R = REALMS[ri], st = maxState(ri); maxSync(st, R);
+  const reset = () => { MXQ.acc = 0; MXQ.n = 0; MXQ.t = 0; MXQ.dts.length = 0; GT.ms.length = 0; };
+  if (D.nxt || D.peek || D.timeIn < 1.5 || TIME - st.chg < 1.2 || MXQ.ri !== ri) { MXQ.ri = ri; reset(); return; }
+  MXQ.acc += dt; MXQ.n++; MXQ.t += dt; MXQ.dts.push(dt);
+  if (MXQ.t < 1.2) return;
+  const avg = MXQ.acc / MXQ.n, dts = MXQ.dts.slice().sort((a, b) => a - b), med = dts[dts.length >> 1], late = dts.filter((x) => x > MXQ.disp * 1.3).length / dts.length;
+  const g = GT.ms.slice().sort((a, b) => a - b), g90 = g.length >= 8 ? g[Math.floor(g.length * .9)] : null;
+  reset();
+  // the display's interval: the fastest window median seen, drifting back up slowly (a 30 Hz power mode is found again)
+  MXQ.disp = Math.min(MXQ.disp * 1.01, Math.max(1 / 240, med));
+  const budget = MXQ.budget = 0.85 * Math.max(1 / 60, MXQ.disp) * 1000, now = TIME, L = MAX_SCALES[st.hd], last = L.length - 1, s2 = L[st.i] * L[st.i];
+  let down = 0, room = false, up = 1;
+  if (g90 !== null) {
+    const pp = g90 / s2; st.peak = Math.max(st.peak * .97, pp);
+    // down: one step, two when far over (one window never moves it further: a burst of other GPU work must not throw it to the bottom)
+    // over the budget only counts when frames really are late (or the GPU is past a whole 60 Hz frame, or far over)
+    if (g90 > budget * 1.25 || (g90 > budget * 1.08 && (late >= .02 || g90 > 15.8))) down = g90 > budget * 1.5 && st.i + 1 < last && pp * L[st.i + 1] * L[st.i + 1] > budget ? 2 : 1;
+    room = st.i > 0 && st.peak * L[st.i - 1] * L[st.i - 1] < budget * .95;
+    if (room && st.i > 1 && st.peak * L[st.i - 2] * L[st.i - 2] < budget * .85) up = 2; // plenty of room: two steps at once
+  } else {
+    const slow = Math.max(1 / 50, MXQ.disp * 1.25);
+    if (avg > slow) down = avg > slow * 1.45 ? 2 : 1;
+    room = st.i > 0 && avg < Math.max(1 / 57, MXQ.disp * 1.05);
+  }
+  MXQ.log.push([Math.round(now * 10) / 10, R.key, st.hd, L[st.i], g90 === null ? null : +g90.toFixed(2), +(avg * 1000).toFixed(1), down, room ? 1 : 0, +st.peak.toFixed(1), +late.toFixed(3)]); if (MXQ.log.length > 400) MXQ.log.shift();
+  if (down) {
+    st.good = 0;
+    // HD 1 that cannot fit even at its lowest step: twice at that step, or twice in a row predicted 30% over there from any step.
+    // The scene drops to HD 0: its kept, warmed HD 0 program swaps back at once (or links in the background; no stall either way)
+    const hopeless = g90 !== null && st.hd > 0 && (g90 / s2) * L[last] * L[last] > budget * 1.3;
+    if (st.hd > 0 && HD_NOW > 0 && R.hdCap == null && (st.i === last || hopeless) && ++st.bottom >= 2) { R.hdCap = 0; st.bottom = 0; maxMemNote(R, { hd: 0, i: 1 }); return; }
+    if (!(st.i === last || hopeless)) st.bottom = 0;
+    if (now - st.upT < 12) { st.fails++; st.minI = st.i + 1; st.minT = now + 30 * Math.pow(2, st.fails - 1); } // that step up did not hold
+    if (st.i < last) { st.i = Math.min(last, st.i + down); st.chg = now; MXQ.last[st.hd] = st.i; }
+    return;
+  }
+  st.bottom = 0;
+  // HD 0 on screen, HD 1 still to come for this scene: when HD 0's own peak says HD 1 cannot hold even at .7, it is never drawn
+  if (g90 !== null && st.hd === 0 && HD_NOW > 0 && R.hdCap == null && st.peak * MAX_HD_MILD * .49 > budget * 1.3) { R.hdCap = 0; maxMemNote(R, st); }
+  if (room && now - st.chg > 3 && (st.i - 1 >= st.minI || now > st.minT)) {
+    if (++st.good >= 2) { st.i = Math.max(st.i - up, now > st.minT ? 0 : st.minI); st.good = 0; st.chg = st.upT = now; MXQ.last[st.hd] = st.i; }
+  } else st.good = 0;
+  if (now - st.chg > 6) { MXQ.last[st.hd] = st.i; if (now - st.chg > 15) maxMemNote(R, st); }
+}
+// ENGINE v26: what Max learned is remembered for this GPU and screen (a per-viewer convenience in localStorage, every access
+// guarded): each scene's tier and step, so a returning visitor's scenes open where they held, and a scene that could not keep HD 1
+// does not compile it again (its first visit would otherwise drop frames for a few seconds while it is measured). Every 6th
+// opening forgets the caps and measures again, so a session with something else loading the GPU does not decide it for good.
+const MAX_MEM_KEY = 'hyperVisualizer.v26.max';
+function maxMemSig() {
+  try { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 120) + '|' + screen.width + 'x' + screen.height + '@' + (window.devicePixelRatio || 1); } catch (e) { return '?'; }
+}
+function maxMemLoad() {
+  if (MXQ.mem || MOBILE || !gl) return;
+  const sig = maxMemSig(); let m = null;
+  try { m = JSON.parse(localStorage.getItem(MAX_MEM_KEY) || 'null'); } catch (e) { m = null; }
+  if (!m || m.sig !== sig || typeof m.s !== 'object') m = { sig, n: 0, s: {} };
+  m.n = (m.n || 0) + 1; m.retry = m.n % 6 === 0;
+  MXQ.mem = m; maxMemSave();
+}
+function maxMemApply() { // remembered HD 0 caps, before any HD 1 compile is queued for those scenes
+  maxMemLoad(); const m = MXQ.mem; if (!m || m.retry) return;
+  REALMS.forEach((R) => { const x = m.s[R.key]; if (x && x[0] === 0 && x[2] && R.hdCap == null) R.hdCap = 0; });
+}
+function maxMemNote(R, st) {
+  const m = MXQ.mem; if (!m) return;
+  const x = [st.hd, st.i, R.hdCap === 0 ? 1 : 0], o = m.s[R.key];
+  if (o && o[0] === x[0] && o[1] === x[1] && o[2] === x[2]) return;
+  m.s[R.key] = x; clearTimeout(MXQ.memT); MXQ.memT = setTimeout(maxMemSave, 2000);
+}
+function maxMemSave() { try { const m = MXQ.mem; if (m) localStorage.setItem(MAX_MEM_KEY, JSON.stringify({ sig: m.sig, n: m.n, s: m.s })); } catch (e) { /* storage blocked */ } }
 function qualityUpdate(dt) {
+  if (E.quality === 'max' && !OFF.on && !MOBILE && D.cur) { maxUpdate(dt); return; } // ENGINE v26
   if (OFF.on || E.quality !== 'auto' || !D.cur) { Q.detailNow = 1; return; }
   // the detail multiplier eases (a step in loop counts would pop); resolution changes are discrete anyway
   Q.detailNow = ease(Q.detailNow, budgetSplit(autoBudget())[1], dt, 0.5);
-  if (D.nxt || D.peek) { Q.acc = 0; Q.n = 0; Q.t = 0; return; } // two realms render; don't charge that to either
-  Q.acc += dt; Q.n++; Q.t += dt; Q.ceilT -= dt;
-  if (Q.t < 1.2) return;
-  const avg = Q.acc / Q.n; Q.acc = 0; Q.n = 0; Q.t = 0;
   const ri = D.cur.ri;
-  if (Q.realmScale[ri] == null) Q.realmScale[ri] = realmStartScale(ri);
-  let b = Q.realmScale[ri];
-  // a display or power mode capped at 30 Hz never gets faster by lowering the cost: detect that and stop
-  if (Q.probe && Q.probe.ri === ri) {
-    if (avg > Q.probe.avg * 0.93) { b = Q.probe.scale; Q.capDt = avg * 1.12; }
-    Q.probe = null;
+  if (Q.sampleRi !== ri) {
+    Q.sampleRi = ri; Q.n = Q.t = Q.late = Q.fastWindows = Q.cooldown = 0;
   }
-  const slow = Math.max(1 / 47, Q.capDt || 0);
-  if (avg > slow) { Q.ceil = b * 0.92; Q.ceilT = 20; Q.probe = { ri, avg, scale: b }; b *= avg > slow * 1.45 ? 0.61 : 0.77; }
-  else if (avg < Math.max(1 / 57, (Q.capDt || 0) * 0.8) && !D.nxt) { const cap = Q.ceilT > 0 ? Q.ceil : 1; b = Math.min(cap, b * 1.1025); }
-  Q.realmScale[ri] = clamp(b, 0.09 * autoDetailFloor(), 1);
+  if (D.nxt || D.peek) { Q.n = Q.t = Q.late = 0; return; }
+  Q.n++; Q.t += dt;
+  if (dt > 1 / 42) Q.late++;
+  Q.cooldown = Math.max(0, Q.cooldown - dt);
+  if (Q.t < .85 || Q.n < 5) return;
+  const avg = Q.t / Q.n, late = Q.late / Q.n;
+  Q.n = Q.t = Q.late = 0;
+  let b = Q.realmScale[ri] ?? realmStartScale(ri);
+  const minDetail = autoDetailFloor(), low = QUALITY.low ** 2 * minDetail;
+  const overloaded = avg > 1 / 46 || late > .24;
+  if (overloaded) {
+    Q.fastWindows = 0; Q.cooldown = 6;
+    // Reach the Low preset's pixel count before accepting a steady 30 Hz display.
+    // If even Low misses 30 Hz, keep reducing both workload and pixel count.
+    const floor = avg <= 1 / 28 && late > .88 ? low : .09 * minDetail;
+    b = Math.min(b, Math.max(floor, b * (avg > .040 ? .52 : .77)));
+  } else if (avg < 1 / 55 && late < .08) {
+    if (++Q.fastWindows >= 3 && Q.cooldown === 0) {
+      b = Math.min(1, b * 1.12); Q.fastWindows = 0;
+    }
+  } else Q.fastWindows = 0;
+  Q.realmScale[ri] = clamp(b, .09 * minDetail, 1);
 }
 
 // v22: around a scene change the exposure meter's time constant is tau (s) instead of 0.8 (during it and 1.5 s after), and the
@@ -71,7 +227,8 @@ function bridgeUpdate() {
 }
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, MOBILE ? MOBILE_DPR : 2); // MOBILE: lower DPR cap
-  const cw = Math.max(1, Math.floor(canvas.clientWidth * dpr)), ch = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+  const cw = OFF.size?.width ?? Math.max(1, Math.floor(canvas.clientWidth * dpr));
+  const ch = OFF.size?.height ?? Math.max(1, Math.floor(canvas.clientHeight * dpr));
   if (cw !== W || ch !== H) { W = canvas.width = cw; H = canvas.height = ch; }
   // MOBILE: cap the scene's pixel count (render targets are ~60 bytes/pixel in total) to fit phone GPU memory
   const requested = targetScale(), maxPix = Math.min(PIXEL_BUDGET[E.quality] || 8.5e6, MOBILE ? ((QUALITY[E.quality] || 0) > 1 ? MOBILE_PIX_SS : MOBILE_PIX) : Infinity);

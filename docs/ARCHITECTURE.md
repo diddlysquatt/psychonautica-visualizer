@@ -37,23 +37,28 @@ scene, with its own seed and state.
 | `05-scene-contract-and-helpers.js` | The contract comments, shared JavaScript helpers for scenes (`rotMat3`, `v3`, the fly-through camera), and where the scenes' helpers go. |
 | `06-scene-table.js` | `const REALMS = [ ... ]`: where the scene objects go, and two small per-scene tables. |
 | `07-webgl-core.js` | Context, programs, render targets, quality tiers (`HD`), and scene preparation: compiling in the background, the warm-up draw, the lazy path for phones. |
-| `08-audio.js` | Audio sources (files, queue, microphone / tab capture, the built-in song), the analysers, levels, kick / snare / hat detection, tempo and bar tracking, drops and builds. `FA` = what is heard now, `F` = what the visuals show (delayed by the output latency). |
-| `09-music-cues.js` | The music-structure engine: sections, impacts, tension, downbeats and phrases, energy and swell, melodic onsets; the built-in song generator. |
+| `08-audio.js` | Audio sources (files, the queue and the songs remembered in the browser, microphone / tab capture, silent mode), the analysers, levels, kick / snare / hat detection, tempo and bar tracking, drops and builds. `FA` = what is heard now, `F` = what the visuals show (delayed by the output latency). |
+| `09-music-cues.js` | The music-structure engine: sections, impacts, tension, downbeats and phrases, energy and swell, melodic onsets. |
 | `10-director-and-transitions.js` | The pointer, the director `D` (current / next / upcoming visit, the shuffle bag), `makeVisit`, `goRealm`, transition styles, mutation, palette changes. |
 | `11-auto-show.js` | The Auto Show: per-scene profiles (`AUTO_REALM`), framing and fold rules (`SHOW`), the kaleidoscope director, running order. |
 | `12-motion-and-audio-response.js` | The Smoothness dial, per-scene audio gain and flicker guard, `realmFrame` (what calls a scene's `frame()`), fold changes. |
 | `13-quality.js` | Resolution tiers and the Auto quality controller. |
 | `14-rendering.js` | Zoom (wheel, pinch, the Auto Show's camera moves), `renderRealm` (sets a scene's uniforms and draws it), the 8-band envelopes, `render()` (the whole frame). |
 | `15-frame-loop.js` | `frame()` / `step()`: the order of everything per frame; preparation of the display passes; a GPU self-test. |
-| `16-ui.js` | The menu (built from one table, `CONTROLS`), scene chips, the music queue, toasts, recording. |
+| `16-ui.js` | The menu (built from one table, `CONTROLS`), scene chips, the music queue, the enter screen, toasts, recording. |
 | `17-input.js` | Keyboard, wheel, touch gestures, the developer overlay for the music cues. |
 | `18-boot.js` | Start-up order. |
-| `19-offline-render.js` | Frame-by-frame rendering on a virtual clock (used by the tests and for making videos). |
+| `19-offline-render.js` | Frame-by-frame rendering on a virtual clock (used by the tests), and the Recording Studio: cues of scene, transition and settings over a song, rendered to a video in the page. |
 | `20-scene-packs.js` | Loading scenes at run time (the older pack loader). |
-| `NN-scene-manager.js` | Present once the engine has the scene manager: the scene set, playlists, link parameters, `registerScene`, the scene editor. |
-| `NN-automation-api.js` | `window.HyperVisualizer`, the object tools and scripts talk to. |
+| `21-scene-manager.js` | The scene set, playlists, link parameters, `registerScene`, the scene editor. |
+| `22-automation-api.js` | `window.HyperVisualizer`, the object tools and scripts talk to. |
 
 File names and numbers come from `tools/split.py`; they can shift when the engine grows.
+
+
+Settings live in `S` (saved in the browser's localStorage); while the Auto Show is on, `E` holds the values
+actually in effect for the scene on screen. The scene set and playlist have their own storage key; added
+scene packs and the songs a person added are kept in the browser's IndexedDB.
 
 ## One frame
 

@@ -1,6 +1,6 @@
 // TESS4 polytope sets [hero, inner, satellites]: 0 tesseract, 1 16-cell, 2 24-cell, 3 6-6 duoprism, 4 5-cell,
 // 7 600-cell Hopf decagons, 8 Hopf keyrings, 9 8-8 duoprism (a tesseract hero can unfold into its net)
-const tessSets=[[0,2,1],[2,0,1],[3,0,4],[0,1,4],[2,1,0],[0,4,1],[0,2,4],[1,2,0],[0,3,1],[2,4,0],[7,0,1],[7,2,4],[8,1,0],[8,0,4],[9,1,0],[9,4,1],[0,7,1],[2,8,4],[0,9,4]];
+const tessSets=[[0,2,1],[2,0,1],[3,0,4],[0,1,4],[2,1,0],[0,4,1],[0,2,4],[1,2,0],[0,3,1],[2,4,0],[7,0,1],[7,2,4],[8,1,0],[8,0,4],[9,1,0],[9,4,1],[0,7,1],[2,8,4],[0,9,4],[3,2,1],[9,2,4],[8,3,1],[2,9,0]];
 // TESS4 palette weights: 0 synth, 1 acid, 2 ember, 3 ice, 4 toxic, 5 infra, 6 aurora, 7 tropic, 8 rainbow, 9 solar, 10 prism
 // (warm and full-spectrum palettes come up most; the cool ice/aurora pair is rarer)
 const tessPalW=[0,1,2,4,7,8,8,9,9,10,10,6,3,5,1,2,4,7];
@@ -14,7 +14,9 @@ const tessModes=[
   {r:[.08,.14,0,0,.26,0],k:[4,1]},    // tumble: YW with a slow 3D roll
   {r:[0,0,0,.08,.42,0],k:[4,3],pend:1}, // pendulum: YW swings back and forth with the bar
   {r:[.12,0,.3,0,0,.18],k:[2,5]},     // v11 triple: XY + XW + ZW, a slow kaleidoscopic churn
-  {r:[0,.2,0,0,0,.32],k:[1,5]}        // v11 XZ + ZW: the body rolls in 3D while its w-depth turns over
+  {r:[0,.2,0,0,0,.32],k:[1,5]},       // v11 XZ + ZW: the body rolls in 3D while its w-depth turns over
+  {r:[.1,0,0,0,.3,.22],k:[4,5]},      // v26 corkscrew: YW + ZW tip the w axis two ways while the picture turns slowly
+  {r:[0,.1,.44,0,0,0],k:[2,1],pend:1} // v26 rocking: XW swings back and forth with the bar, the inner cell breathing in and out
 ];
 // TESS4 apply a rotation by angle a in plane p to the 4x4 column-major matrix M (right multiply)
 function tessGivens(M,p,a){
@@ -28,12 +30,13 @@ function tessOrtho(M){
     let l=0;for(let r=0;r<4;r++)l+=M[i*4+r]*M[i*4+r];l=Math.sqrt(l)||1;for(let r=0;r<4;r++)M[i*4+r]/=l;
   }
 }
-// TESS4 hand-curated palettes, four colours each, neighbours chosen to blend without greying:
+// TESS4 hand-curated palettes, four colours each, neighbours chosen to blend without greying; v26: every palette holds a
+// warm and a cool family (ice, aurora and solar were one family each and flooded the frame):
 // synth, acid, ember, ice, toxic, infra, aurora, tropic, rainbow, solar, prism
 const tessPals=[[0xff2a9d,0x9b45ff,0x22d8ff,0xffb020],[0xc6ff1a,0x1affc6,0x2a7bff,0xff2fae],[0xffcf3a,0xff4f1f,0xff2d8a,0x2ee8ff],
-  [0x4ff0ff,0x2f6bff,0xb04dff,0xff4fd8],[0x3dff7a,0xf2ff3a,0xff3a8c,0x3ad1ff],[0xff5a5a,0xff3df0,0x5b3dff,0x3dffd9],
-  [0x2affb8,0x18c8ff,0x6a3dff,0xd84dff],[0xff3d6e,0xffa31a,0x19e3c8,0x7a4dff],
-  [0x30ff6a,0xffc81a,0xff3050,0x3a7aff],[0xffd21a,0xff8a1a,0xff3a7a,0xb8ff2a],[0x7a5cff,0xff3df2,0xffe03a,0x3affd8]];
+  [0x4ff0ff,0x2f6bff,0xb04dff,0xffa02a],[0x3dff7a,0xf2ff3a,0xff3a8c,0x3ad1ff],[0xff5a5a,0xff3df0,0x5b3dff,0x3dffd9],
+  [0x2affb8,0x18c8ff,0x6a3dff,0xff5a3a],[0xff3d6e,0xffa31a,0x19e3c8,0x7a4dff],
+  [0x30ff6a,0xffc81a,0xff3050,0x3a7aff],[0xffd21a,0xff8a1a,0xff3a7a,0x1ab8ff],[0x7a5cff,0xff3df2,0xffe03a,0x3affd8]];
 // TESS4 colour k of the cross-fade from palette a to b (m 0..1), hue-turned by hr, packed as a 24-bit int (gamma 2 on the wire)
 function tessCol(a,b,m,k,hr){
   const un=(h)=>[((h>>16)&255)/255,((h>>8)&255)/255,(h&255)/255].map(x=>x*x);

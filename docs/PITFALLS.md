@@ -48,7 +48,7 @@ matters more than its length.
 What is cheap: straight-line arithmetic. A long run of `mix`, `step`, `smoothstep`, `dot` costs almost
 nothing to compile.
 
-Rules of thumb that held across thirty scenes:
+Rules of thumb that held across the built-in scenes:
 
 - Measure compile time back to back against a known scene on the same machine (it varies a lot with load):
   `node tools/check-scene.mjs <key> --gl hardware` on Windows prints the first-draw time.

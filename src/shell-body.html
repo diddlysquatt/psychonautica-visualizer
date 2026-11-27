@@ -6,34 +6,29 @@
 
 <header id="realmTag" class="fade">
   <div class="realm-line"><h1 class="realm-name" id="realmName">MUMM3</h1><span id="bpmTag"></span></div>
+  <nav class="realm-actions" aria-label="Scene playback"><button type="button" id="liveSceneNext">Next scene ›</button><button type="button" id="liveFold" title="Cycle kaleidoscope (K)">Kaleidoscope · Auto</button></nav>
 </header>
 
 <nav id="tools" class="fade" aria-label="View">
   <button id="autoBtn" class="ibtn auto-pill" data-autoshow aria-pressed="true" title="Auto Show (S): the best show, chosen for you" aria-label="Auto Show"><i aria-hidden="true"></i>AUTO</button>
   <button id="helpBtn" class="ibtn txt" title="Shortcuts (?)" aria-label="Show keyboard shortcuts">?</button>
   <button id="minimalToggleBtn" class="ibtn" title="Hide interface (H)" aria-label="Hide interface" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 5C6.5 5 2.7 9.4 1.5 12c1.2 2.6 5 7 10.5 7s9.3-4.4 10.5-7C21.3 9.4 17.5 5 12 5zm0 11.2A4.2 4.2 0 1 1 12 7.8a4.2 4.2 0 0 1 0 8.4zm0-6.4a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"/></svg></button>
+  <button id="studioBtn" class="ibtn" type="button" aria-label="Recording Studio" aria-haspopup="dialog" title="Recording Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15h18m-14 0v4m10-4v4m-7-10 5 2-5 2z"/></svg><span>Studio</span></button>
   <button id="recBtn" class="ibtn" title="Record video (X)" aria-label="Record video" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg></button>
   <button id="fsBtn" class="ibtn" title="Fullscreen (F)" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zm3 11h2v5h-5v-2h3v-3zM4 15h2v3h3v2H4v-5z"/></svg></button>
   <button id="guiToggleButton" class="ibtn" title="Controls (G)" aria-label="Open controls" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M3 6h9v2H3zm13 0h5v2h-5zm-2-2h2v6h-2zM3 16h4v2H3zm7 0h11v2H10zm-2-2h2v6H8zM3 11h13v2H3zm16 0h2v2h-2zm-2-2h2v6h-2z"/></svg></button>
 </nav>
 
 <section id="dock" class="glass fade" aria-label="Music">
-  <div class="sources" role="group" aria-label="Audio source">
-    <button class="src" data-src="demo" aria-pressed="false" title="Built-in demo track, synthesised live"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.3L21 9l-5 4.3L17.5 20 12 16.6 6.5 20 8 13.3 3 9l6.6-.7z"/></svg><span>Demo</span></button>
-    <button class="src" data-src="file" aria-pressed="false" title="Play your own audio files"><svg viewBox="0 0 24 24"><path d="M10 4l2 2h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h6z"/></svg><span>Files</span></button>
-    <button class="src" data-src="mic" aria-pressed="false" title="Listen through the microphone"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9h-2z"/></svg><span>Mic</span></button>
-    <button class="src" data-src="tab" aria-pressed="false" title="Capture audio from another tab or the whole system (Chrome, Edge)"><svg viewBox="0 0 24 24"><path d="M3 5h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-7v2h3v2H7v-2h3v-2H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2v8h16V7H4z"/></svg><span>Tab</span></button>
-    <button class="src mobile-only" data-src="visual" aria-pressed="false" title="Silent visual demo: a synthetic beat drives the picture, no sound"><svg viewBox="0 0 24 24"><path d="M3 10h2v4H3zm4-4h2v12H7zm4 3h2v6h-2zm4-6h2v18h-2zm4 5h2v8h-2z"/></svg><span>Silent</span></button>
-  </div>
+  <select id="sourcePicker" class="control" aria-label="Choose audio source"><option value="" disabled selected>Source</option><option value="file">Files…</option><option value="mic">Mic</option><option value="tab">Computer audio</option><option value="visual">Silent</option></select>
   <div class="transport">
     <button id="prevBtn" class="ibtn sm" aria-label="Previous track" disabled><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm14 0v14L9 12z"/></svg></button>
-    <button id="playBtn" class="play" aria-label="Play" disabled><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="playBtn" class="ibtn sm play" aria-label="Play" disabled><svg viewBox="0 0 24 24" id="playIcon"><path d="M8 5v14l11-7z"/></svg></button>
     <button id="nextBtn" class="ibtn sm" aria-label="Next track" disabled><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
   </div>
   <div class="track">
-    <div class="track-name" id="trackName">Pick a source to begin</div>
-    <input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek" disabled>
-    <div class="track-sub"><span id="tCur">0:00</span><span id="srcLabel">Drop audio files anywhere</span><span id="tDur">0:00</span></div>
+    <div class="track-meta"><div class="track-name" id="trackName">No music yet</div><span id="srcLabel">Drop audio files anywhere</span><span id="srcInvite" hidden>add <button type="button" data-src="file">songs</button><button type="button" data-src="tab">computer audio</button><button type="button" data-src="mic">mic</button></span></div>
+    <div class="track-position"><span id="tCur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek" disabled><span id="tDur">0:00</span></div>
   </div>
   <label class="vol" title="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 5V4L8 9H4zm12.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg><input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></label>
 </section>
@@ -44,18 +39,113 @@
     <button id="autoAllBack" class="mini-btn" hidden title="Give every manual setting back to the Auto Show" aria-label="Give every manual setting back to the Auto Show">&#8634; all</button>
     <button class="ibtn sm" id="panelClose" aria-label="Close controls" title="Close (G)"><svg viewBox="0 0 24 24"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg></button>
   </div>
-  <div id="ctlHost"></div>
-  <details class="p-group" id="grp-music" data-sec="music"><summary>Music</summary><div class="g-body">
-    <ol id="plList" class="pl-list" aria-label="Music queue"></ol>
-    <p id="plEmpty" class="pl-empty">Drop music or a folder anywhere</p>
-  </div></details>
-  <details class="p-group" id="grp-realms" data-sec="realms"><summary>Scenes</summary><div class="g-body"><div class="realms" id="realmChips"></div></div></details>
+  <div class="p-content">
+    <div id="ctlHost"></div>
+    <details class="p-group" id="grp-music" data-sec="music"><summary>Music</summary><div class="g-body">
+      <ol id="plList" class="pl-list" aria-label="Music queue"></ol>
+      <p id="plEmpty" class="pl-empty">Drop music or a folder anywhere</p>
+      <p id="plStore" class="pl-store" role="status" hidden></p>
+    </div></details>
+    <details class="p-group" id="grp-realms" data-sec="realms"><summary>Scenes</summary><div class="g-body"><div class="realms" id="realmChips"></div></div></details>
+  </div>
   <div class="p-foot"><button id="reseedBtn" title="New variation of this scene (R)">New variation</button><button id="panelHelpBtn" title="Shortcuts and gestures (?)">Shortcuts</button><button id="resetBtn" title="Reset every control (Auto Show chooses everything again)">Reset</button><div class="p-credit"><span class="by" data-by></span><span class="links" data-links></span></div></div>
 </aside>
 
 <div id="hud" class="glass fade" hidden>
   <canvas id="hudSpec" width="456" height="104"></canvas>
   <div class="hud-row"><span id="hudBpm">--- BPM</span><span class="beats" id="hudBeats"><i></i><i></i><i></i><i></i></span><span id="hudState">IDLE</span></div>
+</div>
+
+<dialog id="studioDialog" class="studio" aria-labelledby="stTitle">
+  <header class="st-head">
+    <h2 id="stTitle">Recording Studio</h2>
+    <div class="st-actions">
+      <button id="stOpen" type="button">Open project</button>
+      <button id="stSave" type="button" disabled>Save project</button>
+      <button id="stClose" class="st-plain st-close" type="button" aria-label="Close Recording Studio">×</button>
+    </div>
+  </header>
+  <div class="st-main">
+    <div class="st-grid">
+      <section class="st-monitor" aria-label="Preview">
+        <div id="stScreen" class="st-screen">
+          <div class="st-empty" id="stEmpty">
+            <strong id="stEmptyTitle">Choose a song</strong>
+            <button id="stPreviewChoose" class="st-primary" type="button">Choose song</button>
+            <button id="stPreview" class="st-primary" type="button" disabled>Prepare preview</button>
+          </div>
+        </div>
+        <div class="st-info"><span id="stStatus" role="status"></span><output id="stClock" aria-label="Playhead">0:00.00</output></div>
+        <div class="st-export" id="stExport" hidden>
+          <progress id="stExportBar" max="1" value="0" aria-label="Video progress"></progress>
+          <div class="st-export-line"><span id="stExportText" role="status"></span><button id="stCancel" type="button">Cancel</button></div>
+        </div>
+      </section>
+      <fieldset class="st-output" id="stOutput">
+        <h3>Video</h3>
+        <div class="st-fields">
+          <label class="st-field st-span">Size<select id="stSize"></select></label>
+          <label class="st-field">Frame rate<select id="stFps"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></label>
+          <label class="st-field">Render quality<select id="stQuality"></select></label>
+          <label class="st-field st-span">Detail<input id="stDetail" type="number" min=".5" max="4" step=".1" value="1"></label>
+        </div>
+        <button id="stMake" class="st-primary st-make" type="button" disabled>Make video</button>
+        <p class="st-note">Saves an MP4 of the selection with the song. Drawn frame by frame, so it plays smoothly at any quality.</p>
+        <details class="st-advanced" id="stAdvanced">
+          <summary>Advanced: terminal render</summary>
+          <p class="st-note">For very long renders that can stop and carry on. Save the plan, then run this in the project folder:</p>
+          <input id="stCommandText" aria-label="Terminal render command" type="text" readonly>
+          <button id="stPlan" type="button" disabled>Save render plan</button>
+        </details>
+      </fieldset>
+    </div>
+    <fieldset id="stEdit" class="st-timeline">
+      <div class="st-track">
+        <div class="st-song"><strong id="stSong">No song selected</strong><small id="stSongLength">0:00.00</small></div>
+        <button id="stCurrentSong" type="button" hidden>Use playing file</button>
+        <select id="stSaved" aria-label="Saved songs" hidden></select>
+        <button id="stChoose" type="button">Choose song</button>
+      </div>
+      <div class="st-wave">
+        <canvas id="stWave" width="880" height="60" aria-hidden="true"></canvas>
+        <input id="stSeek" type="range" min="0" max="1" value="0" step=".01" aria-label="Seek in song" disabled>
+      </div>
+      <div class="st-timeline-settings">
+        <div class="st-range">
+          <label class="st-field">In (seconds)<input id="stIn" type="number" min="0" step=".01" disabled></label>
+          <label class="st-field">Out (seconds)<input id="stOut" type="number" min="0" step=".01" disabled></label>
+          <button id="stMarkIn" type="button" disabled>Set In</button>
+          <button id="stMarkOut" type="button" disabled>Set Out</button>
+          <output id="stLength" class="st-note" aria-label="Selection length"></output>
+        </div>
+        <div class="st-mode">
+          <label class="st-field">Show mode<select id="stMode"><option value="directed">Directed timeline</option><option value="auto">Auto Show</option></select></label>
+          <div class="st-random" id="stRandom" hidden>
+            <label class="st-field">Scene collection<select id="stCollection"><option value="all">All scenes</option><option value="live">My live set</option></select></label>
+            <label class="st-field">Time per scene<select id="stSceneSeconds"></select></label>
+            <label class="st-field">Transition<select id="stTransition"></select></label>
+            <label class="st-field">Random seed<input id="stSeed" type="number" min="0" max="4294967295" step="1"></label>
+            <button id="stReshuffle" type="button">Shuffle seed</button>
+          </div>
+        </div>
+      </div>
+      <div id="stDirected">
+        <div class="st-cues-header"><h3>Scene cues</h3><div class="st-cue-actions">
+          <button class="st-jump" id="stPrevCue" type="button" aria-label="Go to previous cue" title="Previous cue" disabled>‹</button>
+          <button class="st-jump" id="stNextCue" type="button" aria-label="Go to next cue" title="Next cue" disabled>›</button>
+          <button id="stAdd" type="button" disabled>New scene here</button>
+          <button id="stAddLook" type="button" disabled>Change look here</button></div></div>
+        <p class="st-note st-cue-help">Move the playhead, then add a cue. Each cue plays until the next one. Open Look on a cue to set its settings, palette and camera.</p>
+        <ol id="stCues" class="st-cue-list" aria-label="Scene cues"></ol>
+      </div>
+    </fieldset>
+  </div>
+  <input id="stAudioFile" type="file" accept="audio/*,.flac,.m4a,.opus,.wav,.aac" hidden>
+  <input id="stProjectFile" type="file" accept=".json,application/json" hidden>
+</dialog>
+<div id="studioWorkerTools" class="studio-worker-tools" hidden aria-label="Studio preview transport">
+  <button type="button" id="studioWorkerPlay" class="st-primary">Play</button>
+  <button type="button" id="studioWorkerRecord">Record clip</button>
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -99,8 +189,9 @@
 
 <div id="splash">
   <div class="sp-card">
-    <button class="sp-enter" data-start="demo">enter</button>
-    <div class="sp-alt"><button class="sp-link" data-start="file">my music</button><button class="sp-link" data-start="tab">tab audio</button><button class="sp-link" data-start="mic">mic</button><button class="sp-link mobile-only" data-start="visual">silent demo</button></div>
+    <button class="sp-enter" data-start="enter">enter</button>
+    <div class="sp-music" id="spMusic" role="status" aria-live="polite"></div>
+    <div class="sp-alt"><button class="sp-link" data-start="file">my music</button><button class="sp-link" data-start="tab">computer audio</button><button class="sp-link" data-start="mic">mic</button><button class="sp-link mobile-only" data-start="visual">silent</button></div>
     <div class="sp-warn">flashing lights &middot; <button class="sp-link" id="safeBtn" aria-pressed="false">reduce</button></div>
     <div class="sp-status" id="spStatus" role="status" aria-live="polite">Ready to load · adaptive resolution · 1x detail</div>
     <div class="sp-credit"><span class="by" data-by></span><span class="links" data-links></span></div>

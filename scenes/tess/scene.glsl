@@ -56,14 +56,25 @@ vec4 tsProj(vec4 v){
 // equals one (and they fly apart with their edges in an explosion); no separate vertex loop
 void tsVert(vec2 c,float vz,vec3 col,float fl){
   vec2 dq=(tsQ-c)*tsS;float d=length(dq);
-  float rr=tsVR*(.45+.9*vz)*(1.+.35*tsHatE);
+  float rr=tsVR*(.45+.9*vz)*(1.+.75*tsHatE+.45*tsSpk);
   float rd=abs(d-rr),w=tsLW*.55;
   float ring=clamp((w-rd)/tsPx+.5,0.,1.);
   // crisp four-point spark (highs / air): two thin crossed lines
-  float spk=clamp((tsPx*.7-min(abs(dq.x),abs(dq.y)))/tsPx+.5,0.,1.)*tsSq(max(0.,1.-d/(rr*(1.5+3.5*tsSpk))))*tsSpk;
-  float nd=0.;
-  if(rr>tsPx*4.5&&d<rr*1.9){float na=atan(dq.y,dq.x)/TAU*8.-(floor(uP5.w)+smoothstep(0.,.3,fract(uP5.w)))*.5;
+  float spk=clamp((tsPx*.7-min(abs(dq.x),abs(dq.y)))/tsPx+.5,0.,1.)*tsSq(max(0.,1.-d/(rr*(1.5+4.6*tsSpk))))*tsSpk;
+  float nd=0.,ang=atan(dq.y,dq.x+1e-7);   // one angle for the ring notches and the cut facets
+  if(rr>tsPx*4.5&&d<rr*1.9){float na=ang/TAU*8.-(floor(uP5.w)+smoothstep(0.,.3,fract(uP5.w)))*.5;
     nd=clamp((w*.8-abs(d-rr*1.55))/tsPx+.5,0.,1.)*smoothstep(.3,.2,abs(fract(na)-.5))+clamp((rr*.28-d)/tsPx+.5,0.,1.)*.7;}
+  // The joints are cut stones. Opposite facets trade light as the four
+  // dimensional vertex turns; the band of its incident edges tints the cut.
+  if(rr>tsPx*3.2 && d<rr*.79){
+    vec2 facet=dq/max(rr,tsPx);
+    float phase=(uSeed.y+vz*.27)*TAU,edgeAngle=ang+phase;
+    float side=floor(edgeAngle/(TAU/6.));
+    vec3 enamel=tsGrad(vz*.5+side*.055+uSeed.z*.4);
+    float face=.5+.5*cos((side+.5)*TAU/6.-phase-.9);
+    float stone=(1.-smoothstep(.48,.72,length(facet)))*smoothstep(3.2,6.8,rr/tsPx);
+    tsAcc+=enamel*(.25+.72*face+.48*fl)*stone*tsI*tsVrK*smoothstep(.42,2.18,uDetail);
+  }
   tsAcc+=col*tsI*tsVrK*((.25+vz)*ring*(.8+2.*fl+3.*tsHatE)+spk*2.2+nd*(.3+.5*vz)*(.5+3.2*tsSpk+1.5*fl));
 }
 void tsEdge(vec4 a,vec4 b,float fam){
@@ -77,13 +88,13 @@ void tsEdge(vec4 a,vec4 b,float fam){
   float lb=length(ba),bel=sin(3.14159*h),sg0=mod(fam,2.)*2.-1.;
   vec4 sel=vec4(equal(vec4(mod(fam,4.)),vec4(0.,1.,2.,3.)));
   float bo=dot(tsBOn,sel),fb=dot(tsBand,sel);
-  vec2 v0=pa-ba*h-vec2(-ba.y,ba.x)/max(lb,1e-4)*lb*bel*(sg0*tsAB+tsAM*fb*cos(3.14159*h)*sin(uTime*2.3+fam*1.7));
+  vec2 v0=pa-ba*h-vec2(-ba.y,ba.x)/max(lb,1e-4)*lb*bel*(sg0*tsAB+tsAH*sin(h*TAU*2.-uMT*3.2+fam)*fb+tsAM*fb*cos(3.14159*h)*sin(uTime*2.3+fam*1.7));
   float dl=length(v0),d=dl*tsS;
   // edge density: summed over the body it becomes a soft luminous fill
   tsHz+=exp2(-dl*dl*34.);
   float z=mix(A.z,B.z,h);
   // the family's own band sets how thick this edge is, so a band that comes in visibly fattens its own edges
-  float w=max(tsLW*(.35+1.25*z*z),tsPx*.75);
+  float w=max(tsLW*(.35+1.25*z*z)*(.8+.75*fb),tsPx*.75);
   if(d>max(w*4.,tsVrK>0.?tsVR*(2.9+4.8*tsSpk):0.)+tsPx*2.5)return;
   float casc=.5-.25*dot(a+b,tsSrc),fe=tsFl*exp2(-tsSq((tsSnT-casc)*7.));
   float t=tsT+tsSpread*(fam*.25+.42*mix(A.w,B.w,h));
@@ -100,15 +111,41 @@ void tsEdge(vec4 a,vec4 b,float fam){
     float tkL=(1.-smoothstep(tsPx*.5,tsPx*1.3,tk))*smoothstep(w*3.2,w*2.2,d)*smoothstep(w,w*1.3,d)*step(1.,NT);
     tsAcc+=tsGrad(tsT+tsSpread*fam*.25+.5)*tkL*tsI*(.06+.28*z)*smoothstep(1.2,2.2,wPx);
   }
-  float halo=exp2(-d*d/(w*w*4.5));
+  // On a narrow wire the ferrules read as alternating long enamel links.
+  // Resolved wires carry a line of diamond-cut collars astride their rails.
+  // The link count is a property of the 4-D edge; rotation only changes the
+  // projected width of its links and hence their antialiasing.
+  float railDetail=smoothstep(.50,3.1,uDetail);
+  if(railDetail>.002){
+    float count=clamp(floor(2.+6.*length(b-a)),3.,12.);
+    float linkPx=lb*tsS/max(tsPx*count,.00001);
+    float visible=railDetail*smoothstep(2.4,6.5,linkPx);
+    float along=h*count,frac=fract(along);
+    float gap=1.-smoothstep(.035,.065+.65/max(linkPx,1.),min(frac,1.-frac));
+    float stepShade=.5+.5*cos(TAU*(frac-.18));
+    float endFade=smoothstep(0.,.65,min(h,1.-h)*count);
+    core*=1.-visible*endFade*(.49*gap+.32*stepShade);
+    float width=max(1.7*tsPx,1.36*w);
+    float diamond=abs(frac-.5)*2.75+d/width;
+    float cov=(1.-smoothstep(.83,1.+tsPx/width,diamond))*visible*endFade;
+    vec3 inlay=mix(col.gbr,col,.40+.24*sg0);
+    tsAcc+=inlay*cov*tsI*(.48+.69*z+.46*fb);
+  }
+  float hw=min(w,tsPx*2.5),halo=exp2(-d*d/(hw*hw*3.));   // the halo never spreads wider than a few pixels, so a fat close-up line stays a crisp tube
   // kicks flash one edge family at a time (it moves on with every kick), the others only a little
   float fl=fe*2.2+tsFl*.15+tsKH*dot(sel,tsKS);
   float I=tsI*(1.+2.5*tsShr)*(.18+1.05*z)*(.56+1.25*sqrt(fb))*(1.+.9*bo);
   // light trains run along every edge (one bead on polytopes, many on the colossal lattice); hats/air make them blaze
-  float L=length(ba)*tsS,pp=fract(tsHp+casc*1.37+fam*.29);
+  float L=length(ba)*tsS,pp=fract(tsHp+casc*1.37+fam*.29+.8*fb);
   float al=(fract(h*tsBeadN-pp+.5)-.5)*L/tsBeadN;
-  float bead=exp2(-(d*d+al*al)/(w*w*5.))*(.12+3.8*tsHat);
-  tsAcc+=col*I*(core*(.85+fl)+halo*.12)+hot*(I*core*(fl*1.3+bo*.9)+bead*tsI*(.6+z));
+  float bD2=d*d+al*al,bR=w*(1.75+1.2*tsHat+1.1*tsHatE),bead=(clamp((bR*bR-bD2)/(2.*bR*tsPx)+.5,0.,1.)*.9+exp2(-bD2/(w*w*2.2))*(.15+.7*tsHat))*(.2+3.4*tsHat);
+  // A narrow coloured after-image runs along the edge itself and fades
+  // before its endpoint. Its direction distinguishes the four string voices.
+  float phase=fract(h*tsBeadN-pp);
+  float trail=mix(phase,1.-phase,step(.5,sg0));
+  float after=exp(-trail*21.)*smoothstep(.03,.15,h)*(1.-smoothstep(.85,.97,h));
+  tsAcc+=tsGrad(t+.28)*after*core*tsI*(.09+.68*fb+.56*bo);
+  tsAcc+=col*I*(core*(.85+fl)+halo*(.06+.3*bo+.2*fl))+hot*(I*core*(fl*1.3+bo*.9)+bead*tsI*(.6+z));
 }
 // ---- polytopes enumerated by index (one tsEdge call site keeps the D3D compile small) ----
 // types: 0 tesseract, 1 16-cell, 2 24-cell, 3 6-6 duoprism, 4 5-cell, 7 600-cell Hopf fibres, 8 Hopf keyrings,
@@ -214,7 +251,7 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
   tsAcc+=strA/(1.+1.4*dot(strA,vec3(.3333)))*tsI*rulF*.85;
 #endif
   float lq=length(tsQ);
-  tsAcc+=mix(mix(tsK0,tsK2,.5+.5*cos(TAU*(T+.3*lq))),tsK1,.3)*(tsHz*tsHzK*tsI/(4.+.25*float(ne)))*smoothstep(1.6,.5,lq)*.2*min(1.,1./(tsZE*tsZE));
+  tsAcc+=mix(tsK0,tsK1,.5+.5*cos(TAU*(T+.3*lq)))*(tsHz*tsHzK*tsI/(4.+.25*float(ne)))*smoothstep(1.6,.5,lq)*(.08+.3*tsKick)*min(1.,1./(tsZE*tsZE));
   { vec3 dA=tsAcc-acc0;float lm=dot(dA,vec3(.3333));dA=max(lm+(dA-lm)*mix(1.45,1.08,big),0.);
     float mA=max(dA.r,max(dA.g,dA.b)),lim=mix(.8,3.,big);if(mA>lim)dA*=(lim+(mA-lim)/(1.+1.3*(mA-lim)))/mA;tsAcc=acc0+dA; }
 }
@@ -229,7 +266,7 @@ vec3 tsBg(vec2 p,float form,float R0,float sx,float hud){
   // the eight shaped bands: tsLo = sub, bass, high, air; tsBand = low-mid, mid, hi-mid, presence
   float bsw=clamp(.55*tsLo.x+1.15*tsLo.y,0.,1.3);                          // the low end
   float mv=clamp(.34*tsBand.x+.5*tsBand.y+.5*tsBand.z+.3*tsBand.w,0.,1.);  // the middle
-  float hgh=clamp(.55*tsLo.z+.7*tsLo.w+1.05*tsHat,0.,1.2);                 // the top (bands and the hat envelope)
+  float hgh=clamp(.55*tsLo.z+.7*tsLo.w+1.05*tsHat+.55*tsHatE,0.,1.2);     // the top (bands and the hat envelopes)
   // far layers move less with the view zoom (parallax), so pulling back reveals more of them without shrinking to mush
   vec2 ps=p*tsZE,pn=p*pow(tsZE,.8);
   vec3 c1=mix(tsK1,tsK2,.35),c2=mix(tsK3,tsK0,.4),c3=mix(tsK2,tsK3,.45);
@@ -270,9 +307,10 @@ vec3 tsBg(vec2 p,float form,float R0,float sx,float hud){
   // presence) and brightens with it; on each beat of the bar one family hops a whole cell and lands on itself; dashes of light run
   // along the lines on the highs; the rhombic tiles between the lines carry a faint two-tone parity tint that the mids deepen.
   // It sits deeper than the hero (parallax), is infinite (a pulled-back view is never empty) and is dimmed behind the hero.
+  // v26: the mids breathe the whole quasicrystal out from the centre, a few percent on each mid accent.
   {
-    float kp=3.3*pow(tsZE,.55),bb=uBar*4.,keep=1.-.8*exp(-r*r*4.5/(tsZs*tsZs)),par=0.,edge=1e9;
-    vec2 pg=p*kp+tsH*.3;vec3 pgc=vec3(0.);
+    float kp=3.3*pow(tsZE,.55)*(1.-.08*mv),bb=uBar*4.,keep=1.-.93*exp(-r*r*6./(tsZs*tsZs)),par=0.,edge=1e9,tid=0.;
+    vec2 pg=p*kp+tsH*.3;vec3 pgc=vec3(0.);float wvP=tsWv(p);
 #if HD>=1
     int nSc=HD>=3?3:2;
 #else
@@ -287,35 +325,44 @@ vec3 tsBg(vec2 p,float form,float R0,float sx,float hud){
         float x=dot(pg,e)*ksc+.2+.17*fj+hop*(1.-min(fs,1.)),y=dot(pg,vec2(-e.y,e.x))*ksc;
         float fx=floor(x+.5),d=abs(x-fx)/(kp*ksc);
         float bv=tsBandOf(fj+1.),hsh=fract(sin(fx*12.9898+fj*78.233+fs*3.7)*43758.5453);
-        float ln=smoothstep(px*1.25,0.,d-px*.3);
-        float run=smoothstep(.2,.03,abs(fract(y*.3-tsHp*.22*(hsh-.5)*2.+hsh*7.)-.5))*step(.3,hsh);
-        pgc+=tsGrad(fj*.2+.08*hsh+.5)*ln*vis*(.07+.6*bv*bv+.6*tsWv(p))+mix(tsGrad(fj*.2+.08*hsh+.5),vec3(1.),.3)*smoothstep(px*2.2,0.,d-px*.6)*vis*run*hgh*3.6;
-        if(sc==0){par+=fx;edge=min(edge,d);}
+        float ln=smoothstep(px*1.25,0.,d-px*(.3+.8*bv*bv+1.7*wvP));
+        float run=smoothstep(.26,.03,abs(fract(y*.3-tsHp*.22*(hsh-.5)*2.+hsh*7.)-.5))*step(.3,hsh);
+        pgc+=tsGrad(fj*.2+.08*hsh+.5)*ln*vis*(.07+.6*bv*bv+.6*wvP)+mix(tsGrad(fj*.2+.08*hsh+.5),vec3(1.),.3)*smoothstep(px*2.2,0.,d-px*.6)*vis*run*(hgh+.7*bv*bv)*3.6;   // v26b dashes run along each family's lines with its own band too
+        if(sc==0){par+=fx;edge=min(edge,d);tid+=fx*(1.7+fj*2.31);}
       }
     }
     // the tiles (stained glass): the cells between the lines light in concentric bands around the hero, every third band at a time, and
     // the lit bands step one band outward on every beat; inside a band the cells alternate two palette colours by the parity of their
     // five strip indices. The mids set how bright. Flat colour, inset from the lines, never under the hero.
-    float bt=uP5.w,bnd=floor(r*3.4/tsZs),cls=mod(bnd-floor(bt),3.),sm=smoothstep(0.,.25,fract(bt));
-    float lit=(cls<.5?sm:cls>1.5?1.-sm:0.),ins=smoothstep(px*2.,px*5.,edge);
-    col+=(pgc+tsGrad(.15+.5*mod(par,2.)+bnd*.09)*ins*(.01+(.03+.58*mv)*lit))*keep*(.55+.45*hud);
+    // v26 the glass plays, every pane crisp and flat and sparse: the low end breathes the bands in and out, the kick's shockwave
+    // lights a thin ring of panes as it crosses them, a snare flashes a scatter of panes of one colour, the highs and hats make
+    // single panes glint
+    float bt=uP5.w,bnd=floor(r*3.4/tsZs*(1.-.07*bsw)),cls=mod(bnd-floor(bt),3.),sm=smoothstep(0.,.25,fract(bt));
+    float lit=(cls<.5?sm:cls>1.5?1.-sm:0.),ins=smoothstep(px*2.,px*5.,edge),th=fract(sin(tid*.7131+bnd*3.1)*43758.5453);
+    float kr=wvP*sqrt(wvP);   // the shockwave front, narrowed
+    // v26b the glass rests as deep jewel colour under the lines; a whole ring or band of panes comes up only when its band hits:
+    // the kick's ring, the snare's band (the one between the lit bands), the lit bands on a mid or upper-mid onset, and single glints on upper-mid
+    // onsets in the other bands
+    float tl=.004+(.006+.2*mv+.6*max(max(tsBOn.x,tsBOn.y),max(tsBOn.z,tsBOn.w))+.75*smoothstep(.38,.8,max(tsBand.z,tsBand.w)))*lit+(.5*kr+.45*tsFl*step(abs(cls-1.),.5)
+      +max(uO2.x,uO2.y)*step(.5,abs(cls-1.))*step(.75,th))*smoothstep(.13,.36,tsZE);   // hit panes fade out far away (no confetti)
+    col+=(pgc+tsGrad(.15+.5*mod(par,2.)+bnd*.09)*ins*tl)*keep*(.55+.45*hud);
   }
   col+=tsLatC;
   // ring tick = frequency (bass at the bottom)
   float x=1.-abs((id+.5)/N*2.-1.),sv=spec(.03+x*.9);
   // hero bloom: the low end swells it wider and brighter
-  col+=c1*(.03+.07*tsKick+.06*bsw+.26*tsFl)*exp(-r*r*(10.-3.*bsw-2.5*tsKick)/(tsZs*tsZs))*(form>1.5?.5:1.);
+  col+=c1*(.012+.1*tsKick+.07*bsw+.24*tsFl)*exp(-r*r*(16.-4.*bsw-4.*tsKick)/(tsZs*tsZs))*(form>1.5?.5:1.);
   {
     // volumetric light beams from the hero, brightness by the four mid/high bands, turning slowly with the beat
     float NR=16.,ra=a/TAU*NR+uP5.w*.0625,ri=mod(floor(ra),NR),rf=fract(ra)-.5;
     float bs=dot(tsBand,max(1.-abs(3.*(1.-abs((ri+.5)/NR*2.-1.))-vec4(0,1,2,3)),0.));
     {float rw=abs(rf)*TAU/NR*r;   // v20: each beam is a crisp ray with a faint core of glow, not a fat wedge of haze
-     col+=mix(c1,c2,fract(ri*.37))*(smoothstep(px*1.6,0.,rw-px*.6)*.8+exp2(-rf*rf*26.)*.14)*smoothstep(.06,.4,r)*exp(-r*1.3)*(.06+.95*bs+.09*tsKick+.08*bsw)*hud;}
+     col+=mix(c1,c2,fract(ri*.37))*(smoothstep(px*1.6,0.,rw-px*(.6+5.*bs*bs))*.8+exp2(-rf*rf*26.)*.14)*smoothstep(.06,.4,r)*exp(-r*(1.3-.45*bs))*(.06+.95*bs+.09*tsKick+.08*bsw)*hud;}
     // guide ring at the spectrum ring's base (the finer concentric guides were cut for compile budget)
     col+=c1*.25*smoothstep(px*1.5,0.,abs(r-R0+.006))*hud;
     // spectrum ring: bold segmented bars, mirrored left/right, bass at the bottom; a loud bin reaches far out
     float sv3=clamp((sv-.1)*1.25,0.,1.),len=.012+.3*sv3*sv3,ta=abs(fract(ai*N)-.5)*TAU/N*r,seg=abs(fract((r-R0)/.021)-.5)*.021;
-    col+=mix(tsGrad(x*.5),vec3(1.),.25*smoothstep(R0,R0+len,r))*smoothstep(px*1.1,0.,ta-.0042*r/R0)*smoothstep(px,0.,seg-.0085)*smoothstep(px,0.,R0-r)*smoothstep(px,0.,r-R0-len)*(.35+1.5*sv3)*hud;
+    col+=mix(tsGrad(x*.5),vec3(1.),.25*smoothstep(R0,R0+len,r))*smoothstep(px*1.1,0.,ta-.0056*r/R0)*smoothstep(px,0.,seg-.0085)*smoothstep(px,0.,R0-r)*smoothstep(px,0.,r-R0-len)*(.35+1.5*sv3)*hud;
   }
   // ---- kick shockwaves: a crisp polygon front (the ring's symmetry) leaves the hero on every kick, with a soft wake
   // behind it, and lights whatever it passes (satellites, tsWv). Light only.
@@ -330,14 +377,14 @@ vec3 tsBg(vec2 p,float form,float R0,float sx,float hud){
     vec2 gq=scr()*46.*pow(tsZE,.12),gi=floor(gq),gf=fract(gq)-.5;
     vec2 dg=gf-(vec2(fract(gi.x*7.13+gi.y*3.71),fract(gi.x*3.71-gi.y*7.13))-.5)*.62;
     float gd=length(dg),tw=.55+.45*sin(uTime*(1.1+1.7*fract(gi.x*.37+gi.y*.73))+gi.x*.7+gi.y*1.3);
-    float cr0=smoothstep(.11,0.,min(abs(dg.x),abs(dg.y)))*smoothstep(.34,0.,gd)*step(.6,fract(gi.x*1.7+gi.y*.9));
-    col+=mix(tsK0,tsK2,fract(gi.x*.31+gi.y*.17))*(smoothstep(.17,0.,gd)*.85+cr0*1.1)*smoothstep(.05,.8,hgh)*tw*(.5+.5*hud)*1.4;
+    float cr0=smoothstep(.11,0.,min(abs(dg.x),abs(dg.y)))*smoothstep(.3+.25*hgh,0.,gd)*step(.6,fract(gi.x*1.7+gi.y*.9));
+    col+=mix(tsK0,tsK2,fract(gi.x*.31+gi.y*.17))*(smoothstep(.1+.12*hgh,0.,gd)*.85+cr0*1.1)*smoothstep(.05,.8,hgh)*tw*(.5+.5*hud)*1.4;
   }
   // ---- hat sparks: short radial dashes streaming out of the hero, lit only by the top end
   if(hgh>.02){
     float ag=(a/TAU+.5)*44.,ai2=floor(ag),rw=log(r+.05)*5.2-tsHp*.55+fract(ai2*.37)*9.,ri2=floor(rw),hs=h21(vec2(ai2,ri2)+3.1);
     float cd=abs(fract(ag)-.5-(hs-.5)*.55)*TAU/44.*r,ad=abs(fract(rw)-.5);
-    col+=mix(tsGrad(hs),vec3(1.),.35)*step(.68,hs)*smoothstep(px*1.3,px*.3,cd)*smoothstep(.34,.12,ad)*smoothstep(.1,.28,r)*(.1+3.3*hgh);
+    col+=mix(tsGrad(hs),vec3(1.),.35)*step(.68-.15*hgh,hs)*smoothstep(px*1.3,px*.3,cd)*smoothstep(.34,.12,ad)*smoothstep(.1,.28,r)*(.1+3.3*hgh);
   }
   return col;
 }
@@ -410,22 +457,23 @@ bool tsJob(int j,float form,out float ty,out vec4 an,out vec2 C,out float S,out 
     return true;
   }
   if(j==2){
-    // the colossal lattice (placed in tsPrep)
-    tsBK=0.;C=tsCC;ty=tsTD;tsFlip=2.;an=tsCan;S=2.5*(1.+.03*tsLo.x);lw=.0034;vr=1.;sp=.28;tsBeadN=12.;tsVRm=4.5;tsHzK=.45;T=tsCT;I=tsCI;
+    // the colossal lattice (placed in tsPrep); v26b it breathes with the sub, the mids and the upper mids
+    tsBK=0.;C=tsCC;ty=tsTD;tsFlip=2.;an=tsCan;S=2.5*(1.+.08*tsLo.x+.12*(tsBand.x+tsBand.y)+.13*(tsBand.z+tsBand.w));lw=.0034;vr=1.;sp=.28;tsBeadN=12.;tsVRm=4.5;tsHzK=.45;T=tsCT;I=tsCI;
     return true;
   }
   if(form<.5||form>2.5&&j>3){
     // NEST: shells born at the centre every two beats, growing outward, alternating polytope families.
     // FLY: the same endless zoom, but every shell is a lattice plane of polytopes (alternate cells counter-rotate, each
     // plane lit by its own band), so the camera flies through a honeycomb (branch-free)
-    float z=uP5.w*.5,fz=fract(z),id=floor(z)-float(j-3),fy=step(2.5,form);
-    S=.018*pow(2.1,float(j-3)+fz)*br;
+    float z=uP5.w*.5,fz=fract(z),id=floor(z)-float(j-3),fy=step(2.5,form),sbd=dot(tsBand,vec4(equal(vec4(mod(id,4.)),vec4(0.,1.,2.,3.))));
+    // v26 each shell swells a little with its own band (shape, not only light)
+    S=.018*pow(2.1,float(j-3)+fz)*br*(1.+.28*sbd);
     float m3=mod(id,3.),g=S*6.;ty=m3<.5&&fy<.5?tsTA:m3<1.5?tsTB:tsTC;
     vec2 cl=floor((tsP-tsH)/g+.5)*fy;C=tsH+cl*g;
     tsFlip=mod(cl.x+cl.y+id,2.);an=id*vec4(.7,.4,1.1,.3)+cl.xyxy*vec4(.7,.5,.3,.9);
-    lw=.0011+.006*S;T=id*.17;sp=.8;
-    I=(1.1+.4*tsKick)*(1.-fy*.0+(1.-fy)*(.75*dot(tsBand,vec4(equal(vec4(mod(id,4.)),vec4(0.,1.,2.,3.))))-.3))*smoothstep(mix(.025,.03,fy),mix(.08,.07,fy),S)*smoothstep(mix(.68,.7,fy),mix(.36,.3,fy),S)
-      *(1.+fy*(.6*dot(tsBand,vec4(equal(vec4(mod(id,4.)),vec4(0,1,2,3))))-.45))
+    lw=.0014+.007*S;T=id*.17;sp=.8;
+    I=(1.1+.4*tsKick)*(1.-fy*.0+(1.-fy)*(.75*sbd-.3))*smoothstep(mix(.025,.03,fy),mix(.08,.07,fy),S)*smoothstep(mix(.68,.7,fy),mix(.36,.3,fy),S)
+      *(1.+fy*(.6*sbd-.45))
       *mix(1.,smoothstep(.25,.45,length(C-tsH)/tsZs)*smoothstep(3.4,2.4,length(cl)),fy);
     vr=step(.06,S)*step(S,.5);tsHzK=.25*smoothstep(.6,.15,S);
     return S<mix(.68,.7,fy);
@@ -435,11 +483,11 @@ bool tsJob(int j,float form,out float ty,out vec4 an,out vec2 C,out float S,out 
   if(j>4)return false;
   float S0=.285*br*(1.-.06*bu)*tsZs,sd=tsTw>.5&&tsP.x<tsH.x?-1.:1.;
   C=tsH+vec2(sd*.42*tsTw,0.);tsMir=sd;
-  if(j==3){S=S0;lw=.0034;I=1.15+.35*tsKick;vr=1.;tsBK=1.;tsHzK=.5-.2*tsTw+.8*tsFl;tsKH=.9*max(uO1.x,uO1.y);}
+  if(j==3){S=S0;lw=.0042;I=1.15+.35*tsKick;vr=1.;tsBK=1.;tsHzK=.5-.2*tsTw+.8*tsFl;tsKH=.9*max(uO1.x,uO1.y);}
   else{
     // the inner shell is the mids' instrument: it swells and brightens with the mid bands
     float md=.5*(tsBand.x+tsBand.y);
-    ty=tsTB;tsFlip=1.;an=vec4(.5,1.,0.,2.);S=S0*(.3+.42*md);tsBK=1.;lw=.0024;I=(.5+.9*md)*(1.-uP3.w);T=.5;tsHzK=(.5-.3*tsTw)*(.6+.6*md);}
+    ty=tsTB;tsFlip=1.;an=vec4(.5,1.,0.,2.);S=S0*(.28+.58*md);tsBK=1.;lw=.0024;I=(.5+.9*md)*(1.-uP3.w);T=.5;tsHzK=(.5-.3*tsTw)*(.6+.6*md);}
   return true;
 }
 #if HD>=1
@@ -454,7 +502,7 @@ void tsJobX(int x,float form,out float ty,out vec4 an,out vec2 C,out float S,out
     float S0=.285*br*(1.-.06*uP3.z)*tsZs,sd=tsTw>.5&&tsP.x<tsH.x?-1.:1.,m3=mod(fx,3.);
     C=tsH+vec2(sd*.42*tsTw,0.);tsMir=sd;
     ty=m3<.5?tsTC:(m3<1.5?tsTB:tsTA);an=vec4(1.1,.4,2.,.7)*(fx+1.);
-    S=S0*(.62+.13*fx);T=.2+.17*fx;lw=.0009;I=.14*(.6+.8*tsBandOf(fx+2.))/(1.+.1*fx);
+    S=S0*(.62+.13*fx);T=.2+.17*fx;lw=.0009;I=.14*(.4+1.4*tsBandOf(fx+2.))/(1.+.1*fx);
     return;
   }
   float L=fx-nSh+1.,fc=.21*pow(min(tsZE,1.),-.6)*pow(.84,L),kz=pow(tsZE,.5+.06*L);
@@ -481,7 +529,7 @@ void realm(){
    tsBand=vec4(A.xyz,B.x);tsLo=vec4(B.w,A.w,B.yz);}
   tsBOn=vec4(uO1.z,uO1.w,uO2.x,uO2.y);
   // vertex sparks: the highs and air (envelopes) plus their onsets
-  tsSpk=clamp(.5*tsLo.z+1.1*max(uO2.z,uO2.w)+.6*tsLo.w+(.55+.45*uP3.z)*uHat,0.,1.3);
+  tsSpk=clamp(.5*tsLo.z+1.1*max(max(uO2.x,uO2.y),max(uO2.z,uO2.w))+.6*tsLo.w+(.55+.45*uP3.z)*uHat,0.,1.3);
   tsSrc=vec4(uM2[0],0.);tsSrc.w=sqrt(max(1.-dot(tsSrc.xyz,tsSrc.xyz),0.));tsDW=floor(uM2[2].x/32.)/1000.;
   vec4 g0=uP1,g1=vec4(uM1[0],uM1[1].x),g2=vec4(uM1[1].yz,uM1[2].xy);
   tsG=mat4(g0,g1,g2,vec4(-dot(g0.yzw,cross(g1.yzw,g2.yzw)),dot(g0.xzw,cross(g1.xzw,g2.xzw)),-dot(g0.xyw,cross(g1.xyw,g2.xyw)),dot(g0.xyz,cross(g1.xyz,g2.xyz))));
@@ -495,7 +543,7 @@ void realm(){
   {float th=tsUnf*1.5708,sm=tsUnf*tsUnf*(3.-2.*tsUnf);tsUA=vec4(sin(th),cos(th),-cos(2.*th),sin(2.*th));tsUsh=vec4(0,0,-.5,.5)*sm;tsUsc=1./(1.+.75*sm);}if(form<.5||form>2.5)tsTw=0.;
   tsZs=mix(1.,.6,tsTw)*(1.-.3*min(length(tsH),.5));
   // string amplitudes: bass/kick bow, mids ripple, highs shiver (fractions of the edge length)
-  tsAB=.035*clamp(.6*tsLo.x+.9*tsLo.y,0.,1.)+.075*tsBst/.2;tsAM=.018;tsAH=0.;tsAmp=.2*(tsAB+.5);
+  tsAB=.05*clamp(.6*tsLo.x+.9*tsLo.y,0.,1.)+.09*tsBst/.2;tsAM=.028;tsAH=.013*clamp(.55*uB2.z+.45*uO2.z,0.,1.);tsAmp=.2*(tsAB+.5);
   tsAcc=vec3(0.);tsPrep(form);
 #if HD>=1
   float xg=0.;int jx=0,nX=int(clamp(2.+1.5*uDetail,0.,20.));

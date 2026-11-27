@@ -1,14 +1,17 @@
-function solRng(seed){let x=Math.floor((seed%1)*2147483646)+1;return()=>{x=(x*16807)%2147483647;return(x-1)/2147483646;};}
-// curated six-colour palettes (sRGB hex), linearised once; every palette holds warm and cool accents
+function solRng(seed){const f=Number.isFinite(seed)?(((seed%1)+1)%1):.371;let x=Math.floor(f*2147483646)+1;return()=>{x=(x*16807)%2147483647;return(x-1)/2147483646;};}
+// curated six-colour palettes (sRGB hex), linearised once; every palette holds warm and cool accents. v21: each is ordered as
+// two hue arcs of three (the layouts paint their two colour worlds from the first three and the last three)
 const solPals=[
   ['ff2d95','ff8a00','ffe600','5fe000','19b8ff','8c4bff'], // candy shop
   ['ff3b1f','ff9a00','ffd400','ff4fa3','b8ff2e','00c2a8'], // tequila
-  ['00e0ff','00c48c','9cff3f','ff5fa2','ffd23f','6a5cff'], // lagoon
-  ['b14bff','ff3dcf','ff7a59','ffd447','3dd6ff','2bff88'], // grape soda
-  ['c6ff00','00ff9c','00c8ff','ff00c8','ffea00','ff5a00'], // acid
+  ['6a5cff','00e0ff','00c48c','9cff3f','ffd23f','ff5fa2'], // lagoon
+  ['b14bff','ff3dcf','ff7a59','ffd447','2bff88','3dd6ff'], // grape soda
+  ['c6ff00','00ff9c','00c8ff','ff00c8','ff5a00','ffea00'], // acid
   ['ff6f91','ff9671','ffc75f','f9f871','00c9a7','c493ff'], // sherbet
-  ['ff1744','ffea00','2979ff','00e676','ff9100','d500f9'], // primary pop
-  ['ff4e00','ff9e00','ffcf3f','e83f6f','9c2fff','2bd9c8']  // sunset 70
+  ['ff1744','ff9100','ffea00','00e676','2979ff','d500f9'], // primary pop
+  ['e83f6f','ff4e00','ff9e00','ffcf3f','2bd9c8','9c2fff'], // sunset 70
+  ['ff2a6d','ff9f1c','ffe135','2ec4b6','3a86ff','c77dff'], // mod pop 70
+  ['ff3864','ff7b00','ffd000','4cc9f0','4361ee','72efdd']  // yellow sub
 ].map(p=>p.map(hx=>[0,2,4].map(i=>{const v=parseInt(hx.substr(i,2),16)/255;return 1.12*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));})));
 // one composition: family (0 field, 1 tunnel, 2 parade, 3 spiral, 4 chorus line), variant seed, style seed, kaleidoscope fold (0 none, 1..4 -> 6..12 sectors)
 function solComp(r,fam,kf){return {fam,vs:r(),sty:r(),kf:kf||0};}
@@ -27,7 +30,7 @@ function solNext(c,newFam,isDrop){
   c.wm=wm;c.wmL=wm;c.wd=Math.floor(c.r()*8);c.wT0=Math.round(c.trv||0);c.wt=0;c.wB=wm===1?6:8;
   if(isDrop&&!kf&&!c.ev&&c.r()<.7)c.evQ=[8,9,10,13][Math.floor(c.r()*4)];
   let pid=Math.floor(c.r()*solPals.length);if(pid===c.pid)pid=(pid+1+Math.floor(c.r()*(solPals.length-1)))%solPals.length;
-  c.pid=pid;c.palT=isDrop?0:.35;
+  c.pid=pid;c.palT=isDrop?0:.35;c.nB=c.bars;
 }
 // unfold a kaleidoscope composition: the same field, unfolded, revealed by a slower hoop (no palette change)
 function solUnfold(c){c.A=c.wipe<1.6?c.B:c.A;c.B=Object.assign({},c.B,{kf:0});c.wipe=0;c.wipeSpd=.9;c.unf=-1;c.wm=0;}

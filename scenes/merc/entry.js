@@ -1,22 +1,34 @@
   {
-  key:'merc',name:'BOOMB0X',src:R_MERC,cost:1.1,cont:[],description:'kawaii sound-system wall: every band lights its own tiles like a giant level meter, a shockwave runs out on every kick, everyone hops on the snare, mouths sing the vocals',
+  key:'merc',name:'BOOMB0X',src:R_MERC,cost:1.1,cont:[],description:'old-school hip-hop cartoon sound-system wall of little music machines: every band lights its own tiles like a giant level meter, cones pump on the kick, LEDs fire on the hats, the machines do a trick on the drop',
   fb:{zoom:0,rot:0,decay:.04,warp:0,echo:0,droste:0,win:0,key:.6,live:.05},syms:[0,0,0,0,8,12,6,16],kalZoom:.7,
   auto:{kal:[0,8,12,6,16],kalCycle:true,kalZoom:.7,transitions:['portal','kaleido','vortex'],kind:'flat',fx:{bloom:.42,chroma:.22},notes:'unfolded is the hero view (stepping wall / marching parade / ring mandala round the woofer face / log-polar tunnel; zoomed out the tiles form a giant picture); 8 and 12 make ring mandalas of gear, 6 and 16 fine rosettes (the TUNNEL formation is best folded); 2/3 look lopsided, 4/5 grid-busy'},
   init:s=>{
     const r=boomRng(s[0]*.731+s[1]*.193+s[2]*.057+s[3]*.011+.0123);
     const fam=[0,1,2,0,1,2,3][Math.floor(s[1]*7)%7],A={fam,vs:r()*.98},pid=Math.floor(s[2]*boomNP)%boomNP;
     return {r,A,B:A,wipe:2,wspd:1,wty:0,bars:0,pd:0,k:0,b:[0,0,0,0,0,0,0,0],mo:0,build:0,brk:0,df:0,csN:0,ramp:-1,sn:0,
-      ev:0,evS:0,evD:8,evQ:0,ext:0,spin:0,lt:-1,pid,pal:boomPals[pid].map(c=>c.slice()),palT:1};
+      ev:0,evS:0,evD:8,evQ:0,trk:-1,tki:0,ext:0,spin:0,lt:-1,pid,pal:boomPals[pid].map(c=>c.slice()),palT:1};
   },
   frame(V,F,dt){
     const c=V.c,ez=(x,t,k)=>x+(t-x)*Math.min(1,dt*k);
     const ms=Math.min(1,Math.max(0,(typeof S!=='undefined'&&S.motionSmooth!=null)?S.motionSmooth:.5));
     // band envelopes drive geometry (woofers, needles, hops): attack ~70-120 ms, release ~270-400 ms
+    // (v27) and every band also jumps on its own onset (BANDS.on), so a hit in any range always moves its gear
     // (v13) the engine's band levels are auto-ranged against their own recent peak, so on a dense mix they sit near 1
     // all the time and nothing seemed to move. Each band now plays its dynamics: (level / peak)^3 plus its rise over the
     // last ~0.4 s, so the bass bounces on the kicks, the mids breathe with the chords, the highs pulse with the hats
-    const BB=BANDS,L=[0,1,2,3,4,5,6,7].map(i=>{const h=Math.max(BB.hi[i]||0,.15),r=(BB.fast[i]||0)/h;return Math.min(1,Math.max(0,r*r*r+1.2*((BB.fast[i]||0)-(BB.slow[i]||0))/h));}),ka=9*(1-.45*ms),kr=3.6*(1-.45*ms);
+    // (26 Nov) the level also reads the engine's BANDS.lv (the same level / peak, but after the Audio sensitivity dial; at the default dial the two
+    // are equal), so turning the dial up and the check's band runs reach it; turning it down leaves the 22 Nov behaviour
+    const BB=BANDS,L=[0,1,2,3,4,5,6,7].map(i=>{const h=Math.max(BB.hi[i]||0,.15),r=Math.min(1,Math.max(0,(BB.fast[i]||0)/h,BB.lv?(BB.lv[i]||0):0));return Math.min(1,Math.max(0,r*r*r+1.2*((BB.fast[i]||0)-(BB.slow[i]||0))/h,.8*(BB.on[i]||0)));}),ka=9*(1-.45*ms),kr=3.6*(1-.45*ms);
     for(let i=0;i<8;i++){const t=Math.min(1,L[i]||0);c.b[i]=t>c.b[i]?ez(c.b[i],t,ka):ez(c.b[i],t,kr);}
+    // (26 Nov) punches of their own for the bass and the mids: an instant attack on the band's onset, gone within the beat. The bass throws every
+    // machine out of the wall; the mids light the screens and step them on (c.ms counts mid onsets: playheads, reels and scopes jump one step)
+    { const bon=Math.max(BB.on[0]||0,BB.on[1]||0),mon=Math.max(BB.on[2]||0,BB.on[3]||0),d=Math.max(0,dt);
+      // the bass onsets are measured against their own recent peak (a sustained sub keeps them low on a dense mix), and only an onset of at
+      // least about a third of that peak throws
+      c.bpk=Math.max(bon,(c.bpk||.35)-d*.12,.3);
+      c.bp=Math.max((c.bp||0)*Math.exp(-d*6.5),Math.min(1,1.15*(bon/c.bpk-.33)/.67));
+      c.mp=Math.max((c.mp||0)*Math.exp(-d*5.5),Math.min(1,mon*1.15));
+      if(mon>.45&&!c.mArm){c.ms=((c.ms||0)+1)%16;c.mArm=1;} else if(mon<.2)c.mArm=0; }
     c.k=F.kick>c.k?ez(c.k,F.kick,ka):ez(c.k,F.kick,kr);
     c.build=ez(c.build,F.build,2.5);c.brk=ez(c.brk,F.breakdown||0,1.5);
     // singing: the lead range (mid / hi-mid) opens the mouths
@@ -40,6 +52,10 @@
     const drop=F.onDrop||F.drop>c.pd+.4;c.pd=F.drop;
     if(drop){boomNext(c,true,true);c.df=1;if(!c.ev&&c.r()<.6)c.evQ=[3,1,2][Math.floor(c.r()*3)];}
     if(c.ev&&(V.trav-c.evS)/c.evD>=1){c.ev=0;}
+    // (v27) THE TRICK: on a drop, a strong arrival or a new section every machine does a trick (spin, card flip, jump with a twist),
+    // running out from the centre as a wave; about 0.9 s, eased at both ends, so it starts and ends on the machine's rest pose
+    if((drop||(F.onImpact&&(F.impactStrength||0)>=.45)||F.onSection)&&!((c.trk??-1)>=0)){c.trk=0;c.tki=((c.tki||0)+1+Math.floor(c.r()*2))%3;}
+    if(c.trk>=0){c.trk+=dt*1.1;if(c.trk>=1)c.trk=-1;}
     if(!c.ev&&c.build>.55&&c.wipe>=2)boomStartEv(c,4,V.trav);
     if(!c.ev&&c.evQ&&c.wipe>=2){boomStartEv(c,c.evQ,V.trav);c.evQ=0;}
     if(F.onBar){c.bars++;
@@ -54,8 +70,10 @@
     const A=c.A,B=c.B,pl=c.pal,tr=V.trav%3840,evp=c.ev?Math.min(.999,Math.max(0,(V.trav-c.evS)/c.evD)):0;
     V.p1=[tr,c.ext,c.k,c.csN*4+Math.max(c.ramp,0)];
     V.p2=c.b.slice(0,4);V.p3=c.b.slice(4,8);
-    V.p4=[A.fam+A.vs,B.fam+B.vs,Math.min(c.wipe,1.9995)+4*c.wty+(c.wipe>=2?.0005:0),Math.min(c.mo,.999)+2*Math.floor(Math.min(c.hop,.99)*64)+256*Math.floor(Math.min(c.hte,.99)*64)];
-    V.p5=[Math.min(c.build,.999)+2*Math.min(479,Math.floor(c.kAge*240)),Math.min(Math.max(c.brk,0),.999)+2*Math.floor(c.sAge*120),Math.min(Math.max(c.df,0),.999)+2*Math.floor(c.grv*2048),c.ev?c.ev+evp:0];
+    V.p4=[A.fam+A.vs,B.fam+B.vs,Math.min(c.wipe,1.9995)+4*c.wty+(c.wipe>=2?.0005:0)+16*((c.trk>=0?Math.floor(Math.min(c.trk,.999)*255):0)+256*(c.tki||0)),Math.min(c.mo,.999)+2*Math.floor(Math.min(c.hop,.99)*64)+256*Math.floor(Math.min(c.hte,.99)*64)];
+    V.p5=[Math.min(c.build,.999)+2*Math.min(479,Math.floor(c.kAge*240))+1024*Math.floor(Math.min(c.bp||0,.999)*32),
+      Math.min(Math.max(c.brk,0),.999)+2*Math.min(255,Math.floor(c.sAge*120))+512*Math.floor(Math.min(c.mp||0,.999)*32),
+      Math.min(Math.max(c.df,0),.999)+2*Math.floor(c.grv*2048),(c.ev?c.ev+evp:0)+8*(c.ms||0)];
     V.m1=new Float32Array([...pl[0],...pl[1],...pl[2]]);
     V.m2=new Float32Array([...pl[3],...pl[4],...pl[5]]);
   }

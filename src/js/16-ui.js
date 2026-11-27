@@ -51,7 +51,7 @@ const CONTROLS = [
     ['chill', 'Chill', { dose: 0.7, speed: 0.7, warp: 0.4, trails: 0.5, colorSpeed: 0.4, chroma: 0.3, bloom: 0.7, switchBars: 64 }],
     ['trip', 'Trip', { dose: 1, speed: 1, warp: 0.55, trails: 0.6, colorSpeed: 0.6, chroma: 0.5, bloom: 0.8, switchBars: 32 }],
     ['insane', 'Insane', { dose: 1.8, speed: 1.5, warp: 1.2, trails: 0.85, colorSpeed: 1.5, chroma: 1, bloom: 1.15, switchBars: 16 }]] },
-  { key: 'symmetry', type: 'select', label: 'Kaleidoscope', tip: 'Fold the image. Auto uses the folds each scene looks best with (K)', options: [['auto', 'Auto'], ['0', 'Off'], ['2', 'Mirror'], ['3', '3-fold'], ['4', '4-fold'], ['5', '5-fold'], ['6', '6-fold'], ['8', '8-fold'], ['12', '12-fold'], ['16', '16-fold']] },
+  { key: 'symmetry', type: 'select', label: 'Kaleidoscope', tip: 'Fold the image. Auto uses the folds each scene looks best with (K)', options: [['auto', 'Auto'], ['0', 'Off'], ['1', 'Left–right mirror'], ['2', 'Four-way mirror'], ['3', '3-fold'], ['4', '4-fold'], ['5', '5-fold'], ['6', '6-fold'], ['8', '8-fold'], ['12', '12-fold'], ['16', '16-fold']] },
   { key: 'autoKal', type: 'seg', label: 'Auto folds', str: true, tip: 'How much the Auto Show folds scenes into kaleidoscopes', options: [['off', 'Off'], ['subtle', 'Some'], ['lots', 'Lots']] },
   { key: 'autopilot', type: 'toggle', label: 'Autopilot', tip: 'Move to the next scene on phrases and drops (A)' },
   { key: 'favMode', type: 'seg', label: 'Play', str: true, tip: 'Star scenes below (or press L) to play only your favourites', options: [['all', 'All'], ['favs', '★ Favs']] },
@@ -77,10 +77,10 @@ const CONTROLS = [
   { key: 'transition', type: 'select', label: 'Transition', tip: 'How one scene turns into the next', options: [['auto', 'Auto']].concat(TRANS) },
   { key: 'transTime', type: 'range', label: 'Blend time', min: 0.3, max: 3, step: 0.01, fmt: (v) => (+v).toFixed(2) + 'x', tip: 'Longer blends scenes for longer' },
   { sec: 'display', title: 'Display' },
-  { key: 'perf', type: 'preset', label: 'Quality', tip: 'Saver: battery and phones. Balanced: adaptive. Max: strong GPUs', options: [
-    ['saver', 'Saver', { quality: 'low', detail: 0.75 }], ['balanced', 'Balanced', { quality: 'auto', detail: 1 }], ['max', 'Max', { quality: 'high', detail: 1.5 }]] },
-  { key: 'quality', type: 'select', label: 'Resolution', tip: 'Only Auto adapts to the frame rate. Native and above also add real detail, and each step asks far more of the GPU. Changing tier rebuilds the scenes in the background', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Native'], ['cinema', 'Cinema 1.5x'], ['insane', 'Insane 2x'], ['extreme', 'Extreme 3x'], ['offline', 'Offline 4x']] },
-  { key: 'detail', type: 'range', label: 'Detail', min: 0.5, max: 16, step: 0.25, fmt: (v) => (+v).toFixed(2) + 'x', tip: 'Nested geometry and ray steps. 8-16x is for big GPUs or offline renders' },
+  { key: 'perf', type: 'preset', label: 'Quality', tip: MOBILE ? 'Saver: battery and phones. Balanced: adaptive. Max: strong GPUs' : 'Saver: battery. Balanced: adaptive. Max: full detail at your screen\'s resolution, stepping down only to stay smooth', options: [
+    ['saver', 'Saver', { quality: 'low', detail: 0.75 }], ['balanced', 'Balanced', { quality: 'auto', detail: 1 }], ['max', 'Max', { quality: MOBILE ? 'high' : 'max', detail: 1.5 }]] }, // ENGINE v26: max
+  { key: 'quality', type: 'select', label: 'Resolution', tip: 'Auto and Max adapt to the frame rate. Max, Native and above also add real detail; the fixed steps above Native ask far more of the GPU. Changing tier rebuilds the scenes in the background', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].concat(MOBILE ? [] : [['max', 'Max (adaptive native)']], [['ultra', 'Native'], ['cinema', 'Cinema 1.5x'], ['insane', 'Insane 2x'], ['extreme', 'Extreme 3x'], ['offline', 'Offline 4x']]) },
+  { key: 'detail', type: 'range', label: 'Detail', min: 0.5, max: 16, step: 0.25, fmt: (v) => (+v).toFixed(2) + 'x', tip: 'Surface ornament and geometry within the current tier. Native and higher unlock additional layers on desktop.' },
   { key: 'hud', type: 'toggle', label: 'Beat monitor', tip: 'Tempo, beat and spectrum (V)' },
   { type: 'status', label: 'Actual render size' }
 ];
@@ -222,7 +222,7 @@ function markAutoShow() {
   document.body.classList.toggle('auto-show', on);
 }
 AUTO.listeners.push(() => { markAutoShow(); Object.keys(autoTags).forEach(markAutoTag); });
-function refreshControls() { Object.keys(ctlRefs).forEach((k) => ctlRefs[k]()); markAutoShow();
+function refreshControls() { $('#liveFold').textContent = 'Kaleidoscope · ' + foldLabel(S.symmetry); Object.keys(ctlRefs).forEach((k) => ctlRefs[k]()); markAutoShow();
  rowVisibility();
 }
 // rows that only apply in one state stay out of the way otherwise (v21: also at start-up, and the Folds amount)
@@ -239,13 +239,13 @@ document.querySelectorAll('[data-autoshow]').forEach((b) => b.addEventListener('
 $('#autoAllBack').addEventListener('click', () => { setAutoShow(true, true); refreshControls(); toast('Every setting is back in the Auto Show'); });
 function onSetting(k) {
   if(k==='sceneDuration'||k==='switchBars'){D.realmTime=0;D.realmBars=0;refreshControls();}
-  if(k==='cameraMode'){AUTOZ.dur=0;AUTOZ.q.length=0;AUTOZ.armed=null;AUTOZ.kind='';PTR.zoomT=PTR.zoom;ZOOMS.v=0;AUTOZ.key=null;AUTOZ.userT=-1e9;}
+  if(k==='cameraMode'){AUTOZ.dur=0;AUTOZ.q.length=0;AUTOZ.armed=null;AUTOZ.kind='';PTR.zoomT=PTR.zoom;ZOOMS.v=0;AUTOZ.key=null;AUTOZ.visit=null;AUTOZ.userT=-1e9;}
   if(k==='symmetry'&&S.symmetry==='auto'){setAutoManual('symmetry',false);}
   if(k==='symmetry'){if(D.cur&&!D.nxt)D.cur.kal=autoKalPlan(D.cur);}
 
   if (k === 'quality' || k === 'detail') renderSettingsChosen = true;
   if (k === 'hud') $('#hud').hidden = !S.hud;
-  if (k === 'quality') { Q.realmScale = REALMS.map(() => null); Q.lastScale = AUTO_START; Q.lastRi = -1; Q.capDt = 0; Q.probe = null; Q.failedRequest = null; }
+  if (k === 'quality') { Q.realmScale = REALMS.map(() => null); Q.lastScale = MOBILE ? MOBILE_START_BUDGET : AUTO_START; Q.lastRi = Q.sampleRi = -1; Q.failedRequest = null; }
   if (k === 'palette' && S.palette === 'auto') nextPalette(2);
   if (k === 'favMode' && D.cur) { D.bag = []; refillRealmBag(D.cur.ri); D.upcoming = null; } // the new playlist starts now
   if (k === 'autoKal' && D.cur && !D.nxt) D.cur.kal = autoKalPlan(D.cur);
@@ -257,7 +257,11 @@ const PLAY_SVG = '<path d="M8 5v14l11-7z"/>', PAUSE_SVG = '<path d="M7 5h4v14H7z
 function fmtTime(s) { if (!isFinite(s) || s < 0) s = 0; const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
 function updateTransport() {
   const mode = AU.mode;
-  document.querySelectorAll('.src').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.src === mode || (b.dataset.src === 'file' && mode === 'file'))));
+  const picker = $('#sourcePicker');
+  picker.options[0].textContent = ({file:'Files',mic:'Mic',tab:'PC audio',visual:'Silent'})[mode] || 'Source'; picker.value = '';
+  const currentSource = Array.from(picker.options).find((option) => option.value === mode);
+  picker.querySelector('[data-current]')?.removeAttribute('data-current');
+  if (currentSource) currentSource.dataset.current = '';
   const icon = $('#playIcon');
   const multi = mode === 'file' && AU.list.length > 1;
   $prev.disabled = !multi; $next.disabled = !multi;
@@ -270,37 +274,59 @@ function updateTransport() {
     $play.disabled = false;
     icon.innerHTML = AU.pl.paused ? PLAY_SVG : PAUSE_SVG;
     $play.setAttribute('aria-label', AU.pl.paused ? 'Play' : 'Pause');
-  } else if (mode === 'demo') {
-    $('#trackName').textContent = 'Hyperspace Rite (generative demo)';
-    $('#srcLabel').textContent = '128 BPM · A minor';
-    $play.disabled = false; icon.innerHTML = PAUSE_SVG; $play.setAttribute('aria-label', 'Stop demo'); $('#tDur').textContent = 'loop';
-  } else if (mode === 'visual') { // MOBILE: silent visual demo
-    $('#trackName').textContent = 'Silent visual demo';
-    $('#srcLabel').textContent = '140 BPM · no sound';
-    $play.disabled = false; icon.innerHTML = STOP_SVG; $play.setAttribute('aria-label', 'Stop the silent demo'); $('#tDur').textContent = 'loop';
+  } else if (mode === 'visual') { // silent mode: no sound, a built-in beat drives the picture
+    $('#trackName').textContent = AU.list.length ? 'Silent mode' : 'Silent mode · no music yet';
+    $('#srcLabel').textContent = 'no sound';
+    $play.disabled = false; icon.innerHTML = STOP_SVG; $play.setAttribute('aria-label', 'Stop silent mode'); $('#tDur').textContent = 'loop';
   } else if (mode === 'mic' || mode === 'tab') {
     $('#trackName').textContent = mode === 'mic' ? 'Microphone input' : 'Shared audio' + (AU.captureLabel ? ': ' + AU.captureLabel : '');
     $('#srcLabel').textContent = 'Live';
     $play.disabled = false; icon.innerHTML = STOP_SVG; $play.setAttribute('aria-label', 'Stop listening');
   } else {
-    $('#trackName').textContent = AU.list.length ? 'Paused' : 'Pick a source to begin';
-    $('#srcLabel').textContent = 'Drop audio files anywhere';
+    const n = AU.list.length;
+    $('#trackName').textContent = n ? 'Your music · ' + n + (n > 1 ? ' songs' : ' song') : 'No music yet';
+    $('#srcLabel').textContent = n ? 'press play' : 'Drop audio files anywhere';
     $play.disabled = false; icon.innerHTML = PLAY_SVG; $play.setAttribute('aria-label', 'Play');
     $('#tCur').textContent = '0:00'; $('#tDur').textContent = '0:00';
   }
-  renderQueue();
+  $('#trackName').title = $('#trackName').textContent;
+  // no music yet: a small invitation in the dock (it fades with the rest of the interface while the show runs)
+  const invite = !AU.list.length && (mode === 'visual' || mode === 'none');
+  $('#srcInvite').hidden = !invite; $('#srcLabel').hidden = invite;
+  renderQueue(); renderSplashMusic();
+}
+// the line under "enter": what pressing it will do
+function renderSplashMusic() {
+  const el = $('#spMusic'); if (!el) return;
+  const n = AU.list.length;
+  el.textContent = SAVED_MUSIC.state === 'loading' ? '' : n ? 'plays your ' + (n > 1 ? n + ' songs' : 'song') : 'no music yet · opens in silent mode';
+}
+// "enter" (and Space on the enter screen): his music if there is any, else the bundled song if one is ever added, else
+// the picture in silent mode with an invitation to add music. The click itself unlocks sound (AU.init inside it).
+function enterShow() {
+  AU.init();
+  Promise.resolve(SAVED_MUSIC.ready).then(() => startWhenReady(() => {
+    hideSplash();
+    if (AU.mode !== 'none') return; // something already started (a drop, the mic)
+    if (AU.list.length) { AU.playIndex(S.plShuffle && AU.list.length > 1 ? Math.floor(Math.random() * AU.list.length) : 0, true); return; }
+    const song = bundledSong();
+    if (song) AU.addFiles([song], { keep: false }); else startSilent(true);
+  }));
+}
+function startSilent(invite) {
+  AU.startVisual();
+  if (invite) toast('Silent mode: the picture follows a built-in beat. Add your music any time: drop songs here, or use the buttons below. They stay for next time.', 7000);
 }
 function togglePlay() {
   if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume();
   const m = AU.mode;
   if (m === 'file') { if (AU.pl.paused) AU.pl.play().catch(() => {}); else AU.pl.pause(); }
-  else if (m === 'demo' || m === 'mic' || m === 'tab' || m === 'visual') { AU.stopAll(); updateTransport(); }
+  else if (m === 'mic' || m === 'tab' || m === 'visual') { AU.stopAll(); updateTransport(); }
   else if (AU.list.length) AU.playIndex(AU.idx < 0 ? 0 : AU.idx);
-  else { AU.startDemo(); }
+  else startSilent(false);
 }
 function chooseSource(src) {
-  if (src === 'demo') { if (AU.mode === 'demo') { AU.stopAll(); updateTransport(); } else AU.startDemo(); }
-  else if (src === 'visual') { if (AU.mode === 'visual') { AU.stopAll(); updateTransport(); } else AU.startVisual(); } // MOBILE
+  if (src === 'visual') { if (AU.mode === 'visual') { AU.stopAll(); updateTransport(); } else AU.startVisual(); }
   else if (src === 'file') $('#fileInput').click();
   else AU.startCapture(src);
 }
@@ -310,7 +336,6 @@ $next.addEventListener('click', () => AU.nextTrack(1));
 $seek.addEventListener('input', () => { if (AU.mode === 'file' && isFinite(AU.pl.duration)) AU.pl.currentTime = $seek.value / 1000 * AU.pl.duration; });
 $('#volume').value = S.volume; setFill($('#volume'));
 $('#volume').addEventListener('input', (e) => { S.volume = +e.target.value; setFill(e.target); if (AU.out) AU.out.gain.value = S.volume; saveSettings(); });
-document.querySelectorAll('.src').forEach((b) => b.addEventListener('click', () => chooseSource(b.dataset.src)));
 /* v21 music queue view (controls panel, Music). The list is rebuilt only when the queue itself changes (AU.rev). */
 const ICON = {
   add: '<path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/>',
@@ -331,14 +356,29 @@ function buildQueueTools() {
   const count = document.createElement('span'); count.id = 'plCount'; count.className = 'pl-count'; tools.appendChild(count);
   mk('plShuffle', 'shuffle', 'Shuffle', () => { S.plShuffle = !S.plShuffle; AU.bag = null; saveSettings(); renderQueue(true); });
   mk('plRepeat', 'repeat', 'Repeat', () => { S.plRepeat = { all: 'one', one: 'off', off: 'all' }[S.plRepeat] || 'all'; saveSettings(); renderQueue(true); });
-  mk('plClear', 'clear', 'Clear the queue', () => AU.clearList());
+  const clr = mk('plClear', 'clear', 'Remove every song (also from this browser)', () => {
+    if (clr.dataset.armed) { delete clr.dataset.armed; clearTimeout(PL.armT); AU.clearList(); toast('Your music list is empty.'); return; }
+    clr.dataset.armed = '1'; PL.armT = setTimeout(() => { delete clr.dataset.armed; }, 4000);
+    toast('Press the bin again to remove all ' + AU.list.length + (AU.list.length > 1 ? ' songs' : ' song') + ', also from this browser.', 4000);
+  });
   mk('plFolder', 'folder', 'Add a folder of music', () => $('#folderInput').click(), 'desktop-only');
   mk('plAdd', 'add', 'Add music files', () => $('#fileInput').click());
   h.appendChild(tools);
   $('#plList').addEventListener('click', (e) => {
-    const li = e.target.closest('li'); if (!li) return; const i = Number(li.dataset.i);
-    if (e.target.closest('.pl-x')) AU.removeAt(i); else if (!(AU.mode === 'file' && i === AU.idx)) AU.playIndex(i, true);
+    const li = e.target.closest('li'); if (!li) return; const i = Number(li.dataset.i), mv = e.target.closest('.pl-mv');
+    if (e.target.closest('.pl-x')) AU.removeAt(i);
+    else if (mv) { const to = clamp(i + Number(mv.dataset.d), 0, AU.list.length - 1); AU.moveTrack(i, to); const f = $('#plList').children[to]; const b = f && f.querySelector('.pl-mv[data-d="' + mv.dataset.d + '"]:not(:disabled)'); if (b) b.focus(); }
+    else if (!(AU.mode === 'file' && i === AU.idx)) AU.playIndex(i, true);
   });
+  // drag a song to another place in the list (the arrows do the same from the keyboard or a phone)
+  const ol = $('#plList'); let from = -1;
+  const mark = (li, after) => { ol.querySelectorAll('.drop-before,.drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after')); if (li) li.classList.add(after ? 'drop-after' : 'drop-before'); };
+  ol.addEventListener('dragstart', (e) => { const li = e.target.closest && e.target.closest('li'); if (!li) return; from = Number(li.dataset.i); li.classList.add('dragging'); try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', li.textContent); } catch (x) { /* fine */ } });
+  ol.addEventListener('dragover', (e) => { if (from < 0) return; const li = e.target.closest('li'); if (!li) return; e.preventDefault(); const r = li.getBoundingClientRect(); mark(li, e.clientY > r.top + r.height / 2); });
+  ol.addEventListener('drop', (e) => { if (from < 0) return; e.preventDefault(); e.stopPropagation(); const li = e.target.closest('li'); mark(null); if (!li) return;
+    const r = li.getBoundingClientRect(); let to = Number(li.dataset.i) + (e.clientY > r.top + r.height / 2 ? 1 : 0); if (to > from) to--; const f = from; from = -1; AU.moveTrack(f, to); });
+  ol.addEventListener('dragend', () => { from = -1; mark(null); ol.querySelectorAll('.dragging').forEach((x) => x.classList.remove('dragging')); });
+  $('#srcInvite').addEventListener('click', (e) => { const b = e.target.closest('[data-src]'); if (b) chooseSource(b.dataset.src); });
   // the scene filter (all / starred) sits beside the Scenes title
   const fav = $('#ctl-favMode'), favRow = document.querySelector('[data-key="favMode"]'), sh = document.querySelector('#grp-realms h3');
   if (fav && favRow && sh) { const w = document.createElement('span'); w.className = 'h-tools'; fav.title = favRow.title; w.appendChild(fav); sh.appendChild(w); favRow.hidden = true; }
@@ -349,11 +389,14 @@ function renderQueue(force) {
   if (PL.rev !== AU.rev) {
     PL.rev = AU.rev; PL.cur = -2; ol.textContent = '';
     const frag = document.createDocumentFragment();
-    list.forEach((t, i) => { const li = document.createElement('li'); li.dataset.i = i; const b = document.createElement('button'); b.type = 'button'; b.className = 'pl-t'; b.textContent = t.name; b.title = t.name;
-      const x = document.createElement('button'); x.type = 'button'; x.className = 'pl-x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + t.name); li.append(b, x); frag.appendChild(li); });
+    list.forEach((t, i) => { const li = document.createElement('li'); li.dataset.i = i; li.draggable = list.length > 1; const b = document.createElement('button'); b.type = 'button'; b.className = 'pl-t'; b.textContent = t.name; b.title = t.name + (t.saved ? '' : ' (plays for this visit only)');
+      const mv = (d, label) => { const m = document.createElement('button'); m.type = 'button'; m.className = 'pl-mv'; m.dataset.d = d; m.textContent = d < 0 ? '▲' : '▼'; m.setAttribute('aria-label', label + ' ' + t.name); m.title = label; m.disabled = d < 0 ? i === 0 : i === list.length - 1; return m; };
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'pl-x'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + t.name); x.title = 'Remove (also from this browser)';
+      if (list.length > 1) li.append(b, mv(-1, 'Move up'), mv(1, 'Move down'), x); else li.append(b, x); frag.appendChild(li); });
     ol.appendChild(frag);
     $('#plEmpty').hidden = list.length > 0; $('#plCount').textContent = list.length ? String(list.length) : ''; $('#plClear').hidden = !list.length;
   }
+  renderMusicStore();
   if (PL.cur !== cur) {
     PL.cur = cur; const old = ol.querySelector('li.now'); if (old) old.classList.remove('now');
     const li = cur >= 0 ? ol.children[cur] : null; if (li) { li.classList.add('now'); if ($panel.classList.contains('open')) li.scrollIntoView({ block: 'nearest' }); }
@@ -362,6 +405,8 @@ function renderQueue(force) {
   sb.setAttribute('aria-pressed', String(!!S.plShuffle));
   rb.setAttribute('aria-pressed', String(S.plRepeat !== 'off')); rb.dataset.mode = S.plRepeat; rb.title = S.plRepeat === 'one' ? 'Repeat: this track' : S.plRepeat === 'off' ? 'Repeat: off (stop after the last track)' : 'Repeat: the whole queue'; rb.setAttribute('aria-label', rb.title);
 }
+// the songs kept from earlier visits join the list before anything plays (a slow or stuck storage never holds "enter" up long)
+SAVED_MUSIC.ready = Promise.race([SAVED_MUSIC.restore(), new Promise((r) => setTimeout(r, 3000))]);
 // the files of a drop, with dropped folders walked (their own order is kept through the path)
 function gatherDrop(dt) {
   const entries = Array.from(dt.items || []).map((it) => (it.kind === 'file' && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null)).filter(Boolean);
@@ -533,13 +578,12 @@ document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('cli
   const k = b.dataset.start;
   if (k === 'file') { $('#fileInput').click(); AU.init(); return; }
   AU.init();
-  if (k === 'visual') { startWhenReady(() => { hideSplash(); AU.startVisual(); }); return; } // MOBILE: silent demo
-  // Display/tab capture requires the original user gesture; the demo can wait for the picture.
-  if (k !== 'demo') {
-    const ready=AU.startCapture(k); // begin the permission request within this click
-    // MOBILE: a refused/blocked mic still opens the visuals, driven by the silent demo (the toast says why)
-    ready.then(ok=>{if(ok)startWhenReady(hideSplash);else if(MOBILE)startWhenReady(()=>{hideSplash();if(AU.mode==='none')AU.startVisual();});});
-  } else startWhenReady(() => { hideSplash();chooseSource(k); });
+  if (k === 'enter') { enterShow(); return; }
+  if (k === 'visual') { startWhenReady(() => { hideSplash(); AU.startVisual(); }); return; } // MOBILE: silent mode
+  // Display/tab capture requires the original user gesture, so the permission request begins within this click.
+  const ready=AU.startCapture(k);
+  // MOBILE: a refused/blocked mic still opens the visuals, in silent mode (the toast says why)
+  ready.then(ok=>{if(ok)startWhenReady(hideSplash);else if(MOBILE)startWhenReady(()=>{hideSplash();if(AU.mode==='none')AU.startVisual();});});
 }));
 function startWhenReady(start) { if(glReady)start(); else { pendingStart=start; prepareVisualizer(); } }
 function addRenderRestore() { if (hadHeavySettings) {
@@ -587,7 +631,7 @@ function uiTick(dt) {
   if (frameCount % 15 === 0) {
     const info = $('#renderInfo'), eff = effectiveDetail(), ready = REALMS.filter((R) => R.ready).length;
     if (info) info.textContent = RW + ' × ' + RH + ' scene' + (RW < W ? ' (sharpened upscale to ' + W + ' × ' + H + ')' : '') + ' · ' + baseDetail().toFixed(2) + 'x detail'
-      + (eff < baseDetail() - 0.005 ? ' (running ' + eff.toFixed(2) + 'x to keep the frame rate)' : '') + ' · ' + (E.quality === 'auto' && !OFF.on ? 'adaptive' : 'fixed')
+      + (eff < baseDetail() - 0.005 ? ' (running ' + eff.toFixed(2) + 'x to keep the frame rate)' : '') + ' · ' + (E.quality === 'max' && !OFF.on && !MOBILE ? 'Max: adaptive, HD ' + ((D.cur && D.cur.R.hd) || 0) + (GT.on ? ', GPU ' + (MXQ.log.length ? MXQ.log[MXQ.log.length - 1][4] : '-') + ' ms' : '') : E.quality === 'auto' && !OFF.on ? 'adaptive' : 'fixed') // ENGINE v26
       + (GPU_TEST.text ? ' · GPU colour self-test: ' + GPU_TEST.text : '') // ADRENO FIX
       + (Q.limit ? ' · ' + Q.limit : '') + (Q.error ? ' · ' + Q.error : '') + (ready < REALMS.length && !realmsSettled() ? ' · preparing scenes ' + ready + ' / ' + REALMS.length : '');
     markRealmStates();
@@ -600,7 +644,7 @@ function uiTick(dt) {
   document.body.classList.toggle('calm', calm);
   if (AU.mode === 'file' && AU.pl && isFinite(AU.pl.duration)) {
     if (frameCount % 10 === 0) { $('#tCur').textContent = fmtTime(AU.pl.currentTime); $('#tDur').textContent = fmtTime(AU.pl.duration); if (document.activeElement !== $seek) { $seek.value = Math.round(AU.pl.currentTime / AU.pl.duration * 1000); setFill($seek); } }
-  } else if (AU.mode === 'demo' && frameCount % 10 === 0) { $('#tCur').textContent = fmtTime(AU.demo ? AU.demo.position : 0); }
+  }
   if (S.hud && frameCount % 2 === 0) drawHud();
   if (frameCount % 30 === 0) $('#bpmTag').textContent = (F.bpm && F.conf > 0.25 && !F.silent) ? Math.round(F.bpm) + ' BPM' : '';
 }

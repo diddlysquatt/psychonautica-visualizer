@@ -20,8 +20,6 @@
 
 //@scene glsl spiro
 
-//@scene glsl velvet
-
 //@scene glsl optik
 
 //@scene glsl hypr

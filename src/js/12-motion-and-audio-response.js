@@ -151,7 +151,7 @@ function realmFrame(V, dt) {
    The Auto Show holds the four-way mirror (2) square to the screen; every other fold turns with the music as before. */
 const FOLD = { visit: null, cur: 0, from: 0, t: 1, dur: 1, glide: false, n0: 0, dRot: 0 };
 const foldAuto = () => E.symmetry === 'auto';
-function foldOf(V) { const s = effectiveSym(V); return foldAuto() ? (V.kal && V.kal.fold === 1 && s === 0 ? 1 : s) : s === 1 ? 0 : s; } // the plain mirror is the director's alone
+function foldOf(V) { const s = effectiveSym(V); return foldAuto() ? (V.kal && V.kal.fold === 1 && s === 0 ? 1 : s) : Number(E.symmetry) || 0; }
 function foldRot(s) { return s === 2 && foldAuto() ? Math.PI / 2 : D.symRot; }
 const wrapPi = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 function foldNow() { // [fold count to draw, its rotation]

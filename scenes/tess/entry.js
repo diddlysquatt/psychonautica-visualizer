@@ -1,15 +1,15 @@
 {
   key:'tess',name:'TESS4',src:R_TESS,cost:2.0,cont:['dW','hueN'],description:'neon four-dimensional wireframes',kalZoom:.7,
-  fb:{zoom:0,rot:0,decay:.28,warp:0,echo:.06,droste:0,win:0,key:.12,live:.2},syms:[0,0,0,6,6,8,8,12,16,5,4,3],
-  auto:{kal:[6,8,0,12,5,4,16],kalCycle:true,kalZoom:.7,tier:2,kind:'3d',bars:32,transitions:['kaleido','vortex'],fx:{warp:.3},notes:'v12 re-checked (v12/b0_kal, 3 seeds x 2 times): every fold 3-16 is a full neon mandala; 6/8/12 best, 5/4/16 good, 3 fine; 2 lopsided; unfolded shows the 4D motion best'},
+  fb:{zoom:0,rot:0,decay:.2,warp:0,echo:.03,droste:0,win:0,key:.12,live:.2},syms:[0,0,0,6,6,8,8,12,16,5,4,3],
+  auto:{kal:[6,8,0,12,5,4,16],kalCycle:true,kalZoom:.7,tier:2,kind:'3d',bars:32,transitions:['kaleido','vortex'],fx:{warp:.3,trails:.3,bloom:.5,chroma:.14},notes:'v12 re-checked (v12/b0_kal, 3 seeds x 2 times): every fold 3-16 is a full neon mandala; 6/8/12 best, 5/4/16 good, 3 fine; 2 lopsided; unfolded shows the 4D motion best'},
   // formations: 0 NEST, 1 CORE, 2 GRID, 3 FLY (honeycomb fly-through)
   init:(s)=>{
     const h=(k)=>{const x=Math.sin((s[0]*12.9898+s[1]*78.233+s[2]*37.719+s[3]*4.581+k*1.618)*43758.5453);return x-Math.floor(x);};
     const pal=tessPalW[Math.floor(s[2]*tessPalW.length)%tessPalW.length];
     const M=[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];for(let i=0;i<6;i++)tessGivens(M,i,h(30+i)*6.283);
-    const mode=Math.floor(h(4)*tessModes.length)%tessModes.length;
+    const mode=Math.floor(h(4)*9)%9;   // a visit opens on one of the nine original choreographies and sets; the v26 additions come up on changes
     return {
-      form:[0,1,1,2,3,1,0,3][Math.floor(s[0]*8)%8],set:tessSets[Math.floor(s[1]*tessSets.length)%tessSets.length],pal,palB:pal,pm:1,
+      form:[0,1,1,2,3,1,0,3][Math.floor(s[0]*8)%8],set:tessSets[Math.floor(s[1]*19)%19],pal,palB:pal,pm:1,
       dW:1.75+s[3]*.6,hueN:(h(1)-.5)*.5,ringN:[5,6,6,8][Math.floor(h(2)*4)],layout:h(3)<.5?0:1,
       M,mode,sg:[0,1,2,3,4,5].map(i=>h(5+i)<.3?-1:1),rs:.85+.35*h(11),rt:tessModes[mode].r.slice(),kp:[0,0],kn:0,oc:0,
       colT:[0,2,1,7,0,2,8][Math.floor(h(12)*7)%7],
@@ -61,13 +61,13 @@
     if(++c.oc>=30){c.oc=0;tessOrtho(c.M);}
     c.ke*=Math.exp(-dt*7);
     // snare: a flash front sweeps across the 4D body from a random direction
-    if(F.onHit){c.snT=-.15;c.fl=1;const v=[rand()-.5,rand()-.5,rand()-.5,rand()-.5],l=Math.hypot(...v)||1,sg=v[3]<0?-1:1;c.src=v.map(x=>sg*x/l);}
+    if(F.onHit){c.snT=-.15;c.fl=1;c.kB=Math.max(c.kB||0,.38);const v=[rand()-.5,rand()-.5,rand()-.5,rand()-.5],l=Math.hypot(...v)||1,sg=v[3]<0?-1:1;c.src=v.map(x=>sg*x/l);}
     c.snT=Math.min(c.snT+dt*bps*2.4,9);c.fl*=Math.exp(-dt*3.2);
     c.hp=(c.hp+dTr*2)%1000;
     // bass breathes the 4D perspective (a nearer 4D eye swells the inner cell through the outer one), spring-smoothed
-    {const tg=c.dW*(1-.22*c.bE*(1-.5*calm)),w=7,v=c.dWv||0,x=(c.dWe??c.dW)-tg;
+    {const tg=c.dW*(1-.28*c.bE*(1-.5*calm)),w=7,v=c.dWv||0,x=(c.dWe??c.dW)-tg;
       const e=Math.exp(-w*dt),j=v+w*x;c.dWe=tg+(x+j*dt)*e;c.dWv=(v-w*j*dt)*e;}
-    c.br=ease(c.br,1+.16*(.55*c.sx[0]+.45*c.sx[1])-.06*c.bu,dt,.1);
+    c.br=ease(c.br,1+.22*(.55*c.sx[0]+.45*c.sx[1])-.06*c.bu,dt,.1);
     // v18 kick body: each kick loads an envelope (140 ms decay, 200+ ms settled through the spring) that a critically damped spring follows (attack ~80 ms),
     // so the whole polytope pumps and its edges burst apart on the beat and settle smoothly; exact step, stable at any dt
     if(F.onKick)c.kB=Math.max(c.kB||0,.55+.45*Math.min(1,F.kick||1));c.kB=(c.kB||0)*Math.exp(-dt/.14);
@@ -80,6 +80,15 @@
     // drop: explode (half the time into a cloud of vertex sparks), swap formation, polytopes, palette and rotation planes
     // at the peak, re-assemble with a whip of rotation
     if(F.onDrop||c.dbg){c.dbg=0;c.exT=0;c.exAmp=1;c.pend='drop';c.cloud=rand()<.5?1:0;c.vista=0;}
+    // v26 the engine's dependable cues (any genre): an arrival of drop strength (onImpact >= .6) is a drop; a strong one
+    // (.45 .. .6) bursts the body and re-forms it with new polytopes; a lighter one is a punch (a rotation whip, a body
+    // pump and a shockwave). A new section turns the palette and the choreography (never more often than every 6 s).
+    const imp=F.onImpact?Math.max(.05,F.impactStrength||0):0;
+    if(imp>=.6&&!F.onDrop&&c.exT>.9){c.exT=0;c.exAmp=1;c.pend='drop';c.cloud=rand()<.5?1:0;c.vista=0;}
+    else if(imp>=.45&&c.exT>1.5){c.exT=0;c.exAmp=.6;c.pend='phrase';c.cloud=rand()<.3?1:0;}
+    else if(imp>0){c.kp[c.kn++%2]+=.45;c.kB=Math.max(c.kB||0,1);if(c.sk)c.sk[c.skn++%2]=0;}
+    c.secT=(c.secT===undefined?99:c.secT)+dt;
+    if(F.onSection&&imp<.45&&c.secT>6){c.secT=0;pickPal();if(rand()<.6)newMode();c.ringN=[5,6,6,8][Math.floor(rand()*4)];}
     // phrases (16 beats travelled, robust without bar detection): new rotation planes most phrases; every 8 bars a
     // polytope swap (every 16 bars a formation change); on the in-between phrases a rare event: the view pulls back to
     // reveal the colossal lattice, a half-turn whip through the w axis turns every polytope inside out, or the bodies
@@ -140,7 +149,7 @@
     c.hE=ease(c.hE||0,Math.min(1,(F.hat||0)*1.2),dt,(F.hat||0)>(c.hE||0)?.1:.55);
     V.p1=[G[0],G[1],G[2],G[3]];
     V.p2=[ss+65536*Math.round(clamp(c.hE,0,1)*63),c.form,c.hx,c.hy];
-    V.p3=[c.br*(1+.62*clamp(c.kS||0,0,1.2)),ex,c.bu,c.form===0?0:c.unf];
+    V.p3=[c.br*(1+.72*clamp(c.kS||0,0,1.2)),ex,c.bu,c.form===0?0:c.unf];
     V.p4=[c.snT,c.fl,c.hp,Math.floor(Math.min(c.ke,1)*999)+1000*(c.kf||0)+Math.min(shr,.999)];
     const gh=typeof D!=='undefined'&&Number.isFinite(D.hue)?(D.hue+((F.cent||.45)-.45)*.35)%1000:0,hr=c.hueN+.35*Math.sin(gh*TAU);
     const pc=(k)=>tessCol(c.pal,c.palB,c.pm,k,hr);

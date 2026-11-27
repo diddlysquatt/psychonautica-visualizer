@@ -5,9 +5,16 @@
 const KLNN_R = 0.42;
 function klnnChoose(w, d) {
   w.run++;
-  // while the great hall is open the walker keeps to its nave (the hall is carved along x), leaving a shaft at once
-  if (w.noDive) return d[1] === 0 ? d : [w.hd, 0, 0];
-  if (d[1] === 0) { if (w.run >= 2 && rand() < 0.45) { w.run = 0; return [0, -1, 0]; } return d; }
+  // while the great hall is open (or the camera is rising) the walker keeps to its nave, leaving a shaft at once
+  if (w.noDive) { w.force = 0; return d[1] === 0 ? d : [w.hd, 0, 0]; }
+  if (d[1] === 0) {
+    // v28: the director can ask for a shaft at the next junction (w.force: -1 plunge, 1 climb); otherwise a shaft now and then,
+    // mostly down as before and sometimes up (a climb through the vaults)
+    if (w.force || (w.run >= 2 && rand() < 0.4)) {
+      const v = w.force || (rand() < 0.68 ? -1 : 1); w.force = 0; w.run = 0; return [0, v, 0];
+    }
+    return d;
+  }
   if (w.run >= 1 && rand() < 0.6) { w.run = 0; return [w.hd, 0, 0]; }
   return d;
 }
@@ -98,7 +105,23 @@ function klnnDE(p, C, S0, sa, ph, R0, e, v, hall, kBr) {
 }
 // palette temperature families (mirrors kPalOne): warm = ruby, synth sunset, copper; cool = amethyst, malachite,
 // sapphire, jade, acid. A palette change always crosses to the other family.
-const KLNN_WARM = [2, 4, 7], KLNN_COOL = [0, 1, 3, 5, 6];
+// (v28b: amethyst, the most purple, only opens a visit; a palette change never returns to it, so purple does not dominate)
+const KLNN_WARM = [2, 4, 7], KLNN_COOL = [1, 3, 5, 6];
+// v28 districts: the building the camera is in. A section of the music rebuilds the lattice as another district, sweeping in from
+// the vanishing point toward the camera: [inversion size S, rim radius R, disc thickness e, spatial drift sa]
+//   0 rose nave (the classic), 1 lace (a larger inversion: finer, deeper fractal), 2 bastion (heavy discs, wide windows),
+//   3 open crossings (big rims, thin walls), 4 filigree (largest inversion, thinnest discs)
+const KLNN_DIST = [[0.7, 0.95, 0.055, 0.05], [0.76, 0.92, 0.048, 0.06], [0.66, 1.02, 0.072, 0.035], [0.72, 1.06, 0.05, 0.07], [0.78, 0.94, 0.045, 0.04]];
+// camera shots: [gaze yaw, gaze pitch, offset across the nave, offset up, roll]. 0..7 the 22 Nov flight shots (0 the centred nave);
+// 8..13 the lookouts of an arrival: across to a wall of rose windows (8, 9), up through the crossing (10), down the well (11), and two
+// three-quarter views back along a crossing (12, 13)
+const KLNN_SH = [[0, 0, 0, 0, 0], [-0.42, -0.06, 0.52, 0.14, 0.16], [0.5, 0.1, -0.5, -0.22, -0.2], [1.22, 0.04, -0.42, 0.04, 0.04],
+  [0.16, 0.98, 0.1, -0.42, 0.12], [-0.2, -0.88, -0.22, 0.42, -0.1], [-0.26, -0.3, 0.46, 0.34, 0.52], [-1.3, -0.12, 0.4, -0.12, -0.06],
+  [1.38, 0.12, -0.46, 0.06, 0.08], [-1.42, -0.1, 0.46, -0.04, -0.1], [0.3, 1.15, 0.12, -0.44, 0.2], [-0.25, -1.1, -0.14, 0.44, -0.16],
+  [2.2, 0.18, -0.3, 0.1, 0.12], [-2.25, -0.16, 0.3, -0.1, -0.14]];
+// v28b: travel keeps the windows framing the nave (0 centred, 1 2 6 glides along a wall, 3 7 tracking past the tracery); a lookout
+// faces a wall of rose windows (8 9 3 7), looks up through the crossing (10) or down the nave framed by its windows (0)
+const KLNN_CRUISE = [0, 0, 1, 2, 6, 3, 7], KLNN_LOOK = [8, 9, 8, 9, 3, 7, 10, 0];
 function klnnNextPal(pi, r) { const f = KLNN_WARM.includes(pi) ? KLNN_COOL : KLNN_WARM; return f[Math.min(f.length - 1, Math.floor(r * f.length))]; }
 // critically damped spring, the exact closed-form step: position and velocity arrays follow a target vector.
 // om is the spring's angular frequency; ~om/4.7 s is its settle time. Stable at any dt. Everything the camera does goes through one.

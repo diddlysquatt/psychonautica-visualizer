@@ -28,6 +28,18 @@ def js_string(s):
     return "'" + s.replace('\\', '\\\\').replace("'", "\\'").replace('\n', ' ') + "'"
 
 
+def pack_description(text):
+    """Keep the pack's short description within the importer's 300 UTF-16 code units."""
+    encoded = text.encode('utf-16-le')
+    if len(encoded) <= 600:
+        return text
+    head = encoded[:598].decode('utf-16-le', errors='ignore')
+    split = head.rfind(' ')
+    if split >= 220:
+        head = head[:split]
+    return head.rstrip(' ,;:.') + '…'
+
+
 def make_pack(key, author=None, license_=None):
     dirs = scene_dirs(os.path.join(ROOT, 'scenes'))
     by_folder = {os.path.basename(d): k for k, d in dirs.items()}
@@ -59,7 +71,7 @@ def make_pack(key, author=None, license_=None):
         '  name: %s,' % js_string(name),
         '  author: %s,' % js_string(author or meta.get('author') or ''),
         '  license: %s,' % js_string(license_ or meta.get('license') or ''),
-        '  description: %s,' % js_string(desc),
+        '  description: %s,' % js_string(pack_description(desc)),
         '  glsl: %s,' % raw(glsl),
         '  helpers: %s,' % raw(helpers),
         '  entry: %s' % raw(entry.rstrip().rstrip(',')) + (',' if meta.get('show') or meta.get('auto') else ''),

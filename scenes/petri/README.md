@@ -12,6 +12,9 @@ A living psychedelic microscope slide. Darkfield microbiology drawn as superflat
 - Builds: the drift speeds up and the spines reach further.
 - Drops and phrases: a new slide spreads from the centre behind a cream membrane front, and the cells just ahead of the front divide. Drops also re-stain the slide and often send a giant organism through or set off a bloom of cell division.
 
+## Nov 26 audit
+- A 25 Nov edit darkened the stain grounds, added Pediastrum, Triceratium, dinoflagellates, bubbles and an iris wipe, and replaced the beat-locked drift with a slow glide. Mixing its lighting with the 22 Nov drift lost most of the mids and kick response, and keeping only its darker ground cost 1 to 3 points on four bands while the ground barely shows between the packed organisms. So the scene is the 22 Nov version as it stands above.
+
 ## Framings (Auto Show)
 - far (`0.45`): giant organisms appear over the field of small ones, so the wide view keeps a hierarchy.
 - home (`0.68`): the slide with its organisms at reading size.

@@ -31,11 +31,11 @@
     "shell-tail.html"
   ],
   "scenes": [
+    "mandala",
     "gate",
     "lattice",
     "cathedral",
     "foam",
-    "mandala",
     "void9",
     "merc",
     "klnn",
@@ -48,7 +48,6 @@
     "knott",
     "sol",
     "spiro",
-    "velvet",
     "optik",
     "hypr",
     "cyma",
@@ -65,7 +64,7 @@
   "stubs": {
     "void9": "let VOID9_J = null; // stand-in: the engine names this; the scene \"void9\" (not in this build) declares it\n"
   },
-  "bytes": 2665985,
-  "sha256": "05043ef307562e089675fd5d3e7a73f5116d6355818bb86e1fb80f67c8e9c6ef",
+  "bytes": 2914687,
+  "sha256": "f84f5899b721538bbea24845d8c274649a077aa5543a415acff449f9fb922c64",
   "newline": "crlf"
 }

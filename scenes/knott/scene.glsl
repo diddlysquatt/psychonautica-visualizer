@@ -5,7 +5,15 @@ const knottPals = [
   ['ff4d6d', 'ffb703', '4cc9f0', '9d4edd', 'ff70a6', '15041f'],
   ['1e3cff', '00e0ff', '9dff6a', 'ff8a00', 'ff2e4c', '02061a'],
   ['00e676', 'ffd600', 'ff3d7f', '8c1eff', '00e5ff', '02100a'],
-  ['5b7cff', 'ffd23f', 'ff2e93', '00f0c0', 'a24dff', '0a0124']
+  ['5b7cff', 'ffd23f', 'ff2e93', '00f0c0', 'a24dff', '0a0124'],
+  // (v21) jewel box: ruby, emerald, sapphire, topaz, amethyst on near-black
+  ['e0115f', '00c853', '2962ff', 'ffab00', 'aa00ff', '07020e'],
+  // copper and lagoon
+  ['ff5e3a', 'ffa62b', '16e0bd', '0091ff', 'ff2a8a', '120508'],
+  // acid candy
+  ['ff3cac', '7cff4f', '2bd2ff', 'fff04a', 'ff7a1a', '0a0418'],
+  // deep sea
+  ['00ffd0', '0077ff', 'b14bff', 'ff4fa0', 'c8ff3a', '010a14']
 ];
 const R_KNOTT = `
 // KNOTT. Living multi-scale Truchet knotwork: neon tube bands on square, triangle and hex lattices. Square and
@@ -157,13 +165,13 @@ float kPh,kSpk,kFl;
 // phrase look of the bands (kSty, from the phrase epoch, so a new look wipes in with each phrase): 0 neon tube,
 // 1 Celtic ribbon (flat band, double border lines), 2 rope braid (plaited strands), 3 chain (alternating links).
 // kBL: light of the joint beads (vocal range: hi-mid/presence envelopes and onsets, spread by the screen-region band)
-float kSty,kBL;
-vec3 knTube(float ds,float w,float px,float u,float n,float bm,vec3 C,vec3 C2,float bld,float len){
+float kSty,kBL,kMet;
+vec3 knTube(float ds,float w,float px,float u,float n,float bm,vec3 C,vec3 C2,float bld,float len,float fL){
   float d=abs(ds),vs=clamp(ds/w,-1.,1.),v=min(d/w,1.),pw=px/w*.75,lod=smoothstep(.5,.15,pw);
-  float body=sqrt(max(1.-v*v,0.));
+  float body=sqrt(max(1.-v*v,0.)),cls=smoothstep(.075,.035,pw);
   // along-band coordinate in band widths; an integer number of stripes/links per segment keeps the pattern continuous
   // across the tile joints
-  float lw=len/w,kS=max(1.,floor(lw*(kSty>2.5?.36:.5)+.5)),ph=u*kS,aw=pw*kS/lw+.02,ja=min(u,1.-u)*lw;
+  float lw=len/w,kS=max(1.,floor(lw*(kSty>2.5&&kSty<3.5?.36:.5)+.5)),ph=u*kS,aw=pw*kS/lw+.02,ja=min(u,1.-u)*lw;
   // graphic cross-section: hot core, dark pinstripe, glossy body, bright rim line, dark shoulder, black outline.
   // A build widens the white-hot core (tension), the drop releases it.
   float cw=.2+.18*bld;
@@ -197,7 +205,7 @@ vec3 knTube(float ds,float w,float px,float u,float n,float bm,vec3 C,vec3 C2,fl
       vec3 Cs=mix(C,mix(C2.gbr,C2,.25)*(1.05+.9*min(kMd,1.2)),step(mod(floor(tt),3.),.5));
       // (the strands need ~8 px per half band width to read; on smaller bands the plain neon tube stays)
       c=mix(c,mix(C*.1,Cs*(.35+.75*body*r3)+C2*.9*pow(r3,6.)*body,st),smoothstep(.3,.12,pw));
-    }else{
+    }else if(kSty<3.5){
       // chain: flat oval links (a rounded metal ring, the dark ground through the hole) alternating with links seen
       // edge-on (a narrow rounded bar); the links overlap a little, so the chain reads continuous
       float P=lw/kS,x=(fract(ph)-.5)*P,lp=mod(floor(ph),2.),e=length(vec2(x/(.56*P),v)),
@@ -205,6 +213,23 @@ vec3 knTube(float ds,float w,float px,float u,float n,float bm,vec3 C,vec3 C2,fl
       // v20b the links alternate two enamels (the edge-on links take the neighbouring hue and light with the mids), ink through the holes
       vec3 Cl=(lp<.5?C:mix(C,C2.gbr,.65)*(.8+.5*min(kMd,1.)))*(1.-.6*smoothstep(.09,.03,abs(rp-.42))*smoothstep(.07,.035,pw)*step(lp,.5));
       c=mix(c,mix(C*.1,Cl*(.6+.75*sqrt(clamp(rp,0.,1.)))+(C2*.9+.2)*pow(clamp(rp,0.,1.),5.),ri),smoothstep(.3,.12,pw));
+    }else if(fL<.5){
+      // v21 cloisonne (the coarsest knot; the finer knots under it stay plain glass tubes): the band is a row of enamel cells divided by metal wire (gold or silver by phrase): a lozenge in each
+      // cell, alternating two enamels, deeper enamel in the corners, an inlaid round jewel in every lozenge that flicks on the
+      // hats, and a crisp glaze highlight down the band. Far out it reads as alternating colour blocks, close up as cut work.
+      float P=lw/kS,X=(fract(ph)-.5)*P,ci=mod(floor(ph),2.),op=pw*1.3333,wh=max(.045,.55*op),pe=.5*op;
+      float dD=(1.-abs(X)*2./P-abs(vs))*inversesqrt(4./(P*P)+1.),jr=length(vec2(X,vs));
+      vec3 eA=mix(C,C2*1.15,ci),eB=C*.2+C2.gbr*.07;
+      vec3 en=mix(eB,eA,smoothstep(-pe,pe,dD))*(.42+.72*body);
+      float jt=KN_HAT*pow(.5+.5*sin(TAU*(uTime*1.3+kPh*7.+floor(ph)*.37)),6.),jq=clamp(jr/.26,0.,1.);
+      vec3 jw=mix(C2.gbr*1.35,C2.brg*1.35,ci)*(.45+.75*sqrt(1.-jq*jq))*(1.+1.7*jt)+vec3(1.,.97,.92)*smoothstep(.075+pe,.075-pe,length(vec2(X+.08,vs-.1)))*(.45+1.5*jt);
+      float jv=smoothstep(.16,.09,pw)*(1.-ci);
+      en=mix(en,jw,smoothstep(.26+pe,.26-pe,jr)*jv);
+      en+=(C2*.3+.15)*smoothstep(.055+pe,.055-pe,abs(vs-.52))*step(.1,dD)*body*smoothstep(.16,.09,pw);
+      float wi=max(smoothstep(wh+pe,wh-pe,abs(dD)),smoothstep(wh+pe,wh-pe,abs(jr-.29))*jv);
+      vec3 gw=mix(vec3(1.,.8,.42),vec3(.82,.9,1.),kMet)*(.5+.75*body)*(1.+.8*kMd);
+      c=mix(c,en,smoothstep(.5,.25,pw));
+      c=mix(c,mix(c*.25,gw,smoothstep(wh*.5,wh*.5-pe,min(abs(dD),abs(jr-.29)))),wi*smoothstep(.24,.11,pw));
     }
   }
   // cord bindings (neon and ribbon looks): the knot is lashed with neon cord every couple of band widths, so the
@@ -240,43 +265,107 @@ vec3 knTube(float ds,float w,float px,float u,float n,float bm,vec3 C,vec3 C2,fl
   float T=uP2.x-kPh,x1=n*mix(u,1.-u,bm)-T;
   float pf=knPulse(x1);
   if(kSty<1.5){
-    float lb=smoothstep(.34,.13,pw),hw=.075+.01*kPl+.1*min(.6*(uB1.z+uB1.w),1.),bp=fract(ja*mix(.34,.22,kPl)-vs*.13),wd=abs(bp-.5);
-    float wg=smoothstep(hw+pw*1.2,hw-pw*1.2,wd)*lb,g1=smoothstep(hw+.06+pw,hw+.004-pw,wd)*lb;
+    // (v21 edges anti-aliased over one pixel in the binding's own units: they were three pixels soft, smeared blocks up close)
+    float lb=smoothstep(.34,.13,pw),bs=mix(.34,.22,kPl),hw=.075+.01*kPl+(.1-.06*cls)*min(.6*(uB1.z+uB1.w),1.),bp=fract(ja*bs-vs*.13),wd=abs(bp-.5),bx=.67*pw*bs+.002;
+    float wg=smoothstep(hw+bx,hw-bx,wd)*lb,g1=smoothstep(hw+.035+bx,hw+bx,wd)*lb;
     c*=1.-.8*max(g1-wg,0.);
     // (the cord is a lit wrap with a dark groove beside it: the knot reads as bound cable, not a smooth noodle; it
     // brightens with the vocal range and its own light pulse, both slow enough that the wrap never strobes)
     // v20b the mids own the lashings: each low-mid/mid hit throws them into the hue a third of the way round from their band
-    c=mix(c,mix((C*1.45+C2*.3)*.66,C2.brg*1.9+.06,min(1.25*max(uO1.z,uO1.w),1.))*(.55+.45*body),wg*.78);
+    // (v21 up close a lashing is drawn as turns of cord, each rounded with an ink line between: it was one flat block)
+    float tf=fract((bp-.5)/hw*2.+.5)-.5,tp=bx/hw*2.,tr=(.45+.75*sqrt(max(1.-4.*tf*tf,0.)))*(1.-.85*smoothstep(.5-2.5*tp,.5-.5*tp,abs(tf)));
+    c=mix(c,mix((C*1.45+C2*.3)*.66,C2.brg*1.9+.06,min(1.25*max(uO1.z,uO1.w),1.))*(.55+.45*body)*mix(1.,tr,cls),wg*mix(.78,.95,cls));
   }
   // v20b kick: a comet of light runs along every strand on the beat clock (a segment per beat, a hard head and a short tail), lit by the kick alone: nothing in silence.
   // Its core burns in the strand's hot colour, the rest of the strand under it brightens in its own colours, so no detail is painted over.
-  {float pk=knPulse(n*mix(u,1.-u,bm)-uBeat+2.*kPh),kq=min(pk*(1.5*KN_KL+1.1*KN_KG),1.)*lod;
-   c=mix(c*(1.+.9*kq),(C2*2.2+C*.35)*(.5+.5*body),kq*smoothstep(.5,.24,v));}
-  c*=1.-eb.z*lod;
+  // (v21 up close, where a tube is big on screen, the comet and the flow pulses light the tube's own drawing instead of painting a
+  // broad wash of colour over it: the wash is what made the big tubes read soft)
+  float kq=min(knPulse(n*mix(u,1.-u,bm)-uBeat+2.*kPh)*(1.5*KN_KL+1.1*KN_KG),1.)*lod;
+  c=mix(c*(1.+(.9+1.1*cls)*kq),(C2*2.2+C*.35)*(.5+.5*body),kq*smoothstep(.5,.24,v)*(1.-.8*cls));
+  // a crisp ink keyline at the band edge, at least a pixel wide at every size (it used to be a sub-pixel .07 of the band
+  // and vanished on the small knots, so neighbouring tubes ran together into soft flat colour)
+  float op=pw*1.3333,kw=clamp(1.1*op,.07,.2),kln=max(smoothstep(1.-kw-.5*op,1.-kw+.5*op,v),eb.z*lod);c*=1.-.9*kln;
   // bm (flow direction) is 0 or 1: pulses run from the start or from the end of the band
   float b3=body*body*body;
-  c+=(C2*1.1+C*.4+.12*pf*pf)*pf*(.05+b3)*(.4+1.05*kMd);
-  c=mix(c,(C2.brg*1.8+.05)*(.5+.5*body),pf*pf*min(.75*kMd,.9)*smoothstep(.8,.5,v)*lod);
+  c=c*(1.+cls*pf*(.5+.9*kMd))+(C2*1.1+C*.4+.12*pf*pf)*pf*(.05+b3)*(.4+1.05*kMd)*(1.-.7*cls);
+  c=mix(c,(C2.brg*1.8+.05)*(.5+.5*body),pf*pf*min(.75*kMd,.9)*smoothstep(.8,.5,v)*lod*(1.-.8*cls));
   // (the light pulses swell with the low-mid and mid bands)
   // hats: small white beads racing along the core
   float y1=.5+.5*cos(TAU*(3.*x1-4.*T));
   y1*=y1;y1*=y1;y1*=y1;y1*=y1;
   c+=mix(C2*1.6,vec3(1.,.96,.9),.5)*y1*KN_HAT*6.*smoothstep(.45,.05,v)*lod*kSpk;
+  // hats: a shimmer of short crisp glints on the rim of every tube, half a band width long, each dash flicking on its own
+  // (they run along the band with the hats and stay in the band's own colour, a little toward white)
+  {float gq=u*lw*.5-uTime*1.7+3.*kPh,gd=abs(fract(gq)-.5),gh=fract(sin(floor(gq)*12.9898+kPh*7.)*43758.5453);
+   float gm=smoothstep(.5-pw,.5+pw,v)*smoothstep(.82+pw,.82-pw,v)*smoothstep(.16+pw,.16-pw,gd)*step(.35,gh);
+   c+=mix(C2*1.5,vec3(1.,.97,.92),.3)*gm*min(KN_HAT*2.2,2.)*lod;}
 #if HD>=1
   // v19: the tube is engraved: scales along the band, cross-hatched finer at each level, cut in a deeper tone of the band's own colour with a coloured edge
-  {float eF=1.,eC=clamp(1.-eb.z,0.,1.)*lod;
+  {float eF=1.,eC=clamp(1.-eb.z,0.,1.)*lod*(1.-.9*cls);
    for(int e=KN_H0;e<KN_HE;e++){
      float ef=lw*eF*1.5,gP=lw/(pw*max(ef,1.)),fd=clamp(gP*.16-.6,0.,1.);
      if(fd<=0.)break;
      float sq=fract(ph*max(1.,floor(ef/kS+.5))+.5*floor(vs*eF*2.+.5))-.5,sv=fract(vs*eF*2.)-.5;
      float sd=abs(length(vec2(sq,sv*.75))-.42);
-     float ln=clamp(1.-sd/(.11+pw*eF*1.4),0.,1.)*fd*eC;
-     c=mix(c,c*.66,.3*ln);
-     c+=C2*.1*fd*eC*clamp(1.-abs(sd-.13)/(.1+pw*eF),0.,1.);
+     // (cut lines a fixed fraction of the scale wide with a one-pixel edge: they were soft tents as wide as the scale)
+     // (a level only shows once its scales are 7 px or more across, and its lines stay at least a pixel wide: finer
+     // levels were sub-pixel rings that sparkled into speckle on the big tubes close up)
+     float pc=2.67*pw*eF,lh=max(.055,.5*pc);fd*=smoothstep(.15,.1,pc);
+     float ln=smoothstep(lh+.5*pc,lh-.5*pc,sd)*fd*eC;
+     c=mix(c,c*.58,.42*ln);
+     c+=C2*.14*fd*eC*smoothstep(max(.03,.5*pc)+.5*pc,max(.03,.5*pc)-.5*pc,abs(sd-.13));
      eF*=2.;
    }
   }
 #endif
+  // A second ribbon is woven diagonally into the everyday cords. Its path
+  // is tied to the arc fraction and spans most of the cord face, so even a
+  // small tapestry shows the twist. Below one pixel its contribution fades.
+  float weaveDetail=smoothstep(.50,3.1,uDetail)*(1.-smoothstep(.38,.88,pw))*step(kSty,3.5);
+  if(weaveDetail>.002 && v<.96){
+    // (a narrow crisp thread with a pixel-wide ink keyline, rounded across, so the tube's own core and rim still show
+    // beside it; the old wide soft-edged ribbon covered most of the cord in one flat colour)
+    float turns=max(1.,floor(lw*.34+.5)),phase=u*turns,op=pw*1.3333;
+    float stitch=.5+.5*cos(TAU*(phase+.33*v));
+    float shoulder=.13+.52*stitch;
+    float ridge=abs(v-shoulder),hw=.1;
+    float ends=smoothstep(.0,.11,min(u,1.-u)*lw);
+    float cover=smoothstep(hw+.5*op,hw-.5*op,ridge)*ends;
+    float edge=smoothstep(hw+1.6*op,hw+.6*op,ridge)*(1.-cover)*ends;
+    vec3 thread=mix(C2,C2.brg,.34+.19*stitch);
+    float rr=clamp(ridge/hw,0.,1.),light=(.64+.49*stitch+.26*min(kMd,1.))*(.62+.48*sqrt(1.-rr*rr));
+    c=mix(c,c*.3,edge*weaveDetail*.8);
+    c=mix(c,thread*light,cover*weaveDetail*.85);
+  }
+  // v21 guilloche: on big neon and ribbon tubes two fine wavy pinstripes interlace down each shoulder, crisp lines in the rim
+  // colour with an ink edge, so the tube has drawn detail at its own scale where the engraved scales would only mottle it
+  if(fL<.5&&kSty<1.5&&cls>.01){
+    float gv=abs(vs),gp=TAU*ph*2.,g1=abs(gv-.74-.06*sin(gp)),g2=abs(gv-.74+.06*sin(gp)),gw=.016+.5*op,gd=min(g1,g2);
+    float gl=smoothstep(gw+.5*op,gw-.5*op,gd)*cls*(1.-kln),gk=smoothstep(gw+1.5*op,gw+.5*op,gd)*cls*(1.-kln);
+    c=mix(c*(1.-.6*gk),(C2*1.2+.08)*(.7+.5*body)*(1.+.8*kq),gl);
+  }
+  // v21 joint collars (coarsest layer only: finer tubes are never big enough): once a band is big on screen every tile joint is
+  // bound by an engraved metal collar (gold or silver by phrase, tinted by the band): an enamel setting with an inlaid cabochon
+  // that flicks on the hats, an engraved groove, a rounded ridge with a row of studs and a crisp lit crest, an ink edge. The kick
+  // comet lights the collars as it runs through. It gives the big tubes crisp structure at their own scale and hides the seam
+  // where two tiles' patterns meet.
+  {float fv=smoothstep(.1,.055,pw);
+   if(fL<.5&&fv>.01&&ja<.5){
+     float jc=ja/.42,pj=op/.42,pe=.5*pj;
+     vec3 Cg=mix(mix(vec3(1.,.64,.16),vec3(.55,.72,1.),kMet),C2,.2),Ce=mix(C.gbr,C2.brg,.5)*.85;
+     float rr=clamp((jc-.62)/.33,0.,1.),rb=sqrt(max(1.-(2.*rr-1.)*(2.*rr-1.),0.));
+     vec3 mc=mix(Ce*(.35+.7*body),Cg*(.3+.8*body)*(.5+.8*rb),step(.62,jc))*(1.+1.4*kq);
+     mc*=1.-.85*smoothstep(.05+pe,.05-pe,abs(jc-.6));
+     mc+=(Cg*.5+.5)*smoothstep(.035+pe,.035-pe,abs(jc-.75))*body*body*body*(.6+.8*kq);
+     float sk=floor(vs*3.5+.5)/3.5,sd=length(vec2((jc-.82)*.42,vs-sk));
+     mc=mix(mc*(1.-.7*smoothstep(.1+op,.08,sd)),mix(C2,vec3(1.),.35)*(.7+.8*kq+.5*KN_HAT),smoothstep(.065+.5*op,.065-.5*op,sd)*step(abs(sk),.9));
+     float jr=length(vec2(ja,vs)),jq=clamp(jr/.3,0.,1.),jt=KN_HAT*pow(.5+.5*sin(TAU*(uTime*1.3+kPh*9.)),6.);
+     vec3 jw=mix(C.gbr,C2.brg,.5)*1.35*(.4+.8*sqrt(1.-jq*jq))*(1.+1.8*jt+.8*kq)+vec3(1.,.97,.92)*smoothstep(.08+.5*op,.08-.5*op,length(vec2(ja+.08,vs-.11)))*(.5+1.6*jt);
+     mc=mix(mc*(1.-.85*smoothstep(.36+.5*op,.32,jr)),jw,smoothstep(.3+.5*op,.3-.5*op,jr));
+     mc*=1.-.9*max(smoothstep(1.-pj,1.+pe,jc),kln);
+     c=mix(c,mc,smoothstep(1.+pe,1.-pe,jc)*fv);
+   }
+  }
   return c;
 }
 // v20b a three-strand plait in three palette enamels on ink. bt = phase along (a full cycle per TAU), bv = across (-1..1), pe = a pixel in bv units, sl = slope of a strand at
@@ -300,6 +389,7 @@ vec3 knBraid(float bt,float bv,float pe,float sl,float bs,float tg,float lit){
 }
 float knRegion(vec2 sp){return knB(uSeed.z<.5?sp.x*uRes.y/uRes.x+.5:length(sp)*1.15);}
 #define KN_MINPX 24.
+
 #if HD>=1
 vec2 kNr=vec2(0.,1.);float kGw=0.;
 float fL0(){return .5+.5*uB2.z;}
@@ -358,7 +448,7 @@ void realm(){
   bool nw=wr<wp;
   float fe=floor(nw?uP2.y:uP2.z),fam=mod(fe,4.),ep=floor(fe*.25);kEp=ep;
   // band look of this phrase (neon twice as likely as each other look)
-  kSty=max(floor(fract(ep*.618034+uSeed.z*3.7)*5.)-1.,0.);
+  kSty=max(floor(fract(ep*.618034+uSeed.z*3.7)*6.)-1.,0.);kMet=step(.5,fract(uSeed.y*5.3+ep*.618034));
   // plait style of this phrase (how tightly the giant cable is woven; 0 tight, 1 loose), also swings the cord
   // bindings on the small knots
   kPl=fract(ep*.381966+uSeed.w*2.7);
@@ -374,7 +464,7 @@ void realm(){
   // macro knot: a classic Truchet of giant bands (MS world units per tile, ~8 knot tiles) with woven crossings; the
   // knots inside the giant bands shine, the ones between them recede into shadow in a shifted colour, so zooming out
   // shows enormous knots made of the small ones. Phrases re-route the giant tiles (medallion turns, own counter uP5.y).
-  kOut=0.;float mMul=1.,mR=0.,mRb=0.,mRc=0.,mG=0.,mP=0.,mX=0.,mB=0.,mW=0.,dS=9.,pm=1.,mBc=0.,mBg=0.,mH=0.,mLe=0.,kRib=0.,mKey=0.,mBw=0.,mIn=0.;vec3 mBr=vec3(0.);
+  kOut=0.;float mMul=1.,mR=0.,mRb=0.,mRc=0.,mG=0.,mP=0.,mX=0.,mB=0.,mW=0.,dS=9.,pm=1.,mBc=0.,mBg=0.,mH=0.,mLe=0.,kRib=0.,mKey=0.,mBw=0.,mIn=0.,crossFace=0.;vec3 crossEnamel=vec3(0.),mBr=vec3(0.);
   if(!inL&&uP5.x>.002){
     float MS=7.+3.*fract(uSeed.x*3.7),cM=uP5.y,k=floor(cM),q=uP5.x;pm=px/MS;
     vec2 mq=p/MS,mid=floor(mq),mf=mq-mid-.5;
@@ -398,8 +488,46 @@ void realm(){
     float uu=cr?(((inD!=sw)==(par<.5))?.5+abs(inD?cq.x:cq.y):.5-abs(inD?cq.x:cq.y)):(par<.5?ua:1.-ua);
     // music pulses along the giant strands: one comet per giant tile rides the beat clock (a tile per beat), lit by the
     // kick (slow-release geometry envelope + the snappy light one); far out they are the strongest motion in the frame
-    mP=knPulse(uu-uBeat)*(.2+1.5*KN_KG+.7*KN_KL)*mix(.2,1.,fz);
+    float call=knPulse(uu-uBeat)*(.08+1.18*KN_KG+.57*KN_KL);
+    float reply=knPulse(1.-uu-uBeat*.5+mh)*(.10+.65*max(uO1.w,uO2.x))*step(.5,par);
+    mP=(call+reply)*mix(.28,1.,fz);
     // glowing crossings: the hub where a giant band passes over another glows with the vocal range (hi-mid/presence)
+    // Faceted cross-clamps are large enough to identify junctions in the
+    // distant tapestry. Each clamp's four spokes belong to different voices.
+    if(cr && fz>.01){
+      vec2 hub=cq/(W*1.38);float shell=max(abs(hub.x)+.43*abs(hub.y),abs(hub.y)+.43*abs(hub.x));
+      float aa=max(pm/(W*1.38),.006);
+      crossFace=(1.-smoothstep(1.-.6*aa,1.+.6*aa,shell))*fz*q;
+      float spoke=float(abs(hub.x)>abs(hub.y)?(hub.x>0.?0:2):(hub.y>0.?1:3));
+      vec3 enamel=knPal(ep*.37+mh*4.+spoke*1.25+uMT*.04);
+      float hit=knB((spoke+.5)/4.);
+      float bevel=smoothstep(.67,.88,shell)*(1.-smoothstep(.89,1.,shell));
+      float stud=(1.-smoothstep(.24-aa,.24+aa,length(hub)));
+      float channel=1.-smoothstep(aa,aa*2.1,min(abs(hub.x),abs(hub.y)));
+      crossEnamel=enamel*(.38+.48*hit+.52*bevel)*(1.-channel*.65);
+      // the clamp is cut like the bosses: crisp ink keylines on the four spoke borders (they were hard unfiltered colour
+      // steps) and round its rim, a ring of sixteen studs lit by the spectrum (bass at the right, round to the treble), and an
+      // engraved four-loop knot interlaced round the centre stud that the kick comet lights
+      float hr=length(hub),dg=abs(abs(hub.x)-abs(hub.y))*.70710678;
+      crossEnamel*=1.-.8*smoothstep(1.6*aa,.5*aa,dg)*step(.25,hr);
+      // (straight-line arithmetic only, no arctangent and no selections: it compiles cheaply on Direct3D. The point is folded
+      // into one sixteenth of the circle by mirrors, where the stud sits at 11.25 degrees)
+      {vec2 ah=abs(hub),f=vec2(max(ah.x,ah.y),min(ah.x,ah.y));const vec2 n=vec2(-.38268343,.92387953);
+       f-=2.*max(dot(f,n),0.)*n;
+       float sd=length(f-vec2(.78462,.15607)),sl=knB(.5-.5*hub.x/max(hr,1e-3));
+       float sm=smoothstep(.05+aa,.05-aa,sd);
+       crossEnamel=mix(crossEnamel*(1.-.75*smoothstep(.075+aa,.06,sd)),mix(enamel.gbr,vec3(1.),.2)*(.45+1.6*sl*sl+.6*KN_HAT),sm);
+       float r1=abs(length(ah-vec2(.4,0.))-.32),r2=abs(length(ah-vec2(0.,.4))-.32);
+       float o1=abs(step(0.,hub.x*hub.y)-mod(KN_SN,2.)),dT=mix(r2,r1,o1),dB=mix(r1,r2,o1),lw2=.045;
+       vec3 kcl=knPal(mh*4.+1.25+ep*.5)*(.75+.9*min(KN_KG+.5*KN_KL,1.))+.06;
+       crossEnamel=mix(crossEnamel*(1.-.85*smoothstep(lw2+1.6*aa,lw2+.5*aa,dB)),kcl*(1.-.4*dB/lw2),smoothstep(lw2+.5*aa,lw2-.5*aa,dB));
+       crossEnamel=mix(crossEnamel*(1.-.85*smoothstep(lw2+1.6*aa,lw2+.5*aa,dT)),kcl*(1.15-.4*dT/lw2),smoothstep(lw2+.5*aa,lw2-.5*aa,dT));
+       // (each loop is a little neon tube like the knots round it: a hot core line down its middle)
+       crossEnamel+=(kcl.gbr*.5+kcl*.4+.12)*smoothstep(.012+.5*aa,.012-.5*aa,mix(dB,dT,step(dT,lw2)));}
+      crossEnamel=mix(crossEnamel,knPal(mh*4.+2.5)*(.68+.9*KN_KG),stud);
+      crossEnamel*=1.-.85*smoothstep(.25-2.*aa,.25-.5*aa,hr)*smoothstep(.25+2.*aa,.25+.5*aa,hr);
+      crossEnamel*=1.-.85*smoothstep(1.-2.2*aa,1.-.7*aa,shell);
+    }
     mX=cr?smoothstep(W*1.25+pm,W*.25,length(cq))*(.25+1.6*kPr):0.;
     // (the giant bands are a little narrower when few knots are on screen, so at the default framing a whole band, both
     // its rails, crosses the frame as one ribbon)
@@ -481,14 +609,17 @@ void realm(){
   // (zoomed out, a medallion's split field is radial: the knot's arcs stay whole at the rim and split into ever finer knots
   // toward the middle, a jewel of knots within knots)
   float Ep=inL&&fz>0.?mix(knRegion(s),1.25-.95*rS,fz):knRegion(s/max(uZoom,1.));
+  // (v21 fades from zoom .9 to 1.3, it was 1.15 to 1.7: at 1.2 its translucent tubes were ghosts over the big ones)
   // (zoomed in, the split layer is only half a tile finer than the knot on screen, so the two would read as a soft
   // double image: it fades out above zoom ~1.15 and the knot stays crisp and bold instead)
-  float zk=1.-smoothstep(1.15,1.7,uZoom);
+  float zk=1.-smoothstep(.9,1.3,uZoom);
   vec3 A=vec3(0.);float al=0.,fcur=1.,sz=1.;kFl=0.;
+  float kBs=.22*min(.55*(uB1.x+uB1.y)+.6*max(uO1.x,uO1.y),1.2);
 #if HD>=1
   for(int L=KN_H0;L<KN_HL;L++){
 #else
-  for(int L=0;L<4;L++){
+  // (v21 the base tier's loop starts at a zero the compiler cannot fold, so it is not unrolled: faster to compile)
+  for(int L=min(int(uTime),0);L<4;L++){
 #endif
     float fL=float(L);
     if(fL>maxL||fcur<.02||(fL>0.&&sz/px<mpx))break;
@@ -512,7 +643,7 @@ void realm(){
     float hb=h21(id+vec2(fL*13.1+ep*3.3,7.7));
     float ty=h21(id*.731+vec2(fL*2.9+ep*1.37,11.1));
     // hats/air: a third of the tiles twinkle (a bright flick with a soft tail), stronger when zoomed out where the beads are too small
-    float kTw=KN_HAT*3.2*pow(.5+.5*sin(6.2831853*(uTime*1.7+hb*5.7)),4.)*step(.3,fract(hb*11.3))*mix(.7,1.,kFz);
+    float kTw=KN_HAT*3.2*pow(.5+.5*sin(6.2831853*(uTime*1.7+hb*5.7)),4.)*step(.3,fract(hb*11.3))*mix(.7,1.,kFz)*mix(.3,1.,smoothstep(.003,.008,pt));
     // Celtic ribbon phrases weave: most square/triangle tiles become crossing knots (pinwheel / triskele, over-under)
     if(kSty>.5&&kSty<1.5&&fam<1.5&&fract(ty*7.31)<.6)ty=KN_RING+.02+.2*fract(ty*3.17);
     bool coh=fam>1.5&&fract(hb*3.7)<far;
@@ -545,6 +676,8 @@ void realm(){
       bool bar=kind>.5;
       kSd=1.;vec2 a=bar?knBar(qq):knArc(qq-V,ev,rs.x,rs.y);
       float wj=w*(flp?(mN>.5?sin(aM):cos(aM)):1.);
+      // v21 the bass makes the strands dance: swells and pinches run along every strand against the light, surging on each beat
+      wj*=1.+kBs*(pow(.5+.5*cos(TAU*(rs.z*mix(a.y,1.-a.y,hk.z)+uBeat+.155*sin(TAU*uBeat)+kPh)),3.)-.3);
       a.x=abs(a.x-wj*.55*ln);wj*=1.-.45*ln;
       float h=xs*(hk.x*(a.y-.5)+hk.y)+(flp?mN*(we-.5)*3.:0.);
       float dW=(a.x-wj)*scl*px/pt;
@@ -556,7 +689,7 @@ void realm(){
         vec4 xr=vec4(wj,1.+.5*tw*mN,bar?1.:rs.x*rs.y,kSd);
         if(h>h1){if(h1>-8.)xd=min(xd,r1.x-x1.x);h1=h;r1=vec4(a,rs.z,hk.z);x1=xr;t1=tc;
 #if HD>=1
-          if(L==0){kNr=(bar?vec2(0.,kSd):(qq-V)/max(length(qq-V),1e-4)*kSd)*Rt;float nv=clamp(a.x/max(wj,1e-4),0.,1.);kGw=.08+.42*nv*nv*nv;}
+          if(L==0){kNr=(bar?vec2(0.,kSd):(qq-V)/max(length(qq-V),1e-4)*kSd)*Rt;float nv=clamp(a.x/max(wj,1e-4),0.,1.);kGw=(.04+.22*nv*nv*nv)*(1.-smoothstep(.72,.86,nv));}
 #endif
         }else xd=min(xd,a.x-wj);
       }else if(a.x-wj<shD-shW){shD=a.x;shH=h;shW=wj;}
@@ -568,17 +701,28 @@ void realm(){
     // top band's black outline hides the difference; beside the crossing the under band is the top band of its pixels,
     // in the over band's contact shadow)
     if(h1>-8.){
-      float cv=smoothstep(x1.x+pS,x1.x-pS,r1.x);
+      float cv=smoothstep(x1.x+.6*pS,x1.x-.6*pS,r1.x);
       // C2 (core, rim and pulse light): the band colour pushed toward its neighbour hue, a touch more saturated
+      // (v21 the contact shadow of a higher band is at most six pixels long: up close it was a soft gradient across half a tile
+      // that stopped dead at the tile edge, so the big tubes read as soft patches)
+      float sL=min(.7*shW,6.*pS);
       vec3 Ct=knPal(t1)*(1.+.3*fL),C2=max(mix(Ct,Ct.gbr,.22)*1.25-.06*dot(Ct,vec3(.333)),0.);
-      vec3 ct=knTube(r1.x*x1.w,x1.x,pS,r1.y,r1.z,r1.w,Ct,C2,bld,x1.z)*x1.y*(shH>h1+.01?mix(.2,1.,smoothstep(shW*.95,shW*2.,shD)):1.);
+      vec3 ct=knTube(r1.x*x1.w,x1.x,pS,r1.y,r1.z,r1.w,Ct,C2,bld,x1.z,fL)*x1.y*(shH>h1+.01?mix(.12,1.,smoothstep(shW-.31*sL,shW+.69*sL,shD)):1.);
+      float fpx=pS/max(x1.x,1e-4),filament=smoothstep(.07+.6*fpx,.07-.6*fpx,abs(r1.x/max(x1.x,.0001)-.67));
+      float shuttle=pow(.5+.5*cos(r1.y*TAU-uMT*1.3+t1*4.),4.);
+      ct+=Ct*filament*shuttle*smoothstep(1.5,4.,x1.x/max(pS,.00001))*(.08+.37*uB1.z)*x1.y;
       // (the hat twinkle turns the tile toward its saturated rim colour: light without washing to white)
-      {float fw=smoothstep(.004,.012,pt);ct=mix(ct*(1.+1.1*min(kTw,1.)*(1.-fw)),C2*1.8,min(kTw,.85)*fw);}
-      {float xm=smoothstep(pS,-pS,xd)*(flp?0.:1.);ct=mix(ct*(1.+.22*xm),C2*2.1+.1,xm*min(1.4*uHit,.95));}
+      // (it lifts the tube's own light and leans it toward the rim colour, so its core, rim and ink keyline stay drawn: the
+      // twinkle used to paint the whole tile one flat colour, which is what made hat passages read soft)
+      {float fw=smoothstep(.004,.012,pt),tk=min(kTw,1.),kv=1.-smoothstep(.72,.9,r1.x/max(x1.x,1e-4));
+       ct=mix(ct*(1.+1.1*tk*(1.-fw)),mix(ct*(1.+1.5*tk),C2*1.75,.72*tk)*kv+ct*(1.-kv),fw);}
+      // (v21 up close the snare lights the crossing in its own drawing instead of painting it one flat colour)
+      {float xm=smoothstep(pS,-pS,xd)*(flp?0.:1.),xc=smoothstep(.075,.035,.75*pS/max(x1.x,1e-4));
+       ct=mix(ct*(1.+.14*xm*(1.-.6*xc)+.22*xc*xm*min(uHit,1.)),C2*1.46+.035,xm*min(.74*uHit,.66)*(1.-xc));}
       lc=mix(lc,ct,cv);la=mix(la,1.,cv);
     }
     // finer knots lie on top of the coarser ones, which recede beneath them
-    if(L>0){float fa=smoothstep(0.,.14,fcur);la*=fa;lc*=fa;A*=1.-.9*smoothstep(0.,.22,fcur);}
+    if(L>0){float fa=smoothstep(0.,.13,fcur);la*=fa;lc*=fa;A*=1.-.65*smoothstep(0.,.25,fcur);}
     A=lc+(1.-la)*A;al=la+(1.-la)*al;
     fcur=fnext;sz*=.5;
   }
@@ -592,12 +736,12 @@ void realm(){
    float sc2=sc/3.,pu2=px/sc2,ce2=abs(fract(kMinD/sc2-uP2.x*2.)-.5),m3=abs(fract(kMinD/sc-uP2.x*2.)-.5);
    float cl2=smoothstep(1.3*pu2,.4*pu2,ce2)*exp(-kMinD*4.)*step(0.,kMinD)*smoothstep(.2,.09,pu2)*(1.-kFl)*em*step(.2,m3);
    col+=knPal(drift+3.+2.5*(KN_SN+floor(kMinD/sc-uP2.x*2.)))*.3*cl2*(1.+.8*kMd+1.2*uHit);}
-  col+=mix(Cn,knPal(drift+1.5+2.5*(KN_SN+floor(kMinD/sc-uP2.x*2.))),.75)*.6*cl*(1.+1.4*min(kMd,1.4)+.3*uB1.y+.9*uHit)+Cn*kGlow*.09*(1.+.8*KN_KL);
+  col+=mix(Cn,knPal(drift+1.5+2.5*(KN_SN+floor(kMinD/sc-uP2.x*2.))),.75)*.6*cl*(1.+1.4*min(kMd,1.4)+.3*uB1.y+.9*uHit+1.1*min(KN_HAT,1.2)*kSpk)+Cn*kGlow*.09*(1.+.8*KN_KL);
   col*=1.-.9*mIn;
   // v20b plait panels: the middle of every gap that is large enough on screen holds a small panel of Celtic plaitwork (two sets of bands at 45 degrees, over and under
   // like a chessboard) in two palette colours a few steps from the knots round it, on ink, inside the first echo ring. Sized in pixels: it appears as you zoom in or
   // raise the resolution, never as speckle. The mids light it.
-  {float pq=.066,ppx=pq/px,pv=smoothstep(9.5,13.,ppx);
+  {float pq=.072,ppx=pq/px,pv=smoothstep(7.,12.,ppx)*smoothstep(.38,2.2,uDetail);
    if(pv>.01){
      kPn=smoothstep(.128,.128+2.5*px,kMinD)*smoothstep(-.03,.03,kEd-kMinD)*pv*(1.-kFl);
      if(kPn>.003){
@@ -626,10 +770,12 @@ void realm(){
       vec2 g=p/fS+float(fl)*vec2(7.3,3.1),id=floor(g),f=g-id;
       float h=h21(id*.77+float(fl)*vec2(2.1,5.3)+ep);
       if(h<.5)f.x=1.-f.x;
-      float d=min(abs(length(f)-.5),abs(length(f-1.)-.5))*fS,wd=.075*fS,lc2=clamp(1.-(d-wd)/(px*1.2),0.,1.)*fd;
+      // (v21 once its cells are big on screen the filigree stays a fine wire, at most five pixels wide, nearly opaque, with a firm
+      // ink edge: at close zooms it was a wide translucent band, ghost rings over the whole frame)
+      float big=smoothstep(30.,80.,pC),d=min(abs(length(f)-.5),abs(length(f-1.)-.5))*fS,wd=min(.075*fS,2.5*px),lc2=clamp(1.-(d-wd)/(px*1.2),0.,1.)*fd;
       vec3 fc=knPal(fract(h*3.7)*5.+drift+float(fl)*1.3);
-      col=mix(col,fc*(.5+.3*fL0()),lc2*.72*(1.-kPn)*(1.-.85*mIn));
-      col=mix(col,kbg*.5,clamp(1.-abs(d-wd)/(px*1.1),0.,1.)*fd*.22);
+      col=mix(col,fc*(.5+.3*fL0())*(1.+.6*big),lc2*mix(.72,.92,big)*(1.-kPn)*(1.-.85*mIn));
+      col=mix(col,kbg*.5,clamp(1.-abs(d-wd)/(px*1.1),0.,1.)*fd*mix(.22,.6,big));
       fS*=.5;
     }
     // rays through the coarse knot: shadow toward the light (soft from several distances along the ray), occlusion on a spiral around the point, reflection off the tube's own curvature
@@ -642,7 +788,8 @@ void realm(){
         if(mod(fr,2.)<.5){rp=p+Ld*(.05+.14*fr/float(nS));}
         else{float a=fr*2.399963,dd=.06+.17*sqrt(fr/float(nS));rp=p+vec2(cos(a),sin(a))*dd;}
       }else{
-        float a=fr*2.399963;rp=p+(kNr*1.+.05*vec2(cos(a),sin(a)))*(.3+.07*(fr-float(nS))/float(nR));
+        // (along the normal only: the old random side-jitter averaged into a noisy speckle on the big tubes close up)
+        rp=p+kNr*(.3+.07*(fr-float(nS))/float(nR));
       }
       vec4 fv=knField(rp,s,p,px,fam,ep,drift+2.*kOut);
       if(r<nS){if(mod(fr,2.)<.5)occ+=fv.a;else{ao+=fv.a;nAO+=1.;}}
@@ -651,7 +798,9 @@ void realm(){
     float sh=clamp(occ/max(float(nS)*.5,1.)*1.4,0.,1.);
     float aoV=nAO>0.?clamp(ao/nAO*1.2,0.,1.):0.;
     col*=(1.-.3*sh)*(1.-.18*aoV);
-    if(nR>0){vec3 rc=rfl/float(nR);float rl=dot(rc,vec3(.3333));rc=max(rl+(rc-rl)*1.5,0.);A=mix(A,rc*1.2*max(al,.001),clamp(kGw,0.,.42)*al);}
+    // (the reflection stays off the ink keyline and is capped lower: an average of several samples mixed in at 42% blurred
+    // every tube edge at Native and Max)
+    if(nR>0){vec3 rc=rfl/float(nR);float rl=dot(rc,vec3(.3333));rc=max(rl+(rc-rl)*1.5,0.);A=mix(A,rc*1.2*max(al,.001),clamp(kGw,0.,.16)*al);}
     A*=1.-.08*aoV;
   }
 #endif
@@ -666,7 +815,9 @@ void realm(){
     bzR*=1.+.2*KN_KG;
     float bpx=bzR/px,bvis=smoothstep(2.5,6.,bpx),br=length(bzv)/bzR,bap=1./bpx;
     if(bvis>.01&&br<1.+bap){
-      vec2 bsite=p-bzv,bsp=s-rot(-kRot)*bzv/(px*uRes.y);
+      // (the site snapped to a 1/16 grid: rounding in p-bzv jittered its hash and colour region from pixel to pixel on the
+      // triangle and hex lattices, which striped some rosettes with aliased diagonal lines)
+      vec2 bsite=floor((p-bzv)*16.+.5)/16.,bsp=s-rot(-kRot)*bzv/(px*uRes.y);
       float bci=knCI(bsite,bsite).x,bh=h21(bsite*.37+vec2(ep*1.3,2.2)),blb=knRegion(bsp);
       float btw=KN_HAT*2.4*pow(.5+.5*sin(6.2831853*(uTime*1.3+bh*7.1)),4.)*step(.4,fract(bh*5.3));
       float bg=floor(fract(bh*9.7)*4.),bfi=dot(vec4(max(uO1.x,uO1.y)+.6*KN_KL,max(uO1.z,uO1.w),max(uO2.x,uO2.y),max(uO2.z,uO2.w)+.5*KN_HAT),step(abs(vec4(0.,1.,2.,3.)-bg),vec4(.5)));
@@ -730,11 +881,15 @@ void realm(){
     col+=fz*Ch*mB*(.03+.97*al)*(mH*.3+mP*.12+.06*uHit);
     // a crisp neon spine down the middle of every giant strand: its bright head rides the beat clock (a narrow head
     // with a soft tail behind it, not a broad halo)
-    col=mix(col,Ch*(.3+2.6*mH+.5*mP),clamp((max(.012,1.2*pm)-dS)/pm+.5,0.,1.)*mB*step(.5,bq)*(.5+.5*fz));
+    // (an inked channel with a crisp hot core line down it, instead of one flat dull bar)
+    {float sw=max(.012,1.2*pm),sm=clamp((sw-dS)/pm+.5,0.,1.)*mB*step(.5,bq)*(.5+.5*fz),cw=max(.3*sw,.6*pm),cm=clamp((cw-dS)/pm+.5,0.,1.);
+     col=mix(col,Ch*(.1+.9*mH+.25*mP),sm);
+     col=mix(col,Ch*(.75+2.6*mH+.5*mP)+.04,cm*sm);}
   }
   // rails: the band edge is a tube sitting in a dark groove (a crisp black separation from the cable); its core is the
   // bassline's inlay line, and the snare flashes the rail body
   col=mix(col*mMul+Cn*.19*(1.-kRib)*mG*(1.-al)*(1.-fz),mix(Cn*(.05+1.35*mRb)+(Cn*.75+.25)*mRc+(Cn*1.45+.12)*mRb*(1.1*uHit+.7*mH),mBr*(1.+1.2*uHit+1.*mH),mBw),mR);
+  col=mix(col,crossEnamel,clamp(crossFace,0.,1.));
   // the wipe front: a thin crisp seam with a short dark gap just ahead of it; the spinning-in tiles do the reveal
   if(wp<1.){
     float dpx=(wr-wp)*1.05*uRes.y,on=smoothstep(1.,.92,wp)*smoothstep(0.,.02,wp);
@@ -769,6 +924,8 @@ void realm(){
 #else
   float lq=dot(col,vec3(.2126,.7152,.0722));col=max(lq+(col-lq)*(1.17+.15*kFz),0.)*1.01;
 #endif
+  float peak=max(col.r,max(col.g,col.b));
+  if(peak>1.13)col*=(1.13+.72*(1.-exp(-(peak-1.13)/.72)))/peak;
   fragColor=vec4(max(col,0.),0.);
 }
 `;

@@ -50,27 +50,28 @@ float map(vec3 p){
   return oamSh(p)*si;
 }
 // Six hand-curated jewel palettes (linear values of sRGB picks), five entries each: entry 0 is the deep tone.
-// Order matters: pk() blends neighbours, so every adjacent pair is a clean hue step (no warm/cool mud). Each set walks
-// 180 degrees or more of the wheel in clean steps, so every visit has warm and cool members; drops step to the next
-// set, and the sets alternate cool and warm. A const table (an immediate constant buffer in D3D) instead of a branchy
-// chain: it compiles far faster.
+// Order matters: pk() blends neighbours (and runs deep, 1, 2, 3, 4, deep), so every adjacent pair is a clean hue step (no
+// warm/cool mud). v25: six clearly different colour worlds, each of two or three families with the deep tone between them, in
+// an order that alternates cool and warm (drops and phrase changes step to the next; a new section also changes world). The
+// old six all carried a rose, magenta or pink entry, so every visit drifted to one red-magenta family.
 const vec3 OAM_PAL[30]=vec3[30](
-  vec3(0.,.02,.1),vec3(0.,.72,1),vec3(.04,.12,1),vec3(.42,0.,1),vec3(1,.02,.3),      // ABYSS: cyan, blue, violet, rose
-  vec3(.03,0.,.08),vec3(.03,.35,1),vec3(.4,.02,1),vec3(1,.01,.35),vec3(1,.35,0.),    // SUNSET: azure, violet, pink, tangerine
-  vec3(0.,.05,.04),vec3(0.,.75,.22),vec3(0.,.6,1),vec3(.3,.03,1),vec3(1,0.,.55),     // JADE: emerald, cyan, violet, magenta
-  vec3(.07,.004,0.),vec3(0.,.3,1),vec3(.85,0.,.55),vec3(1,.02,.03),vec3(1,.5,0.),    // EMBER: azure, magenta, red, gold (entry 1 tints the haze: never a yellow, which darkens to olive)
-  vec3(0.,.01,.07),vec3(.35,.8,1),vec3(0.,.38,1),vec3(.4,.04,1),vec3(1,0.,.5),       // OPAL: ice, sky, violet, magenta
-  vec3(.035,0.,.1),vec3(.35,0.,1),vec3(1,.03,.4),vec3(1,.3,0.),vec3(1,.6,.03));      // ACID: violet, pink, orange, gold
+  vec3(0.,.012,.05),vec3(0.,.1,.75),vec3(0.,.5,.62),vec3(0.,.78,1.),vec3(.12,.3,1.),       // DEEP SEA: navy, teal, cyan, azure (gold windows)
+  vec3(.06,.006,0.),vec3(.9,.02,.02),vec3(1.,.3,0.),vec3(1.,.6,.04),vec3(.75,0.,.2),      // EMBER: red, orange, gold, crimson (teal windows)
+  vec3(0.,.035,.02),vec3(0.,.62,.22),vec3(0.,.55,.45),vec3(.32,.03,1.),vec3(.55,0.,.8),   // EMERALD: emerald, sea green, violet, purple (amber windows)
+  vec3(0.,.015,.05),vec3(.5,.82,1.),vec3(.08,.42,1.),vec3(1.,.16,.06),vec3(1.,.4,.02),    // ICE AND CORAL: ice, sky, coral, tangerine (mint windows)
+  vec3(.02,0.,.06),vec3(.03,.08,1.),vec3(.3,0.,1.),vec3(1.,0.,.14),vec3(.7,0.,.45),       // SAPPHIRE AND RUBY: sapphire, violet, ruby, wine (gold windows)
+  vec3(.01,.03,0.),vec3(0.,.75,.2),vec3(.42,1.,0.),vec3(.4,0.,1.),vec3(.1,.3,1.));        // ACID: green, lime, violet, blue (orange windows)
 // (v20b) Each set walks one arc of the wheel, so close to a big wall a visit could be one warm (or one cool) hue from edge to edge. Every set now
 // has a contrast accent from the far side of its arc. It is never blended along the arc (that would be mud): it is given whole things, one sheet
 // class in three, one medallion class in three, the hearts of the others, the harlequin of the small bubbles and the colour of deep shade.
+// v25: it is also the metal of the lace (the setting the windows sit in) and the colour of the fire sheets.
 const vec3 OAM_CX[6]=vec3[6](
-  vec3(1.,.42,0.),      // ABYSS (cyan, blue, violet, rose): tangerine
-  vec3(0.,.8,.45),      // SUNSET (azure, violet, pink, tangerine): sea green
-  vec3(1.,.48,0.),      // JADE (emerald, cyan, violet, magenta): amber
-  vec3(0.,.78,.62),     // EMBER (azure, magenta, red, gold): teal
-  vec3(1.,.55,.03),     // OPAL (ice, sky, violet, magenta): gold
-  vec3(.05,.85,.5));    // ACID (violet, pink, orange, gold): mint
+  vec3(1.,.6,.05),      // DEEP SEA: gold
+  vec3(0.,.75,.62),     // EMBER: teal
+  vec3(1.,.48,0.),      // EMERALD: amber
+  vec3(0.,.9,.5),       // ICE AND CORAL: mint
+  vec3(1.,.66,.08),     // SAPPHIRE AND RUBY: gold
+  vec3(1.,.38,0.));     // ACID: orange
 // branch-free select (ANGLE turns every ?: into an if, and pk() is expanded at three sites)
 vec3 oamSel(float i){vec4 s=step(vec4(.5,1.5,2.5,3.5),vec4(i));return gC0+(gC1-gC0)*s.x+(gC2-gC1)*s.y+(gC3-gC2)*s.z+(gC4-gC3)*s.w;}
 // palette set uP5.x (uniform: the GPU computes this once per wave), crossfading on phrase changes; drops snap
@@ -233,21 +234,26 @@ float oamLn(float d,float w,float f){return 1.-smoothstep(w,w+1.6*f,d);}
 vec2 oamBd(float rh,float an,float r,float n,float s,float f){float b=TAU/n,i=floor(an/b+.5);return vec2(1.-smoothstep(s-f,s+f,length(vec2(rh-r,(an-b*i)*rh))),i);}
 #endif
 void realm(){
-  // zoom out = the JS pulls the eye back along a free path (collision-safe) and the lens widens, capped near 120 degrees
-  float zo=clamp((1.-uZoom)/.85,0.,1.),zf=uZoom<1.?mix(1.,.66,pow(zo,.8)):uZoom;
+  // v25 zoom: in = a narrower plain lens; out = the JS backs the eye a few scales along the open path behind it (never through
+  // a sheet) and the lens widens into a stereographic fisheye (oamLensR in helpers.js is the same lens): one camera move.
+  float zo=clamp((1.-uZoom)/.85,0.,1.),zf=max(uZoom,1.);
   vec2 p=scr()/zf;
   vec3 ro=uP2.xyz;float sc=uP2.w;
   vec2 lp=p+uLook*vec2(.5,.35);
   // A wide lens keeps the enclosing architecture in view while entering each gap.
   float fq=floor(abs(uP3.w)*.25),foc=max(abs(uP3.w)-4.*fq,.5);   // narrows during a build (the view tightens on the gap)
   float clipT=fq*sc/16.;   // zoomed far out the eye may stand behind foam: the march starts on this sphere (a carved hall)
-  vec3 rd=normalize(lp.x*uM1[0]+lp.y*uM1[1]+foc*uM1[2]);
-  float pix=1.2/(uRes.y*zf*foc);
+  float zS=pow(min(uZoom,1.),-.45),zLw=smoothstep(0.,1.,min(zo*1.4,1.)),zR=length(lp),zX=zR/foc*zS;
+  float zT=mix(atan(zX),2.*atan(.5*zX),zLw);
+  vec2 zD=lp/max(zR,1e-7);
+  vec3 rd=normalize(sin(zT)*(zD.x*uM1[0]+zD.y*uM1[1])+cos(zT)*uM1[2]);
+  // the angular size of a pixel here (the old plane-units footprint overstated it toward the edges: the edges drew softer)
+  float pix=1.2*zS/(uRes.y*zf*foc)*mix(inversesqrt(1.+zX*zX),1./(1.+.25*zX*zX),zLw);
   float det=clamp(uDetail,.5,16.);
   gN=min(36.,floor(9.+2.*det));
   float pixelFactor=max(max(.22,.5/sqrt(det)),OAM_GF);
   float vis=floor(uP5.z);
-  float fogL=sc*clamp(vis*.65,30.,240.)*(1.+.3*sqrt(det)+.25*uBuild)*(1.+2.5*zo+5.*zo*zo*zo),maxT=max(fogL*7.,sc*900.*(1.+3.*zo));
+  float fogL=sc*clamp(vis*.65,30.,240.)*(1.+.3*sqrt(det)+.25*uBuild)*(1.+1.2*zo),maxT=max(fogL*7.,sc*900.*(1.+1.5*zo));
   // species of each sample: inside the morph front (log depth frL around the eye) the new one, outside the old one
   float spN=mod(floor(uP1.z/512.),3.),spO=floor(uP1.z/1536.);
   float wT0=mod(uP1.w,16.),wK0=floor(uP1.w*.0625);
@@ -296,12 +302,12 @@ void realm(){
   for(int j=FO0;j<5;j++){
     vec3 v=pk(rotC+(j==0?.6+.2*uMid:j==1?.4+.3*neb:j==2?.45+edgeT/fogL*.8:j==3?.15+gzz*.7:.8));
     if(j==0)lampCol=mix(v,vec3(1.),.15);      // gap lanterns: warm entries, drifting with the mids
-    else if(j==1)mistC=v;else if(j==2)rimCol=v;else if(j==3)glowC=v;else camCol=mix(v,vec3(1.),.72-.3*zo);   // zoomed out, the light keeps more colour (far fills would read grey)
+    else if(j==1)mistC=v;else if(j==2)rimCol=v;else if(j==3)glowC=v;else camCol=mix(v,vec3(1.),.72);   // v25: no longer tinted harder when zoomed out (the wide lens shows near walls, which it flooded)
   }
   vec3 mist=(1.-.85*oamEv().x)*gC0*(.07+.14*neb)*(1.+.5*uBuild+.3*bSub)+mistC*neb*neb*.035*(1.+zo)
            +lampCol*exp(-gd*gd*.5)*.22*win*(1.+.4*uKick+.8*uBuild);
   vec3 col=mist;
-  float snA=uP5.y;
+  float snA=fract(uP5.y)*10.;
   // snare: a shell of light sweeps outward from the camera through the nested foam
   float waveR=sc*(1.+26.*snA),waveW=sc*(.6+3.*snA);
   float wave=exp(-snA*2.4)*step(snA,2.);
@@ -338,7 +344,7 @@ void realm(){
     // camera lantern inside the clear sphere around the eye
     vec3 lamp=ro+sc*(uM1[0]*.10+uM1[1]*.14-uM1[2]*.03);
     vec3 toLamp=lamp-pos;float lampD=max(length(toLamp),sc*1e-6);
-    float lit=max(1./(1.+lampD*lampD/(fogL*fogL*.35)),.3*zo);   // v20: .5 -> .3 (the eye no longer stands 15 cells outside, and the flat fill washed the nearer view pale)   // the far halls stay lit when zoomed out
+    float lit=max(1./(1.+lampD*lampD/(fogL*fogL*.35)),.12*zo);   // a small light floor zoomed out (v25: .3 -> .12, the wide lens looks at near walls)
     vec3 L1=toLamp/lampD;
     float dif=clamp(dot(nn,L1),0.,1.);
     // occlusion probes, scaled to this sheet's own cell size, so every bubble finds its own seams (the lantern shadow
@@ -425,6 +431,7 @@ void realm(){
      {vec3 hA=mix(gCX,gC4,cxS);float hR=dot(heartC,vec3(.2126,.7152,.0722))/max(dot(hA,vec3(.2126,.7152,.0722)),.05);heartC=mix(heartC,hA*mix(hR,max(hR,1.),clamp(3.*bHM+2.*uO2.x,0.,1.)),step(mdK,.5));}             // accent hearts in another class (palette's warm end on accent sheets)
      }
     vec3 creaseC=nextC,filmC=irid;
+    lineC=mix(lineC,gCX,.35);   // v25: lace and bezels are the setting, a third in the world's accent metal, so the windows read as jewels in it
     // v14: a three-step value ladder on the birth generation (hue untouched): nested generations take deep, middle and
     // high values (mean 1), so the onion shells of the dive separate by value even when every palette entry is warm
     // and equally bright. The neon line colours are not laddered, so the dark shells keep bright contours.
@@ -433,8 +440,9 @@ void realm(){
     // the classic FOAM species burns with jewel fire: about half of its sheets (whole sheets, so nothing blends to mud)
     // take a hot red-orange drawn from the palette's warm end, with a gold heart
     float wsel=gSpF.x*(1.-gSpF.y)*step(.68,fract(lb*.37+mod(gSH,3.)*.29+.11));   // v11: about a third of the sheets (was half): less red-orange mass
-    vec3 W=mix(vec3(1.,.05,.06),gC4,.3);   // crimson-red: in shade it deepens to wine, never to brown
-    body=mix(body,W,wsel);diskC=mix(diskC,mix(W,gC4,.45),wsel);heartC=mix(heartC,vec3(1.,.55,.08),wsel*.8);nextC=mix(nextC,W,wsel*.6);
+    // v25: the fire takes the world's third colour, with accent hearts; it was one crimson in every palette
+    vec3 W=gC3;
+    body=mix(body,W,wsel);diskC=mix(diskC,mix(W,gC1,.45),wsel);heartC=mix(heartC,gCX,wsel*.8);nextC=mix(nextC,W,wsel*.6);
     // the drop: a white-hot shell rides the front; ahead of it the old world sinks dark, behind it the new one blooms
     // (re-derived from uP1.w in a different form, so the compiler does not keep the early values live through the loops)
     float wT=mod(uP1.w,16.),wK=floor(uP1.w*.0625),wS=step(.5,wK)*step(wK,1.5),wM=step(1.5,wK),wOn=1.-step(8.5,wT),wD=wOn*(1.-wS-wM);
@@ -449,10 +457,10 @@ void realm(){
     vec3 accG=mix(gCX,gC4,cxS);
     vec3 accB=mix(body,diskC,.5*mw);
     diskC=mix(diskC,accG*min(dot(diskC,vec3(.2126,.7152,.0722))/max(dot(accG,vec3(.2126,.7152,.0722)),.05),1.),accW);
-    vec3 alb=mix(1.,1.-.33*basS,1.-hbP)*mix(accB,accG*min(dot(accB,vec3(.2126,.7152,.0722))/max(dot(accG,vec3(.2126,.7152,.0722)),.05),1.),accW)*.5*fillK*(.88+.4*bSub*big+.2*bBass+.38*zo)*(1.-.30*bassB)*(1.-.35*(1.-gSpF.x)-.2*gSpF.y);
+    vec3 alb=mix(1.,1.-.33*basS,1.-hbP)*mix(accB,accG*min(dot(accB,vec3(.2126,.7152,.0722))/max(dot(accG,vec3(.2126,.7152,.0722)),.05),1.),accW)*.38*fillK*(.88+.4*bSub*big+.2*bBass+.1*zo)*(1.-.5*bassB-.14*uKick*big)*(1.-.35*(1.-gSpF.x)-.2*gSpF.y);
     alb=mix(vec3(dot(alb,vec3(.2126,.7152,.0722))),alb,mix(.55,1.,max(accW,cxS)));
     // a big wall seen edge-on (its medallions are unresolved there) sinks darker instead of a smeared sheet of colour
-    alb*=mix(1.,.4+.6*smoothstep(.04,.4,ndv),big);   // v11: fills a step less saturated, so the lines and lights carry the colour   // lace and lattice show more open sheet: a little less fill
+    alb*=mix(1.,.4+.6*smoothstep(.04,.4,ndv),big)*(1.-.3*big*max(mw,.6));   // v25: the big walls' glass a step deeper, so their tracery leads   // v11: fills a step less saturated, so the lines and lights carry the colour   // lace and lattice show more open sheet: a little less fill
     alb*=1.-.3*smoothstep(2.5,-1.,sz);   // v12: the fine foam is a field of jewels on a darker ground, not a flat sheet of colour
 #if HD>=1
     alb*=1.-.5*smoothstep(-.5,-3.,sz);
@@ -511,7 +519,7 @@ void realm(){
     // spring outward (shape on the spring only) and the snare strikes it (light only, after the knee below).
     float bzR=.3+.07*basS,bzF=max(mix(gPw>.5?gDp:.2,gDp,ga.w),1e-4);
     float bzL=(1.-smoothstep(.022,.022+1.5*bzF,abs(grhoB-bzR)))*smoothstep(.2,.07,bzF)*mw;
-    c=c*(1.-.55*bzL)+mix(heartC,lineC,.5)*bzL*(.3+.9*gsp2+.8*bHM+.9*bMid+1.2*bHi*smoothstep(1.5,4.,gen)+.5*chase*uLevel)*(.35+.65*ao)*fillK;
+    c=c*(1.-.55*bzL)+mix(heartC,lineC,.5)*bzL*(.3+.9*gsp2+.8*bHM+.9*bMid+1.2*bHi*smoothstep(1.5,4.,gen)+.5*chase*uLevel+1.5*bBass*big)*(.35+.65*ao)*fillK;
 #if HD>=1
     {
       // v20 tiers: the bezel is set like a jeweller's: claws round it from Native, a milled outer edge from Cinema, a hairline inner
@@ -531,9 +539,9 @@ void realm(){
 #endif
     // lace: the mids, flashing on a mid onset; hats and the high band ignite the finest rims; the snare sweeps a wave
     float lineE=laceW*(.22+1.1*gsp2+.6*chase*(.4+uLevel)+1.9*bMid+1.7*wave*(.5+uHit)+1.2*dl+3.*shell+4.*wD*exp(-wT*7.)
-      +(1.52*uHat+1.4*bHi)*mix(.42,1.,smoothstep(1.5,4.,gen))+3.*evBlack);
+      +(1.52*uHat+1.4*bHi)*mix(.42,1.,smoothstep(1.5,4.,gen))+3.*evBlack+2.2*bBass*big);   // v25: + the bass on the big walls' lace
     lineE*=mix(.6,1.,smoothstep(18.,60.,cellPx));   // v20: the rose windows on the smaller bubbles (new this round) burn steadier: more detail, no more flashing
-    float lx=ga.x*mw;lineC=mix(lineC,vec3(1.),.3*evBlack);
+    float lx=ga.x*mw*mix(1.,smoothstep(.03,.3,ndv),big);lineC=mix(lineC,vec3(1.),.3*evBlack);   // v25: a big wall seen edge-on no longer packs its lace into one bright smear
     c=c*(1.-.8*lx)+lineC*lx*lineE*(.35+.65*ao);
     {
       // fleeting: at the turn of every sixteen-bar phrase one class of windows (a different class each phrase) wears the legend in light for
@@ -560,13 +568,26 @@ void realm(){
     if(trW>.003){
       float gI=floor(ga.y+.5),rN=6.+2.*mod(gI,3.),rh=ga.z;
       float an=atan(gDv.y,gDv.x)+(mod(gI,2.)-.5)*uMT*.07;
-      float aA=(.34+.46*midS),cA=cos(.5*rN*an),sA=sin(.5*rN*an);
+      float aA=(.34+.46*midS)*(1.+.3*uKick),cA=cos(.5*rN*an),sA=sin(.5*rN*an);
       float rp=aA*abs(cA),rq=aA*.6*abs(sA),gr1=max(rh,.06);
       float dp=abs(rh-rp)/sqrt(1.+pow(aA*.5*rN*sA/gr1,2.)),dq=abs(rh-rq)/sqrt(1.+pow(aA*.3*rN*cA/gr1,2.));
       float pIn=smoothstep(rp+gDp,rp-gDp,rh);
       float pl1=1.-smoothstep(.011,.011+1.6*gDp,dp),pl2=1.-smoothstep(.007,.007+1.6*gDp,dq);
-      trL=max(pl1,.7*pl2)*trW;
-      c*=1.-trW*(.34*(1.-pIn)*(1.-rh*rh*.5)-.1*pIn)*(.55+.45*midS);
+      // v25: three tracery families. Each window takes one (neighbouring windows differ), and the whole set moves on a notch
+      // at every new section (uP5.y, cross-fading): the petal rose above, a spiral vortex whose arms wind tighter with the
+      // mids, and a sunburst (the same tracery unwound, between two rings; a change of family between them unwinds the
+      // spiral). Each family darkens alternate panes, so the glass reads as ink and light. Beat punches, in every window in
+      // view (never the camera): the kick opens the petals and throws the spirals and rays a quarter pane round and back, the
+      // snare kicks them round too, the bass and kick push the sunburst's ring out.
+      float mK=mod(floor(uP5.y)/256.+mod(gI+floor(gSH/3.),3.),3.);
+      float mw0=max(0.,1.-min(mK,3.-mK)),mw1=max(0.,1.-abs(mK-1.)),mw2=max(0.,1.-abs(mK-2.)),mwS=mw1+mw2,mwB=mw2/max(mwS,1e-3);
+      float tw=(2.+1.6*midS)*(1.-mwB),sPh=(an*rN+tw*rN*log(max(rh,.03)))/TAU-uMT*.05*(mod(gI,2.)-.5)+.14*uHit+.25*uKick;
+      float sRg=smoothstep(.1,.16,rh)*smoothstep(.84,.78,rh),sD=abs(fract(sPh)-.5)*TAU/rN*rh/sqrt(1.+tw*tw);
+      float sL=max(1.-smoothstep(.009,.009+1.6*gDp,sD),mwB*(1.-smoothstep(.009,.009+1.6*gDp,min(abs(rh-.19),abs(rh-.5-.08*midS-.08*uKick)))))*sRg;
+      float sIn=step(.5,fract(sPh*.5+.25))*sRg;
+      trL=(mw0*max(pl1,.7*pl2)+mwS*sL)*trW;
+      c*=1.-trW*(mw0*(.34*(1.-pIn)*(1.-rh*rh*.5)-.1*pIn)+mwS*.4*sIn)*(.55+.45*midS);
+      pIn*=mw0;
       c=c*(1.-.75*trL)+mix(heartC,vec3(1.),.45)*trL*(.1+1.2*midS+.4*wave*(.5+uHit)+.12*uKick)*(.4+.6*ao)*fillK;
       c+=mix(heartC,vec3(1.),.3)*pIn*trW*exp(-rh*rh*3.)*.35*midS*(.4+.6*ao)*fillK;
 #if HD>=1
@@ -620,29 +641,41 @@ void realm(){
     float seam=smoothstep(.12,.55,1.-ao);
     vec3 pw3=vec3(1.-smoothstep(-1.,1.,sz),0.,smoothstep(1.5,3.5,sz));pw3.y=1.-pw3.x-pw3.z;   // fine / middle / big
     float poreB=dot(pw3,vec3(bHi,bMid,bBass)),poreO=dot(pw3,vec3(uO2.z,uO1.w,uO1.y));
-    c+=mix(creaseC,vec3(1.),.15)*seam*(.05+.4*sp2+1.1*poreB*poreB)*(.4+.6*fog)*fillK;
+    c+=mix(creaseC,vec3(1.),.15)*seam*(.01+.15*sp2+.9*poreB*poreB)*(.4+.6*fog)*fillK;
     // glowing sphere rims: each bubble cap's rim, where it meets the sheet it sits on, is a neon ring (low mids)
     float cr=gCr/max(pix*tt,1e-9);
-    float creaseL=(1.-smoothstep(1.,3.5,cr/(1.+.22*bassB)))+.4*exp(-cr/9.);   // v14: the bass thickens the neon crease
+    // v25: the crease is a crisp neon core inside a thin band of ink (it was a nine-pixel glow: a haze round every bubble)
+    float creaseL=(1.-smoothstep(1.,3.5,cr/(1.+.22*bassB)))+.12*exp(-cr/4.);c*=1.-.55*smoothstep(1.,3.,cr)*exp(-cr/8.);   // v14: the bass thickens the neon crease
     // (tiny bubbles are all crease: their rings would flood the whole jewel with the next colour, so the band light
     // rides the rings of the larger caps only)
     float crB=smoothstep(-1.,2.5,sz);
     c+=creaseC*creaseL*(.24+1.4*sp2+(.1+1.2*bLM)*crB+.8*dl+.4*uBuild+1.8*evBlack)*(.4+.6*ao);
     // glowing rims: iridescent Fresnel light at every curved silhouette; the big shells' rims ride the bass
-    float fres=pow(1.-ndv,2.4-.65*bassB);
-    c+=irid*fres*iridW*((.18+1.3*sp2)*(1.-.6*big)+1.35*bBass*big+.4*uBuild+.6*dl)*(.3+.7*ao);
-    // small bubbles are jewels: they glow from inside with their slice of the spectrum
+    // v25: THE VEIL. This sheen used to cover the whole grazing side of every big shell (fres was a broad lobe, and the bass
+    // drove it at 1.35 on the big walls): a near wall seen at an angle wore a smooth glow of one colour over its rose windows.
+    // It is now a rim at the true silhouette only (fr6); the bass's light on the big walls went into their lace and bezels.
+    float fres=pow(1.-ndv,2.4-.65*bassB),fr6=fres*fres*fres;
+    c+=irid*fr6*iridW*((.18+1.3*sp2)*(1.-.6*big)+.5*bBass*big+.4*uBuild+.6*dl)*(.3+.7*ao);
+    float shellBand=pow(.5+.5*cos(ndv*13.+sz*.75-uMT*.28),4.);
+    c+=mix(irid,nextC,.37)*fr6*iridW*(.14+.36*bLM)*shellBand;
+    c*=1.-.12*(1.-ndv)*crB*(1.-shellBand);
+    float filmOpening=.5+.5*cos(ndv*25.+sz*.75+uB1.z*.7);
+    vec3 filmTint=mix(creaseC,nextC,filmOpening);
+    c+=filmTint*pow(filmOpening,5.)*(1.-shellBand)*iridW*crB*(.06+.20*bMid)*smoothstep(.5,3.,uDetail);
+    // small bubbles are jewels: they glow from inside with their slice of the spectrum. v25: from the middle of each sphere only,
+    // dark toward its limb, with a hard spark at the centre on the highs: a field of them is jewels on ink. (A broad glow over
+    // the whole of every small bubble was the main thing drowning the frame in one colour.)
     float jw=smoothstep(2.5,-1.,sz);
 #if HD>=1
-    c+=nextC*jw*(.06+.5*sp2+1.02*bHi+.25*zo)*(.25+.75*ndv)*fillK*(1.-.6*smoothstep(-.5,-3.,sz));
+    c+=nextC*jw*((.03+.3*sp2+.6*bHi+.05*zo)*pow(ndv,5.)+1.6*bHi*bHi*pow(ndv,40.))*fillK*(1.-.6*smoothstep(-.5,-3.,sz));
 #else
-    c+=nextC*jw*(.06+.5*sp2+1.02*bHi+.25*zo)*(.25+.75*ndv)*fillK;
+    c+=nextC*jw*((.03+.3*sp2+.6*bHi+.05*zo)*pow(ndv,5.)+1.6*bHi*bHi*pow(ndv,40.))*fillK;
 #endif
     c+=W*wsel*(.04+.08*ndv*ndv+.15*bSub*big)*(.5+.5*ao)*fillK;   // stained glass lit from within
     // thin-film fringes flowing over the sheets: the presence band brightens them, hats sharpen them
     float ph=th*(1.+1.4*ndv*(1.-.8*mw))*TAU*2.;
     float band=pow(.5+.5*cos(ph),12.+10.*uHat);
-    c+=filmC*band*(.04+.35*fres)*(.4+.45*bPr*bPr+1.*uHat)*(.3*ao+.7*lit);
+    c+=filmC*band*(.04+.35*fr6)*(.4+.45*bPr*bPr+1.*uHat)*(.3*ao+.7*lit);
     // specular glints: the lantern's highlight; the highs make the fine foam sparkle, and the air band sets tiny
     // star points on the smallest bubbles (each sheet its own twinkle phase)
     vec3 reflected=reflect(rd,nn);
@@ -705,8 +738,8 @@ void realm(){
     }
     // onset light: each hit lights its own part (kick = rims, lace and pores; bass onset = big rims and pores; low mid =
     // crease rings; mid = lace and middle pores; hi-mid = medallion hearts; high = jewels and fine pores)
-    kL=(lineC*lx*laceW*(1.1*uO1.w+.56*uKick)+creaseC*creaseL*crB*1.1*uO1.z+irid*fres*iridW*(.4*uKick+.7*uO1.y*big)
-       +mix(creaseC,vec3(1.),.2)*seam*(1.1*poreO+.1*uKick)+mw*heartC*exp(-grhoB*grhoB*5.)*1.1*uO2.x+nextC*jw*.8*uO2.z*(.25+.75*ndv)
+    kL=(lineC*lx*laceW*(1.1*uO1.w+.56*uKick)+creaseC*creaseL*crB*(1.1*uO1.z+.6*uKick)+irid*fr6*iridW*(.4*uKick+.7*uO1.y*big)
+       +mix(creaseC,vec3(1.),.2)*seam*(1.1*poreO+.1*uKick)+mw*heartC*exp(-grhoB*grhoB*5.)*1.1*uO2.x+nextC*jw*1.2*uO2.z*pow(ndv,5.)
        +mix(body,vec3(1.),.25)*(.008*uKick+.05*uO1.y*big)*(.4+.6*ndv))
        *(.35+.65*ao)*fog*fillK*(1.-.6*xr);
     // v14: a thin white-hot lace and crease-core line layer after the gamut knee: the fine structure keeps a fixed
@@ -725,19 +758,19 @@ void realm(){
 #if HD>=1
     kL+=mix(lineC,vec3(1.),.2)*lx*laceW*(.22*uHat+.25*bHi*bHi)*(.35+.65*ao)*fog*fillK;
 #else
-    kL+=mix(lineC,vec3(1.),.6)*lx*laceW*(.22*uHat+.25*bHi*bHi)*(.35+.65*ao)*fog*fillK;
+    kL+=mix(lineC,vec3(1.),.35)*lx*laceW*(.22*uHat+.25*bHi*bHi)*(.35+.65*ao)*fog*fillK;   // v25: less white in the lace (dense lace walls read pale lilac)
 #endif
     // v18: a heartbeat: on the bass a band of light goes out through the depth of the foam every two beats, lighting the
     // rims and seams it passes while the shells between sink (a redistribution, so the auto-exposure cannot cancel it)
-    kL+=1.12*(irid*fres*.55+creaseC*creaseL*.38+lineC*lx*.2)*hbP*basS*fog*(.35+.65*ao)*fillK;
+    kL+=1.12*(irid*fres*fres*.55+creaseC*creaseL*.38+lineC*lx*.2)*hbP*basS*fog*(.35+.65*ao)*fillK;
 #if HD>=1
     kL+=(mix(lineC,vec3(1.),.15)*lx*laceW*.1+creaseC*(1.-smoothstep(1.2,2.8,cr))*.14)*(.35+.65*fog)*fillK*(.35+.65*ao);
 #else
-    kL+=(mix(lineC,vec3(1.),.72)*lx*laceW*.14+creaseC*(1.-smoothstep(1.2,2.8,cr))*.2)*(.35+.65*fog)*fillK*(.35+.65*ao);
+    kL+=(mix(lineC,vec3(1.),.4)*lx*laceW*.14+creaseC*(1.-smoothstep(1.2,2.8,cr))*.2)*(.35+.65*fog)*fillK*(.35+.65*ao);
 #endif
     // v14: zoomed far out the gaps between the shells went almost black; the haze floor grows with the pull (zoom 1 unchanged)
     aKx=max(accW,cxS)*fog;
-  vec3 haze=mix(gC0,gC1,.12+.25*neb)*.2*(1.+.3*uBuild+.2*bSub)*(1.+1.25*zo)*(1.-.85*evBlack);
+  vec3 haze=mix(gC0,gC1,.12+.25*neb)*.2*(1.+.3*uBuild+.2*bSub)*(1.+.3*zo)*(1.-.85*evBlack);
     col=mix(haze,c,mix(fog,sqrt(fog),wsel));   // the fire keeps its colour deeper into the haze (red + teal haze = mud)
     // where the carved hall cuts a sheet, its section is a thin bright line (a cutaway, drawn on purpose)
     // the cut faces sink dark behind one crisp bright section line, so the cutaway reads sharp instead of as soft bands
@@ -754,7 +787,7 @@ void realm(){
   // so only the thin outlines and lanterns added after it flare
   col/=(1.+.3*uBuild)*(1.+.6*uDrop*uDrop);
   // a gentle chroma lift keeps the jewels saturated (more when zoomed out, where far fills would otherwise read grey)
-  {float L=dot(col,vec3(.2126,.7152,.0722));col=max(L+(col-L)*(.70+.2*zo),0.);}   // v14: a small notch less chroma, keeping saturation below the old level
+  {float L=dot(col,vec3(.2126,.7152,.0722));col=max(L+(col-L)*(.70+.04*zo),0.);}   // v14: a small notch less chroma, keeping saturation below the old level
 #if HD>=1
   {float cL=dot(col,vec3(.2126,.7152,.0722));col=max(cL+(col-cL)*(1.+.014*float(HD)+.034*step(1.5,float(HD))),0.);}   // v20: Cinema up measured .03 to .04 under High in saturation
 #endif
@@ -830,6 +863,10 @@ void realm(){
     float jewel=smoothstep(1.+bpx,1.-bpx,bl)*(.35+.65*bl*bl)+.5*exp(-abs(bl-1.)/(bpx+.05));
     float ch=exp(-6.*fract(uBeat*.5+uBar*.5-li/14.));   // the ring event chases round on the beat
     vec3 lc=mix(lampCol,mix(oamSpec(li/14.+uMT*.05),vec3(1.),.2),evRing);
+    vec2 bead=bq/max(br,.0001);
+    float glint=exp(-dot(bead-vec2(-.30,.31),bead-vec2(-.30,.31))*16.);
+    jewel*=mix(.83,1.08,clamp(.5+.45*(bead.y-bead.x),0.,1.));
+    jewel+=glint*(.10+.35*uO2.z);
     col+=lc*bw*(1.5*jewel+.12/(1.+bl*bl))*mix(pulse,1.,burst)*(1.+.5*uBuild+burst+.5*uO2.y+evRing*(2.*ch-.3))*uDose;
     col+=lc*evRing*exp(-abs(ai)*ra/(pix*1.5+.006*ra))*smoothstep(.05,1.,ra/rr)*step(ra,rr)*(.4+1.4*ch)*(1.-uBuild);
     // a faint halo line joins the lanterns

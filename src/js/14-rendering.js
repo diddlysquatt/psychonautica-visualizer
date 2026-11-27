@@ -99,20 +99,22 @@ function autoZoomUpdate() {
   const beat = F.conf > .35 && F.bpm > 40 && !F.silent ? 60 / F.bpm : 0, beats = (n, lo, hi) => clamp(n * (beat || .45), lo, hi);
   const own = V.R.continuousJourney === true || AUTOZ_OWN.has(V.R.key); // the scene flies itself
   const canFar = sh.w > 0 && home / far > 1.15, canNear = sh.c > 0 && close / home > 1.15, tours = !own && (canFar || canNear);
-  if (Z.key !== V.R) { // a different scene: it arrives at its own home and is shown whole before anything else
-    Z.key = V.R; Z.r = mulberry((((V.seed[1] || .5) * 4294967296) >>> 0) ^ 0x7f4a7c15); Z.q.length = 0; Z.armed = null; Z.kind = ''; Z.lastKind = ''; Z.closeT = TIME - 12;
+  if (Z.visit !== V) { // a new visit, including a variation of the same scene: it arrives at its own home and is shown whole before anything else
+    Z.visit = V; Z.key = V.R; Z.r = mulberry((((V.seed[1] || .5) * 4294967296) >>> 0) ^ 0x7f4a7c15); Z.q.length = 0; Z.armed = null; Z.kind = ''; Z.lastKind = ''; Z.closeT = TIME - 12;
     Z.leg = null; Z.tourN = 0; Z.tourT = -1e9; Z.tourEnd = -1e9; Z.noTour = false; Z.homeT = TIME;
     if (TIME - Z.userT > 4) { autoZoomGlide(home, autoZoomDur(home, clamp(D.nxt ? D.dur * 1.5 : 3, 2.5, 6))); Z.next = TIME + Z.dur + (tours ? 5 + Z.r() * 4 : 12 + Z.r() * 9); Z.arr = V; }
     else { Z.next = TIME + 12; Z.arr = null; }
   }
   const r = Z.r, folded = foldOf(V) >= 1, off = Math.abs(Math.log(PTR.zoomT / home));
+  // ENGINE v25: kk = a kaleidoscope scene (k.a): its camera keeps travelling while folded. nf = the row's noFar test holds
+  const kk = !!(V.kal && V.kal.keen), nf = !!(sh.noFar && sh.noFar(V)), farLeg = nf && (Z.kind === 'wide' || (Z.kind === 'tour' && !!Z.leg && Z.leg.end === 'far'));
   const stay = (a, b, a2, b2) => own ? a + r() * b : a2 + r() * b2; // seconds at home after a move: as before for self-flying scenes, about half for the others
   // the Auto folds director waits for this visit's first tour (see autoKalTick)
   Z.tourWait = tours && !Z.noTour && Z.tourN === 0 && !user && E.symmetry === 'auto';
   // a drop while the tour is in close: that look is cut short, the tour goes on
   if (!user && Z.kind === 'tour' && F.onDrop && Z.leg && Z.leg.end === 'close') Z.next = Math.min(Z.next, Math.max(TIME, Z.landT + 1.5));
   // out at once: a drop while in close (the short excursion), or a fold arriving during any excursion
-  if (!user && (Z.kind === 'close' || Z.kind === 'wide' || Z.kind === 'tour') && ((Z.kind === 'close' && F.onDrop) || folded) && (Z.q.length || off > .1)) {
+  if (!user && (Z.kind === 'close' || Z.kind === 'wide' || Z.kind === 'tour') && ((Z.kind === 'close' && F.onDrop) || (folded && !kk) || farLeg) && (Z.q.length || off > .1)) { // v25: kk, farLeg
     Z.q.length = 0; if (Z.kind === 'close') Z.closeT = TIME; Z.lastKind = Z.kind; Z.kind = ''; Z.leg = null;
     autoZoomGlide(home, autoZoomDur(home, beats(8, 3.5, 6))); Z.homeT = TIME + Z.dur; Z.next = Z.homeT + stay(10, 12, 5, 6);
   }
@@ -127,6 +129,7 @@ function autoZoomUpdate() {
   if (Z.q.length) { // the next leg of the excursion under way
     if (TIME < Z.next || held) return;
     const leg = Z.q.shift();
+    if (folded && kk && Z.kind !== 'drift' && leg.to !== home) leg.to = Math.max(leg.to, sh.k.fw || 0) / (effectiveSym(V) > 1 ? autoKalZoom(V) : 1); // ENGINE v25 (the plain mirror has no fold framing)
     autoZoomGlide(leg.to, leg.rate ? Math.max(leg.dur, Math.abs(Math.log(leg.to / PTR.zoomT)) * leg.rate) : autoZoomDur(leg.to, leg.dur));
     Z.leg = leg; Z.landT = TIME + Z.dur; Z.next = Z.landT + leg.hold;
     if (!Z.q.length) { // the last leg: on its way home
@@ -137,25 +140,26 @@ function autoZoomUpdate() {
     return;
   }
   // at rest. A build may pull the camera in early; otherwise wait out the stay.
-  const canClose = !folded && sh.c > 0 && close / home > 1.15 && TIME - Z.closeT > (own ? 26 : 16);
+  const canClose = (!folded || kk) && sh.c > 0 && close / home > 1.15 && TIME - Z.closeT > (own ? 26 : 16);
   const build = canClose && F.build > .5 && TIME > Z.next - 8 && Z.lastKind !== 'close' && r() < .02 + sh.c * .05;
-  if (held) return;
+  if (held || autoKalFirst(V)) return; // ENGINE v25: also while a kaleidoscope scene waits for its first fold (its first full look)
   if (!Z.armed && (TIME >= Z.next || build)) {
     if (off > .16) { autoZoomGlide(home, autoZoomDur(home, 5)); Z.homeT = TIME + Z.dur; Z.next = Z.homeT + stay(6, 8, 4, 4); return; } // someone left it away from home: go home first
     let legs = null;
-    if (tours && !folded && !build && !Z.noTour && TIME - Z.tourT > (Z.tourN ? 40 + r() * 25 : 0)) {
+    if (tours && (!folded || kk) && !nf && !build && !Z.noTour && TIME - Z.tourT > (Z.tourN ? 40 + r() * 25 : 0)) {
       legs = autoZoomTour(V, sh, autoKalHold(V) - (V === D.cur ? D.realmTime : 0), beats, canFar, canNear);
       if (!legs && !Z.tourN) Z.noTour = true; // this visit is too short for one (what is left of it only shrinks)
     }
     if (legs) Z.armed = { kind: 'tour', legs, until: TIME + 6 };
     else {
-      const wC = build ? 1e3 : canClose ? .5 * sh.c * (Z.lastKind === 'close' ? .2 : 1) : 0, wW = folded || home / far < 1.15 ? 0 : .42 * sh.w * (Z.lastKind === 'wide' ? .3 : 1);
+      const wC = build ? 1e3 : canClose ? .5 * sh.c * (Z.lastKind === 'close' ? .2 : 1) : 0, wW = (folded && !kk) || nf || home / far < 1.15 ? 0 : .42 * sh.w * (Z.lastKind === 'wide' ? .3 : 1);
       const wD = !own && wC + wW > 0 ? 0 : .7 * (Z.lastKind === 'drift' ? .6 : 1); // the breath round home only where there is nowhere else to go
       const x = r() * (wC + wW + wD);
       Z.armed = { kind: x < wC ? 'close' : x < wC + wW ? 'wide' : 'drift', until: TIME + (build ? 0 : own ? 7 : 5) };
     }
   }
   if (!Z.armed) return;
+  if (nf && (Z.armed.kind === 'wide' || Z.armed.kind === 'tour')) { Z.armed = null; Z.next = TIME + 4; return; } // ENGINE v25: noFar
   // excursions leave on a musical line when there is a beat to follow: a 4-bar line, a new section or phrase
   const line = (F.onBar && beat > 0 && (F.barIndex - D.phraseBase) % 4 === 0) || (Z.armed.kind === 'tour' && (F.onSection || F.onPhrase));
   if (!(line || TIME >= Z.armed.until || Z.armed.kind === 'drift')) return;
@@ -194,7 +198,11 @@ function kzUpdate(V, dt) {
   }
   if (AUTOZ.arr && AUTOZ.arr.R === V.R && AUTOZ.dur > 0) V.zf = clamp(realmHome(V) / Math.max(1e-3, PTR.zoom), .3, 3.4);
   else if (V.zf !== 1) { if (AUTOZ.arr && AUTOZ.arr.R === V.R) AUTOZ.arr = null; V.zf = Math.abs(Math.log(V.zf)) < 2e-3 || !(dt > 0) ? (dt > 0 ? 1 : V.zf) : Math.exp(Math.log(V.zf) * Math.exp(-dt * 1.2)); }
-  V.kz = V.kf * V.zf;
+  // Low folds crop a large part of the world. Give the wide end of the wheel extra room only
+  // in scenes with a tested wide framing. Blend in below home so normal composition stays stable.
+  const fold = effectiveSym(V), wide = fold >= 2 && fold <= 4 ? showOf(V.R).k.wide : 1;
+  const pull = wide < 1 ? clamp((.57 - PTR.zoom) / .42, 0, 1) : 0;
+  V.kz = V.kf * V.zf * (pull ? lerp(1, wide, pull * pull * (3 - 2 * pull)) : 1);
 }
 function realmZoom(V) { if (V.kz === undefined) kzUpdate(V, 0); return clamp(PTR.zoom * V.kz, ZOOM_MIN * .5, ZOOM_MAX * 1.5); }
 // 8-band envelopes and onsets from the displayed (audible-aligned) spectrum
@@ -222,7 +230,7 @@ const liveFor = (live, key) => lerp(live, 1, sliderBoost(key));
 function flashGain() { const v = clamp(Number(E.flashes) || 0, 0, 1), d = DEFAULTS.flashes; return v <= d ? v : d + (v - d) * 7; }
 // The detail the realm shaders get: the chosen detail times Auto's internal multiplier (1 unless the GPU is behind).
 function baseDetail() { return Math.min(16, E.detail * (DETAIL_BY_QUALITY[E.quality] || 1)); }
-function effectiveDetail() { return baseDetail() * (OFF.on || E.quality !== 'auto' ? 1 : Q.detailNow); }
+function effectiveDetail() { return baseDetail() * (OFF.on || (E.quality !== 'auto' && E.quality !== 'max') ? 1 : Q.detailNow); } // ENGINE v26: max
 // res (optional): the uRes the shader sees, when it differs from the target (the 2x2 warm-up draw stands in for a
 // corner of a full frame, so the realm runs its usual per-pixel work instead of a degenerate 2-pixel-high frame)
 function renderRealm(V, target, res) {
@@ -412,7 +420,10 @@ function render(dt) {
   u2(C, 'uFbTexel', 1 / shown.w, 1 / shown.h);
   // RCAS strength: firm after an upscale (firmer the lower the render scale), gentle at native, off when supersampled
   const ratio = RW / W;
-  u1(C, 'uSharp', ratio > 1.1 ? 0 : ratio < 0.999 ? clamp(0.5 + (1 - ratio) * 0.7, 0.5, 0.8) : 0.35); u1(C, 'uSS', ratio > 1.1 ? 0.25 : 0); u1(C, 'uKey', prof('key')); u1(C, 'uPack', HALF ? 0 : 1);
+  // ENGINE v26: desktop Max (the owner: "it is always so crisp and sharp") sharpens a step firmer at every scale (MAX_RCAS
+  // [native, base below native, per lost scale, cap]); every other tier and every phone keeps the old curve exactly
+  const rc = E.quality === 'max' && !MOBILE ? (DBG.rcas || MAX_RCAS) : [0.35, 0.5, 0.7, 0.8];
+  u1(C, 'uSharp', ratio > 1.1 ? 0 : ratio < 0.999 ? clamp(rc[1] + (1 - ratio) * rc[2], rc[1], rc[3]) : rc[0]); u1(C, 'uSS', ratio > 1.1 ? 0.25 : 0); u1(C, 'uKey', prof('key')); u1(C, 'uPack', HALF ? 0 : 1);
   u1(C, 'uPeek', D.peek && !D.nxt ? 1 : 0);
   // fine-line realms get less prism split at the default; above it the split grows quadratically (4.5x at 150%)
   u1(C, 'uChroma', sliderGain('chroma', 2) * (0.6 + 0.6 * dz) * (0.35 + 0.65 * liveFor(live, 'chroma')));

@@ -1,14 +1,15 @@
 
 const R_ESCHR = `
-// ESCHR v18: the living temple city. A true isometric heightfield walked cell by cell, close up. Eight kinds of
-// monument on a site grid rebuild themselves as a wavefront crosses the city. Every stone column has its height
-// driven by the music: bass telescopes tiers outward as a real ripple (a delay line of the smoothed bass), mids
-// drive pistons, the screw and the gates, highs raise the needles. One walk, one cell function.
+// ESCHR v24: the dancing city. A true isometric heightfield walked cell by cell, endless and varied. Twelve kinds of
+// monument stand on a site grid; every building stands for good (nothing sinks or swaps) and dances from its own footing:
+// the bass heaves the big blocks as a wave that crosses the city (a delay line of the smoothed bass), the kick punches
+// everything up, each snare makes one quarter of the city hop in turn, mids drive pistons, the screw and the gates, highs
+// raise the needles and flicker the windows. One walk loop, one cell function.
 vec3 cSt,cSh,cAA,cAB,cWa,cG1,cG2,cPv;
-// v21 the choreography, set once per pixel in realm(): gFd the direction the rebuild front travels, gRd 1 when the front is a ring out of the middle of the
-// view, gCa/gCb the dance figure (every site has a phase; sites near the figure's phase perform and the rest hold still), gAmp its strength, gSt the city's
-// stature, gWl the tide, gPp/gPx the size of the walkers (they shrink away when the view is far out; every second one only comes out when you push in)
-vec2 gFd;float gRd,gAmp,gSt,gWl,gPp,gPx,gCh;vec4 gCa,gCb;
+// the choreography, set once per pixel in realm(): gCa/gCb the dance figure (every site has a phase; sites near the figure's phase dance hardest),
+// gAmp its strength, gSt the city's stature, gWl the tide, gPp/gPx the size of the walkers. gWd the way the bass wave travels, gHt the time since the
+// last snare (s), gHg the quarter of the city that hops on it, gKk the kick, gHF the tallest a house can stand
+vec2 gWd;float gAmp,gSt,gWl,gPp,gPx,gCh,gHt,gHg,gKk,gHF;vec4 gCa,gCb;
 float esPf(vec2 sid,float hs,float dC,float eg){
   float cp=fract(dot(sid,gCa.xy)+hs*gCa.z+dC*gCa.w+eg*gCb.x-gCb.y+.5);
   return max(gCb.z,gAmp*clamp(2.5-abs(cp-.5)*gCb.w,0.,1.));
@@ -52,19 +53,36 @@ vec2 esTess(vec2 p,float st,float sc){
   float sd=min(hd,esHx(vec2(v.x*.8660254-v.y*.5,v.x*.5+v.y*.8660254)))-.34;
   return vec2(step(sd,0.)+step(r,.15),min(min(eb,abs(sd)),abs(r-.15))/sc);
 }
+// a hop: 1 for the quarter of the city (g 0..3) whose turn it is, a quick rise and fall just after the snare, each a little late in its own way
+float esHop(float g,float off){return step(abs(mod(floor(g)-gHg+8.,4.)),.5)*sin(3.14159*clamp((gHt-off)/.42,0.,1.));}
+// the site cache. Everything in esCell that depends only on the site (48 x 48 cells) is worked out once when a walk enters a site, not on
+// every cell: its kind, dance phase, dance stretch eDn and its CEILING: the highest any column of it can stand this frame (per-kind bounds gK*,
+// set once per pixel from the music in realm(), times the stretch, plus a margin for walkers and crowns). A ray above a site's ceiling jumps
+// straight down to it, or out of the site.
+vec2 eSid;float eHs,eHb,eHc,eDC,eKind,eR,ePf0,ePf1,eCeil,eCeilF,eDn;vec4 gK0,gK1,gK2;float gT;
+void esSite(vec2 sid){
+  eSid=sid;eHs=h21(sid+uSeed.xy*91.);eHb=fract(eHs*17.3);eHc=fract(eHs*37.7);
+  vec2 dS=abs(sid+.5-uP2.xy/48.);eDC=max(dS.x,dS.y);                            // rings out of the middle of the view are square, like the city
+  eKind=floor(eHs*12.);eR=15.+eHb*6.;
+  ePf0=esPf(sid,eHs,eDC,0.);ePf1=esPf(sid,eHs,eDC,1.);
+  // the dance of the whole site: the bass wave reaches it late or early by where it stands along gWd, the kick, its quarter's hop
+  float wk=abs(fract(dot(sid+.5,gWd)*.29+eHs*.11)*2.-1.);
+  eDn=1.+.36*esB(wk)+.14*gKk+.4*esHop(eHs*4.,fract(eHs*7.31)*.11);
+  float hk=dot(step(abs(eKind-vec4(0,1,2,3)),vec4(.5)),gK0)+dot(step(abs(eKind-vec4(4,5,6,7)),vec4(.5)),gK1)+dot(step(abs(eKind-vec4(8,9,10,11)),vec4(.5)),gK2);
+  hk+=step(eKind,.5)*(eR*1.35+1.)*gT;                                            // the ziggurat's stair is as tall as its own site is wide
+  // two ceilings: the monument in the middle (inside eR+1 of the centre) and the ring of houses and streets round it
+  eCeil=max(min(hk*eDn,48.),gWl)*1.02+1.6;eCeilF=max(gHF*eDn,gWl)*1.02+1.6;
+}
 // the column on cell c: x height, y material, z tier, w salt. Materials: 0 water 1 paving 2 house 3 stone 4 stair
 // 5 pillar 6 gold 7 garden 8 needle
 vec4 esCell(vec2 c){
   const float P=48.;
   vec2 cc=c+.5,sid=floor(cc/P),q=cc-(sid+.5)*P,aq=abs(q);
-  float hs=h21(sid+uSeed.xy*91.),hb=fract(hs*17.3),hc=fract(hs*37.7);
-  vec2 dS=abs(sid+.5-uP2.xy/P);float dC=max(dS.x,dS.y);                          // rings out of the middle of the view are square, like the city
-  float fr=mix(dot(sid,gFd),dC,gRd)+hs*.7-uP2.w,gen=floor(uP2.z)+step(fr,0.),af=abs(fr);
-  float rise=esS(0.,1.3,af)*(1.+.13*max(0.,1.-abs(af-2.)*1.5));     // a hop before it goes down and as it comes back up
-  float kind=mod(floor(hs*12.)+gen*5.+floor(hb*3.)*gen,12.),r=max(aq.x,aq.y),l=length(q);
-  float R=15.+hb*6.,d=R-r,h=.25,m=1.,t=0.,s=hs;
+  if(any(notEqual(sid,eSid)))esSite(sid);
+  float hs=eHs,hb=eHb,hc=eHc,dC=eDC,kind=eKind,r=max(aq.x,aq.y),l=length(q);
+  float R=eR,d=R-r,h=.25,m=1.,t=0.,s=hs;
   float ang0=(abs(kind-2.)<.5||abs(kind-10.)<.5)?atan(q.y,q.x)/6.2831853+.5:0.;
-  float g2=.1+.9*esPf(sid,hs,dC,step(d,0.)),sq=uP1.z*1.5707963;               // v21 only the performers move; sq is the beat-stepped clock
+  float g2=.45+.55*mix(ePf0,ePf1,step(d,0.)),sq=uP1.z*1.5707963;               // everyone dances; the figure's performers hardest. sq is the beat-stepped clock
   float bass=esB(l/30.)*g2,eM=uP5.y*(.25+.75*g2),eH=uP5.z*g2,eA=uP5.w*g2,tall=(1.+.6*bass)*gSt;
   // the fringe of every site: houses and gardens on a street grid, each house on its own band
   vec2 blk=floor(q/3.),bq=q-blk*3.;float bh=h21(blk+sid*7.+3.),edge=step(21.5,r);
@@ -72,7 +90,7 @@ vec4 esCell(vec2 c){
     float sb=step(1.,min(bq.x,bq.y));
     if(sb>.5&&bh>.2){
       float b4=mod(bh*7.,4.),lv=b4<1.?uP5.x:b4<2.?uP5.y:b4<3.?uP5.z:uP5.w;
-      h=(1.+bh*5.)*(1.+.7*lv*bh*g2);m=bh>.72?7.:2.;t=floor(bh*4.);s=bh;
+      h=(1.+bh*5.)*(1.+(.45+.7*bh)*lv)*(1.+.35*esHop(fract(bh*13.1)*4.,fract(bh*31.7)*.12));m=bh>.72?7.:2.;t=floor(bh*4.);s=bh;
     }
   }
   if(edge>.5){h=-1.2;m=0.;t=0.;}
@@ -137,55 +155,58 @@ vec4 esCell(vec2 c){
       h=(2.+k3*3.+3.*step(.7,bh2))*(1.+.5*lv*bh2)*tall;m=3.+2.*step(.5,k3)+step(1.5,k3);
     }
   }
-  float fl=max(gWl,.1);h=h>0.?min(h,44.):h;
-  if(h<gWl){h=gWl;m=0.;}else if(h>0.)h=fl+(h-fl)*rise;                       // v21 the tide covers what stands below it; a rebuilding site sinks to the ground or the water line and keeps its own stone
+  h=h>0.?min(h,44.):h;
+  if(h<gWl){h=gWl;m=0.;}else if(h>1.25)h=min(h*eDn,48.);                      // the tide covers what stands below it; what stands dances from its footing
   return vec4(h,m,t,s);
 }
-#if HD<1
-#define ES_M 4.
-#endif
-#if HD>=1
-// v19 detail tiers (HD>=1 only). Native and up: a second, finer architecture stands on the columns (crenellated parapets, hipped roofs, finials, shrubs,
-// lamp posts, moored boats) walked as a second-level grid inside each column; area-sun shadow rays, hemisphere occlusion rays and a real reflection
-// bounce on water (and gold from Cinema) walked through the same heightfield loop; carved stonework that follows the pixel footprint.
+// Tiers. Every tier walks the view ray once per sample and then asks the same cell function for a handful of taps: ES_NSH points up the sun
+// line for the cast shadow (spaced S0 + j S1 + j j S2), the four neighbours for edges and ink, and from HD 1 ES_NRF points up the mirror line on
+// the canals. The edge samples (ES_AA) only run where the first one found an edge. HD 1 and up add a second, finer architecture on the columns
+// (parapets, hipped roofs, finials, shrubs, lamp posts, moored boats) walked as a grid inside each column, and carved stonework.
 #if HD>=5
 #define ES_M 16.
-#define ES_NSH 24
-#define ES_NAO 24
-#define ES_NRF 4
-#define ES_AA 12
-#define ES_IT 2800
+#define ES_AA 8
+#define ES_NSH 20
+#define ES_NRF 10
 #elif HD>=4
 #define ES_M 16.
-#define ES_NSH 16
-#define ES_NAO 16
-#define ES_NRF 3
-#define ES_AA 8
-#define ES_IT 1900
+#define ES_AA 6
+#define ES_NSH 18
+#define ES_NRF 9
 #elif HD>=3
 #define ES_M 8.
-#define ES_NSH 12
-#define ES_NAO 12
-#define ES_NRF 2
-#define ES_AA 8
-#define ES_IT 1500
+#define ES_AA 4
+#define ES_NSH 16
+#define ES_NRF 8
 #elif HD>=2
 #define ES_M 8.
-#define ES_NSH 8
-#define ES_NAO 8
-#define ES_NRF 1
-#define ES_AA 6
-#define ES_IT 1100
+#define ES_AA 3
+#define ES_NSH 14
+#define ES_NRF 7
+#elif HD>=1
+#define ES_M 4.
+#define ES_AA 2
+#define ES_NSH 12
+#define ES_NRF 6
 #else
 #define ES_M 4.
-#define ES_NSH 4
-#define ES_NAO 4
-#define ES_NRF 1
-#define ES_AA 4
-#define ES_IT 700
+#define ES_AA 2
+#define ES_NSH 8
+#define ES_NRF 0
 #endif
+#if HD>=1
+#define ES_S0 .35
+#define ES_S1 .55
+#define ES_S2 .06
+#define ES_IT 280
+#else
+#define ES_S0 .45
+#define ES_S1 .8
+#define ES_S2 .08
+#define ES_IT 224
+#endif
+#if HD>=1
 #define ES_CR 1.4
-#define ES_AOR 6.5
 // what stands on top of column cd at sub cell s (0..M-1): x height above the column top, y kind (1 stone 2 gold 3 shrub 4 roof 5 lamp 6 hull 7 mast 8 spire)
 vec2 esCrown(vec2 c,vec2 s,vec4 cd,vec4 dr,float M,float amp){
   vec2 uv=(s+.5)/M,q=uv-.5,gs=c*M+s;
@@ -223,6 +244,27 @@ vec2 esCrown(vec2 c,vec2 s,vec4 cd,vec4 dr,float M,float amp){
   return vec2(h*amp,k);
 }
 #endif
+// a column's own colour: its material, a little salt, and the stone of its district's quarry
+vec3 esBase(float mat,float salt,float tier,vec2 hcell){
+  // gardens are one curated leaf green with a breath of the canal (a garden mixed with a warm accent went brown)
+  vec3 base=mix(cSt,cAA,step(4.5,mat)*step(mat,5.5)*.8);
+  base=mix(base,cPv,step(abs(mat-1.),.5));
+  base=mix(base,cAB*.7+cSt*.3,step(abs(mat-2.),.5)*.5);
+  base=mix(base,cG1*(1.1+.45*uP5.w+.4*uP5.z),step(abs(mat-6.),.5));
+  base=mix(base,cWa*.6+cAA*.4,step(abs(mat-8.),.5));
+  base=mix(base,vec3(.16,.6,.3)*.78+cWa*.22,step(abs(mat-7.),.5));
+  base*=.9+.2*h11(salt*13.+tier*3.);
+  // v24 districts: every site is cut from one of four quarries of the palette (accent A, accent B, the two together, or the palette's own
+  // stone), so a view always holds several colours that belong together and no one hue floods the frame. The pigment keeps the stone's value.
+  vec2 district=floor((hcell+.5)/48.);
+  float dye=h21(district+uSeed.zw*23.),role=floor(fract(dye*4.61)*4.);
+  vec3 pigment=role<.5?cAA:(role<1.5?cAB:cG2);
+  // a yellow or lime accent quarries the canal's blue instead: yellow and lime walls go olive in shade (a mix of the two accents went grey)
+  pigment=max(step(.1,min(pigment.r,pigment.g)-pigment.b-.25),step(.45,pigment.g-pigment.b)*step(.4,pigment.r))>.5?cWa*1.25:pigment;
+  float tint=(role<2.5?.6+.25*dye:.12)*(1.+.12*sin(tier*.9+dye*TAU))*step(2.5,mat)*step(mat,5.5);
+  base=mix(base,pigment*max(dot(base,vec3(.24,.67,.09)),.4)/max(dot(pigment,vec3(.24,.67,.09)),.16),tint);
+  return base;
+}
 void realm(){
   int X0=min(int(uTime),0);
   vec2 s0=scr(),s=s0/uZoom;
@@ -232,91 +274,93 @@ void realm(){
   float vh=24.,pxW=vh/(uRes.y*uZoom);
   {float mA=uM1[1].y,mB=uM1[1].z,mi=floor(mB/65536.),fig=mod(mi,8.),dr=mod(floor(mi/16.),4.);
    vec3 ua=vec3(mod(mA,256.),mod(floor(mA/256.),256.),floor(mA/65536.))/255.;
-   gFd=dr<.5?vec2(.62,.78):dr<1.5?vec2(-.78,.62):dr<2.5?vec2(-.62,-.78):vec2(.78,-.62);gRd=mod(floor(mi/8.),2.);
+   gWd=dr<.5?vec2(.62,.78):dr<1.5?vec2(-.78,.62):dr<2.5?vec2(-.62,-.78):vec2(.78,-.62);
    gCa=fig<.5?vec4(.155,.195,.1,0.):fig<1.5?vec4(.195,-.155,.1,0.):fig<2.5?vec4(0.,0.,1.,0.):fig<3.5?vec4(.5,.5,0.,0.):vec4(0.,0.,.08,.24);
    vec2 ek=fig<1.5?vec2(.06,16.):fig<2.5?vec2(.37,14.):fig<3.5?vec2(.25,15.):vec2(.05,14.);
-   gCb=vec4(ek.x,ua.x,ua.y,ek.y);gAmp=ua.z;gSt=.8+.5*mod(floor(mB/256.),256.)/255.;gWl=uP1.w;gCh=mod(mB,256.)/255.;
-   gPp=esS(.125,.07,pxW);gPx=esS(1.15,1.7,uZoom);}
+   gCb=vec4(ek.x,ua.x,ua.y,ek.y);gAmp=ua.z;gSt=(.8+.5*mod(floor(mB/256.),256.)/255.)*(1.+.2*uImpact);gWl=uP1.w;gCh=mod(mB,256.)/255.;
+   gPp=esS(.24,.15,pxW);gPx=esS(.66,1.24,uZoom);
+   gKk=min(uM1[0].x,1.2);gHt=fract(uM1[0].z)*.8;gHg=mod(floor(uM1[0].z)*.5,4.);}
+  // this frame's height bound for each kind of monument (see esCell: the music can only raise a column so far), for the houses, and the city's ceiling
+  float gTop;
+  {float mB=max(max(max(uP3.x,uP3.y),max(uP3.z,uP3.w)),max(max(uP4.x,uP4.y),max(uP4.z,uP4.w))),eMx=uP5.y,eHx=uP5.z,mP=max(max(uP5.x,uP5.y),max(uP5.z,uP5.w)),T=(1.+.6*mB)*gSt;
+   gT=T;gK0=vec4(4.+7.*eHx,12.+7.*mB+4.*eMx,20.5*T,max((13.5+1.4*eMx)*T+.5,11.+8.*mB));
+   gK1=vec4(20.*(1.+.6*eHx)*(1.+.3*mB)+3.,20.*T,26.4*T,max(15.8*T,12.+4.*mB));
+   gK2=vec4(17.,14.*(1.+.25*mB)+1.+1.5*eHx,31.*T,11.*(1.+.5*mP)*T);
+   gHF=6.*(1.+1.15*mP)*1.35;
+   float dnM=1.+.36*mB+.14*gKk+.4*step(gHt,.56);
+   vec4 mk=max(max(gK0+vec4(29.4*T,0,0,0),gK1),gK2);gTop=min(max(max(max(mk.x,mk.y),max(mk.z,mk.w)),gHF)*dnM,48.)*1.03+1.8;eSid=vec2(-1e6);}
   float fgK=mod(floor(uM1[1].z/65536.),8.),sgA=fract(uP2.z)/.96,sgC=floor(uM1[1].z/4194304.);
   const vec3 Rv=vec3(.70710678,-.70710678,0.),Uv=vec3(-.40824829,-.40824829,.81649658),Dv=vec3(-.57735027,-.57735027,-.57735027);
   vec3 sunD=normalize(vec3(-.5,.62,.75));
-  vec3 acc=vec3(0.);float nS=0.;
-#if HD>=1
-  vec3 sunE1=normalize(cross(sunD,vec3(0.,0.,1.))),sunE2=cross(sunD,sunE1);
+  vec3 acc=vec3(0.);float nS=0.,sh0=1.;
+  // the first sample's hit, kept for the one full shading after the sample loop
+  vec3 kP=vec3(0.),kN=vec3(0.,0.,1.),kR=vec3(0.);vec4 kH=vec4(0.),kNb=vec4(0.),kF=vec4(0.);vec2 kC=vec2(0.),kSub=vec2(0.);float kKd=0.,kTp=0.;
   for(int ss=X0;ss<ES_AA;ss++){
-#else
-  for(int ss=X0;ss<4;ss++){
-#endif
     float fs=float(ss-X0);
-    vec2 jit=fs<.5?vec2(0.):vec2(fract(fs*.7548777)-.5,fract(fs*.5698403)-.5);
+    // the first sample a little to one side, the second to the other (apart across vertical edges and both slopes of the city); more (HD 2+) spread over the pixel
+    vec2 jit=fs<1.5?vec2(.2,.32)*(fs*2.-1.):vec2(fract(fs*.7548777)-.5,fract(fs*.5698403)-.5);
     vec2 wp=(s+jit/(uRes.y*uZoom))*vh;
     vec3 ro=vec3(uP2.xy,0.)+Rv*wp.x+Uv*wp.y,rd=Dv;
-    ro+=rd*(52.-ro.z)/rd.z;
-    float uf=fract(ro.x-ro.y),aaf=step(min(uf,1.-uf),1.3*pxW*1.41421356);
-    vec3 cp=ro,hitP=ro,ro0=ro,roP=ro,w1=vec3(0.,0.,-99.),w2=w1;vec4 hit=vec4(0.);vec2 cell=floor(ro.xy),hcell=cell;
-    float ph=0.,sh=1.,tc=0.,oT=1e6,oR=0.,tPr=1e6;vec3 oC=vec3(0.);vec2 ls=vec2(1e9);vec4 fgC=vec4(0.);
+    ro+=rd*(gTop-ro.z)/rd.z;
+    float uf=fract(ro.x-ro.y),aaf=step(min(uf,1.-uf),.5*pxW*1.41421356);   // near a line where column corners stand
+    vec3 cp=ro,hitP=ro,roP=ro,w1=vec3(0.,0.,-99.),w2=w1;vec4 hit=vec4(0.);vec2 cell=floor(ro.xy),hcell=cell;
+    float ph=0.,sh=1.,tc=0.,gz=-9.,pH=-9.;vec4 fgC=vec4(0.),nbh=vec4(0.);int tj=0,tN=ES_NSH+4;
     vec3 dt=abs(1./max(abs(rd),1e-5)),sgn=sign(rd);
     vec2 nx=(cell+.5+sgn.xy*.5-ro.xy)/rd.xy;
     vec3 nrm=vec3(0,0,1);
 #if HD>=1
-    int rk=-1,nSh=ES_NSH,nAO=ES_NAO,nRf=0,nTot=0;float rNew=0.,cKind=0.,cTop=0.,shA=0.,aoA=0.,rLim=70.;
-    vec3 rayP=vec3(0.),aoT=vec3(1.,0.,0.),aoB=vec3(0.,1.,0.),rfN=vec3(0.,0.,1.),rfA=vec3(0.);vec2 cSub=vec2(0.);
+    float cKind=0.,cTop=0.;vec2 cSub=vec2(0.);vec3 rfl=mix(cWa*1.25+cG2*.1,cG2*.9+cAA*.2,.65);
+#endif
     for(int i=X0;i<ES_IT;i++){
-      if(rNew>.5){rNew=0.;
-        if(rk<0){
-          rk=0;rayP=hitP+nrm*.035;if(ss>X0){nSh=max(ES_NSH/2,2);nAO=max(ES_NAO/2,2);}
-          float hm=cKind>.5?99.:hit.y,isw=step(hm,.5)*step(.5,nrm.z);
-          nRf=isw>.5?ES_NRF:0;
-#if HD>=2
-          if(abs(hm-6.)<.5)nRf=ES_NRF;
-#endif
-          nTot=nSh+nAO+nRf;
-          rfN=isw>.5?normalize(vec3(.075*cos(hitP.x*2.2+hitP.y*1.7+uP1.y*3.)+.05*sin(hitP.x*7.1-uP1.y*2.),.075*cos(hitP.y*2.9-uP1.y*2.)+.05*sin(hitP.y*6.3+uP1.y*2.6),1.)):nrm;
-          aoT=abs(nrm.z)<.5?normalize(cross(nrm,vec3(0.,0.,1.))):vec3(1.,0.,0.);aoB=cross(nrm,aoT);
-        }
-        float fk=float(rk);
-        if(rk<nSh){float rr=sqrt((fk+.5)/float(nSh)),aa=fk*2.399963;
-          rd=normalize(sunD+(sunE1*cos(aa)+sunE2*sin(aa))*.06*rr);rLim=70.;
-        }else if(rk<nSh+nAO){float u=(fk-float(nSh)+.5)/float(nAO),aa=(fk-float(nSh))*2.399963,rr=sqrt(u);
-          rd=normalize(aoT*rr*cos(aa)+aoB*rr*sin(aa)+nrm*sqrt(1.-u)+vec3(1e-3,-1.7e-3,1e-3));rLim=ES_AOR;
-        }else{float u=(fk-float(nSh+nAO)+.5)/float(nRf),aa=fk*2.399963;
-          rd=reflect(Dv,normalize(rfN+vec3(cos(aa),sin(aa),0.)*.03*sqrt(u)));rd.z=max(rd.z,.06);rd=normalize(rd);rLim=60.;
-        }
-        ro=rayP;cp=ro;tc=0.;cell=floor(ro.xy);
-        sgn=sign(rd);dt=abs(1./max(abs(rd),1e-5));nx=(cell+.5+sgn.xy*.5-ro.xy)/rd.xy;
-      }
-#else
-    for(int i=X0;i<200;i++){
-#endif
-      vec4 cd=esCell(cell);
-      float te=min(nx.x,nx.y),zx=cp.z+rd.z*(te-tc);
-      // v21 the people of the city: tiny walkers on every third row and column of paving, flagstone and stair. Here the view ray only notes the last two
-      // walkable tops it skims (a walker can only be seen over a top the ray leaves less than a walker's height above); they are looked at after the walk
-      if(ph+step(cd.x+.75,zx)+step(1.9,abs(cd.y-2.5))+step(abs(cd.y-2.),.5)<.5){w2=w1;w1=vec3(cell,cd.x);}
-#if HD>=1
+      float te=min(nx.x,nx.y),zx=cp.z+rd.z*(te-tc),tz=0.;
+      vec2 qc=cell;
       if(ph>.5){
-        bool blk=zx<cd.x,esc=zx>46.||tc>rLim;
-        if(blk||esc){
-          if(rk<nSh){if(!blk)shA+=1.;}
-          else if(rk<nSh+nAO){if(blk){float oq=1.-clamp(tc/ES_AOR,0.,1.);aoA+=oq*oq;}}
-          else{
-            vec3 rc=mix(cWa*1.25+cG2*.1,cG2*.9+cAA*.2,clamp(rd.z*1.2,0.,1.));
-            if(blk){
-              float rm=cd.y,rz=cp.z,rwu=fract(floor(rz*.5)*.37+cell.x*.31+cell.y*.17);
-              vec3 rb=mix(cSt,cAA,step(4.5,rm)*step(rm,5.5)*.8);
-              rb=mix(rb,cG1*1.1,step(abs(rm-6.),.5));rb=mix(rb,cAB*.7+cSt*.3,step(abs(rm-2.),.5)*.6);rb=mix(rb,vec3(.35,.7,.28)*.5+cAB*.5,step(abs(rm-7.),.5));
-              rb*=abs(tc-(nx.x-dt.x))<abs(tc-(nx.y-dt.y))?.72:.94;
-              rc=mix(rb,rb*.4+mix(cG1,cG2,rwu)*(.7+.9*uP5.y),step(.55,fract(rz*.5))*step(.4,rwu)*step(3.,cd.x));
-            }
-            rfA+=rc;
-          }
-          rk++;if(rk>=nTot)break;rNew=1.;continue;
+        // after the hit, the taps: the sun line, the four neighbours, the mirror line on water
+        float fj=float(tj);
+        if(tj<ES_NSH){float d=ES_S0+fj*(ES_S1+fj*ES_S2);vec3 pt=hitP+nrm*.03+sunD*d;qc=floor(pt.xy);tz=pt.z;}
+        else if(tj<ES_NSH+4){float k=fj-float(ES_NSH);qc=hcell+(k<1.5?vec2(k<.5?1.:-1.,0.):vec2(0.,k<2.5?1.:-1.));}
+        else{float d=.7+(fj-float(ES_NSH+4))*1.9;vec3 pt=hitP+vec3(Dv.xy,-Dv.z)*d;qc=floor(pt.xy);tz=pt.z;}
+      }else{
+        vec2 walkSite=floor((cell+.5)/48.);
+        if(any(notEqual(walkSite,eSid)))esSite(walkSite);
+        // above everything this site can hold: jump to where the ray comes down to the site's ceiling, or straight out of the site
+        // (positions are taken relative to the current cell: the city's coordinates run to 1e5, where a float has no room for the small offsets)
+        vec2 pc=ro.xy-(eSid*48.+24.)+rd.xy*tc;float Bx=eR+1.,inB=step(max(abs(pc.x),abs(pc.y)),Bx),cl=mix(eCeilF,eCeil,inB);
+        if(cp.z>cl){
+          vec2 ta=(-Bx-pc)/rd.xy,tb=(Bx-pc)/rd.xy,tlo=min(ta,tb),thi=max(ta,tb),te2=(sign(rd.xy)*24.-pc)/rd.xy;
+          float tI=max(tlo.x,tlo.y),tO=min(thi.x,thi.y),tBox=inB>.5?tO:(tI<tO&&tI>0.?tI:1e9);
+          float tn=tc+min(rd.z<-1e-4?(cp.z-cl)/(-rd.z):1e9,min(tBox,min(te2.x,te2.y))+.002);
+          if(tn>te+1e-4){tc=tn;cp.z=ro.z+rd.z*tn;cell+=floor(ro.xy-cell+rd.xy*tn);nx=(cell+.5+sgn.xy*.5-ro.xy)/rd.xy;continue;}
         }
-      }else if(cp.z>cd.x&&zx<cd.x+ES_CR&&cd.x>-1.45){
+      }
+      vec4 cd=esCell(qc);
+      if(ph>.5){
+        float fj=float(tj);
+        if(tj<ES_NSH){if(cd.x>tz){sh=fj*.55/float(ES_NSH);tj=ES_NSH-1;}}                  // in shadow; a far blocker leaves a lighter one
+        else if(tj<ES_NSH+4)nbh+=cd.x*step(abs(fj-float(ES_NSH)-vec4(0,1,2,3)),vec4(.5));
+#if HD>=1
+        else if(cd.x>tz){                                                                  // the city, upside down in the canal
+          float rm=cd.y,rwu=fract(floor(tz*.5)*.37+qc.x*.31+qc.y*.17);
+          vec3 rb=mix(cSt,cAA,step(4.5,rm)*step(rm,5.5)*.8);
+          rb=mix(rb,cG1*1.1,step(abs(rm-6.),.5));rb=mix(rb,cAB*.7+cSt*.3,step(abs(rm-2.),.5)*.6);rb=mix(rb,vec3(.16,.6,.3)*.78+cWa*.22,step(abs(rm-7.),.5));
+          rfl=mix(rb*.8,rb*.4+mix(cG1,cG2,rwu)*(.7+.9*uP5.y),step(.55,fract(tz*.5))*step(.4,rwu)*step(3.,cd.x));tj=tN-1;
+        }
+#endif
+        tj++;if(tj>=tN)break;
+        continue;
+      }
+      // the people of the city: tiny walkers on every third row and column of paving, flagstone and stair. Here the view ray only notes the last two
+      // walkable tops it skims (a walker can only be seen over a top the ray leaves less than a walker's height above); they are looked at after the walk
+      if(step(cd.x+1.33,zx)+step(1.9,abs(cd.y-2.5))+step(abs(cd.y-2.),.5)<.5){w2=w1;w1=vec3(cell,cd.x);}
+#if HD>=1
+      if(cp.z>cd.x&&zx<cd.x+ES_CR&&cd.x>-1.45){
         float t0=tc;if(cp.z>cd.x+ES_CR)t0=tc+(cd.x+ES_CR-cp.z)/rd.z;
-        vec4 nbq=vec4(0.);
-        for(int k=X0;k<4;k++){float fk=float(k-X0);vec2 o=fk<1.5?vec2(fk<.5?1.:-1.,0.):vec2(0.,fk<2.5?1.:-1.);nbq+=esCell(cell+o).x*step(abs(fk-vec4(0,1,2,3)),vec4(.5));}
-        vec4 drq=step(nbq+.35,vec4(cd.x));
+        vec4 drq=vec4(0.);
+        if(cd.y>2.5 && cd.y<4.5){
+          vec4 nbq=vec4(0.);
+          for(int k=X0;k<4;k++){float fk=float(k-X0);vec2 o=fk<1.5?vec2(fk<.5?1.:-1.,0.):vec2(0.,fk<2.5?1.:-1.);nbq+=esCell(cell+o).x*step(abs(fk-vec4(0,1,2,3)),vec4(.5));}
+          drq=step(nbq+.35,vec4(cd.x));
+        }
         float M=ES_M,amp=esS(.9,2.6,1./(M*pxW));
         vec3 e0=ro+rd*t0;vec2 si=clamp(floor((e0.xy-cell)*M),vec2(0.),vec2(M-1.));
         vec2 idn=abs(1./rd.xy)/M,nb2=((si+.5+sgn.xy*.5)/M+cell-ro.xy)/rd.xy;
@@ -334,28 +378,25 @@ void realm(){
           if(si.x<0.||si.y<0.||si.x>M-.5||si.y>M-.5)break;
         }
         if(hitC>.5){
-          hitP=ro+rd*tq;nrm=nC;tPr=tq;ro0=ro;hit=cd;hcell=cell;cKind=kC;cTop=topC;cSub=si;ph=1.;aaf=1.;
-          rk=-1;rNew=1.;continue;
+          hitP=ro+rd*tq;nrm=nC;hit=cd;hcell=cell;cKind=kC;cTop=topC;cSub=si;ph=1.;aaf=1.;
+          tj=0;if(ss>X0){sh=sh0;break;}
+          continue;
         }
       }
 #endif
       if(zx<cd.x){
-        if(ph<.5){
-          float tp=tc;
-          if(cp.z>cd.x){tp=tc+(cd.x-cp.z)/rd.z;nrm=vec3(0,0,1);aaf=max(aaf,step(abs(tp-tc)*.8165,1.3*pxW));}
-          else{nrm=abs(tc-(nx.x-dt.x))<abs(tc-(nx.y-dt.y))?vec3(1,0,0):vec3(0,1,0);aaf=max(aaf,step((cd.x-cp.z)*.8165,1.3*pxW));}
-          hitP=ro+rd*tp;tPr=tp;ro0=ro;hit=cd;hcell=cell;ph=1.;
+        float tp=tc;
+        if(cp.z>cd.x){tp=tc+(cd.x-cp.z)/rd.z;nrm=vec3(0,0,1);aaf=max(aaf,step(abs(tp-tc)*.8165,.6*pxW)*step(pH,cd.x-.05));}
+        else{nrm=abs(tc-(nx.x-dt.x))<abs(tc-(nx.y-dt.y))?vec3(1,0,0):vec3(0,1,0);aaf=max(aaf,step((cd.x-cp.z)*.8165,.6*pxW));}
+        hitP=ro+rd*tp;hit=cd;hcell=cell;ph=1.;aaf=max(aaf,step(cd.x+.05,gz));              // an edge sample only where a top we skimmed stands over this one
+        tj=0;if(ss>X0){sh=sh0;break;}                                                        // an edge sample takes the first one's shadow and no taps
 #if HD>=1
-          rk=-1;rNew=1.;continue;
+        if(cd.y<.5&&nrm.z>.5)tN=ES_NSH+4+ES_NRF;
 #endif
-          ro=hitP+nrm*.02+sunD*.02;rd=sunD;cp=ro;tc=0.;cell=floor(ro.xy);
-          sgn=sign(rd);dt=abs(1./max(abs(rd),1e-5));nx=(cell+.5+sgn.xy*.5-ro.xy)/rd.xy;
-          continue;
-        }else{sh=0.;break;}
+        continue;
       }
-      if(ph<.5)aaf=max(aaf,step(max(zx-cd.x,0.)*.8165,1.3*pxW));
-      if(ph>.5&&(zx>54.||tc>70.))break;
-      cp.z=zx;tc=te;
+      if(max(zx-cd.x,0.)*.8165<.6*pxW)gz=max(gz,cd.x);
+      pH=cd.x;cp.z=zx;tc=te;
       if(nx.x<nx.y){cell.x+=sgn.x;nx.x+=dt.x;}else{cell.y+=sgn.y;nx.y+=dt.y;}
     }
     // v21 the walker the ray noted: is one standing on either of the two tops just now (the nearer top first)? It stands in the plane through its own spot
@@ -369,7 +410,7 @@ void realm(){
       if(wc.z>-50.&&wq.w<.5&&min(lm.x,lm.y)<.5&&f<1.){w1=wc;wq=vec4(ax,f,floor(fq),1.+lh);}
     }
     if(wq.w>.5&&gPp>.02){
-      float ax=wq.x,wi=wq.z,wh=h21(vec2(wi,mix(w1.y,w1.x,ax)+ax*77.)),s2=gPp*mix(1.,gPx,mod(wi,2.))*step(.22,fract(wh*17.3))*(.8+.45*wh)+1e-4;
+      float ax=wq.x,wi=wq.z,wh=h21(vec2(wi,mix(w1.y,w1.x,ax)+ax*77.)),s2=gPp*mix(1.,gPx,mod(wi,2.))*step(.22,fract(wh*17.3))*(1.37+.48*wh)+1e-4;
       float mv=sin(3.14159*fract(uP1.z))*step(.22,fract((wq.w-1.)*13.7));
       vec2 fo=w1.xy+.5+(.5-wq.y)*vec2(1.-ax,ax)+(fract(wh*31.7)-.5)*.56*vec2(ax,1.-ax)-roP.xy;
       vec2 w=vec2(-dot(fo,Rv.xy),roP.z+Dv.z*dot(fo,vec2(1.))/(Dv.x+Dv.y)-w1.z)/s2;
@@ -380,38 +421,42 @@ void realm(){
       float rb=max(ar-mix(.072,.04,clamp((w.y-.09)/.2,0.,1.)),abs(w.y-.19)-.1);
       float hd=length(w-vec2(0.,.335))-.048;
       float ht=max(ar-(.455-w.y)*.6,.36-w.y)+step(wh,.55);
-      vec2 pa=vec2(ar,w.y)-vec2(.05,.26),ba=vec2(.075,.15);
-      float am=length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.))-.014+step(gCh,.3);
+      // Walkers swing their sleeves, then lift both hands together on the cheer.
+      vec2 pa=vec2(ar,w.y)-vec2(.048,.255);
+      vec2 ba=mix(vec2(.034+.029*mv,-.097+.027*lg*sign(w.x)),vec2(.075,.15),esS(.06,.48,gCh));
+      float am=length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.))-.018;
       float dd=min(min(min(l1,l2),min(rb,hd)),min(ht,am)),lw=max(.014,1.15*pxW/s2),on=step(dd,lw)*step(.06,s2);
       aaf=max(aaf,step(dd,lw+1.5*pxW/s2));
-      vec3 rc=mix(mix(cAA,cAB,step(.25,wh)),mix(cG2,mix(cG1,vec3(1.),.6),step(.75,wh)),step(.5,wh))*1.2;
+      vec3 rc=mix(mix(cAA,cAB,step(.25,wh)),mix(cG2,cG1*1.15,step(.75,wh)),step(.5,wh))*1.2;
       vec3 kc=mix(cSh*.5+rc*.25,rc*(1.-.45*step(abs(w.y-.17),.014)),step(min(rb,am),0.));
-      kc=mix(kc,cG1*1.25,step(ht,0.));kc=mix(kc,mix(cG1,vec3(1.),.6),step(hd,0.));kc=mix(kc,cSh*.22,step(0.,dd));
+      kc=mix(kc,cG1*1.25,step(ht,0.));kc=mix(kc,cG1*1.2+cAA*.1,step(hd,0.));kc=mix(kc,cSh*.22,step(0.,dd));
+      float sash=esS(lw+.011,.011,abs(w.y-.21-.37*w.x))*step(rb,0.);
+      kc=mix(kc,mix(cG2,cAB,.32),sash*.8);
       fgC=vec4(kc*(1.+.35*uM1[0].x),on);
     }
+    if(ss==X0){kP=hitP;kN=nrm;kH=hit;kNb=nbh;kF=fgC;kC=hcell;sh0=sh;
 #if HD>=1
-    float ao=1.;vec3 rfl=vec3(0.);
-    if(rk>=0){sh=shA/float(max(min(rk,nSh),1));
-      if(rk>nSh)ao=1.-aoA/float(min(rk-nSh,nAO));
-      if(nRf>0&&rk>nSh+nAO)rfl=rfA/float(min(rk-nSh-nAO,nRf));
-    }
+      kKd=cKind;kTp=cTop;kSub=cSub;kR=rfl;
 #endif
-    // shade: heights of the four neighbours for edges, contact and ink
-    vec4 nbh=vec4(0.);
-    for(int k=X0;k<4;k++){
-      float fk=float(k-X0);vec2 o=fk<1.5?vec2(fk<.5?1.:-1.,0.):vec2(0.,fk<2.5?1.:-1.);
-      float nv=esCell(hcell+o).x;
-      nbh+=nv*step(abs(fk-vec4(0,1,2,3)),vec4(.5));
+    }else{
+      // an edge sample is only there to smooth the edge: its surface in its plain colour and tone (the full shading costs more than the walk)
+      vec3 cq=esBase(hit.y,hit.w,hit.z,hcell);
+      cq=mix(cq,cWa*1.2,step(hit.y,.5));cq=nrm.z>.5?cq*1.06:mix(cq*(nrm.x>.5?.5:.72),cSh*(nrm.x>.5?.62:.85),nrm.x>.5?.3:.12);
+      cq=mix(cq*.55+cSh*.4,cq,sh);acc+=mix(cq,fgC.rgb,fgC.a);nS+=1.;
     }
+#if HD<1
+    if(uDetail<.8)break;                                         // Auto under load (detail eased down): one sample
+#endif
+    if(aaf<.5)break;
+  }
+  // the one full shading, of the first sample's hit
+  {vec3 hitP=kP,nrm=kN;vec4 hit=kH,nbh=kNb,fgC=kF;vec2 hcell=kC;float sh=sh0;
+#if HD>=1
+  float cKind=kKd,cTop=kTp;vec2 cSub=kSub;vec3 rfl=kR;
+#endif
     vec3 p=hitP,n=nrm;float mat=hit.y,tier=hit.z,salt=hit.w,top=n.z,H=hit.x,fx=n.x;
     vec2 fc=fract(p.xy);float zd=H-p.z,bp=pxW;
-    vec3 base=mix(cSt,cAA,step(4.5,mat)*step(mat,5.5)*.8);
-    base=mix(base,cPv,step(abs(mat-1.),.5));
-    base=mix(base,cAB*.7+cSt*.3,step(abs(mat-2.),.5)*.5);
-    base=mix(base,cG1*(1.1+.45*uP5.w+.4*uP5.z),step(abs(mat-6.),.5));
-    base=mix(base,cWa*.6+cAA*.4,step(abs(mat-8.),.5));
-    base=mix(base,vec3(.35,.7,.28)*.5+cAB*.5,step(abs(mat-7.),.5));
-    base*=.9+.2*h11(salt*13.+tier*3.);
+    vec3 base=esBase(mat,salt,tier,hcell);
     vec3 c=base;
 #if HD>=1
     if(cKind>.5){
@@ -419,7 +464,7 @@ void realm(){
       vec3 cb=cSt;
       if(k<1.5)cb=mix(cSt,cAA,.15+.2*tsalt);
       else if(k<2.5)cb=cG1*1.1;
-      else if(k<3.5){cb=vec3(.3,.66,.26)*.55+cAB*.45;cb*=.72+.5*tsalt;}
+      else if(k<3.5){cb=vec3(.16,.6,.3)*.8+cWa*.2;cb*=.72+.5*tsalt;}
       else if(k<4.5)cb=mix(cAA,cAB,.25+.5*fract(salt*7.));
       else if(k<5.5)cb=cSh*.5+cSt*.15;
       else if(k<6.5)cb=mix(cAB,cAA,step(.5,fract(salt*9.)));
@@ -429,7 +474,7 @@ void realm(){
       vec2 fq=fract(p.xy*M);
       float de=top>.5?min(min(fq.x,1.-fq.x),min(fq.y,1.-fq.y))/M:min(min(fract(fx>.5?p.y*M:p.x*M),1.-fract(fx>.5?p.y*M:p.x*M))/M,max(cTop-p.z,0.));
       if(k>2.5&&k<3.5&&top>.5&&tsalt>.8)c=mix(cG1,cG2,fract(tsalt*7.))*(1.2+1.6*uP5.z);          // blossoms open on the highs
-      if(k>4.5&&k<5.5&&cTop-p.z<.2)c=mix(cG1,vec3(1.),.25)*(1.1+1.8*uP5.z+.9*uP5.w);             // lanterns
+      if(k>4.5&&k<5.5&&cTop-p.z<.2)c=cG1*(1.1+1.5*uP5.z+.8*uP5.w);             // lanterns
       if(k>7.5)c=mix(cG2,cG1,.4)*(1.05+1.3*uP5.z);
       c=mix(c,c*.25+cSh*.28,esS(1.25*bp+.02,.4*bp,de));                                        // crisp ink round every small block
     }else{
@@ -446,7 +491,7 @@ void realm(){
 #if HD>=1
       const float e2=0.;
 #else
-      float e2=esS(.034,.016,bp);
+      float e2=esS(.053,.021,bp)*smoothstep(.45,2.24,uDetail);
 #endif
       if(mat>.5&&mat<4.5&&abs(mat-2.)>.5){
         for(int k=X0;k<2;k++){float fk=float(k-X0);if(fk>.5&&e2<.01)break;if(fk<.5&&ts<.5)continue;
@@ -482,8 +527,8 @@ void realm(){
           c=mix(c,mix(cAA,cAB,mod(tl.x+tl.y,2.)),esS(lw*1.4+bp,lw*.6,dp)*.7*tf);
         }
 #endif
-      }else if(mat<2.5){ // roof tiles
-        c=mix(c,cAA*.9,.5);float rt=esS(.45,.5,fract(p.x*3.));c*=.86+.2*rt;
+      }else if(mat<2.5){ // roof tiles (in accent A, or accent B when A is a mustard yellow: a whole quarter of roofs in it read as one flat hue)
+        vec3 rfc=step(.1,min(cAA.r,cAA.g)-cAA.b-.25)>.5?cAB:cAA;c=mix(c,rfc*.9,.5);float rt=esS(.45,.5,fract(p.x*3.));c*=.86+.2*rt;
       }else if(mat<4.5){ // stone top: flagstones, inlays that flip on the snare
         if(ts>.5){ // v20 tessellated flagstones: tumbling blocks, star hexagons or basketweave, by site; the tones turn one step on every snare
           float lw=max(.03,1.1*bp),tn=mod(tz.x+floor(uM1[0].z)+tier,3.),tf=esS(.22,.1,bp);
@@ -516,7 +561,7 @@ void realm(){
         vec2 lq=fract(p.xy*3.)-.5;float lh=h21(floor(p.xy*3.)),ld=length(lq-(vec2(lh,fract(lh*7.))-.5)*.5);
         c*=.72+.5*esS(.42,.1,ld);c=mix(c,mix(cG1,cG2,fract(lh*3.))*1.3,esS(.13+bp,.1,ld)*step(.72,fract(lh*5.))*(.35+1.2*uP5.z));
       }else{ // needle cap: lantern
-        c=mix(cG1,vec3(1.),.5)*(1.+1.5*uP5.z+.8*uP5.w);
+        c=cG1*(1.05+1.3*uP5.z+.7*uP5.w);                             // w3 no white in the lantern: the gold, hotter
       }
       // stair treads: a chaser that climbs a flight a beat
       if(abs(mat-4.)<.5){float tq=fract(p.x+p.y);c*=.72+.28*esS(.5-bp,.5+bp,tq);float ch=fract(H/3.5-uP1.z*.25);c+=cG2*.8*esS(.2,0.,ch)*(.4+uM1[0].x);}
@@ -526,7 +571,8 @@ void realm(){
     }else{
       float wu=fx>.5?p.y:p.x,cu=fract(wu),nb=fx>.5?nbh.x:nbh.z;
       float lft=fx>.5?nbh.w:nbh.y,rgh=fx>.5?nbh.z:nbh.x;
-      c=base*(fx>.5?.68:.92);if(abs(mat-6.)<.5){
+      c=mix(base*(fx>.5?.56:.78),cSh*(fx>.5?.62:.85),fx>.5?.3:.12);c=max(mix(vec3(dot(c,vec3(.299,.587,.114))),c,1.3),0.);   // v24 the faces step down into the realm's shadow hue, not into grey (dark gold went olive)   // v23 the three faces apart in tone (was .68/.92), walls a touch richer
+      if(abs(mat-6.)<.5){
         float rb=abs(fract(wu*2.)-.5),lz=fract(p.z*.34),rib=floor(wu*2.);float glv=esBand(mod(rib,8.));
         c*=.82+.42*esS(.08+bp,.32,rb);
         c=mix(c,c*.45+cSh*.3,esS(.09+bp,.09,abs(lz-.5))*.8);c=mix(c,cAA*1.1,esS(.05+bp,.05,abs(lz-.62)));
@@ -549,7 +595,9 @@ void realm(){
       vec3 wc=mix(cSh*.3,mix(cG1,cG2,fract(salt*7.+band*.13))*(1.2+1.6*lit),lit);
       float wmf=wmask*esS(.8,1.8,zd);
       float win=step(bt,.45),glyp=step(.45,bt)*step(bt,.72),pil=step(.72,bt);
-      c=mix(c,wc,wmf*win*esS(bp,-bp,ad));
+      // v23 the opening is dark at every loudness and the music lights an inset pane only: a dark reveal round every window keeps the wall's ink
+      // in loud passages (the pane used to fill the whole arch, and the arches were most of the frame's ink)
+      c=mix(c,cSh*.3,wmf*win*esS(bp,-bp,ad));c=mix(c,wc,wmf*win*esS(bp,-bp,ad+.11));
       c=mix(c,c*.35+cSh*.3,wmf*win*esS(.09,.0,abs(ad))); // frame
       // carved glyph panel: lights with the band of its bay
       vec2 gc=vec2(fract(wu*.5)*4.,fract(p.z*.5)*4.);vec2 gi=floor(gc);float gon=step(.5,h21(gi+by*3.+floor(wu*.5)*11.+salt));
@@ -573,7 +621,7 @@ void realm(){
         if(ivyW>.5){ // ivy hangs down the garden walls, leaf by leaf, blossoms on the highs
           float Lv=ES_M*1.5;vec2 lg=vec2(wu,p.z)*Lv,li=floor(lg),lf=fract(lg)-.5;float lh=h21(li+salt*5.);
           float reach=2.+7.*h21(vec2(floor(wu*Lv/3.),salt+1.)),hang=esS(1.,.55,zd/reach),ld=length(lf-(vec2(lh,fract(lh*7.))-.5)*.42);
-          vec3 lc=(vec3(.3,.66,.26)*.6+cAB*.4)*(.6+.7*lh);lc=mix(lc,mix(cG1,cG2,fract(lh*3.))*(1.1+1.4*uP5.z),step(.88,lh)*.85);
+          vec3 lc=(vec3(.16,.6,.3)*.8+cWa*.2)*(.6+.7*lh);lc=mix(lc,mix(cG1,cG2,fract(lh*3.))*(1.1+1.4*uP5.z),step(.88,lh)*.85);
           c=mix(c,lc*(fx>.5?.76:1.),esS(.48,.26,ld)*esS(2.,4.,1./(Lv*bp))*hang);
         }
         }
@@ -606,13 +654,13 @@ void realm(){
           ink*=bn>.5?step(0.,gx)*step(gx,5.)*step(0.,ry)*step(ry,un)*esS(ps*1.5,ps*.8,bp):step(l2*9.,gx)*step(gx,36.-9.*l2)*esS(ps*1.3,ps*.7,bp);
           c=mix(c,cSt*1.12,pq*step(abs(cu-.5),.485)*step(abs(zd-.93),.25)*esS(ps*1.3,ps*.7,bp));
           c=mix(c,cSh*.5+cAA*.12,bw);c=mix(c,cG1*1.15,bw*max(step(3.5,abs(gx-2.5)),max(step(ry,-.4),step(un+.4,ry))));
-          c=mix(c,mix(cSh*.3,cG1*1.6+.2,bn),ink);
+          c=mix(c,mix(cSh*.3,cG1*1.45,bn),ink);
         }
       }
       c=mix(c,c*1.4+cG1*.15,esS(.3,.0,zd)*.7);
       c=mix(c,cSh*.3,esS(1.2*bp+.02,.01,zd));
       float inkL=step(lft+.02,p.z)*esS(1.4*bp+.03,.02,cu),inkR=step(rgh+.02,p.z)*esS(1.4*bp+.03,.02,1.-cu);
-      c=mix(c,cSh*.3,max(inkL,inkR));
+      c=mix(c,cSh*.2,max(inkL,inkR));                                     // v23 seam ink deeper (was .3)
       c*=mix(.5,1.,esS(0.,2.2,zb))*(1.+.45*uM1[0].x*esS(2.,0.,zd));
       c*=1.+.6*max(gBa.x,gBa.y)*esS(4.,.3,zb);                                   // v21 the low end comes up from the street: the foot of every wall glows with it
     }
@@ -625,28 +673,49 @@ void realm(){
      float fP=fract(uM1[0].z),dg=(mod(floor(uM1[0].z),2.)>.5?p.x-p.y:p.x+p.y)/56.,sd=fract(dg-fP*1.2)-.5,sw=exp(-sd*sd*700.)*(1.-fP)*(1.-fP);
      float hsp=step(.84,h21(floor(p.xy)+floor(uM1[1].x)*.713))*(1.-fract(uM1[1].x))*top;
      vec2 sd2=floor((hcell+.5)/48.);float hs2=h21(sd2+uSeed.xy*91.);
+     vec3 cQ=c;                                                                   // v23 the surface before the music lights it
      c*=1.+esPf(sd2,hs2,max(abs(sd2.x+.5-uP2.x/48.),abs(sd2.y+.5-uP2.y/48.)),step(15.+fract(hs2*17.3)*6.,max(abs(sq2.x),abs(sq2.y))))*(.08+.3*uM1[0].x)*(.4+.6*top);
-     c*=1.+(.8*uP5.y+.3*uM1[0].y)*step(.5,fract((tier+floor(p.z*.5)*(1.-top)+floor(uP1.z))*.5));      // v21 every other tier and storey takes the mids and the snare; they trade places each beat
-     c*=1.+(.66*rip+.18*uM1[0].x)*top+.3*rip*(1.-top)+.7*sw;c=mix(c,mix(cG2,cG1,.35)*1.25,sw*.5*top);c=mix(c,mix(cG1,cG2,.5)*1.3,hsp*.75);}
+     c*=1.+(.9*uP5.y+.4*uM1[0].y)*step(.5,fract((tier+floor(p.z*.5)*(1.-top)+floor(uP1.z))*.5));      // v21 every other tier and storey takes the mids and the snare; they trade places each beat
+     c*=1.+(.72*rip+.28*uM1[0].x)*top+.34*rip*(1.-top);          // v23 kick and bass a little stronger
+     // v23 loud music lights a face only up to that face's own ceiling (lit top .70, mid side .56, dark side .42, before the final gain), or
+     // its calm value if that is already higher: hue kept, and the three value steps of every block survive at any loudness (they were all
+     // pushed past the soft cap's knee together and read as one tint). Accents (the snare sweep, the sparks, lanterns, the walkers) stay free.
+     {float fT=top>.5?.7:(fx>.5?.42:.56),cm=max(c.r,max(c.g,c.b)),q0=max(cQ.r,max(cQ.g,cQ.b)),qm=q0*1.1;c*=min(cm,max(qm,fT))/max(cm,1e-4);
+      c=mix(cQ,c,esS(.1,.3,q0));}                                                 // ink, seams and dark openings are never lit by the music
+     c*=1.+.85*sw;
+        c=mix(c,mix(cG2,cG1,.35)*1.22,sw*.53*top);
+    c=mix(c,mix(cG1,cG2,.5)*1.23,hsp*.63);
+    if(top>.5 && bp<.12){
+      // A row of inset skylights answers in alternating blocks. Each snare advances the lit panel.
+      vec2 panel=fract(p.xy+.5)-.5;
+      vec2 lamp=abs(panel-vec2(0.,.15))-vec2(.29,.061);
+      float glass=1.-smoothstep(-bp,bp,max(lamp.x,lamp.y));
+      float h=h21(hcell*.37+floor(p.z)*1.7);
+      float chase=exp(-pow((fract(panel.x*.36+fP+h*.35)-.5)*7.5,2.));
+      float select=step(.76,h)*glass*smoothstep(.12,.032,bp);
+      c=mix(c,cSh*.72+cAA*.13,select*.72);
+      c+=mix(cG2,cG1,h)*select*(.08+.43*rip+.70*sw*chase+.50*hsp);
+      float mullion=abs(fract(panel.x*9.+.5)-.5);
+      float pane=smoothstep(.025,.12+bp*5.,mullion);
+      c*=1.-select*(1.-pane)*.43;
+      c+=cG2*select*pane*pow(.5+.5*cos(floor(panel.x*9.+.5)*1.35-fP*TAU),4.)*(.12+.33*rip);
+    }}
     c=mix(c*.55+cSh*.4,c,sh);       // cast shadow
 #if HD>=1
-    c=mix(c*.7+cSh*.1,c,ao);   // hemisphere occlusion, tinted by the realm's shadow colour
 #if HD>=4
     {float hf=ES_M*2.,hp=fract((p.x+p.y+p.z)*hf),hq=fract((p.x-p.y+p.z*.5)*hf);float hl=min(min(hp,1.-hp),min(hq,1.-hq))/hf;
      c=mix(c,c*.45+cSh*.2,(1.-sh)*esS(1.2*bp,.4*bp,hl)*.42*esS(2.5,5.,1./(hf*bp)));}  // cross-hatching in the cast shadows
 #endif
-#if HD>=2
-    if(nRf>0&&cKind<.5&&abs(mat-6.)<.5)c*=mix(1.,.72+.75*dot(rfl,vec3(.3,.5,.2)),.6);   // gold darkens and glints with what it faces, hue kept
-#endif
 #endif
     acc+=mix(c,fgC.rgb,fgC.a);nS+=1.;                                  // a walker stands in front of whatever the ray went on to find
-    if(aaf<.5)break;
   }
   vec3 col=acc/nS;
   col=max(mix(vec3(dot(col,vec3(.299,.587,.114))),col,1.1),0.)*(1.1+.12*(1.-esS(.2,.6,uZoom)));
 #if HD>=1
-  col=max(mix(vec3(dot(col,vec3(.299,.587,.114))),col,1.05),0.)*1.08;  // occlusion and engraving take light: give it back, keep the chroma
+  col=max(mix(vec3(dot(col,vec3(.299,.587,.114))),col,1.05),0.)*1.03;  // engraving takes light: give some back, keep the chroma
 #endif
+  // w3 lights are capped with the hue kept: the largest channel bends over from .8 and never passes 1, so a hot light stays its colour (no pale core)
+  {float mx=max(col.r,max(col.g,col.b));col*=mx>.8?(.8+.2*(1.-exp((.8-mx)*5.)))/mx:1.;}
   fragColor=vec4(col,0.);
 }
 `;

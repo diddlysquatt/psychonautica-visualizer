@@ -6,7 +6,7 @@ function frame(now) {
   if (!(dt > 0)) dt = 1 / 60;
   dt = Math.min(dt, 0.1);
   if (DBG.fixedDt) dt = DBG.fixedDt;
-  if (!PREPARE.requested || PREPARE.error) return;
+  if (!PREPARE.requested || PREPARE.error || (studioDialogOpen && !REC.session)) return;
   if (!glReady) { if(gl && !gl.isContextLost())try { checkPrograms(); } catch (error) { preparationFailed(error); } return; }
   if (!gl.isContextLost()) { prepareInBackground(); hdUpdate(); }
   if (OFF.on) return; // an offline render drives step() itself
@@ -44,7 +44,7 @@ function step(dt) {
     kzUpdate(V, dt); easeVisit(V, dt); realmFrame(V, dt);
   });
   for (let i = WAVES.length - 1; i >= 0; i--) { WAVES[i].t += dt; if (WAVES[i].t > 2.6) WAVES.splice(i, 1); }
-  if (!OFF.skip) { render(dt); uiTick(dt); }
+  if (!OFF.skip) { const gq = gpuTimerBegin(); try { render(dt); } finally { gpuTimerEnd(gq); } uiTick(dt); } // ENGINE v26: gpuTimer (Max only)
   frameCount++;
 }
 
@@ -166,11 +166,11 @@ function checkPrograms() {
   for (let n = 0; n < 4 && stepRealmPrep(); n++);
   if (!PREPARE.displayDone && !prepareDisplayPipelines()) return;
   if (!GPU_TEST.stage2) gpuSelfTestPipeline(); // ADRENO FIX
-  const readyCount = REALMS.filter((R) => R.ready).length;
-  if (PREPARE.mode === 'full' ? !realmsSettled() : !readyCount) {
+  const scenes = preparationScenes(), readyCount = scenes.filter((R) => R.ready).length;
+  if (!readyCount || (PREPARE.mode === 'full' && !realmsSettled())) {
     if (realmsSettled() && !readyCount) throw new Error('No scene could be compiled on this GPU.');
     const R = REALMS[RP.first];
-    spStatus.textContent = PREPARE.mode === 'full' ? 'Preparing worlds ' + (readyCount + 1) + ' / ' + REALMS.length
+    spStatus.textContent = PREPARE.mode === 'full' ? 'Preparing worlds ' + (readyCount + 1) + ' / ' + scenes.length
       : 'Preparing ' + (R ? R.name : 'the first world') + (MOBILE ? ' · phones can take up to a minute the first time' : ' · the others load while you watch'); // MOBILE
     return;
   }
@@ -191,7 +191,7 @@ function prepareInBackground() {
   const now = performance.now();
   if (RP.lastT && now - RP.lastT > 250) (DBG.prep = DBG.prep || []).push([Math.round(now), 'GAP ' + Math.round(now - RP.lastT) + ' during ' + (realmPrepState() || 'idle'), 0]);
   RP.lastT = now;
-  if (!realmPrepBusy() && realmsSettled()) return;
+  if (!realmPrepBusy() && realmsSettled() && !retierPending()) return; // ENGINE v26: also while a realm waits for its new tier
   try { stepRealmPrep(); } catch (error) { console.error('[HyperVisualizer] background preparation:', error); }
 }
 
@@ -283,7 +283,7 @@ function initGL() {
   buildPrograms();
   // The realm the app opens on prepares first: the current one after a context loss, else a ?realm= link, else I.
   const linked = REALMS.findIndex(R=>R.key===qs.get('realm'));
-  RP.first = D.cur ? D.cur.ri : linked >= 0 ? linked : scnFirst(); // ENGINE v24: 0 unless the person's playlist says otherwise
+  RP.first = STUDIO.first ?? (D.cur ? D.cur.ri : linked >= 0 ? linked : scnFirst()); // ENGINE v24: 0 unless the person's playlist says otherwise
   makeSpecTex();
   W = H = RW = RH = 0;
   RT.A = RT.B = RT.N = RT.hi = null; RT.fb = [null, null]; RT.down = []; RT.up = [];

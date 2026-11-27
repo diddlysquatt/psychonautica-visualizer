@@ -1,6 +1,6 @@
   {
   key:'cyma',name:'CYMA',src:R_CYMA,cost:1,cont:[],description:'a temple of singing sand, crossed by travelling sound waves',kalZoom:.7,
-  fb:{zoom:0,rot:0,decay:.22,warp:0,echo:.04,droste:0,win:0,key:.09,live:.15},syms:[0,0,6,6,8,12,4,16,3,5],
+  fb:{zoom:0,rot:0,decay:.22,warp:0,echo:.04,droste:0,win:0,key:.075,live:.15},syms:[0,0,6,6,8,12,4,16,3,5],
   auto:{kal:[6,8,5,4,12],kalCycle:true,kalZoom:.7,transitions:['kaleido','vortex','melt','portal'],notes:'v14: ring k draws band 7-k as a spectrum rose (petals = the band pitch, size = its level and onsets), so the eight rings are the eight bands as shapes, with a perimeter highlight (light) pointing at whichever band is loudest, backward wavefronts rolling in across the floor from the rim as the mid bands build, and the low bands carving grooves into the floor; the reshuffled material roles put liquid metal into every visit; folded, the field nodes and the low harmonic lines keep the mandala changing; 6/8/5/4/12 full and changing, 2/3/16 busier'},
   init:s=>{
     // layout family x shape set x palette x material set x world arrangement/spokes x camera tilt
@@ -10,7 +10,7 @@
     const o={L:lay+10*sv,LB:lay+10*sv,wipe:1,mat,matB:mat,pal,palB:pal,palT:1,bs,en:[0,0,0,0,0,0],ce:[.5,.5,.5,.5,.5,.5],pitch:.4,
       lt:null,kc:0,lastKick:9,beatF:0,hop:0,spark:0,sseed:1,flash:0,buildS:0,bassS:.3,midS:.3,dropK:0,pd:0,since:0,
       mph:s[2]*6,wv:Math.floor(s[1]*7)%4+4*(Math.floor(s[0]*13)%4),wvB:0,tt:0,spin:0,spinT:0,tilt:.55,tiltT:cymaTilts[Math.floor(s[2]*13)%4],az:s[0]*6.28,azV:.05,kT:9,drift:s[1]*40,flow:0,scroll:0,scrollT:0,scroll0:0,scP:1,
-      rs:[{n:1.6,ph:.3},{n:1.9,ph:1.1},{n:2.3,ph:2.4},{n:2.7,ph:3.1},{n:3.2,ph:4.4},{n:3.7,ph:5.2},{n:4.3,ph:6.1},{n:5.,ph:7.2}],roseT:0,roseDir:0};
+      rs:[{n:1.6,ph:.3},{n:1.9,ph:1.1},{n:2.3,ph:2.4},{n:2.7,ph:3.1},{n:3.2,ph:4.4},{n:3.7,ph:5.2},{n:4.3,ph:6.1},{n:5.,ph:7.2}],roseT:0,roseDir:0,qS:1};   // 23 Nov: a visit opens in the resting light (qS falls within ~1.4 s if the music is loud)
     o.wvB=o.wv;o.tilt=o.tiltT;return o;
   },
   frame(V,F,dt){
@@ -37,7 +37,7 @@
     c.kT=Math.min(9,c.kT+dt);
     const bd=F.breakdown||0;
     c.drift+=dt*(.3+1.6*c.buildS+.5*F.level)*(1-.6*bd)*S.speed;if(c.drift>1e4)c.drift-=1e4;
-    c.flow+=dt*(.5+1.2*F.level+2*c.hop)*(1-.5*bd)*S.speed;if(c.flow>1e4)c.flow-=1e4;
+    c.flow+=dt*(.5+1.2*F.level+2*c.hop+1.8*c.midS)*(1-.5*bd)*S.speed;if(c.flow>1e4)c.flow-=1e4;   // 22 Nov: the energy runs faster in its channels with the mids
     // transitions: resettle over ~0.6 beat (faster in a build)
     const dur=fast?.4:.65;
     for(const s of c.bs)s.t=Math.min(1,s.t+Math.max(dT/dur,dt/2.5));
@@ -68,6 +68,10 @@
     // w4: a new section is a new chapter: a new plate set irises in, in a new energy scheme, seen from a new angle
     if(F.onSection&&!dropEdge&&c.since>1.5){c.secT=0;relayout();if(c.palT<1)c.pal=c.palB;c.palB=cymaPick(8,c.pal);c.palT=0;c.pT=0;c.flash=Math.max(c.flash,.6);
       c.tiltT=cymaTilts[cymaPick(4,cymaTilts.indexOf(c.tiltT))];c.azV=(rand()<.5?-1:1)*(.03+.05*rand());}
+    // v23: KINDLING. An impact or a new section lights a group of neighbouring artifacts in sequence from one point of the board
+    // (rims, insignia, inlay), they hold and fade over ~4 s. The shader gets (sector + progress)/16 in the slot the low field used
+    if(imp>0||dropEdge||(F.onSection&&c.since<.1)){c.kinT=0;c.kinS=((c.kinS??3)+7)%16;   /* no rand(): the scene's random stream (relayouts, schemes) must not shift */}
+    c.kinT=(c.kinT??9)+dt;
     c.pT=(c.pT??0)+dt;c.secT=(c.secT??99)+dt;
     c.since+=dt;
     if((F.onBar || F.onSceneBar)&&!dropEdge){
@@ -123,7 +127,7 @@
     // v18: every value has its own slot again. The smoothed bands ride in the fractions of integer-valued uniforms
     V.p1=[c.L+fr2(q8(ls[0]),q8(ls[1])),c.LB+fr2(q8(ls[2]),q8(ls[3])),c.wipe,c.mat+8*c.matB+64*c.tt+fr2(q8(ls[4]),q8(ls[5]))];
     V.p2[0]=P2(Math.min(air/4,.999),ls[7]);
-    V.p4[3]=P2(Math.min(c.flash*dz/4,.999),c.farA);
+    V.p4[3]=P2(Math.min(c.flash*dz/4,.999),c.kinT<4?((c.kinS||0)+Math.max(.01,Math.min(.98,c.kinT/4)))/16:0);
     // v18: the great figure in the floor glides between mode pairs
     c.gA=(c.gA??3)+((c.gAT??3)-(c.gA??3))*Math.min(1,dt/.9);c.gB=(c.gB??5)+((c.gBT??5)-(c.gB??5))*Math.min(1,dt/.9);
     V.p2[3]=P2(Math.min(c.hatE*dz/2,.999),c.gA/12);V.p4[2]=P2(Math.min((.25+.9*c.midS*dz)/4,.999),c.gB/12);

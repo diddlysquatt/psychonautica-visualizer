@@ -1,6 +1,6 @@
 # HOSHI 88 (`hoshi`)
 
-A superflat smiling cosmos. Original kawaii space characters (ringed planets, chubby layered stars, ray-crowned suns, rainbow-tailed comets, porthole rockets) with crisp ink outlines and glossy eyes, arranged as a tilted solar system, a spiral galaxy, or a parade marching toward a giant sun on the horizon.
+A superflat smiling cosmos. Original kawaii space characters (ringed planets, chubby layered stars, ray-crowned suns, porthole rockets, saucers) with crisp ink outlines and glossy eyes, arranged as a tilted solar system, a spiral galaxy, or a parade marching toward a giant sun on the horizon.
 
 ## How it moves with the music
 - Beat: planets step one slot along their orbits per beat; alternate orbits or rows move opposite ways.
@@ -11,6 +11,8 @@ A superflat smiling cosmos. Original kawaii space characters (ringed planets, ch
 - Hats and highs: keep a field of sparkles alive and twinkle the stars.
 - Builds: the orbits spin faster.
 - Drops: a big bang. A new cosmos bursts out of the centre, everything spins a full turn, and often a flyby or a giant planet arrives.
+
+22 Nov 2026: the comets are gone (the wavy rainbow-tailed "sperm" streaks of the comet shower, the comet silhouette and its shadow); that event is now a shower of stars and saucers, and nothing else changed.
 
 ## Framings (Auto Show)
 - far (`0.3`): giant smiling ringed planets made of hundreds of characters float over the system.
@@ -23,7 +25,7 @@ Medium (`cost: 1.5`). A range of fine printed detail on the characters is Native
 
 ## Known weak points
 - Very close up, the largest characters are bold flat layers with only subtle added detail.
-- Comets, saucers and contrails have less ornament than the planets and stars.
+- Saucers and rocket smoke have less ornament than the planets and stars.
 - The sub-bass is the weakest input.
 - Not tested on phones.
 

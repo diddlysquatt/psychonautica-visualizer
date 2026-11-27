@@ -112,12 +112,18 @@ function touchTap(edge) {
 }
 // the kaleidoscope steps Auto -> off -> mirror -> 3 ... 16-fold -> Auto (K key, centre tap); back on Auto, Auto Show
 // takes the folds over again
+$('#liveSceneNext').addEventListener('click', () => { activity(); swipeRealm(1); });
+$('#liveFold').addEventListener('click', () => { activity(); cycleKaleido(); });
+const audioPicker = $('#sourcePicker');
+audioPicker.querySelector(MOBILE ? '[value=tab]' : '[value=visual]').remove();
+audioPicker.addEventListener('change', () => { const source = audioPicker.value; audioPicker.value = ''; chooseSource(source); });
+function foldLabel(value) { return value === 'auto' ? 'Auto' : +value === 0 ? 'Off' : +value === 1 ? 'Mirror' : +value === 2 ? 'Quad' : value + '×'; }
 function cycleKaleido() {
-  const order = ['auto', '0', '2', '3', '4', '5', '6', '8', '12', '16'];
+  const order = ['auto', '0', '1', '2', '3', '4', '5', '6', '8', '12', '16'];
   S.symmetry = order[(order.indexOf(String(S.symmetry)) + 1) % order.length];
   if (S.symmetry === 'auto' && S.autoShow) setAutoManual('symmetry', false);
   refreshControls(); saveSettings();
-  toast('Kaleidoscope: ' + (S.symmetry === 'auto' ? 'auto' : S.symmetry === '0' ? 'off' : S.symmetry === '2' ? 'mirror' : S.symmetry + '-fold'));
+  toast('Kaleidoscope · ' + foldLabel(S.symmetry));
 }
 function swipeRealm(dir) {
   TOUCH.log.push(dir > 0 ? 'next' : 'prev');
@@ -130,7 +136,15 @@ function swipeRealm(dir) {
     for (i--; i >= 0; i--) if (D.history[i] !== cur && !REALMS[D.history[i]].failed) break;
     if (i >= 0) { ri = D.history[i]; TOUCH.back = i; }
   }
-  if (ri < 0) ri = (cur + dir + REALMS.length) % REALMS.length; // nothing prepared yet: the neighbour (it loads, then opens)
+  if (ri < 0) {
+    const available = scnPlayable().filter(i => !REALMS[i].failed && !REALMS[i].gone);
+    const favs = available.filter(i => S.favs.includes(REALMS[i].key));
+    const list = S.favMode === 'favs' && favs.length ? favs : available;
+    if (!list.length) return;
+    const at = list.indexOf(cur);
+    ri = list[(at < 0 ? 0 : at + dir + list.length) % list.length];
+    if (ri === cur) { reseed(); return; }
+  }
   goRealm(ri, 1.2);
 }
 
@@ -180,6 +194,7 @@ window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.shiftKey && !e.al
 if (qs.get('cues') === '1') { if (document.body) cueOvToggle(true); else window.addEventListener('DOMContentLoaded', () => cueOvToggle(true)); }
 
 window.addEventListener('keydown', (e) => {
+  if (studioDialogOpen || studioWorker) return;
   const tag = (e.target && e.target.tagName) || '';
   if (/INPUT|SELECT|TEXTAREA/.test(tag) && e.key !== 'Escape') return;
   if ((tag === 'BUTTON' || tag === 'SUMMARY') && (e.key === ' ' || e.key === 'Enter')) return;
@@ -187,7 +202,7 @@ window.addEventListener('keydown', (e) => {
   activity();
   const k = e.key;
   const cur = D.queue ? D.queue[0] : D.nxt ? D.nxt.ri : (D.cur ? D.cur.ri : 0);
-  if (k === ' ') { e.preventDefault(); if (!splashGone) { AU.init();startWhenReady(()=>{hideSplash();AU.startDemo();}); } else if(glReady)togglePlay(); }
+  if (k === ' ') { e.preventDefault(); if (!splashGone) enterShow(); else if(glReady)togglePlay(); }
   else if (k === 'ArrowRight' || k === 'n' || k === 'N') { if (D.cur) goRealm((cur + 1) % REALMS.length, 1.6); }
   else if (k === 'ArrowLeft') { if (D.cur) goRealm((cur - 1 + REALMS.length) % REALMS.length, 1.6); }
   else if (/^[1-9]$/.test(k) && Number(k) <= REALMS.length) { if (D.cur) goRealm(Number(k) - 1, 1.4); }

@@ -1,10 +1,10 @@
 {
   "key": "chroma",
-  "name": "CHROMA",
-  "description": "living plumage of enamel scales pouring through whorls of pure colour",
+  "name": "SUC1NT",
+  "description": "a garden of succulent rosettes and cacti with moths flying through: flowing beds, golden-angle gardens, rings and a nursery of glazed pots round a mother plant, opening, punching and sparkling with the music",
   "author": "Stoned Ape / Psychonautica",
   "license": "AGPL-3.0-or-later",
   "builtin": true,
-  "show": "{ z: [.25, .6, 1.1], c: .3, w: .6, k: { p: .35, s: [8, 6], o: [12, 16], z: 1.15 } }",
+  "show": "{ z: [.2, .6, 1.1], c: .3, w: .7, k: { p: .35, s: [8, 6], o: [12, 16], z: 1.15 } }",
   "auto": "{ tier: 1, kind: 'flat', kal: [0, 0, 4, 6], bars: 32, tr: ['shatter', 'mosh'], fx: {} }"
 }

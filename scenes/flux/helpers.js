@@ -71,19 +71,19 @@ function fluxNewDom(c, chance) {
   c.dmNext = rand() < chance ? Math.floor(rand() * 4) : -1; c.dnNext = 2 + Math.floor(rand() * 3);
   if (rand() < 0.7) { c.txNext = rand() < 0.78 ? Math.floor(rand() * 10) : -1; }
 }
+// v25 a drop (or an impact >= .8): the sources re-form fast, the flow reverses, a ring bursts from the centre and the contours dance at full
+// strength (the shader reads uImpact); one new palette and, half the time, a new composition. No fold or print-style swap on top (cheap).
 function fluxDrop(c) {
-  fluxNewDom(c, 0.75);
   fluxNewCfg(c, 1.5, true);
   c.dir = -c.dir;
   let p = c.pal; while (p === c.pal) p = Math.floor(rand() * fluxPALS.length);
-  c.pal = p; c.palT = fluxPalLab(p); c.palRate = 4;
-  if (rand() < 0.45) c.st = Math.floor(rand() * 4);
-  if (rand() < 0.5) c.foil = Math.floor(rand() * 4);
+  c.pal = p; c.palT = fluxPalLab(p); c.palRate = 4; c.lp = c.bars || 0;
+  if (rand() < 0.3) c.foil = Math.floor(rand() * 4);
   c.ev = null;
-  fluxNewComp(c, 1);
+  if (rand() < 0.5) { fluxNewComp(c, 1); c.lc = c.bars || 0; }
   c.swK += 2.2 * c.dir;
   c.r2 = c.r1; c.r1 = { i: 7, age: 0, a: 1.6 };
-  c.colT += 4;
+  c.colT += 2;
   c.fswT += 2.5;
 }
 // composition modes [macro zoom, strata, islands, atlas pull-back, inset, overprint] and the inset shape
@@ -96,7 +96,8 @@ const fluxTILT = [0, 0, 0, 0.8, 0.55, 0, 0.65, 0.7, 0, 0.5, 0, 0];
 const fluxISH = [-1, -1, -1, -1, -1, -1, -1, -1, 0, 1, -1, -1];
 // mood 0 normal, 1 drop (focal impact), 2 breakdown (calm, vast)
 function fluxNewComp(c, mood) {
-  const pool = mood === 1 ? [0, 8, 2, 9, 11, 0, 8] : mood === 2 ? [6, 7, 4, 1, 3, 6] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 8, 9, 6];
+  // v25: a composition now lasts a section, so the far atlas views (6, 7: busy at that distance) are rarer in the normal pool
+  const pool = mood === 1 ? [0, 8, 2, 9, 11, 0, 8] : mood === 2 ? [6, 7, 4, 1, 3, 6] : [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 0, 2, 8];
   let m = c.comp, k = 0;
   while ((m === c.comp || (mood === 1 && m === c.comp)) && k++ < 20) m = pool[Math.floor(rand() * pool.length)];
   c.comp = m; c.cmRate = mood === 1 ? 2.4 : 0.55;

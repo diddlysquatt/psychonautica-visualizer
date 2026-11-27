@@ -59,6 +59,14 @@ function gateDropFamily(V) {
 // broadband spectrum level over the bands MUMM3 reads (0.03..0.83 of the log spectrum)
 function gateBroad() {
   if (typeof specBytes === 'undefined') return 0;
-  let m = 0, n = 0; for (let i = 8; i <= 212; i += 4) { m += specBytes[i]; n++; }
-  return m / (n * 255);
+  let m = 0, n = 0; for (let i = 8; i <= 212; i += 4) { m += specBytes[i] || 0; n++; }
+  return n > 0 ? m / (n * 255) : 0;
+}
+// asymmetric exponential smoother (safe at dt = 0), so bass/mid/snare/hat envelopes breathe naturally
+function gateSmooth(cur, tgt, dt, tauUp, tauDn) {
+  const t = Number.isFinite(tgt) ? tgt : 0;
+  if (cur === undefined || !Number.isFinite(cur)) return t;
+  if (!(dt > 0)) return cur;
+  const tau = Math.max(1e-3, t > cur ? tauUp : tauDn);
+  return cur + (t - cur) * (1 - Math.exp(-dt / tau));
 }

@@ -194,11 +194,16 @@ void main(){
   // windows: each one holds the whole last frame shrunk into it (so it nests forever), or the next realm
   if(win>.002&&uWin>0.){
     vec4 Wt=winB?winBil(uB,kb):winBil(uA,ka);
+    // full-frame nest (opt-in, v25b): only a realm that writes z > 1.5 takes this branch (every other realm writes 0 or
+    // 1 and runs the unchanged lines below). xy = the previous-frame point itself, in screen-height units, anywhere on
+    // the screen; z - 2 = the hue turn and w = the fade of this copy, so the realm can make both follow the frame time.
+    if(Wt.z>1.5){col=mix(col,hueRot(prevAt(Wt.xy,asp),Wt.z-2.)*Wt.w+col*.1,clamp(win*uWin,0.,1.));}else{
     vec2 wl=Wt.xy*2.-1.;
     float coverage=1.-smoothstep(.96,1.,max(abs(wl.x),abs(wl.y)));
     win*=coverage; // outside the local aperture, keep the actual scene instead of sampling black/edge pixels
     vec3 wc=Wt.z<.5?hueRot(prevAt(rot(.4+.25*sin(uTime*.11))*wl*.5,asp),.5)*.9:colBil(uN,wl*vec2(.5/asp.x,.5)+.5).rgb*1.1;
     col=mix(col,wc+col*.1,clamp(win*uWin,0.,1.));
+    }
   }
   if(inside>0.){vec3 pk=colBil(uB,kal(hv,uSymB,uSymRot2.x)/asp+.5).rgb;col=mix(col,pk*1.25,inside);}
   if(uRaw>.5){fragColor=vec4(A,1.);return;}
@@ -222,6 +227,9 @@ void main(){
   if(any(isnan(col))||any(isinf(col)))col=vec3(0.);
   fragColor=vec4(min(col,vec3(16.)),1.);
 }`;
+
+// v25b: realms test this before writing fragWin.z > 1.5 (an engine without the full-frame nest would show the next realm)
+const FB_WIN_FULL = 1;
 
 const FS_DOWN = `#version 300 es
 precision highp float;
@@ -391,10 +399,25 @@ void main(){
   float Lt=aces(vec3(L)).r;
   vec3 hp=c*(Lt/max(L,1e-4));
   float mx=max(hp.r,max(hp.g,hp.b));
-  hp/=max(mx,1.);
+  // A saturated surface can exceed the display's peak while its luminance is still
+  // a midtone. Roll into the peak gradually to keep brighter ridges distinct.
+  float colourfulness=(mx-min(hp.r,min(hp.g,hp.b)))/max(mx,.0001);
+  float over=max(mx-.84,0.);
+  float shoulder=min(mx,.84)+over/(1.+over/.16);
+  float displayPeak=mix(min(mx,1.),shoulder,smoothstep(.32,.86,colourfulness));
+  hp*=displayPeak/max(mx,.0001);
   c=mix(hp,aces(c),smoothstep(1.4,5.,L)*.45); // ENGINE v23: was from Lt .55 up (most of the lit picture), toward white = pale
   float l=dot(c,vec3(.2126,.7152,.0722));
-  c=mix(vec3(l),c,uSat);
+  // Spend only the available colour headroom. A bass hit or the Saturation dial
+  // can enrich a midtone without flattening adjoining highlights to one hue.
+  float gain=uSat;
+  if(gain>1.){
+    float peak=max(c.r,max(c.g,c.b)),bottom=min(c.r,min(c.g,c.b));
+    float room=min((1.-peak)/max(.0001,peak-l),bottom/max(.0001,l-bottom));
+    float extra=gain-1.;
+    gain=1.+extra*max(room,0.)/(max(room,0.)+extra);
+  }
+  c=mix(vec3(l),c,gain);
   c*=1.-uVig*dot(cd*asp,cd*asp)*.9;
   c=max(c,0.);c/=max(1.,max(c.r,max(c.g,c.b))); // ENGINE v23: scale the vector, never clip one channel
   c+=(h21(gl_FragCoord.xy+fract(uTime*7.)*91.)-.5)/255.*1.5;

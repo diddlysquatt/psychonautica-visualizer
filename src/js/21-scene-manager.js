@@ -136,10 +136,11 @@ function scnWhy(R) { // why a scene could not be prepared, in words
 }
 function scnFree(R) { // release a dropped scene's program once nothing on screen or in preparation uses it
   if (!R.P || !gl) return;
-  const ri = REALMS.indexOf(R), busy = [D.cur, D.nxt, D.upcoming, D.peek].some((V) => V && V.R === R) || RP.link === ri || RP.cur === ri || RP.settle.some((x) => x.ri === ri) || (HDS.P && HDS.ri === ri);
+  const ri = REALMS.indexOf(R), busy = [D.cur, D.nxt, D.upcoming, D.peek].some((V) => V && V.R === R) || RP.link === ri || RP.cur === ri || RP.settle.some((x) => x.ri === ri) || !!R.Pnext; // ENGINE v26: a tier program in flight
   if (busy) { setTimeout(() => scnFree(R), 4000); return; }
   const k = programs.indexOf(R.P);
-  try { gl.deleteProgram(R.P.p); gl.deleteShader(R.P.fs); } catch (e) { /* context lost */ }
+  try { gl.deleteProgram(R.P.p); gl.deleteShader(R.P.fs); if (R.P0) dropProgram(R.P0); } catch (e) { /* context lost */ }
+  R.P0 = null; // ENGINE v26
   if (k >= 0) programs.splice(k, 1); R.P = null;
 }
 function scnRowsOut(R) { // give the engine tables back what they held before this pack

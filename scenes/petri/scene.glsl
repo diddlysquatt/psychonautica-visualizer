@@ -560,6 +560,34 @@ void realm(){
     }
     {float mxc=max(max(col.r,max(col.g,col.b)),.05),sat=1.-min(col.r,min(col.g,col.b))/mxc;
      col=diAre(col,gq,.0143,step(ty,.5)+step(abs(ty-3.),.5)+step(abs(ty-4.),.5),pu,smoothstep(.3,.6,sat)*smoothstep(lw*2.,lw*3.5,dep),kick);}
+    // Transmitted light through a living cell. Large internal structures stay readable on the base tier.
+    // A wandering pair of chloroplasts has folded lamellae; parcels follow the cytoplasmic strands.
+    float slideDetail=clamp(log2(max(uDetail,.5))+.9,0.,4.);
+    if(dep>lw*1.55&&pu<.079&&ty<6.5){
+      vec2 cell=rot(.28*sin(tO*.54+h.z*4.))*gq;
+      float fit=ty<.5?.54:ty>2.5&&ty<4.5?.67:1.;
+      cell.y/=fit;
+      float turn=tO*.36+ci*.81;
+      vec2 centre=vec2(.30+.035*sin(turn*.81),.115+.053*cos(turn));
+      vec2 sac=rot(.45+.22*sin(turn))*(vec2(abs(cell.x),cell.y*sign(cell.x+.00001))-centre);
+      float bean=(length(vec2(sac.x/.17,(sac.y-.042*(1.-min(sac.x*sac.x/(.17*.17),1.)))/.082))-1.)*.082;
+      float aa=pu/fit,depth=smoothstep(lw*1.55,lw*3.2,dep);
+      vec3 plastid=mix(J3,J5,.29+.20*mid);
+      float sacs=diA(bean,aa)*depth;
+      col=mix(col,mix(INK*.8+plastid*.15,plastid,.65*smoothstep(-.065,.069,sac.y)+.22),sacs*.91);
+      float grana=abs(fract((sac.x+.41*sac.y*sac.y)*(17.+floor(slideDetail)*3.))-.5)*.045;
+      float folds=diA(grana-.0044,aa)*diA(bean+.015,aa)*lod;
+      col=mix(col,mix(J2,oc,.32)*(.68+.41*lv),folds*depth*.79);
+      col=mix(col,plastid*.48+oc*.31,diA(abs(bean)-.009,aa)*sacs);
+      if(slideDetail>.08&&pu<.043){
+        float stripe=cell.y-.085*sin(cell.x*12.+turn+.44*sin(cell.x*5.));
+        float fluke=abs(fract((cell.x*.92-turn*.047)*11.)-.5)/11.;
+        float ves=length(vec2(fluke,stripe));
+        float area=depth*(1.-sacs)*smoothstep(.65,.46,abs(cell.x));
+        col=mix(col,col*.68+J4*.16,diA(abs(stripe)-.007,aa)*area);
+        col=mix(col,J1*.64+oc*(.27+.40*on),diA(ves-.016,aa)*area);
+      }
+    }
     // jewel layers (rings, rows, grids), one loop for every type
     for(int j=0;j<6;j++){
       vec4 A,B;float E,Fl;diLay(ty,float(j),A,B,E,Fl);
@@ -645,6 +673,8 @@ void realm(){
     float bz=smoothstep(45.*DZ,95.*DZ,1./pu)*gen*(1.-step(abs(ty-1.),.5)-step(abs(ty-6.),.5));
     if(bz>.002){float bu=mix(a*max(r,.2),q.x,step(ty,.5))*44.,bk=floor(bu+.5);
       float db=length(vec2((bu-bk)/44.,dep-lw*3.6))-.0085;
+      float rim=diA(abs(db)-.0023,pu)*bz;
+      col+=J2*rim*(.065+.26*mid)*(.55+.45*cos(bk*PI-stm*.43));
       col=mix(col,mix(oc,J4*1.5,mod(bk,2.))*(1.+.9*hat*step(.5,fract(bk*.37+tO*.1))),diA(db,pu)*bz);}
     // V18 volume: a glassy dome light on each body, a darkfield rim that runs through interference colours (the mids move
     // it), and a hot specular that catches the highs

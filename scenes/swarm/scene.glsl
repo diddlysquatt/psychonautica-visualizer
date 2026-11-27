@@ -11,7 +11,7 @@ const R_SWARM = `
 // figure, its colour field and its spectrum mapping stay put.
 // uP1 x,y = figure A/B (split*16 + id + prm*.98), z = morph 0..1, w = world scale
 // uP2 x = flow angle, y = flow height (helix screw), z = vista (48ths, integer part) + orbit rings amount, w = kick ripple
-// uP3 x = explosion envelope, y = shock shell radius, z = build, w = bounding radius
+// uP3 x = explosion envelope (fract/.999) + the burst ring's reach (32nds, v25), y = shock shell radius, z = build, w = bounding radius
 // uP4 x = colour wave position, y = palette+offset behind, z = palette+offset ahead, w = wave direction seed
 // uP5 xyz = camera position (zoom 1), w = universe gain; uM1[0],[1] = camera right/up, uM1[2] = (mid ripple, dust,
 // dance phase); uM2 = world->object rotation
@@ -73,9 +73,13 @@ const R_SWARM = `
 #endif
 vec3 swL;
 #endif
-vec3 swDcA,swDcB,swNU;float swM,swBand,swB0,swEx,swShR,swRing,swCo,swRip,swDust,swDance,swVoc,swGr,swHx;
-vec3 swLv;float swGain,swPl;
-float swBu,swCw;   // v21: build amount (fract of uP3.z) and the small code word riding with it (floor)
+float swFo;   // v26: how folded the view is (the kaleidoscope wants a fuller backdrop)
+vec3 swDcA,swDcB,swNU,swBd;float swSb,swBs,swHc,swHs;   // v26: snare burst (amount, directions, phase), hat sparkle (seconds since the hat, its seed)
+float swM,swBand,swB0,swEx,swShR,swRing,swCo,swRip,swDust,swDance,swVoc,swGr,swHx;
+vec3 swLv;float swGain,swPl,swKr,swKa,swShC;   // v25: kick ring radius and its ripple amplitude (uP2.w), the burst ring's reach (uP3.x)
+float swBu,swCw,swRest,swFmA,swFmB,swFmX;   // v27: rest (silence) amount; the cloud's formations (from, to, slide)
+   // v21: build amount (fract of uP3.z) and the small code word riding with it (floor)
+vec4 swQb;   // v27: the winning dot's body (centre, radius), for the light
 float swV,swQv,swS,swQs,swQc,swSl,swPit,swCoL;   // v20: a second surface coordinate (turns) of the last figure evaluated and whether it is a string, the same for the winning particle; string mode and pitch
 // v18 formations (split id): polar count, polar radius, body scale, grid kind (1 grove, 2 totem)
 int swZ; // always 0, but not constant-foldable: keeps the HLSL compiler from unrolling and inlining loop bodies
@@ -86,7 +90,7 @@ int swZ; // always 0, but not constant-foldable: keeps the HLSL compiler from un
 // Their places are worked out once per pixel (swSet) from the carousel phase, which steps on the beat; a build draws them in tight.
 vec4 swA0,swA1,swA2,swA3,swC0,swC1,swC2,swC3;   // (no arrays: dynamic indexing spilled to slow memory and cost x4) body centres (xyz, in figure units) and scale (w; 0: no body) of the outgoing and the incoming formation
 // bounding radius per family at scale 1 (the same table as SWARM_RB in the helpers)
-const float SWRB[16]=float[16](1.32,1.25,1.32,1.22,1.6,3.6,1.75,1.42,1.9,1.9,1.3,1.6,2.65,1.6,2.05,2.05);
+const float SWRB[16]=float[16](1.32,1.25,1.32,1.22,1.6,3.6,1.42,1.42,1.9,1.9,1.3,1.6,2.65,1.6,2.9,2.05);
 void swSet(float md,float ph,float tg,out vec4 b0,out vec4 b1,out vec4 b2,out vec4 b3){
   b0=vec4(0.,0.,0.,1.);b1=vec4(0.);b2=vec4(0.);b3=vec4(0.);
   float c=cos(ph),s=sin(ph),c2=cos(2.*ph),s2=sin(2.*ph);
@@ -187,18 +191,15 @@ vec4 swFig(float id,float pr,vec3 p){
     float sp=pow(.5+.5*cos(4.*az+6.*p.y-uTime*2.5),3.);
     g=vec4(max(max(abs(rho-.16-.62*p.y*p.y-.05*sin(p.y*5.+uTime*1.3))-.05,0.)*.62,abs(p.y)-1.15),.3+.9*sp,clamp(.5+p.y*.43,0.,1.),step(.5,sp));break;
   }
-  case 6:{ // TREE: a pointillist tree whose whorls of branches grow level by level (growth: the build) and blossom
-    // into clouds of bright leaf dots at the tips; height is the spectrum (roots = bass, crown = air)
-    float G=swGr,kf=clamp(floor((p.y+.62-.36*rho)/.36+.5),0.,4.),yk=-.62+.36*kf,s=TAU/5.;
-    float a=mod(az+kf*1.9+s*.5,s)-s*.5;vec2 bp=vec2(rho*cos(a),p.y-yk);
-    float L=(1.12-.19*kf)*clamp(G*5.-kf*.85,0.,1.),bz=rho*sin(a);
-    float tb=clamp(dot(bp,vec2(.84,.54))/max(L,1e-3),0.,1.);
-    float db=length(vec3(bp-tb*L*vec2(.84,.54),bz))-.055*(1.-.6*tb)-.03*step(L,.01);
-    float dt=max(rho-.125+.065*clamp((p.y+1.3)*.41,0.,1.),max(-1.3-p.y,p.y+1.3-2.45*clamp(G*1.25,.12,1.)));
-    vec2 tp=L*vec2(.84,.54)+vec2(.06,.04);float rl=(.27-.025*kf)*clamp(G*5.-kf*.85-.35,0.,1.);
-    float dl=max(length(vec3(bp-tp,bz))-rl,0.)*.8;
-    float e=abs(min(db,dt))*.75;
-    g=dl<e?vec4(dl,.62,clamp(.62+.09*kf,0.,1.),1.):vec4(e,1.,clamp((p.y+1.3)*.4,0.,1.),0.);break;
+  case 6:{ // v26 GYROID (the tree is gone: "the tree looks stupid"). A ball of the gyroid labyrinth, two interlaced channels of dots,
+    // slowly flowing through itself, inside a sparse glass shell of dots. It grows from its heart outward with the build (the old growth
+    // set-piece) and blooms to its full size on the drop. Height is the spectrum.
+    float G=swGr,Rg=.24+1.08*G,k=4.+1.3*floor(pr*2.);
+    vec3 r=p*k+vec3(.4,uMT*.09,-.3);
+    float gy=sin(r.x)*cos(r.y)+sin(r.y)*cos(r.z)+sin(r.z)*cos(r.x);
+    float e=max(abs(gy)/(k*1.55),abs(l-.72*Rg)-.28*Rg),es=abs(l-Rg-.07)*.9;   // a thick shell of the labyrinth round a hollow heart: one layer of it reads, not a ball of mush
+    swV=(r.x-r.z)*.08;
+    g=es<e?vec4(es,.3,clamp(.5+p.y*.4,0.,1.),2.):vec4(e,1.,clamp(.5+p.y*.4,0.,1.),step(0.,sin(r.x+r.y-r.z)));break;
   }
   case 13:{ // HEART: a puffed hollow heart of dots (kicks make it beat); the spectrum runs out from its centre
     vec2 hp=vec2(abs(p.x),p.y+1.15)/2.2;
@@ -211,21 +212,27 @@ vec4 swFig(float id,float pr,vec3 p){
   case 14:{ // v22 FLIGHT: not one butterfly but a flock of them, wheeling together on three rings that turn against each other (the middle
     // ring flies the other way), every one flapping once a beat on its own phase and bobbing on its own; fore and hind wings, veins, eye spots,
     // a dotted body. The spectrum runs from the bodies out to the wing tips, ring by ring
-    vec3 R0=vec3(1.3,-.42,7.),R1=vec3(.78,.2,5.),R2=vec3(1.62,.62,9.);
+    vec3 R0=vec3(1.45,-.3,4.),R1=vec3(.6,1.55,3.),R2=vec3(9.,9.,6.);   // v27: four large ones on a ring and three above it, flying the other way (21 small ones read as dust: a wing was eight dots across)
     float e0=length(vec2(rho-R0.x,p.y-R0.y)),e1=length(vec2(rho-R1.x,p.y-R1.y)),e2=length(vec2(rho-R2.x,p.y-R2.y));
     float ri=e1<min(e0,e2)?1.:(e0<e2?0.:2.),dir=1.-2.*step(abs(ri-1.),.5);vec3 Rg=ri<.5?R0:(ri<1.5?R1:R2);
     float sN=TAU/Rg.z,a0=az-(dir-1.)*uP2.x-ri*1.3,ia=floor(a0/sN+.5),a=a0-ia*sN,hi=fract(ia*.37+ri*.21+pr);
-    const float kb=.36;
+    const float kb=.9;
     vec3 q=vec3(abs(rho-Rg.x),dir*a*Rg.x,p.y-Rg.y-.1*sin(uTime*.9+hi*40.))/kb;
     float f=.12+.85*(.5+.5*sin(TAU*(uBeat+hi))),cf=cos(f),sf=sin(f);
     vec2 w=vec2(q.x*cf+q.z*sf,q.y);float wz=-q.x*sf+q.z*cf;
     vec2 a1=w-vec2(.62,.34);a1=mat2(.94,.34,-.34,.94)*a1;vec2 a2=w-vec2(.44,-.42);
     float s1=(length(a1/vec2(.66,.44))-1.)*.44,s2=(length(a2/vec2(.42,.37))-1.)*.37,sh=min(s1,s2);
-    float vn=pow(.5+.5*cos(swAt(w.y+.05,w.x)*15.),3.),es=abs(length(a1-vec2(.17,.03))-.13);
-    float dw=max(length(vec2(max(sh,0.),wz))-.012,max(-w.x,0.))*.8;
+    float es=abs(length(a1-vec2(.17,.03))-.13);
+    // v27: an outlined wing. The filled wings read as soft dust at any density (a wing is only about ten dots across), so each wing is
+    // now drawn as a line of beads: a bright outline just inside its edge, and the eye spot as a ring with a dot
+    // at its heart, each in its own colour. The wing between the lines is open.
+    float wr=length(w);
+    float d2=min(abs(sh+.03),min(es,max(length(a1-vec2(.17,.03))-.035,0.)));
+    float dw=max(length(vec2(max(d2-.008,0.),wz)),max(-w.x,0.))*.8;
+    float zn=.04;zn=es<abs(sh+.03)?.66:zn;zn=length(a1-vec2(.17,.03))<.06?.86:zn;
+    float vdn=1.;
     float db=min(swCap(q,vec3(0.,-.62,0.),vec3(0.,.38,0.),.075),min(length(q-vec3(0.,.5,0.))-.1,swCap(q,vec3(.04,.56,.02),vec3(.27,1.02,.12),.018)));
-    swV=w.y*.5;
-    g=abs(db)<dw?vec4(abs(db)*.85,1.,ri*.3+.03,1.+ia*.45):vec4(dw,.55+.45*vn+step(es,.04),clamp(ri*.3+.36*w.x,0.,1.),step(es,.045)+2.*step(sh,-.1)*step(.6,vn)+ia*.45);
+    g=abs(db)<dw?vec4(abs(db)*.85,1.,ri*.3+.03,1.+ia*.45):vec4(dw,vdn,clamp(zn+.12*ri,0.,1.),0.);swV=wr*1.4;
     g.x*=kb*.8;break;
   }
   case 7:{ // v20 ARMILLARY: four nested gimbal rings around a nucleus. Each beat of the bar one ring flips half a turn about
@@ -308,7 +315,7 @@ vec4 swFig(float id,float pr,vec3 p){
   // opposite windings. The strings are true thin bands (distance to the shell combined with distance to the cut), so
   // they stay crisp, the far side shows through, and a finer lattice (higher detail tiers) draws more of them.
   if(swSl>.5&&(id<.5||abs(id-2.)<.5||abs(id-8.)<.5||abs(id-10.)<.5||abs(id-13.)<.5)){
-    float h=swPit*(swSl<2.5?1.15:swSl<3.5?1.75:swSl<4.5?1.25:1.9),N=clamp(floor(5.2/h),6.,40.),s=TAU/N;
+    float h=swPit*1.35*(swSl<2.5?1.15:swSl<3.5?1.75:swSl<4.5?1.25:1.9),   /* v27: x1.35: wider dark gaps between the strings, so each one reads */N=clamp(floor(5.2/h),6.,40.),s=TAU/N;
     float eh=abs(fract(p.y/h+.5)-.5)*h,em=rho*abs(sin(mod(az+s*.5,s)-s*.5));
     float tw=p.y/h-az*.159155*floor(1.+3.*fract(pr*7.7)),e1=abs(fract(tw+.5)-.5)*h*.8,e2=abs(fract(p.y/h+az*.159155*2.+.5)-.5)*h*.8;
     float e=swSl<1.5?eh:swSl<2.5?em:swSl<3.5?min(eh,em):swSl<4.5?e1:min(e1,e2);
@@ -320,14 +327,22 @@ vec4 swFig(float id,float pr,vec3 p){
 }
 // every particle component at object point p. returns the skip margin; inf = (weight, spectrum coord, tag, kind)
 float swField(vec3 p,float rr,out vec4 inf){
-  float mg=1e9,best=0.,lp=length(p),lip=1.+swRip*(1.+8.*lp);inf=vec4(0.,0.,0.,-1.);
-  vec3 pw=p*(1.+swRip*sin(lp*8.-uTime*4.))*(1.-.2*uB1.x*uDose-.06*uKick*uDose);   // v22b: the sub and the kick swell the bodies at once            // mids: a ripple runs outward through the figure
+  // v25: the kick is a ripple that runs out through the dots (a bulge travelling from the core to the rim, fading as it goes), not the whole mass
+  // lunging at the lens; the sub and the kick swell the bodies only a little (.2 / .06 was up to x1.35 on top of the helpers' pump)
+  // v26: the kick's bulge is the only deformation left in the field besides the snare's bursts, and the step bound (lip) only tightens near
+  // the bulge and inside a burst. The old bound (the mids ripple's 1+8r slope everywhere, the kick's 1.4r everywhere) halved every step,
+  // and the march ran out of steps half way through the figure: the far side of every sculpture was missing and whole bodies blinked
+  // out on each kick (the "dots clipping out"). The mids now wheel the formation instead of rippling it.
+  float mg=1e9,best=0.,lp=length(p),ka=swKa*exp(-swKr*.55),kg0=(lp-swKr)*4.5,kg=exp(-kg0*kg0),kw=(lp-swKr)*1.8;
+  vec3 pd=p/max(lp,1e-3);float sel=smoothstep(.15,.75,sin(dot(pd,swBd)*2.1+swBs)*sin(dot(pd,swBd.yzx)*1.9-swBs*1.7));   // the snare's clusters: blobs of directions
+  float lip=1.+ka*(.25+1.*lp)*exp(-kw*kw)+swSb*(1.1+.45*lp)*sel+.3*swSb;inf=vec4(0.,0.,0.,-1.);
+  vec3 pw=p*(1.-.3*ka*kg)*(1.-.38*swSb*sel);   // kick: a bulge runs out from the core to the rim; snare: clusters of the swarm burst outward and spring back
   for(int j=0;j<2+swZ;j++){
     float fj=float(j),mw=mix(1.-swM,swM,fj);
     if(mw<=0.)continue;
     vec3 dc=mix(swDcA,swDcB,fj);
-    float sc=mix(1.+.55*swM*swM,.55+.45*swM,fj),ms=1.;    // the old figure blows outward, the new one condenses inward
-    float bd=swBand*(1.+2.2*mix(swM,1.-swM,fj))*(1.+2.4*swDust)*(1.+1.3*uKick*uDose+.8*uHit*uDose);   // v22b: kick and snare scatter the members off the surface, then they snap back. and both are clouds while they pass through each other
+    float sc=mix(1.+.25*swM*swM,.55+.45*swM,fj),ms=1.;   // v25: x1.25 (1.55)    // the old figure blows outward, the new one condenses inward
+    float bd=swBand*(1.+1.3*mix(swM,1.-swM,fj))*(1.+2.4*swDust)*(1.+.6*ka*kg+.8*swSb*sel);   // v27: .6 / .8 (1.6 / 2.2): the strings no longer thicken into grain on every kick and snare; the bulge and the bursts still move them   // v26: the bulge and the bursts loosen the members where they pass (no blanket scatter on every raw kick and snare)   // v25: the beat scatters the members where its ripple passes (1.8 kick + .8 snare over the whole body was a haze on every beat)   // v22b: kick and snare scatter the members off the surface, then they snap back. and both are clouds while they pass through each other
     vec3 q=pw/sc;
     // Nine bodies form a living grove/reef. Each responds at a different phase and height.
     // v18: the swarm has formations. One huge sculpture, twins, a quartet, a carousel of eight, a trio, a totem, the grove,
@@ -345,18 +360,19 @@ float swField(vec3 p,float rr,out vec4 inf){
     { float hb=fract(uBeat+.5*step(.5,population));q.y-=part*(.03+.2*swLv.x)*4.*hb*(1.-hb)*bb.w; }   // v20: the bodies hop on the beat (half of them on the off-beat), as high as the bass is loud
     ms=bb.w*(1.+part*.3*dot(swLv,step(abs(vec3(0.,1.,2.)-bi),vec3(.5))));q/=ms;
     q.xz=rot(bn*1.7+.22*sin(uTime*.08+population*7.))*q.xz;
-    swSl=dc.x>7.5&&bb.w>.44?floor(dc.x*.125):0.;if(abs(dc.y-8.)<.5&&swSl>3.5)swSl-=2.;swPit=swB0*7.4/(sc*ms);   // v20: strings only on bodies big enough to carry them; the lotus keeps to hoops, meridians and the cage
+    swSl=dc.x>7.5?floor(dc.x*.125):0.;if(abs(dc.y-8.)<.5&&swSl>3.5)swSl-=2.;swPit=swB0*7.4/(sc*ms);   // v20: strings only on bodies big enough to carry them; the lotus keeps to hoops, meridians and the cage
     vec4 g=swFig(dc.y,fract(dc.z+population*.6+bn*.18),q);g.x*=sc*ms/lip;
     float co=swLv.z*1.7*swB0*swCoL;                 // v20: the treble fizzes off the silhouette: a corona of sparks as deep as the highs are loud
     mg=min(mg,min(g.x,(m2-.2)*sc/lip)-bd-co);
     float w=clamp((bd-g.x)/(.55*bd),0.,1.)*clamp((mw*g.y*swBand/bd*1.15*(1.-.45*step(abs(g.w-1.),.5)*step(dc.y,.5))-rr)*6.+.5,0.,1.);
-    if(w<=0.&&g.x<bd+co){float uc=(g.x-bd)/co,wc=.8*mw*step(.91+.09*uc,fract(rr*13.7+fj*.37));
+    if(w<=0.&&g.x<bd+co){float uc=(g.x-bd)/co,wc=.8*mw*step(.95+.05*uc,fract(rr*13.7+fj*.37));   // (v27: half as many corona sparks)
       if(wc>best){best=wc;inf=vec4(wc,g.z,0.,4.);swQv=0.;swQs=0.;swQc=0.;}}
-    if(w>best){best=w;inf=vec4(w,g.z,g.w+bn*.45,fj);swQv=swV;swQs=swS;swQc=clamp(1.-g.x/bd,0.,1.);}
+    if(w>best){best=w;inf=vec4(w,g.z,g.w+bn*.45,fj);swQv=swV;swQs=swS;swQc=clamp(1.-g.x/bd,0.,1.);swQb=vec4(bb.xyz*sc,bb.w*rbf*sc*ms);}
   }
   if(swEx>.01){ // the drop: an expanding shell of sparks (v22: the tilted plane of orbit rings round the figure is gone)
-    float es=abs(lp-swShR),bd=swBand*1.6;mg=min(mg,es-bd);
-    float w=clamp((bd-es)/(.6*bd),0.,1.)*step(rr,.5)*swEx;
+    // v25: the ring runs out to just past the figure's reach (swShC) and dies there; it used to fly on to 2.6 units, a dot sphere up to the lens
+    float es=abs(lp-min(swShR,swShC)),bd=swBand*1.6;mg=min(mg,es-bd);
+    float w=clamp((bd-es)/(.6*bd),0.,1.)*step(rr,.5)*swEx*clamp((1.4*swShC-swShR)/(.4*swShC),0.,1.);
     if(w>best){best=w;inf=vec4(w,fract(rr*7.3),0.,2.);swQv=0.;swQs=0.;swQc=clamp(1.-es/bd,0.,1.);}
   }
   return mg;
@@ -372,67 +388,62 @@ float swCst(vec2 p,float m){
 }
 float swPc(){return mix(uP4.y,uP4.z,step(0.,uP4.x));}
 float swOp(float p){p=floor(p);return p<.5?1.:p<1.5?2.:p<2.5?5.:p<3.5?4.:p<4.5?3.:2.;}   // v22: the palette opposite (the worlds wear it, so the figure's hue never floods the sky)
-vec3 swSky(vec3 rd,vec3 ro,float pixA,float pc){
+// v26 THE BACKDROP (22 Nov). It used to be a carpet of coloured confetti (half the star cells lit, swelling with the nebula, the vista
+// and every morph), a sky that swapped its whole mood and palette behind a dip at every palette step, and swarms that popped in and
+// out. Now it is calm and deep: near-black ink, the slow aurora ribbons he liked, one band of the far universe across the sky with
+// dark dust lanes in it, and two designed layers of stars (fine dust, a few bright ones) that are fixed for the visit: music and
+// zoom change how they shine, never whether they exist. Its colours come from the palette's id only (a snare's colour walk never
+// reaches it) and cross-fade over the colour wave instead of switching.
+float swBgF,swBgT,swBgW;
+vec3 swBgC(float x){vec3 a=mix(swPal(swOp(swBgF),x),swPal(swOp(swBgT),x),swBgW);return max(a-.45*min(a.r,min(a.g,a.b)),0.);}
+// one star layer: grid scale F, share of cells lit on, star size sz; returns coverage-weighted brightness (x) and the hash (yzw)
+vec4 swStar(vec3 rd,float F,float on,float sz,float pixA){
+  vec3 q=rd*F,ci=floor(q),hh=swH3(ci);
+  float d=length(q-normalize(ci+.3+.4*hh)*F),pw=F*pixA,r0=sz*(.35+.65*hh.z*hh.z),ra=max(r0,pw*.6);
+  float s=step(1.-on,hh.y)*clamp((ra-d)/pw+.5,0.,1.)*r0*r0/(ra*ra);
+  return vec4(s,hh);
+}
+vec3 swSky(vec3 rd,vec3 ro,float pixA){
   float dc=dot(rd,-ro)>0.?length(cross(ro,rd)):length(ro);
-  // nebula: luminous aurora-like ribbons over the whole sky (ridges of domain-warped sines), slowly drifting;
-  // the background dust gathers inside it, so the backdrop is made of the same dots as the figure
-  float w1=sin(dot(rd,vec3(2.1,1.3,-.7))*1.6+uTime*.05);
-  float w2=sin(dot(rd,vec3(-1.1,2.4,1.6))*1.4-uTime*.04);
+  float w1=sin(dot(rd,vec3(2.1,1.3,-.7))*1.6+uTime*.02);
+  float w2=sin(dot(rd,vec3(-1.1,2.4,1.6))*1.4-uTime*.016);
   float n=.5*sin(dot(rd,vec3(1.7,-.9,2.3))*2.2+2.2*w1)+.5*sin(dot(rd,vec3(-2.,1.4,.8))*2.7+1.8*w2);
   float n2=.5+.5*sin(dot(rd,vec3(.9,2.2,-1.5))*1.8+1.5*w1*w2);
   float cl=smoothstep(.45,.95,1.-abs(n))*smoothstep(.15,.6,n2);
-  { // v18: the sky has moods, one per palette step. 0 aurora ribbons, 1 a sunburst of rays out of the swarm, 2 slow halos
-    // rippling outward around it
-    float sm=mod(floor(pc)+floor(uSeed.x*3.),3.);
-    vec3 hd=normalize(-ro),ea=normalize(cross(hd,vec3(.2,1.,.1))),eb=cross(hd,ea);
-    float ca=dot(rd,hd),ra=sqrt(max(1.-ca,0.));
-    float ang=swAt(dot(rd,eb),dot(rd,ea));
-    float ry=pow(.5+.5*cos(ang*(11.+floor(uSeed.y*5.)*2.)+1.4*n+uTime*.12),6.)*smoothstep(1.3,.35,ra)*smoothstep(.12,.42,ra)*(.5+.5*n2)*(.45+1.1*swLv.x);
-    float hl=.42*pow(.5+.5*sin(ra*34.-uTime*.9+1.5*n),3.)*smoothstep(1.3,.25,ra)*smoothstep(.12,.36,ra)*(.5+1.*swLv.y);
-    cl=mix(cl,mix(ry,hl,step(1.5,sm)),step(.5,sm));
-  }
 #if HD>=1
   { // fine nebula filaments: ridged octaves that cut into the ribbons (they only ever remove or concentrate light), fading before they alias
     float am=.5,fq=6.,fil=0.,tot=0.;
     for(int o=swZ;o<SW_NEB;o++){float fo=float(o-swZ);
       float vis=clamp(.35/(fq*pixA)-.5,0.,1.);
       vec3 dq=vec3(1.7+fo*.7,-1.1+fo*1.3,2.3-fo*.9);
-      float rn=1.-abs(sin(dot(rd,dq)*fq+1.7*n+fo*2.1+uTime*.03*(1.+fo)));
+      float rn=1.-abs(sin(dot(rd,dq)*fq+1.7*n+fo*2.1+uTime*.01*(1.+fo)));
       fil+=am*vis*rn*rn;tot+=am*vis;am*=.62;fq*=2.03;}
     if(tot>.001)cl*=.55+.9*fil/tot;
   }
 #endif
-  float bnd=exp(-pow(dot(rd,swNU)*4.,2.));   // the band of swarms
-  // the sky swaps palette halfway through a colour wave, hidden in a brief dip
-  float swp=1.-step(.5,abs(floor(uP4.z)-floor(uP4.y)))*smoothstep(.7,.05,abs(uP4.x));
-  float kx=fract(fract(pc)+.35+.3*cl+.25*n2)*4.;
-  vec3 k0=mix(swStop(floor(pc),kx),swStop(floor(pc),kx+1.),fract(kx));k0=max(k0+(k0-dot(k0,vec3(.3333)))*.6,0.);   // the nebula walks along the palette
-  k0.g*=1.-.35*clamp(k0.r-k0.b,0.,1.);                   // dim yellows read as olive: warm them toward amber
-  vec3 ks=max(k0-.5*min(k0.r,min(k0.g,k0.b)),0.);   // saturated
-  vec3 c=ks*((.04+.06*cl*cl+.03*n2+.03*bnd)*(.85+.3*uBass)*(1.+.5*swBu)+exp(-dc*dc*.4)*(.025+.07*uBass)
-    +exp(-dc*dc*.06)*(.015+.03*uBass)*clamp(1.35-1.35*uZoom,0.,1.))*swp;   // v14: zoomed out a wide soft halo seats the reef in the nebula
-  { // dust: star dots gathered into the nebula ribbons and the band (a few big soft bokeh motes); hats and air twinkle them
-    vec3 q=rd*56.,ci=floor(q),hh=swH3(ci);
-    float d=length(q-normalize(ci+.3+.4*hh)*56.),pw=56.*pixA,vz=clamp(floor(uP2.z)/48.,0.,1.),rad=pw*(.35+.9*hh.z*hh.z*hh.z)*(1.+1.1*cl+2.*vz)+.12*step(.93,hh.z)*hh.x;
-    float s=step(1.-mix(.46+.4*bnd+.3*vz,.8,cl),hh.y)*smoothstep(rad+pw,rad*.2,d)*(.2+.7*hh.x*hh.x*hh.x)*(1.+1.5*cl)*(1.+1.6*vz)*(pw+.02)/(rad+pw)
-           *(1.+2.*(uHat+uO2.w)*step(.82,hh.x)+1.5*uB2.w*step(.6,fract(hh.z*13.)))*(1.+1.8*fract(uP2.z));   // v22b: the lift (thin figure) brings the stars up
-    c+=s*mix(k0,k0.zxy,hh.x*hh.x);
-  }
-#if HD<1
-#define SW_DUST 1
-#endif
-  { // finer star dust, one octave at High and one more per tier: each octave has more stars and proportionally less light
-    float Fq=112.,gn=.72;
-    for(int o=swZ;o<SW_DUST;o++){
-      vec3 q=rd*Fq+float(o-swZ)*3.7,ci=floor(q),hh=swH3(ci);
-      float d=length(q-normalize(ci+.3+.4*hh)*Fq),pw=Fq*pixA,rad=pw*(.3+.7*hh.z*hh.z*hh.z);
-      float vz=clamp(floor(uP2.z)/48.,0.,1.);rad*=1.+.8*cl+1.2*vz;
-      float s=step(1.-mix(.2+.3*bnd+.3*vz,.7,cl),hh.y)*smoothstep(rad+pw,rad*.2,d)*(.12+.5*hh.x*hh.x*hh.x)*(1.+1.2*cl+1.2*vz)*(pw+.02)/(rad+pw)*(1.+1.6*(uHat+uO2.w)*step(.86,hh.x));
-      c+=s*gn*mix(k0,k0.zxy,hh.x*hh.x);
-      Fq*=2.;gn*=.68;
+  float by=dot(rd,swNU)+.06*w1+.05*n,bnd=exp(-by*by*14.),core=exp(-by*by*60.);   // the band of the far universe, its edges wavering
+  float lane=.25+.75*smoothstep(.12,.6,abs(sin(dot(rd,vec3(3.3,-1.7,2.9))*2.4+2.6*w2+2.*n)));   // dark dust lanes along it
+  vec3 k0=swBgC(.35+.3*cl+.25*n2),k1=swBgC(.8+.25*n+.2*by);
+  k0.g*=1.-.35*clamp(k0.r-k0.b,0.,1.);   // dim yellows read as olive: warm them toward amber
+  vec3 c=k0*((.022+(.085+.06*swFo)*cl*cl+.018*n2)*(1.+.3*swLv.x)+exp(-dc*dc*.4)*(.016+.03*swLv.x))   // the bass breathes the haze a little (smoothed)
+        +k1*(.035*bnd+.055*core)*lane*(1.+.25*swLv.x);
+  { // the stars: fine dust thicker in the band and its lanes' edges, a few bright ones; hats twinkle the bright ones
+    vec4 s=swStar(rd,170.,.05+.13*bnd*lane,.16,pixA);
+    c+=s.x*(.35+1.3*s.y*s.y*s.y*s.y)*mix(vec3(.8,.84,1.),k0*3.,.45*s.w)*(1.+.9*uHat*uDose*step(.85,s.y));
+    vec4 b=swStar(rd,48.,.035+.03*bnd,.09,pixA);
+    c+=b.x*(1.1+1.6*b.y)*mix(vec3(1.,.95,.88),k1*2.5,.55)*(1.+(2.4*uHat+1.2*uB2.z+.8*uB2.w)*uDose*step(.55,b.z));   // hats and highs twinkle the bright stars (only those: no carpet)
+    if(swFo>.01){   // folded: a thick dust of small coloured stars (fixed for the visit, faded in with the fold) for the mirrors to turn into lace
+      vec4 d=swStar(rd,95.,.42,.2,pixA);
+      c+=d.x*swFo*(.5+1.1*d.y*d.y)*mix(k0*2.6,k1*2.6,step(.5,d.w))*(1.+1.2*uHat*uDose*step(.7,d.z));
     }
+#if HD>=1
+    vec4 f=swStar(rd,420.,.08+.25*bnd*lane,.2,pixA);
+    c+=f.x*(.25+.6*f.y*f.y)*mix(vec3(.75,.8,1.),k1*2.,.5);
+#endif
   }
-  { // v21: a few of the far stars hang in rows (fixed in the sky of this visit, low over the horizon; not there at all until the view is enlarged: they come in once a star of the row is about two screen pixels apart from the next)
+#if HD>=1
+  { // (v27: Native and up: at the base tier its row of stars is under two pixels apart, so it never shows there; a second copy of the
+    // glyph table cost the phones compile time) v21: a few of the far stars hang in rows (fixed in the sky of this visit, low over the horizon; not there at all until the view is enlarged: they come in once a star of the row is about two screen pixels apart from the next)
     float az=uSeed.w*6.283+2.,el=.3+.35*uSeed.z;
     vec3 D=vec3(cos(el)*sin(az),sin(el),cos(el)*cos(az)),ex=normalize(cross(D,vec3(0.,1.,0.))),ey=cross(ex,D);
     vec2 cp=vec2(dot(rd,ex),dot(rd,ey))/.0011+vec2(33.,3.5);
@@ -441,6 +452,7 @@ vec3 swSky(vec3 rd,vec3 ro,float pixA,float pc){
       c+=(k0*1.3+vec3(.9,.86,.8)*smoothstep(.3,.05,dd))*swCst(cp,step(.5,fract(uSeed.x*7.3)))*smoothstep(.46,.46-.6/max(cw,.6),dd)*smoothstep(1.5,2.1,cw)*.7*(1.2+.8*uHat);
     }
   }
+#endif
   return c;
 }
 #if SW_SEA
@@ -489,7 +501,7 @@ vec4 swSea(vec3 ro,vec3 rd,float pixA,float pc){
     float Lf=clamp(-log2(ad),0.,5.),L=floor(Lf),lf=Lf-L,c2=CN*exp2(L),sL=s/exp2(L),ang=(swAt(Ph.y,Ph.x)-spin)/TAU*c2;
     float fr=uDrop>.004?.9*exp(7.5*(1.-uDrop)):1e6,md=r<fr?mod(swCw,4.):mod(floor(swCw*.25),4.);   // the mode in force inside the drop's front, the one before it outside
     float lv=dot(swLv,vec3(equal(vec3(mod(k+30.,3.)),vec3(0.,1.,2.))));
-    float uk=uP2.w*16.4,kb=exp(-(u-uk)*(u-uk)*.0075)*step(uP2.w,8.9);            // the kick's ring of light, racing out to the horizon
+    float uk=swKr*16.4,kb=exp(-(u-uk)*(u-uk)*.0075)*step(swKr,8.9);            // the kick's ring of light, racing out to the horizon
     float sw=1.+.4*lv+.4*kb;
     // each pearl owns a share of the ring as wide as it is large, so none is cut by its neighbour
     float j0=floor(ang+.5),pk=step(.5-.25*lf,abs(ang-j0)),jn=mix(j0,floor(ang)+.5,pk),aw=jn/c2*TAU+spin;
@@ -542,11 +554,18 @@ void swMark(vec3 ro,vec3 rd,float pixA,float pc){
 // filaments of a band (through the main figure) hold smaller sculptures receding to the horizon. Each is a pointillist
 // disc (m arms or petals, wound into a spiral or straight, or shells; plus a core) tilted in 3D and slowly tumbling
 // (never edge-on), playing one band.
-vec3 swFar(vec3 ro,vec3 rd,float pixA,float pc){
+vec3 swFar(vec3 ro,vec3 rd,float pixA){
   const float G=8.;
   vec3 e1=normalize(cross(swNU,vec3(.3,.1,1.))),e2=cross(swNU,e1);
   vec3 st=step(0.,rd)*2.-1.,rS=rd+1e-6*st,td=abs(G/rS),ce=floor(ro/G),tn=((ce+step(0.,rd))*G-ro)/rS;
-  float shk=(uP3.y-.3)*48.,lro=length(ro),pf=fract(pc)*4.,zf=clamp(max(max(1.3-1.3*uZoom,floor(uP2.z)/48.),max(fract(uP2.z)/.99,1.4*swDust)),0.,1.);   // v22b: while the figure is a morph cloud or breakdown dust, the universe fills in and carries the frame   // zf: zoomed out (or a vista), the universe fills in
+  float shk=(swShR-.3)*48.,lro=length(ro),zf=clamp(max(1.3-1.3*uZoom,floor(uP2.z)/48.),0.,1.);   // v26: zoomed out or a vista (both eased). A morph or the dust no longer swells and repopulates the universe: that was the background popping in and out
+#if HD>=1
+  float reach=float(SW_FAR-6)*G/(abs(rd.x)+abs(rd.y)+abs(rd.z));
+#else
+  float reach=24.*G/(abs(rd.x)+abs(rd.y)+abs(rd.z));
+#endif
+  // v26: reach: how far the cell walk goes along this ray; the swarms fade out before it (it was a hard horizon that swung with the camera)
+  float zfz=clamp((.55-uZoom)*2.5,0.,1.);   // v25: zoomed out past home the worlds shrink to half and no far swarm is more than 1/30 of the frame: the far end of the wheel opens the universe
   vec3 acc=vec3(0.);float cov=0.;
 #if HD>=1
   for(int i=0;i<SW_FAR+4+swZ;i++){
@@ -559,15 +578,16 @@ vec3 swFar(vec3 ro,vec3 rd,float pixA,float pc){
       // over the rest of the circle, out to the sides of the frame, and one passing through the cone fades out on its way across
       float va=swAt(-ro.z,-ro.x),d=mod(an-va+PI,TAU)-PI,ad=abs(d);an=va+sign(d)*(.5+ad*(PI-.5)/PI);tfd=smoothstep(.03,.3,ad);}
     vec3 h=swH3(mix(ce+vec3(17.3,-41.,9.7)*(1.+floor(uSeed.w*7.)),vec3(float(i)*3.1,uSeed.w*50.,7.),ti));
-    vec3 C=mix((ce+.5+(h-.5)*.55)*G,vec3(cos(an),.18+.7*h.z,sin(an))*320.,ti);C+=(1.-ti)*swNU*1.5*uKick;   // v22b: the far swarms hop on the kick. v22: the worlds hang in the sky round the figure, none below it
+    vec3 C=mix((ce+.5+(h-.5)*.55)*G,vec3(cos(an),.18+.7*h.z,sin(an))*320.,ti);C+=(1.-ti)*swNU*(.9*swLv.x+.6*swLv.y)*(step(.5,fract(h.y*2.9))*2.-1.);   /* v26: they bob gently on the smoothed bass and mids (a 3.2-unit hop on every kick was half the background jumping) */   /* v23: the far swarms bob on the low-mids, half up, half down (still at silence) */   // v22b: the far swarms hop on the kick. v22: the worlds hang in the sky round the figure, none below it
     // v14: the universe is composed rather than scattered. When the view widens, the small swarms gather into two
     // logarithmic spiral arms winding around the reef, with a dark lane between them and the six titans standing in a
     // crown around it; at the default framing the older wavy band still holds them, so the background never empties
     float lc=length(C),y=dot(C,swNU),q1=dot(C,e1),q2=dot(C,e2),rr=length(vec2(q1,q2));
     float band=.5+.5*sin(.085*q1+.06*abs(q2)+uSeed.z*6.3),band2=band*band;
     float spi=.5+.5*cos(2.*(swAt(q2,q1)-1.45*log(rr+7.))+uSeed.z*6.3),spi2=spi*spi;
-    float zz=clamp(zf*1.35,0.,1.),dp=mix(.26+.62*band2,.22+.78*spi2,zz);   // keep probability along the arms
-    float R=mix(G*(.05+.12*h.y*h.y+.2*zf*(.2+h.y*h.y))*clamp(lc/25.,.4,1.2),(84.+72.*h.y)*(.62+.2*zf*zf),ti),n=mix(14.+14.*h.z,56.,ti);
+    float zz=clamp(zf*1.35,0.,1.),yq=.32*max(1.-y*y*.0016,0.),okB=step(h.x,yq*(.26+.62*band2)),okS=step(h.x,yq*(.22+.78*spi2)),okF=step(h.x,2.6*yq*(.3+.7*band2));   // v26: about half as many (the mini galaxies at random spots); the band and the arms are two fixed populations cross-faded by the zoom (the arms used to be re-drawn by a moving threshold: swarms popped while zooming)   // keep probability along the arms
+    // v23: a vista or a morph no longer swells every far swarm (.2*zf was: walls of candy edge to edge) nor packs the cells (+.4 vista was)
+    float R=mix(G*(.05+.1*h.y*h.y)*clamp(lc/25.,.4,1.2),(84.+72.*h.y)*(.62+.2*zf*zf)*(1.-.45*zfz)*(1.+.1*swLv.x),ti),n=mix(14.+14.*h.z,56.,ti);
 #if HD>=1
     n=floor(n*SW_FN);
 #endif
@@ -575,12 +595,12 @@ vec3 swFar(vec3 ro,vec3 rd,float pixA,float pc){
     // subject of a composed picture; the clearing only exists while the view is widened (the default framing keeps its
     // full background)
     vec3 cr=cross(C,ro);float crl=length(cr),bimp=crl*inversesqrt(max(dot(C-ro,C-ro),1e-3));
-    float ok=max(step(h.x,(.86+.4*floor(uP2.z)/48.)*dp*max(1.-y*y*.0016,0.))*step(5.5,lc)*step(3.*lro,crl),ti);
+    float ok=max(max(max(okB,okS),okF)*step(5.5,lc),ti);tfd=mix(tfd,mix(mix(okB,okS,zz),okF,swFo),1.-ti);   // folded: about twice as many (the kaleidoscope's jewels)   // v26: which cells hold a swarm is fixed for the visit (no thresholds that move with the music, the camera or the zoom)
     vec3 m=step(tn,tn.yzx)*step(tn,tn.zxy)*(1.-ti);ce+=m*st;tn+=m*td;
     vec3 v=C-ro;float tc=dot(v,rd);vec3 w=rd*tc-v;
-    if(ti<.5&&tc<3.2*R)ok=0.;   // v13: no grid swarm swells into a giant soft disc beside the lens
-    float gl=ti*step(.01,tfd),kbw=0.,hw=0.,rgo=0.;
-    if(ok>.5&&tc>.5&&dot(w,w)<R*R*(1.+3.6*gl)){
+    if(ti<.5){R=min(R*(1.+.12*swLv.x),max(tc,0.)*pixA*uRes.y*(.03+.025*swFo)*(1.-.4*zfz));tfd*=smoothstep(.45*lro,.95*lro,tc)*smoothstep(reach,.62*reach,tc)*smoothstep(1.6,3.2,crl/max(lro,.1))*smoothstep(3.2,5.,tc/max(R,1e-3));}   // v26: every way a far swarm can leave the picture is a fade: near the lens, at the end of the cell walk, on the line behind the figure (all three were hard cuts)   // v23: the lens stands clear of the far swarms: none between it and the figure (they fade in toward the figure's depth and live behind it), and none more than about an eighth of the frame across (the vista's walls of candy)
+    float gl=ti*step(.01,tfd),kbw=0.,hw=0.,rgo=0.,shd=1.;
+    if(ok>.5&&tc>.5&&tfd>.001&&dot(w,w)<R*R*(1.+3.6*gl)){
       // the disc's plane: a slowly tumbling world direction, biased toward the viewer so it is never edge-on
       float ta=h.z*6.3+uTime*(.04+.08*h.x),tb=(h.x-.5)*3.+uTime*(.02+.03*h.y);
       vec3 nS=normalize(mix(vec3(cos(ta)*cos(tb),sin(tb),sin(ta)*cos(tb))-1.1*rd,-v,gl));
@@ -611,8 +631,9 @@ vec3 swFar(vec3 ro,vec3 rd,float pixA,float pc){
         float lq=floor((swAt(rc.y,rc.x)-(mod(kq,2.)*2.-1.)*smoothstep(0.,.35,uBeat)*TAU/cq)/TAU*cq+.5)/cq*TAU+(mod(kq,2.)*2.-1.)*smoothstep(0.,.35,uBeat)*TAU/cq;
         float rg=step(.45,fract(h.y*7.7))*step(1.38,rho)*step(rho,2.12)*max(step(1.,r),step(0.,zr));rgo=rg;
         vec3 Sg=vec3(q,sqrt(max(1.-r*r,0.)));
+        shd=mix(.3+.95*max(dot(Sg,vec3(-.45,.5,.74)),0.)+.35*smoothstep(.8,1.,r)*step(r,1.),1.,rg);   // v27: the globes are lit from one side (a lit hemisphere, a night side, a bright limb): they read as round worlds
         float sl=clamp(dot(Sg,ay),-1.,1.),kl=clamp(floor((swAt(sl,sqrt(1.-sl*sl))/PI+.5)*nl),0.,nl-1.),ph=((kl+.5)/nl-.5)*PI;
-        float cg=sy*max(1.,floor(cos(ph)*nl*1.6/sy+.5)),sp2=(mod(kl,2.)*2.-1.)*smoothstep(0.,.35,uBeat)*TAU/cg+uTime*.05*(h.y-.5);
+        float cg=sy*max(1.,floor(cos(ph)*nl*1.6/sy+.5)),sp2=(mod(kl,2.)*2.-1.)*smoothstep(0.,.35,uBeat)*TAU/cg+uTime*.05*(h.y-.5)+.6*swLv.x*(h.y<.5?-1.:1.);   /* v26: the globes turn with the smoothed bass (the raw kick jerked them) */   /* v23: the globes turn a notch with the sub and kick */
         float lg=floor((swAt(dot(Sg,cz),dot(Sg,bx))-sp2)/TAU*cg+.5)/cg*TAU+sp2;
         vec3 Pd=cos(ph)*(bx*cos(lg)+cz*sin(lg))+ay*sin(ph);
         float pg=.5+.5*cos(sy*(lg-sp2)+(floor(fract(h.y*3.7)*3.)-1.)*ph*4.),ag=step(.5,fract(kl*.25+.125));
@@ -620,24 +641,149 @@ vec3 swFar(vec3 ro,vec3 rd,float pixA,float pc){
         cp=mix(Pd.xy,rq*(bx.xy*cos(lq)+cz.xy*sin(lq)),rg);s=mix(PI/nl,sR,rg);k=mix(kl,kq,rg);
         alt=mix(ag,step(.5,fract(kq*.5+.25)),rg);pet=mix(pg,.4,rg);
         S=mix(Sgl,(.35+.65*alt)*step(.5,abs(kq-floor(nq*.45))),rg);vis=max(vis,rg);
-        { float uw=mix(kl/nl,kq/nq,rg)-uP2.w*.42;kbw=exp(-uw*uw*40.)*step(uP2.w,2.8);     // v22: every kick sends a band of light across each world, pole to pole (it used to run out over the sea)
+        { float uw=mix(kl/nl,kq/nq,rg)-swKr*.42;kbw=exp(-uw*uw*40.)*step(swKr,2.8);     // v22: every kick sends a band of light across each world, pole to pole (it used to run out over the sea)
           hw=fract(sin(k*12.9898+floor(mix(lg,lq,rg)*40.)*.78233+h.x*9.)*43758.5453); }
       }
-      float r0=s*(.06+.3*min(S,1.))*(1.-.22*gl)*(1.+.55*dot(swLv,vec3(equal(vec3(mod(k,3.)),vec3(0.,1.,2.))))+.3*uKick+.45*kbw+.5*uBass*gl+1.2*uBass*rgo)*mix(1.,.6,ti)*(1.5-.5*clamp((s/px-1.)*.333,0.,1.)),ra=max(r0,px*.75);
-      float ci=pf+floor(h.y*4.)+alt+2.*step(.62,pet)*step(.5,fract(h.x*7.3));
-      float lit=(3.05+7.*spec(.04+.88*fract(h.x*13.7)))*swGain*(.7+.3*zf)*(1.-.5*gl)*(1.+2.6*kbw+1.5*swDust*ti)*(1.+1.6*(uB2.z+uB2.w+uO2.z)*uDose*step(hw,.4)*gl+2.6*(uB2.x+uB2.y+uO2.x)*uDose*step(.4,hw)*step(hw,.8)*gl)*(1.+1.2*uHit+(1.4*uBass+.9*uKick)*gl)   /* v22: the worlds breathe with the bass and the kick */*(i<10?.42+.3*zf:clamp(tp*.29-.14,0.,1.)*(.22+.78*exp(-tp*.0055)))
-               *(1.+5.*uP3.x*exp(-(length(C)-shk)*(length(C)-shk)*.0123))       // each plays one band; the drop's shock front lights them as it passes
+      float r0=s*(.06+.3*min(S,1.))*(1.-.22*gl)*(1.+.55*dot(swLv,vec3(equal(vec3(mod(k,3.)),vec3(0.,1.,2.))))+.12*uKick+.45*kbw+.45*swLv.x*gl+.9*swLv.x*rgo)*mix(1.,.6,ti)*(1.5-.5*clamp((s/px-1.)*.333,0.,1.)),ra=max(r0,px*.75);
+      float ci=floor(h.y*4.)+alt+2.*step(.62,pet)*step(.5,fract(h.x*7.3));
+      float lit=(3.05+7.*spec(.04+.88*fract(h.x*13.7)))*swGain*(.7+.3*zf)*(1.-.5*gl)*(1.+1.6*kbw+.6*swDust*ti)*(1.+.9*(uB2.z+uB2.w)*uDose*step(hw,.4)*gl)*(1.+1.1*swLv.x*gl)   /* v22: the worlds breathe with the bass and the kick */*(i<10?.42+.3*zf:clamp(tp*.29-.14,0.,1.)*(.22+.78*exp(-tp*.0055)))
+               *(1.+2.5*swEx*exp(-(length(C)-shk)*(length(C)-shk)*.0123))   /* v25: 2.5 (5.) */       // each plays one band; the drop's shock front lights them as it passes
                // v12: and each flares on its own band's onsets and swells with that band's level; kicks pulse them all
                // (fully when zoomed out, where they are the picture; a quarter of that at the default framing)
-               *(1.+(1.+.3*clamp((1.-uZoom)*1.7,0.,1.))*min(2.2*uKick+1.2*uHit+1.6*dot(fract(h.y*5.3)<.5?uO1:uO2,vec4(equal(vec4(floor(fract(h.y*9.7)*4.)),vec4(0.,1.,2.,3.))))+2.6*max(dot(fract(h.y*5.3)<.5?uB1:uB2,vec4(equal(vec4(floor(fract(h.y*9.7)*4.)),vec4(0.,1.,2.,3.))))-.45,0.),2.2))
+               *(1.+.6*max(dot(fract(h.y*5.3)<.5?uB1:uB2,vec4(equal(vec4(floor(fract(h.y*9.7)*4.)),vec4(0.,1.,2.,3.))))-.4,0.))*(1.-.45*(1.-ti))   /* v26: each glows a little with its own band; no flashes on onsets, kicks and snares (the whole background blinked) */
                *(1.-max(.4*(.25+.75*clamp(2.6-2.6*uZoom,0.,1.))*(1.-fract(uP2.z)),.4*clamp(zf*2.,0.,1.)*(1.-fract(uP2.z)))*(1.-smoothstep(2.5+3.*zf,4.5+6.*zf,bimp)));   // v14: the clearing dims the deep field around the reef (the arms and the reef stay bright)
-      vec3 wk=swStop(gl>.5||fract(h.y*3.3)<.4?swOp(pc):floor(pc),ci);wk=max(wk-.5*min(wk.r,min(wk.g,wk.b)),0.)*1.3;   // v22b: saturated (the pearl stop read white at loud drops)
-      vec3 wc=wk*(lit+step(.8,hw)*(uHat+uO2.w+.6*uB2.w)*uDose*1.4*gl);wc*=min(1.,7./max(max(wc.r,wc.g),max(wc.b,1e-3)));   // v22b: hue-kept ceiling (pale world cores at loud drops)
+      float wo=step(fract(h.y*3.3),.4)+gl;vec3 wk=mix(swStop(mix(swBgF,swOp(swBgF),min(wo,1.)),ci),swStop(mix(swBgT,swOp(swBgT),min(wo,1.)),ci),swBgW);   // v26: cross-faded over the colour wave, never snapped
+      wk=max(wk-.5*min(wk.r,min(wk.g,wk.b)),0.)*1.3;   // (v27: this line had slipped into the comment above)   // v22b: saturated (the pearl stop read white at loud drops)
+      vec3 wc=wk*(lit*shd+step(.8,hw)*(uHat+.6*uB2.w)*uDose*.9*gl);
+#if HD>=1
+      wc=mix(wc,wc.brg*1.15,gl*(1.-rgo)*step(.55,fract(hw*7.))*smoothstep(.5,.3,length(q-cp)/ra));   // v27: some dots of the worlds have a heart of the next hue
+#endif
+     wc*=min(1.,7./max(max(wc.r,wc.g),max(wc.b,1e-3)));   // v22b: hue-kept ceiling (pale world cores at loud drops)
       acc+=tfd*wc*clamp((ra-length(q-cp))/px+.5,0.,1.)*r0*r0/(ra*ra)*vis*(.64+.36*zf)*(1.-cov);   // v22: hats flash one dot in five of every world
-      if(ti<.5)cov=max(cov,.9*step(r,1.));   // v20: a nearer mandala hides the ones behind it (no interleaved lattices, no pastel sums)
+      if(ti<.5)cov=max(cov,.9*tfd*step(r,1.));   // v20: a nearer mandala hides the ones behind it (no interleaved lattices, no pastel sums)
     }
   }
   return acc;
+}
+// v26b THE SWARM ITSELF: the little balls. A dense cloud of small glass beads in many colours fills the space round the sculptures, at
+// every depth out to six units. It is a second, cheap cell walk (one bead per cell, cells .42 wide): which cells hold a bead is fixed for
+// the visit (thicker in streams that wind through the space, thinning to the edge), and a bead only ever moves inside its own cell, so
+// nothing pops or clips. The music lives on it, one job per band:
+//   mids  the whole cloud wheels round the figure with the flow, and its colours travel;
+//   bass  the beads breathe (swell and glow with the smoothed bass);
+//   kick  a shell runs out through the cloud from the figure, pushing the beads outward, swelling and lighting them;
+//   snare patches of the cloud (the same directions as the figure's bursts) jump outward and flare, then settle;
+//   hats  a sparkle front sweeps across the whole cloud, a new way each hat; highs make a fifth of the beads glint.
+// Beads in front of the figure's first dot cover it; the rest lie behind it.
+vec3 swCF,swCB;float swCTF,swCTB,swTH;
+void swCloud(vec3 ro,vec3 rd,float pixA,float pc){
+  const float C=.42,RV=5.2;
+  float b=dot(ro,rd),h=b*b-dot(ro,ro)+RV*RV;
+  if(h>0.){
+    float t=max(-b-sqrt(h),0.),t1=-b+sqrt(h);
+    float a=uP2.x*.55+uSeed.y*6.283,ca=cos(a),sa=sin(a);
+    vec3 o=ro,d=rd;o.xz=mat2(ca,sa,-sa,ca)*o.xz;d.xz=mat2(ca,sa,-sa,ca)*d.xz;
+    vec3 sgn=step(0.,d),ird=1./(d+sgn*2e-6-1e-6),cell=floor((o+d*(t+1e-3))/C),tm=((cell+sgn)*C-o)*ird,td=C*abs(ird),st=sgn*2.-1.;
+    float pid=floor(pc),opp=swOp(pc),rF=max(uP3.w*uP1.w,.6),kr=swKr*1.7,ka=swKa*exp(-swKr*.55);
+    float ha=swHs*2.39996+1.1;vec3 hd=normalize(vec3(cos(ha),.55*sin(ha*1.7),sin(ha)));hd.xz=mat2(ca,sa,-sa,ca)*hd.xz;
+#if HD>=1
+    vec3 exC=uM1[0],eyC=uM1[1];exC.xz=mat2(ca,sa,-sa,ca)*exC.xz;eyC.xz=mat2(ca,sa,-sa,ca)*eyC.xz;   // the camera's right and up in cloud space
+#endif
+    for(int i=swZ;i<56;i++){
+      if(t>t1)break;
+      vec3 hc=swH3(cell+vec3(31.7,-12.3,5.1)*(1.+floor(uSeed.x*9.))),cc=(cell+.5)*C;
+      float rc=length(cc),stream=.5+.5*sin(dot(cc,vec3(.83,.37,-.61))*1.15+2.*sin(dot(cc,vec3(-.4,.9,.3))*.7+uSeed.z*6.3));
+      float dens=smoothstep(RV,RV-2.,rc)*(.5+.5*stream*stream);
+      if(hc.x<dens){
+        vec3 rh=cc/max(rc,1e-3);
+        float kb=(rc-kr)*1.6;kb=exp(-kb*kb)*ka;
+        float sl=smoothstep(.15,.75,sin(dot(rh,swBd)*2.1+swBs)*sin(dot(rh,swBd.yzx)*1.9-swBs*1.7))*swSb;
+        vec3 dr=.06*sin(uTime*(.4+.5*hc.yzx)+hc.zxy*6.283);   // each bead drifts a little on its own
+        vec3 P=cc+(hc.yzx-.5)*.13+dr*.7+rh*min(.07*kb+.075*sl,.075);
+        float hx=(dot(P,hd)+5.6-swHc*21.)*.9,hsp=exp(-hx*hx)*step(.4,fract(hc.y*11.3))*clamp(1.4-swHc*2.,0.,1.)*uDose;
+        float r0=min((.016+.028*hc.z*hc.z*hc.z)*(1.+.55*swLv.x*uDose+1.*kb+.5*sl+.7*hsp),.06);
+        vec3 v=P-o;float tp=dot(v,d),dist=length(v-d*tp),pw=max(tp,.05)*pixA,ra=max(r0,pw*.7);
+        float cov=clamp((ra-dist)/pw+.5,0.,1.)*r0*r0/(ra*ra)*smoothstep(.5,1.8,tp);   // beads brushing the lens fade
+        if(cov>.002){
+          float ci=hc.z*.45+.3*stream+rc*.06+.25*step(.5,fract(hc.x*7.))+uP2.x*.159155;   // v27: colour runs in streams (less confetti)
+          vec3 k=swPal(mix(pid,opp,step(.62,hc.y)),ci);k=max(k-.35*min(k.r,min(k.g,k.b)),0.);
+          float x2=dist*dist/(ra*ra),big=clamp(ra/pw*.6-.8,0.,1.);
+          vec3 cB=k*mix(1.,.62+.6*x2*x2,big)+vec3(1.,.95,.9)*big*.5*exp(-x2*9.)*step(.5,hc.z);
+#if HD>=1
+          if(big>0.){   // v27: a bead seen large has a glowing heart of the next colour (Native and up: it only shows close in)
+            vec3 k2=k.brg*1.1;   // (the next hue round: no second palette lookup in the loop)
+            float xr=sqrt(x2),aa=1.3*pw/ra;
+            cB=mix(cB,k2*1.35,big*smoothstep(.34+aa,.34-aa,xr)*step(.6,hc.x));
+            { // cut glass: five to eight facets round a flat table, each shaded across its width, dark seams between them, a bright rim
+              vec3 ov=v-d*tp;vec2 o2=vec2(dot(ov,exC),dot(ov,eyC))/ra;float nf=5.+floor(hc.y*3.99),fa=fract(swAt(o2.y,o2.x)*nf*.159155+hc.x*7.);
+              float tab=smoothstep(.4+aa,.4-aa,xr),seam=smoothstep(aa*nf*.5/max(xr,.1),0.,min(fa,1.-fa))*(1.-tab);
+              cB=mix(cB,(cB*(.55+.75*fa)*(1.-.7*seam)+k*.9*smoothstep(.86-aa,.93,xr)*smoothstep(1.,.95,xr))*(1.-tab)+cB*1.15*tab,big*step(.25,hc.z));
+            }
+          }
+#endif
+          float br=(.85+.55*hc.y)*(1.+.6*swLv.x*uDose+1.8*kb*uDose+4.5*sl*uDose)*(1.+2.4*(uB2.z+.6*uB2.y)*uDose*step(.62,hc.y))*(1.+1.1*swRest)
+                  *mix(.15,1.,smoothstep(.6,1.25,rc/rF))*smoothstep(RV,RV-1.6,rc);   // dimmer inside the figure's own reach, so the sculpture reads
+          vec3 c=cB*br+mix(vec3(1.,.96,.9),k,.35)*hsp*2.6;
+          if(tp<swTH){swCF+=swCTF*c*cov*.4;swCTF*=1.-.3*cov;}   // in front of the sculpture: faint and see-through, so the sculpture always reads
+          else{swCB+=swCTB*c*cov;swCTB*=1.-.85*cov;}   // (v27: this line had slipped into the comment above: the beads behind the sculpture were missing)
+        }
+      }
+      vec3 m=step(tm,tm.yzx)*step(tm,tm.zxy);t=dot(m,tm);cell+=m*st;tm+=m*td;
+    }
+  }
+}
+// v27 FORMATIONS. Around the sculpture the swarm snaps into a formation of beads: 1 a ring system (hoops of beads, each turning the other
+// way), 2 a three-armed spiral galaxy, 3 a rosette (rings whose beads gather into petals), 4 necklaces (big and small beads in turn), 5 a shell (a globe of
+// beads on lines of latitude round the figure), 6 a gyroscope (two ring systems crossing). Each bead is a real ball (round from any side),
+// drawn from one intersection per surface, so it costs little and stays crisp at every zoom. On a section, a drop, a punch and most new
+// phrases the old formation folds away and the next unfurls from the inside out (about half a second). The music: the mids turn it with the
+// flow, the beads step one place on the beat, the bass swells them, every kick sends a ring of light out through it, hats chase sparkles round
+// the hoops, the highs make some beads glint.
+void swForm(vec3 ro,vec3 rd,float pixA,float pc){
+  // (one flat path for every formation, selected by arithmetic: the plane and the shell share the ring lattice; compile time)
+  float fx=swFmX,id=fx<.5?swFmA:swFmB,gr=fx<.5?smoothstep(.16,0.,fx):smoothstep(.5,1.,fx);   // gr: the old one folds away, the new one unfurls
+  if(id>.5&&gr>.004){
+    float rF=clamp(uP3.w*uP1.w,.6,.3*length(ro)),pid=floor(pc),   // its size: the figure's reach, but never so large that it reaches the lens
+         fl=uP2.x+fract(uP5.w)*TAU/.999,   // the flow (mids) and the carousel (it steps on the beat): whole turns only, so nothing jumps when they wrap
+         dr=rF*.15,sp=dr*.55,shl=step(abs(id-5.),.5),gy=step(5.5,id),isp=step(abs(id-2.),.5),ros=step(abs(id-3.),.5),nck=step(abs(id-4.),.5);
+    vec3 cf=cross(uM1[1],uM1[0]),N0=normalize(vec3(.2*sin(uSeed.x*6.3),1.,.2*cos(uSeed.x*6.3))+1.3*cf);   // tipped toward the lens, so it is seen open, never edge-on
+    float R=rF*(.98+.05*swLv.x),b=dot(ro,rd),hs=b*b-dot(ro,ro)+R*R;
+#if HD>=1
+    for(int k=swZ;k<2+swZ;k++){
+      float fk=float(k-swZ);
+#else
+    { const float fk=0.;   // (the base tier draws the shell's front and the gyroscope's first ring system only: compile time)
+#endif
+      // the surface: a plane through the figure (the gyroscope's second one crosses it), or the shell's sphere (front, then back)
+      vec3 N=mix(vec3(0.,1.,0.),fk<.5?N0:normalize(N0+.9*uM1[0]*(uSeed.z<.5?-1.:1.)),1.-shl);
+      float dn=dot(rd,N),tq=-dot(ro,N)/(abs(dn)<1e-4?1e-4:dn),ts=-b+(fk*2.-1.)*sqrt(max(hs,0.)),t=mix(tq,ts,shl);
+      float on=mix(max(1.-fk,gy),step(0.,hs),shl)*mix(smoothstep(.04,.18,abs(dn)),1.,shl);
+      vec3 e1=mix(normalize(cross(N,vec3(.3,.1,1.))),vec3(1.,0.,0.),shl),e2=cross(N,e1),P=ro+rd*t;
+      float u=dot(P,e1),w=dot(P,e2),hy=dot(P,N),rho=length(vec2(u,w)),th=atan(w,u),r1=rF*.92;
+      // the rings: on a plane by radius, on the shell by latitude (nine of them)
+      float lat=atan(hy,rho),kq=mix(clamp(floor((rho-r1)/dr),0.,4.),clamp(floor((lat/PI+.5)*9.),0.,8.),shl),ph=((kq+.5)/9.-.5)*PI;
+      float rk=mix(r1+(kq+.5)*dr,R*cos(ph),shl),cnt=max(floor(TAU*rk/sp),3.),dir=mix(mod(kq,2.)*2.-1.,1.,isp);
+      float sn=dir*fl+fk*1.3*(1.-shl),sl=floor((th-sn)/TAU*cnt+.5),aw=sl/cnt*TAU+sn;
+      vec3 Bc=e1*rk*cos(aw)+e2*rk*sin(aw)+N*(R*sin(ph)*shl);
+      // the bead's size is the pattern: plain hoops, petals (rosette), three winding arms (spiral), big and small in turn (necklaces)
+      float np=mix(5.+floor(uSeed.w*4.),3.,isp),pet=.5+.5*cos(np*sl/cnt*TAU+kq*mix(.9,.75,isp));pet=mix(pet,pet*pet*pet,isp);
+      float r0=sp*mix(mix(.26*(1.-.2*mod(kq,2.)),.32*smoothstep(.25,.75,pet),isp+ros),mix(.13,.36,step(.5,fract(sl*(.25+.25*mod(kq,2.))))),nck);
+      float ext=mix(step(rk,r1+(5.*dr+.01)*gr),step(abs(lat),PI*(.5*gr+.001)),shl);   // a plane unfurls from the inside out, the shell closes from the equator
+      vec3 v=Bc-ro;float tp=dot(v,rd),dist=length(v-rd*tp),pw=max(tp,.05)*pixA;
+      float kb=exp(-pow((length(Bc)/rF-1.1)-swKr*.55,2.)*10.)*swKa;   // the kick's ring of light runs out through it
+      float rb=r0*(1.+.45*swLv.x*uDose+.6*kb)*gr*ext,ra=max(rb,pw*.75);
+      float cov=clamp((ra-dist)/pw+.5,0.,1.)*rb*rb/(ra*ra)*on*step(.3,t)*smoothstep(.6,1.8,tp)*clamp(sp/pw*.35-.4,0.,1.)*clamp(1.75-.75*uZoom,.25,1.);   // beads closer than a few pixels fade (never speckle); close in it steps back for the sculpture
+      if(cov>.002){
+        float hh=fract(sin(kq*12.9898+sl*.78233+fk*3.1)*43758.5453),x2=min(dist*dist/(ra*ra),1.),big=clamp(ra/pw*.5-.8,0.,1.);
+        vec3 k=swStop(pid,2.+kq+fk);   // one palette stop per ring (a single table read: compile time)k=max(k-.3*min(k.r,min(k.g,k.b)),0.);
+        vec3 c=k*mix(1.,.6+.7*x2*x2,big)+k.brg*1.2*big*smoothstep(.4,.15,sqrt(x2))*step(.55,hh)+vec3(1.,.95,.9)*big*.45*exp(-x2*10.);   // glass beads, some with a heart of the next hue
+        float chase=step(.82,fract(sl*.13-uTime*1.7+kq*.31))*uHat*uDose;   // hats: sparkles chase round the hoops
+        c*=(.85+.7*swLv.x*uDose+2.4*kb*uDose+.9*swRest)*(1.+1.8*uB2.z*uDose*step(.8,hh))+3.*chase;
+        c*=min(1.,3./max(c.r,max(c.g,max(c.b,1e-3))));
+        if(tp<swTH){swCF+=swCTF*c*cov*.6;swCTF*=1.-.5*cov;}else{swCB+=swCTB*c*cov;swCTB*=1.-.9*cov;}
+      }
+    }
+  }
 }
 #if HD>=1
 vec3 swPic(vec2 sp){
@@ -649,43 +795,48 @@ void realm(){
   // readable while the universe opens up around it
   // v13: zoomed out the camera keeps backing away (x2.3 at .15) while the view widens less, so every step of the wheel
   // shrinks the hero into a larger universe; zoomed in it glides toward the figure and the lens narrows
-  float zIn=max(uZoom,1.),zOut=min(uZoom,1.);
+  float zIn=max(uZoom,1.),zOut=min(uZoom,1.);   // v23: zoomed out the camera backs away twice as hard (zOut^-.4, was ^-.2): .3 is a real far view
   float zw=pow(zOut,-.17)*pow(zIn,-.4),fl=1.35,pixA=1.2*zw/(uRes.y*fl);   // v22: a wider lens, nearer (1.75 before): the figure towers over the lens
 #if HD>=1
-  vec3 ro=uP5.xyz*pow(zIn,-.7)*pow(zOut,-.2),rd=normalize(mat3(uM1[0],uM1[1],cross(uM1[1],uM1[0]))*vec3(sp*zw,fl));
+  vec3 ro=uP5.xyz*pow(zIn,-.7)*pow(zOut,-.4),rd=normalize(mat3(uM1[0],uM1[1],cross(uM1[1],uM1[0]))*vec3(sp*zw,fl));
 #else
-  vec3 ro=uP5.xyz*pow(zIn,-.7)*pow(zOut,-.2),rd=normalize(mat3(uM1[0],uM1[1],cross(uM1[1],uM1[0]))*vec3(scr()*zw,fl));
+  vec3 ro=uP5.xyz*pow(zIn,-.7)*pow(zOut,-.4),rd=normalize(mat3(uM1[0],uM1[1],cross(uM1[1],uM1[0]))*vec3(scr()*zw,fl));
 #endif
   swBu=fract(uP3.z);swCw=floor(uP3.z);
-  swLv=uM2[2];swGain=floor(uP5.w)/256.;
-  swRip=uM1[2].x;swDust=uM1[2].y;swDance=fract(uM1[2].z);swVoc=floor(uM1[2].z*.5)/63.;
+  swRest=floor(uP1.z)/63.;swShR=mod(uP3.y,4.);{ float fq=floor(uP3.y*.25);swFmA=mod(fq,8.);swFmB=mod(floor(fq*.125),8.);swFmX=floor(fq/64.)/63.; }
+  swEx=fract(uP3.x)/.999;swShC=floor(uP3.x)/32.;swKr=mod(uP2.w,16.);swKa=floor(uP2.w/16.)/63.;
+  swLv=uM2[2];swGain=mod(floor(uP5.w),1024.)/256.;swFo=floor(uP5.w/1024.)/15.;
+  swRip=uM1[2].x;swDust=uM1[2].y;
+  { float zq=uM1[2].z,kq=floor(zq*.5);swHc=zq-2.*kq;swSb=mod(kq,64.)/63.;swBs=mod(floor(kq/64.),16.);swHs=floor(kq/1024.);   // v26: snare burst and hat sparkle (helpers pack them)
+    swBd=normalize(vec3(sin(swBs*1.7+.3),cos(swBs*2.3),sin(swBs*.9+2.)));swBs*=2.4; }
   swGr=uP2.y>60.?uP2.y-100.:1.;
   swNU=normalize(vec3(sin(uSeed.x*6.3),.5+.3*cos(uSeed.y*6.3),cos(uSeed.x*6.3)));   // v21: the band stands 50 to 80 degrees from the sea
   float pc=swPc();
-  vec3 col=swSky(rd,ro,pixA,pc),far=swFar(ro,rd,pixA,pc);
+  swBgF=floor(uP4.y);swBgT=floor(uP4.z);swBgW=smoothstep(-1.5,1.5,uP4.x);
+  vec3 col=swSky(rd,ro,pixA),far=swFar(ro,rd,pixA);
   swMark(ro,rd,pixA,pc);far+=swRow;   // v22: the spray hangs behind the figure (it was laid over it)
 #if SW_SEA
   vec4 sea=swSea(ro,rd,pixA,pc);float seaF=0.;
   if(sea.w>0.){col*=.5;far*=.4;}   // the sea is dark water: what lies below its horizon shows only faintly
 #endif
   float lift=fract(uP2.z)/.99;   // v22b: the figure is thin on screen: the universe carries the frame
-  col*=(1.+.8*(1.-zOut))*(1.+1.1*swDust+.6*lift);far*=(1.+.6*(1.-zOut))*(1.+.8*swDust+2.*lift);   // v22: a breakdown lifts the sky and the far swarms (the sea did that)   // v13: the wider the view, the brighter the nebula and the far swarms (no dark voids)
+  col*=(1.+.6*(1.-zOut))*(1.+.5*swDust+.25*lift)*(1.+.8*swRest);far*=(1.+.5*(1.-zOut))*(1.+.4*swDust+.35*lift)*(1.+.6*swRest);   // v27: the sky is lifted at rest   // v26: gentler (x3 on every morph was the background flaring in)   // v22: a breakdown lifts the sky and the far swarms (the sea did that)   // v13: the wider the view, the brighter the nebula and the far swarms (no dark voids)
 #if HD>=1
   col*=.86;   // the extra dust and filaments are paid for out of the nebula, so the black share of the frame holds
 #endif
   swDcA=vec3(floor(uP1.x/16.),mod(floor(uP1.x),16.),fract(uP1.x));swDcB=vec3(floor(uP1.y/16.),mod(floor(uP1.y),16.),fract(uP1.y));
-  swM=uP1.z;swHx=step(abs(swDcA.y-5.),.5);
-  { float ph=fract(uP5.w)*TAU/.999,tg=1.-.3*swBu;   // the choreography's phase (it steps on the beat); a build draws the bodies in
+  swM=fract(uP1.z);swHx=step(abs(swDcA.y-5.),.5);
+  { float ph=fract(uP5.w)*TAU/.999,tg=(1.-.3*swBu)*(1.-.4*swFo);   // v26: folded, the bodies close in on the centre the mirrors turn into a jewel   // the choreography's phase (it steps on the beat); a build draws the bodies in
     swSet(mod(swDcA.x,8.),ph,tg,swA0,swA1,swA2,swA3);swSet(mod(swDcB.x,8.),ph,tg,swC0,swC1,swC2,swC3); }
-  swEx=uP3.x;swShR=uP3.y;
-  swCo=1.8*(1.-.3*swBu)+.7*uP3.x;
+  swCo=1.8*(1.-.3*swBu)+.7*swEx;
   float sc=max(uP1.w,.1);
   mat3 Rm=mat3(uM2[0],uM2[1],cross(uM2[0],uM2[1]));vec3 roO=(Rm*ro)/sc,rdO=Rm*rd;
 #if HD>=1
   swL=normalize(Rm*(uM1[1]*.7-uM1[0]*.45-cross(uM1[1],uM1[0])*.55));   // v20: toward a light above, left of and behind the camera
 #endif
-  float det=clamp(uDetail,.5,16.),cs=.03/pow(det,.33);   // v22: a finer lattice (.046 before): about twice the members on every surface, each smaller
+  float det=clamp(uDetail,.5,16.),cs=.04/pow(det,.33);   // v27: .04 (.034): fewer, larger dots, so the forms read as rows of beads instead of grain   // v26b: .034 (.03): the members a little larger and fewer, so a sculpture reads as distinct dots, not a soft wash   // v22: a finer lattice (.046 before): about twice the members on every surface, each smaller
   swBand=.62*cs;swB0=swBand;swCoL=1.;
+  vec3 fAcc=vec3(0.);float fT=1.,fOc=1.;swTH=1e9;
   float Rb=uP3.w,b=dot(roO,rdO),h=b*b-dot(roO,roO)+Rb*Rb;
   if(h>0.){
     float t=max(-b-sqrt(h),0.),t1=-b+sqrt(h);
@@ -702,14 +853,18 @@ void realm(){
     vec3 acc=vec3(0.);float lro0=length(ro);
     vec3 exG=mG*(Rm*uM1[0]),eyG=mG*(Rm*uM1[1]);   // the camera's right and up in lattice space: every bead has a screen-plane frame
 #if HD>=1
-    float maxIt=(SW_LAT>1?135.:110.)*pow(det,SW_IE);
+    float maxIt=(SW_LAT>1?150.:190.)*pow(det,SW_IE);   // v26: was 110 / 135 (rays ran out inside the figure)
     float t00=t,cs0=cs;
     // more lattices of dots through the same figure: each one finer and offset, with its share of the light
+#if SW_LAT>1
     for(int lat=swZ;lat<SW_LAT;lat++){
     float latF=float(lat-swZ);t=t00;cs=cs0*(1.-.26*latF);swBand=.62*cs;swCoL=step(latF,.5);   // the treble corona belongs to the first lattice only: the finer ones keep to the forms
     float latG=1./(1.+.75*latF);vec3 roG0=roG+latF*vec3(.0171,.0093,.0137);
 #else
-    float maxIt=65.*pow(det,.45);   // v22: the dots are nearly opaque now, so a ray is done sooner (cost at High)
+    const float latF=0.,latG=1.;vec3 roG0=roG;   // v27: Native has one lattice: no one-pass loop round the whole march (that alone cost seconds of compile)
+#endif
+#else
+    float maxIt=200.*pow(det,.4);   // v26: 200 steps (a whole ray through the figure costs only about 12% more frame time) (65 before: almost every ray through the figure ran out half way, so its far side was missing and changed with every view)
     const float latF=0.;vec3 roG0=roG;
 #endif
     for(int i=0;i<1200;i++){
@@ -740,25 +895,35 @@ void realm(){
         float cr=.5+.5*cos(TAU*(swQv*nv-smoothstep(0.,.3,uBeat))),rq=fract(rr*9.7),str=max(swQs*own,step(2.5,kind)),ln=mix(rq*rq*rq*rq*rq,(.5+.5*cr*cr*cr)*sqrt(swQc),str);
         float jm=max(abs(hc.x-.5),max(abs(hc.y-.5),abs(hc.z-.5))),cap=.5-.7*jm;   // the largest bead that still fits inside this particle's own cell
         float pearl=ln*(.5+.5*md+.3*uKick);
-        float rs=(.058+.045*hc.z)*(1.-.2*str)*(1.+.3*spv+.2*uKick+.25*uBass*uDose+.2*md)*sqrt(clamp(tp*sc/lro0,.3,1.));   // v22: smaller, and a dot close to the lens is held back so the near side of the figure is fine grain too
+        float kgd=(lr-swKr)*4.5;kgd=exp(-kgd*kgd)*swKa*exp(-swKr*.55);   // v26: the kick's bulge swells the beads it passes
+        float hsp;{ // v26 HATS: every hat sends a sparkle across the figure, a front of swelling, glinting beads sweeping one way (a new way each hat)
+          float ha=swHs*2.39996+1.1;vec3 hd=normalize(vec3(cos(ha),.55*sin(ha*1.7),sin(ha)));
+          float hx=(dot(sP,hd)+1.9-swHc*7.5)*3.6;hsp=exp(-hx*hx)*step(.38,fract(hc.y*13.7+hc.x*3.1))*clamp(1.4-swHc*2.,0.,1.)*uDose; }
+        float rs=(.058+.045*hc.z)*(1.-.2*str)*(1.+.3*spv+.9*kgd+.25*swLv.x*uDose+.2*md+.5*swSb+1.1*hsp)*sqrt(clamp(tp*sc/lro0,.3,1.));   // v22: smaller, and a dot close to the lens is held back so the near side of the figure is fine grain too
         float rad=cs*min(mix(mix(rs,.3,zi2),mix(.31,.46,zi2),pearl),cap)*pow(zIn,-.1);   // v22: pearls are smaller (.47 of a cell before); flown into, every dot grows into a bead that can be read
         float r=max(rad,pw*.7),en=rad*rad/(r*r);
         float core=clamp((r-dist)/pw+.5,0.,1.);
         float halo=exp(-dist*dist/(r*r*1.6))*clamp(2.-dist/(.06*cs),0.,1.)*(1.-.4*zi);
         if(core+halo>.002){
+          if(core*inf.x>.35)swTH=min(swTH,tp*sc);   // v26b: the figure's first solid dot (world distance): the cloud's beads in front of it cover it
           float dep=dot(sP-vec3(0.,sP.y*swHx*step(kind,1.5),0.),rdO);   // depth from the figure's centre (the helix: its axis)
-          float pt=fq*.72+pof+inf.z*.19+.09*dep;                  // each ornament line: one palette stop; depth still walks the hue a little
+          // v27: the colour comes in clean bands: each band of the form (an eighth of its spectrum coordinate) and each strand is ONE
+          // palette stop, the next band the next stop, so a sculpture reads as stripes of colour instead of many-coloured grain
+          float pt=(floor(fq*8.)+floor(inf.z*2.2+.5))*.25+pof+uP2.x*.159155;
+          float row=mix(1.,.4+.6*cr*cr,str*sqrt(swQc));   // v27: along every string the beads are lit in a regular row (bright at the stations, dim between)   // v26: + the flow: the colours travel through the figure as the mids drive it                  // each ornament line: one palette stop; depth still walks the hue a little
           vec3 cc=swPal(pid,pt);
           // v20: a bead that covers a few pixels is drawn as one: limb, glint, and for some a moat around a heart of the opposite
           // colour or a rosette of smaller dots (a dot made of dots). Small ones stay plain points.
-          float rp=r/pw,big=clamp(rp*.62-.95,0.,1.);   // v22: designs come in on smaller beads (zoom 2.5 was plain dots)
+          float rp=r/pw,big=clamp(rp*.4-1.6,0.,1.);   // v27: designs only on beads four pixels or more across (on smaller ones the second colour was a speck: many-coloured grain)   // v22: designs come in on smaller beads (zoom 2.5 was plain dots)
           if(big>0.){
             vec2 o2=vec2(dot(off,exG),dot(off,eyG))/r;float x2=dot(o2,o2),xr=sqrt(x2),aa=1.2/rp,ty=fract(hc.x*5.71+hc.z*3.3);
             vec3 cB=swPal(pid,pt+.5);vec2 sd=o2-vec2(-.34,.38);float an2=swAt(o2.y,o2.x),big2=clamp(rp*.5-1.2,0.,1.);
-            vec3 bead=cc*(1.22-.9*x2);
+            vec2 cq=o2-vec2(.3,-.34);vec3 bead=cc*(.6+.55*x2*x2+.6*exp(-dot(cq,cq)*6.));   // v26 GLASS: a clear body whose edge catches its own colour, and a glowing caustic opposite the highlight
             if(ty<.38){   // ringed eye
               bead=mix(bead,cB*1.3,smoothstep(.36+aa,.36-aa,xr))*(1.-.9*smoothstep(.36,.36+aa,xr)*smoothstep(.64,.64-aa,xr));
-            }else if(ty<.62){   // rosette: six or eight petals of dots around a heart
+            }
+#if HD>=1
+            else if(ty<.62){   // rosette: six or eight petals of dots around a heart (v27: these three designs are Native and up; the base tier keeps the ringed eye and the glass)
               float N=6.+2.*step(.5,fract(hc.y*9.1)),sec=TAU/N;
               float af=mod(an2+hc.z*6.+sec*.5,sec)-sec*.5;
               float ds=length(xr*vec2(cos(af),sin(af))-vec2(.7,0.));
@@ -770,44 +935,46 @@ void realm(){
             }else{   // v21 target: rings of the two colours
               bead=mix(bead,mix(bead,cB*1.25,smoothstep(-aa*3.,aa*3.,cos(xr*15.7))*smoothstep(.97,.9,xr)),big2);
             }
-            { // a bead that fills many pixels wears a lace collar: a ring of seed dots around a smaller body (more pixels, more ornament)
+            { // a bead that fills many pixels wears a lace collar: a ring of seed dots around a smaller body (more pixels, more ornament)   (v27: Native and up: it only shows close in)
               float lace=clamp(rp*.25-1.5,0.,1.)*step(.12,abs(ty-.5))*step(ty,.62);
               if(lace>0.){float Nl=10.+4.*floor(hc.z*3.),sl=TAU/Nl,al=mod(an2-hc.x*6.+sl*.5,sl)-sl*.5;
                 float dl=length(xr*vec2(cos(al),sin(al))-vec2(.88,0.));vec2 oi=o2/.74;float xi=dot(oi,oi);
                 vec3 inner=bead*step(xi,1.);   // the body, drawn again at three quarters size
                 bead=mix(bead,inner*smoothstep(1.,1.-aa*2.,sqrt(xi))+cB*1.2*smoothstep(.1+aa,.1-aa,dl),lace);}
             }
+#endif
             // hats and air: a four-point glint crosses the pearls
             float gl4=(exp(-abs(o2.x)*7.-abs(o2.y)*1.1)+exp(-abs(o2.y)*7.-abs(o2.x)*1.1))*(uHat+uO2.w+.7*uB2.w)*uDose*step(.7,fract(hc.y*31.7));
-            cc=mix(cc,bead+vec3(1.,.96,.9)*(.3*exp(-dot(sd,sd)*18.)+1.1*gl4),big);
+            cc=mix(cc,bead+vec3(1.,.96,.9)*(.55*exp(-dot(sd,sd)*38.)+1.1*gl4),big);
           }
           // per band: every dot belongs to one band (its region of the figure, dithered); that band's onset flashes it
           float bnd=clamp(floor(fq*8.+(hc.z-.5)*3.),0.,7.);vec4 bm=step(abs(bnd-4.*step(3.5,bnd)-vec4(0.,1.,2.,3.)),vec4(.5));float onb=dot(bnd<3.5?uO1:uO2,bm)*step(.62,fract(hc.y*23.1));
           // v12: and every band's level lights its own region of the figure (loud vocals glow the presence region)
           float lvb=dot(bnd<3.5?uB1:uB2,bm);
-          float kd=(lr-uP2.w)*5.,rpl=.5+.5*sin(lr*8.+fq*6.*swBu-uTime*bt);   // kick: a shell of light races outward through the figure; rpl: the mid-ripple rings
-          float br=(.9+1.8*spv*spv*uDose+.8*uBass*uDose)*(1.+1.35*uKick+1.6*uHit)*(1.+.8*swBu)
-                  *(1.+step(2.5,kind)*(2.2*uHigh+2.4*uO2.z)*uDose)*(1.+3.*onb*uDose)*(1.+(1.5+1.5*step(5.5,bnd))*max(lvb-.5,0.)*uDose+1.8*max(uO2.x,uO2.y)*smoothstep(.4,.75,fq)*uDose)   // treble lights the orbit rings; vocal attacks the upper figure
-                  *(1.+3.2*exp(-kd*kd)*max(1.-uP2.w*.45,0.)*uDose)*(1.5-1.28*clamp(dep*.4545+.4545,0.,1.))   // depth: the far side recedes
+          float kd=(lr-swKr)*5.,rpl=.5+.5*sin(lr*8.+fq*6.*swBu-uTime*bt);   // kick: a shell of light races outward through the figure; rpl: the mid-ripple rings
+          float br=(.9+1.8*spv*spv*uDose+.8*uBass*uDose+swRest*(.8+1.4*pow(.5+.5*sin(lr*3.2-uTime*.9+fq*4.),3.)))*   /* v27: at rest a slow tide of light runs out through the sculpture */(1.+.5*uKick+.55*uHit)*(1.+.8*swBu)   /* v25: the whole figure no longer flashes x2.3 / x2.6 on every kick and snare: the travelling rings carry the beat */
+                  *(1.+step(2.5,kind)*(2.2*uHigh+2.4*uO2.z)*uDose)*(1.+1.6*onb*uDose)*(1.+(1.5+1.5*step(5.5,bnd))*max(lvb-.5,0.)*uDose+1.8*max(uO2.x,uO2.y)*smoothstep(.4,.75,fq)*uDose)   // treble lights the orbit rings; vocal attacks the upper figure
+                  *(1.+3.2*exp(-kd*kd)*max(1.-swKr*.45,0.)*uDose)*(1.5-1.28*clamp(dep*.4545+.4545,0.,1.))   // depth: the far side recedes
                   *(1.-.6*swBu+(6.*swRip+4.*swBu)*rpl*rpl*rpl*rpl)   // the mid ripple is also a ring of light; builds: rings race outward ever faster
                   *(1.+6.*uB1.x*uDose*exp(-pow((fract(fq*2.-uTime*.45)-.5)*5.,2.)))   // v22b: the sub runs a ring of lit members along every body
-                  *(1.+1.1*zi);   // v14: zoomed in the cores carry the energy the cut halo used to
-          float tph=uTime*2.4+hc.z*11.,tf=1.-abs(2.*fract(tph)-1.);float tw=(uHat+.8*uB2.w+uO2.z)*uDose*step(.89-.05*uB2.z-.1*uHat,fract(hc.y*17.3+floor(tph)*.618))*tf*tf*(4.2+6.5*fq);  // hats/air: a fresh few % of the dots flash white
-          cc*=1.+1.6*isk*swEx;   // v22: the burst lights its sparks in their own colour (it used to add white: a pale peach cloud)
-          { float isc=step(3.5,kind);cc=mix(cc,vec3(1.,.9,.72),.5*isc)*(1.-isc*(.8-.8*tf*tf)); }   // corona sparks: pale gold, each fading in and out
+                  *(1.+1.1*zi)*row;   // v14: zoomed in the cores carry the energy the cut halo used to
+          float tph=uTime*2.4+hc.z*11.,tf=1.-abs(2.*fract(tph)-1.);float tw=(.5*uB2.w+.5*uO2.z)*uDose*step(.96-.04*uB2.z,fract(hc.y*17.3+floor(tph)*.618))*tf*tf*(3.+4.*fq);  // air: a fresh few % of the dots glint
+          tw+=hsp*(4.+3.5*fq)+uHat*uDose*step(.9,fract(hc.z*29.3+floor(uTime*6.)*.37))*2.5;   // v26 HATS: the sparkle front (below), and a few beads glint on each hat
+          { // v27 RIM: the dots along the edge of each body as seen from the lens catch a bright rim of the next hue, so every form has an outline
+            vec3 nbv=sP-swQb.xyz;float nbl=length(nbv)/max(swQb.w,.05),rim=pow(1.-abs(dot(nbv,rdO))/max(length(nbv),1e-4),3.)*smoothstep(.3,.65,nbl)*own;
+            cc=mix(cc,cc.gbr*1.15,.55*rim)*(1.+1.5*rim); }
+          cc*=1.+1.6*isk*swEx;
+          { vec3 pd=sP/max(lr,1e-3);float sl=smoothstep(.15,.75,sin(dot(pd,swBd)*2.1+swBs)*sin(dot(pd,swBd.yzx)*1.9-swBs*1.7));cc*=1.+1.6*swSb*sl*uDose; }   // v26: the snare's bursting clusters flare   // v22: the burst lights its sparks in their own colour (it used to add white: a pale peach cloud)
+          { float isc=step(3.5,kind);cc=cc*(1.+.6*isc)*(1.-isc*(.8-.8*tf*tf)); }   // corona sparks: in the figure's own colour (v27: pale gold read as white specks), each fading in and out
           float fr=wOn*exp(-side*side*90.);
-          cc*=br+5.*fr+.25*onb+1.3*swEx*swEx;
+          cc*=br+3.*fr+.25*onb+.8*swEx*swEx;   // v25: the snare front 3 (5), the burst .8 (1.3)
           cc*=min(1.,mix(3.2,1.25,big)/max(cc.r,max(cc.g,cc.b)));   // v22b: 2.9 (3.2): the burst and loud drops glared whitish     // v20: a hue-preserving ceiling per bead, so loud passages saturate instead of bleaching
-          cc+=mix(vec3(1.,.95,.9),cc/max(max(cc.r,max(cc.g,cc.b)),.05),.3)*(tw*1.4+.3*fr)*(1.-.6*big);   // v22b: twinkles carry a third of the bead's own colour   // v22b: twinkles in the bead's own colour (white added up to pale cores)
+          cc+=mix(vec3(1.,.95,.9),cc/max(max(cc.r,max(cc.g,cc.b)),.05),.3)*(tw*.9+.3*fr)*(1.-.6*big);   // v27: .9 (1.4) and fewer: white glints read as specks in the grain   // v22b: twinkles carry a third of the bead's own colour   // v22b: twinkles in the bead's own colour (white added up to pale cores)
 #if HD>=1
-          { // a light ray marched through the sculpture from this dot: the far side of every form falls into its own coloured shade
-            float lt=.8;
-            if(T>.1&&core>.03&&latF<.5){   // v22: only the first lattice marches its light (the finer ones take its shade); cost
-              float occ=0.,stp=cs*2.2;
-              for(int o=swZ;o<SW_OCC;o++){float fo=float(o-swZ)+1.;vec4 oi;
-                float mo=swField(sP+swL*stp*fo*(1.+.45*fo),.5,oi);occ+=clamp(1.-mo/(cs*1.3),0.,1.)/sqrt(fo);}
-              lt=exp(-occ*.5);
-            }
+          { // the light: the side of each body away from a light above, left of and behind the camera falls into its own coloured shade
+            // (v27: worked out from where the dot sits in its body; it was a ray marched through the sculpture, a second copy of the whole
+            // field that made the Native tier take about 25 s to compile)
+            vec3 nb=(sP-swQb.xyz)/max(swQb.w,.05);float lt=clamp(.62+.8*dot(nb,swL)-.15*max(dot(nb,nb)-1.,0.),.12,1.);
             float lm=dot(cc,vec3(.3333));
             cc=mix(max(lm+(cc-lm)*1.3,0.)*.38,cc*1.18,lt);
           }
@@ -823,10 +990,12 @@ void realm(){
       t=max(max(min(min(tx.x,tx.y),tx.z),t)+cs*1e-3,t+(mg-length(sG-pG)-1.5*cs)*.92);
     }
 #if HD>=1
+#if SW_LAT>1
     }
 #endif
+#endif
     { float am=max(acc.r,max(acc.g,acc.b));if(am>1.)acc*=(1.+(am-1.)/(1.+.7*(am-1.)))/am; }
-    col=col*T+acc;far*=T*oc*oc;   // the figure hides the far swarms behind it
+    fAcc=acc;fT=T;fOc=oc*oc;   // the figure hides the far swarms behind it
 #if SW_SEA
     sea.rgb*=mix(T*oc*oc,1.,seaF);
 #endif
@@ -834,20 +1003,27 @@ void realm(){
 #if SW_SEA
   far+=sea.rgb;
 #endif
+  swCF=vec3(0.);swCB=vec3(0.);swCTF=1.;swCTB=1.;
+  swForm(ro,rd,pixA,pc);swCloud(ro,rd,pixA,pc);   // (v27: the formation first: in this order it costs the base tier about a second less to compile)
+  vec3 res=swCF+swCTF*(fAcc+fT*(swCB+swCTB*(col+far*fOc)));   // v26b: cloud in front, the figure, the cloud behind it, then the sky
 #if HD>=1
-  return col+far;
+  return res;
 }
 void realm(){
   swZ=min(int(uTime),0);
   vec2 p0=scr();vec3 acc=vec3(0.);
+#if SW_AA>1
   for(int s=swZ;s<SW_AA;s++){
     float fs=float(s-swZ);
     acc+=min(swPic(p0+(fs<.5?vec2(0.):(vec2(fract(fs*.7548777),fract(fs*.5698403))-.5))/uRes.y),vec3(12.));
   }
   fragColor=vec4(acc/float(SW_AA),0.);
+#else
+  fragColor=vec4(min(swPic(p0),vec3(12.)),0.);   // v27: Native draws one sample: no one-pass loop round the whole picture (compile time)
+#endif
 }
 #else
-  fragColor=vec4(col+far,0.);
+  fragColor=vec4(res,0.);
 }
 #endif
 `;

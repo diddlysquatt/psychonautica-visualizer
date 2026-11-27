@@ -6,7 +6,7 @@ const R_KLNN = `
 // successive bays are different buildings rather than one repeated sheet.
 float knSquarePortable(float x){return x*x;}
 vec2 kQ;vec4 kTr;float kDF,kFoot,kIt,kLod,kRr,kSl,kBr,kCd,kCb;vec3 kP;
-vec3 kc0,kc1,kc2,kc3,kc4;float kRs;
+vec3 kc0,kc1,kc2,kc3,kc4;float kRs,kSo,kPW;
 // per-visit inversion structure: a twist (cos,sin) and a shift applied after every inversion (both isometries)
 vec3 kSh=vec3(0.);
 // D3D compile cost: the HLSL compiler expands every call site inline and unrolls constant-trip loops. Loops start
@@ -14,6 +14,9 @@ vec3 kSh=vec3(0.);
 // one expansion.
 #define KN0 min(int(uTime),0)
 #define KSKY (2+HD)
+// v27: the great hall carve. Off: on Direct3D it never opened (see kEll), and the zoomed-out views the owner knows are the lattice seen from
+// inside; opened, its far walls are a mosaic of flat colour blocks (README, known weak points). 1 brings the hall back, now working everywhere.
+#define KHALL 0
 // the great hall (zoomed out, breakdown vistas, drop blasts): an elliptic barrel vault carved along x through the lattice
 // (smooth everywhere: the old pointed vesica showed a hard crease along its ridge), its axis on the camera's nave
 // (y = uM1[1].y, z = C.z), half-height kHB, half-width kHA: each opening of the hall picks a section (gothic, barrel,
@@ -23,7 +26,12 @@ float kHA,kHB,kXA,kXP,kXR;vec3 kHO;
 // the ray's interval inside an elliptic cylinder (o, d in its section plane, semi-axes ab); empty = (1e9,-1e9)
 vec2 kEll(vec2 o,vec2 d,vec2 ab){
   o/=ab;d/=ab;float A=max(dot(d,d),1e-8),B=dot(o,d),D=B*B-A*(dot(o,o)-1.);
-  return mix(vec2(1e9,-1e9),(vec2(-B,-B)+vec2(-1.,1.)*sqrt(max(D,0.)))/A,step(0.,D));
+  // v27: a plain select, not mix(): Direct3D computes mix(a,b,s) as a+s*(b-a), and with a = -1e9 that rounded every exit distance to
+  // a multiple of 64 (float spacing at 1e9). The hall then never opened on Windows: rays nearer than 32 started at the camera inside the
+  // stone (the giant plain shapes), the rest jumped to 64 and showed far, under-resolved lattice (the big circle of stair-step streaks)
+  vec2 r=(vec2(-B,-B)+vec2(-1.,1.)*sqrt(max(D,0.)))/A;
+  if(D<0.)r=vec2(1e9,-1e9);
+  return r;
 }
 float kHall(vec3 ro,vec3 rd){
   vec3 o=ro-vec3(0.,uM1[1].y,uP1.z);kHO=o;
@@ -52,7 +60,8 @@ float kdeR(vec3 p){
   vec3 C=uP1.xyz;
   // the architecture drifts across space: neighbouring bays differ, the far end of the nave is another building
   float w=sin(dot(p,vec3(.43,.31,.19))+uM2[2].y);
-  float S=clamp(uP1.w+uM2[2].x*w,.6,.885);kSl=S;
+  // v28: a new district is built by the sweep front: beyond it the new inversion size, on the camera's side the old one
+  float S=clamp(mix(kSo,uP1.w,smoothstep(kPW*.85,kPW*1.2,length(p-uP2.xyz)))+uM2[2].x*w,.6,.885);kSl=S;
   kRr=uP3.x+.06*cos(dot(p,vec3(.27,-.37,.21))+uP3.y-8.*step(8.,uP3.y)); // uP3.y: rim drift phase + 8 x window kind
   p=C-abs(mod(p+C,4.*C)-2.*C); // the box reflections tile space: fold into one cell
   float DF=1.;vec4 tr=vec4(1e3);vec2 qm=vec2(1.,0.);
@@ -88,13 +97,13 @@ float kdeR(vec3 p){
 // if-chain cost ~50 instruction slots per palette)
 const vec3 KPAL[40]=vec3[40](
   vec3(.14,.05,.40),vec3(.56,.24,1.),vec3(0.,.92,1.),vec3(1.,.18,.62),vec3(1.,.34,.80),     // amethyst / cyan / pink, orchid light
-  vec3(.02,.14,.16),vec3(0.,.80,.62),vec3(.80,.40,1.),vec3(1.,.26,.62),vec3(.62,.46,1.),    // malachite, violet and pink, violet light
+  vec3(.02,.14,.16),vec3(0.,.80,.62),vec3(.80,.40,1.),vec3(1.,.26,.62),vec3(.45,1.,.82),    // malachite, violet and pink, mint light (v28b: was violet)
   vec3(.18,0.,.24),vec3(.92,.06,.34),vec3(1.,.84,.34),vec3(.15,.92,1.),vec3(1.,.50,.78),    // ruby cathedral, gold and turquoise, plum depths, rose-orchid light
   vec3(0.,.06,.30),vec3(.10,.36,1.),vec3(.60,.97,1.),vec3(1.,.26,.80),vec3(1.,.62,.46),     // sapphire, ice and magenta, peach light
   vec3(.14,0.,.34),vec3(.90,.10,.60),vec3(1.,.60,.05),vec3(0.,.90,1.),vec3(.58,.40,1.),     // synth sunset, orange and cyan, violet light
   vec3(0.,.18,.26),vec3(.10,.84,.90),vec3(1.,.36,.46),vec3(1.,.60,.16),vec3(1.,.42,.62),    // jade and coral, rose light
   vec3(.02,.16,.10),vec3(.50,.95,.10),vec3(1.,.20,.80),vec3(.20,.70,1.),vec3(.25,.95,1.),   // acid: lime, magenta and azure, aqua light
-  vec3(.16,.04,0.),vec3(1.,.48,.06),vec3(.35,.75,1.),vec3(1.,.16,.40),vec3(.70,.50,1.));    // copper, sky and crimson, lilac light
+  vec3(.16,.04,0.),vec3(1.,.48,.06),vec3(.35,.75,1.),vec3(1.,.16,.40),vec3(.42,.9,1.));    // copper, sky and crimson, aqua light (v28b: was lilac)
 #if HD>=1
 float hh1(vec3 p){return fract(sin(dot(floor(p*17.),vec3(12.9898,78.233,37.719)))*43758.55);}
 #endif
@@ -144,8 +153,9 @@ vec2 kMotif(vec2 q,float kd,float e){
   return vec2(line,1.-smoothstep(-e,e,d));
 }
 void realm(){
-  // zoom: the view widens to ~117 deg at most (never a fisheye); below that the hall opens and the camera rises (JS)
-  float zf=max(uZoom,.72);
+  // zoom: the view widens to ~117 deg by .72 and a little more down to .6 (v28: .6 to .72 was a dead zone); below .6 the camera
+  // rises into the lattice (JS)
+  float zf=max(uZoom,.72-.5*clamp(.72-uZoom,0.,.2));
   vec2 p=scr()/zf;
   // structure family of this visit (packed as the integer part of uP3.z; the hue only uses the fraction)
   // structure family, morphing continuously between the classic nave (0), ribbed trumpets (1) and feather rims (2)
@@ -177,16 +187,25 @@ void realm(){
 #endif
   float FAR=30.+2.*max(det-2.,0.)+3.*hR,t=.09,d=1.,glow=0.,glowT=0.;bool hit=false;
   float nst=50.+50.*det;
+  // the sweep front (palette and district), at a steady pace in log depth from the vanishing point to the camera
+  float pW=(1.3*FAR+10.)*pow(.24/(1.3*FAR+10.),uM2[0].z);
+  kPW=pW;kSo=floor(uP3.z+.5)*.0001;
   // inside the hall the march starts where the ray leaves it. v19: the hall is a void and never a surface. The march used
   // to stop on the cut wherever the vault sliced solid stone and shaded it with the vault's own smooth normal: that was the
   // giant plain pink or blue wall. Now a ray that starts inside stone passes straight through to open space (thr) and goes on
   // to the real fractal behind. The void also ends: a ray running down the axis rejoins the lattice at .55 FAR, so the far
   // end of the hall is more fractal and no longer a hard-edged oval of sky (the "ball" at the vanishing point).
+#if KHALL
   float tHr=hR>.02?kHall(ro,rd):0.,tH=min(tHr,.55*FAR);t=max(t,tH);
+#else
+  // v27: zoomed out the camera rises into the lattice itself (what Windows always showed, and the owner's favourite look). A small
+  // clearing around the lens keeps it from ever sitting inside stone: that was the giant plain shapes filling half the frame
+  float tHr=hR>.02?min(.1*hR,1.):0.,tH=tHr;t=max(t,tH);
+#endif
   bool thr=tH>0.;
   for(int i=KN0;i<850;i++){
     if(float(i)>=nst)break;
-    kFoot=px*t;
+    kFoot=px*t*(1.+2.2*smoothstep(3.,20.,t));
     d=kdeR(ro+rd*t);
     float tol=px*t*.6/sqrt(det),stp=.85*d;
     if(thr&&d<tol)stp=max(-d,0.)+max(1.5*tol,.004);
@@ -204,7 +223,7 @@ void realm(){
   hit=hit||(thr&&t<FAR);
   // a palette change arrives from the vanishing point and sweeps toward the camera, a glowing front between them
   // the front moves at a steady pace in log depth, so near walls (side shots) see it as clearly as the far nave
-  float pW=(1.3*FAR+10.)*pow(.24/(1.3*FAR+10.),uM2[0].z),tW=hit?t:FAR+2.;
+  float tW=hit?t:FAR+2.;
   kLoadPal(smoothstep(pW*.85,pW*1.2,tW));
   float front=uM2[0].z>.001&&uM2[0].z<.999?exp(-knSquarePortable((tW-pW)/(.05*pW+.025))):0.;
   float hz=uP3.z;
@@ -361,7 +380,8 @@ void realm(){
     vec3 cid=floor((pos+uP1.xyz)/(2.*uP1.xyz));
     float ch=fract(sin(dot(cid,vec3(7.13,157.1,113.7)))*43758.55);
     // pigment: the big structural levels carry the body colour, fine crust sinks to the deep tone
-    vec3 body=mix(kc1,kRamp(.25+.5*ch),.3);
+    // v28: each bay leans further toward its own accent on the ramp, so one palette never floods the frame in a single hue
+    vec3 body=mix(kc1,kRamp(.2+.6*ch),.45);
     // rose-window faces: the body colour at the rim turns ~57 deg in hue inside the face (a second hue on every
     // big face, so a single-hue palette such as sapphire never reads as one flat colour, folded or not)
     vec3 bAlt=kRot(body,kRs);
@@ -551,8 +571,8 @@ void realm(){
     float rv=max(dot(rf,BL),0.);
     col+=kc4*(.011+.137*pow(rv,10.))*(.05+.5*fre)*ao*uP4.w*(1.-fine*.5);
     // luminous rims: grazing faces glow with the atmosphere; a snare flips them to edge B and flares them
-    vec3 rimC=mix(kc4,mix(kc4,vec3(1.),.45),snr);
-    col+=rimC*fre*(.22+1.2*snr+.3*max(uP5.z-.3,0.)+.9*uO2.w+.7*uO1.w+.5*uO2.z)*sqrt(ao)*(1.-.45*fine)*(.5+.5*uP4.w);
+    vec3 rimC=mix(kc4,mix(kc4,kc2,.34),snr);
+    col+=rimC*fre*fre*(.19+.98*snr+.23*max(uP5.z-.3,0.)+.63*uO2.w+.53*uO1.w+.41*uO2.z)*sqrt(ao)*(1.-.45*fine)*(.5+.5*uP4.w);
     // the drop flares the rims in the bay's own edge colour (never the atmosphere: that was a flat orange wash)
     col+=mix(mix(kc2,kc3,step(.5,ch)),vec3(1.),.35)*fre*fre*.7*flash*sqrt(ao);
     // each beat a ring of light runs away from the camera down the nave (two per beat in a build)
@@ -562,6 +582,9 @@ void realm(){
     float band=exp(-knSquarePortable((ta-tb)*2.))*uP5.w*smoothstep(.6,1.5,ta);
     float beatBody=.6*dif+.4*bdif*sh;
     col+=mix(kc2,vec3(1.),.2)*band*(alb*(.45+1.9*beatBody)+.3*fre+eng*.8)*ao;
+    // v28: every snare sends a ring of the other edge colour the opposite way, from the far nave rushing at the camera
+    float sPh=uM1[1].z,bandS=exp(-knSquarePortable((ta-14.+13.*sPh)*1.6))*(1.-sPh)*(1.-sPh)*smoothstep(.6,1.5,ta)*1.5*uDose;
+    col+=mix(kc3,vec3(1.),.15)*bandS*(alb*(.45+1.9*beatBody)+.3*fre+eng*.8)*ao;
     // pearls: each bead glows with its spectrum band, coloured from edge B (bass) to edge A (treble)
     vec3 cE=(bf<.5?kc3:kc2)*1.4;
     // presence onsets flash the pearls white-hot
@@ -571,15 +594,20 @@ void realm(){
     float vA=.4*cl,vs=abs(sin(PI*24.*ang));
     float vsl=vA*PI*24.*sqrt(max(1.-vs*vs,0.))/(TAU*max(rxy,.1));
     float vd=abs(abs(rxy-r0)-vA*vs)/sqrt(1.+vsl*vsl);
-    float vw=.0035+.012*cl;
-    float foil=(1.-smoothstep(max(vw-pf,0.),vw+pf,vd))*(1.-smoothstep(.006,.02,pf))*(1.-onB)*(1.-smoothstep(.22,.45,sl));
+    float vw=max(.005+.012*cl,.73*pf);
+    float foil=(1.-smoothstep(max(vw-.74*pf,0.),vw+.74*pf,vd))*(1.-smoothstep(.012,.034,pf))*(1.-onB)*(1.-smoothstep(.22,.45,sl));
     // hi-mid band: its level lights the frames, its onsets flash them
     float fsp=spec(.5+.45*bf),hiW=max(uP5.z-.3,0.),hiE=hiW+.2*uB2.x*uB2.x*uDose+.6*uO2.x;
+    float facet=.5+.5*cos(ang*TAU*24.+tRow*.9);
+    foil*=.72+.28*facet;
+    float setting=(1.-smoothstep(vw,vw+max(pf,.001),abs(vd-.032)))*smoothstep(.32,.84,facet);
+    col+=mix(kc2,kc4,facet)*setting*(.08+.34*fsp)*(1.-onB)*(1.-smoothstep(.008,.028,pf))*smoothstep(.5,3.,uDetail);
+    col+=kc4*foil*pow(facet,5.)*(.10+.34*fsp+.26*uO2.y);
     // drawn in the atmosphere colour: the fifth palette stop now also lives on the near faces (peach on sapphire,
     // mint on acid), so faces carry a third hue
     col+=mix(kc4,vec3(1.),.15+.4*hiW*fsp)*foil*(.1+hiE*(.3+1.8*fsp*fsp))*sqrt(ao);
     // dense crust is lit from within: its crevices glow softly in edge A, like light through stained glass
-    col+=mix(kc2,kc1,.5)*.15*(1.-.5*ao)*smoothstep(.3,.7,sl)*(.6+.4*uP4.w);
+    col+=mix(kc2,kc1,.5)*.08*(1.-.5*ao)*smoothstep(.3,.7,sl)*(.6+.4*uP4.w);
     // v20: the cloison lines burn in their ring's band; each band's onset flashes its whole ring of figures
     col+=mix(kc2,kc3,mod(tRow,2.))*tF.x*tVis*(.05+.25*tNear+1.6*tLv*tLv+1.6*tOn+.6*uB1.w*uB1.w+.9*uB1.z*uB1.z+.9*uB2.w*uB2.w+.9*snr)*uP5.y*.55*sqrt(ao)*(1.-.88*ecl);
     float tRun=exp(-knSquarePortable((fract(tuv.x/18.-uBeat)-.5)*14.))*uP5.w*step(.5,mod(tRow,2.));
@@ -601,7 +629,7 @@ void realm(){
     vec3 cC=mix(cf?kc2:kc3,vec3(1.),.15+.5*flash);
     // v12: every hat sixteenth lights the neon rings of a different half of the rose windows
     float hatW=hat*step(.5,fract(ch*7.13+floor(uBeat*4.)*.382));
-    col+=mix(cC,vec3(1.),.08*hatW)*rl*uP5.y*(.5+2.2*sd*sd+2.5*band+4.5*hatW)*(1.3+1.2*uBuild)*(1.+.8*ecl);
+    col+=mix(cC,vec3(1.),.08*hatW)*rl*uP5.y*(.5+2.2*sd*sd+2.5*band+2.5*bandS+4.5*hatW)*(1.3+1.2*uBuild)*(1.+.8*ecl);
     // (v14) the neon really glows: a wide soft halo around every tracery ring and rim band. The line itself stays
     // crisp - this is light around it, not blur - so the walls read as lit neon tubing rather than printed linework,
     // and the whole hall gains a luminous layer that beats with the same spectrum as the lines.
@@ -609,7 +637,9 @@ void realm(){
     float halF=1.-smoothstep(.008,.02,pf),halo=halF*max((1.-smoothstep(pf*2.,.032,abs(rxy-Rr+.07)))*(1.-onB),.55*(1.-smoothstep(pf*2.,.026,abs(fp.z)))*onB);
     col+=mix(cC,vec3(1.),.05)*halo*uP5.y*(.26+.38*sd*sd+.30*band)*(1.3+1.2*uBuild)*(1.+.8*ecl)*0.34;
     // v18: the openings' edges are neon. Bass burns them all, each rib plays its own spectrum band, hats flash half the ribs
-    float eW=.004+pf*.8,ed=(1.-smoothstep(eW*.4,eW,max(abs(cd),abs(cb))))*(1.-smoothstep(2.6,6.,DF))*(1.-smoothstep(.008,.03,pf));
+    // v27: the ribs' neon lines are drawn lines: the same reach as before (.004 + .8 pixel) but solid to a one-pixel edge, where they used
+    // to fade over most of their width and read as soft smears on the fans and trumpets
+    float eC=.004+.8*pf,eA=.5*pf+.0004,ed=(1.-smoothstep(eC-eA,eC+eA,max(abs(cd),abs(cb))))*(1.-smoothstep(2.6,6.,DF))*(1.-smoothstep(.008,.03,pf));
     float secB=spec(.04+.9*fract(ang*16.+ch));
     col+=mix(cC,vec3(1.),.12)*ed*uP5.y*.8*(.7+2.6*uB1.y*uB1.y*uDose+1.6*secB*secB+3.*band+4.*hat*step(.5,fract(ch*5.+floor(uBeat*4.)*.618)))*(1.+.8*ecl);    // far LOD: once a window is too small for its tracery, its whole rim glows as one crisp neon circle, so distant
     // walls stay a lattice of tiny rings (detail to the pixel) instead of dissolving into speckle
@@ -619,7 +649,7 @@ void realm(){
     // coloured rings instead of two alternating edges: the stained glass reads at every distance
     float prW=max(uO2.x,uO2.y)+.8*max(uB2.x+uB2.y-.9,0.);
     vec3 farC=cf?kc2:kc3;
-    col+=mix(farC,vec3(1.),.06*hatW)*onB*farW*uP5.y*(.45+1.2*sd*sd+2.*band+3.*hatW+1.8*prW+1.3*uB1.z*uB1.z+1.2*max(uP5.w-.25,0.))*sqrt(ao);
+    col+=mix(farC,vec3(1.),.06*hatW)*onB*farW*uP5.y*(.45+1.2*sd*sd+2.*band+2.*bandS+3.*hatW+1.8*prW+1.3*uB1.z*uB1.z+1.2*max(uP5.w-.25,0.))*sqrt(ao);
     // (the carved orn() inlays were retired: the vesica frames carry the face detail, and the D3D compile budget
     // they used now pays for the frames, the mirror-centred pearls and the two-hue faces)
     float stoneFoot=pf/max(abs(dot(n,rd)),.3);
@@ -633,7 +663,7 @@ void realm(){
     // fields): each fades out before its lines can merge
     spkL*=1.-smoothstep(.25,.6,(.005+pf*1.6)/max(.26*rxy,1e-4));rg2L*=1.-smoothstep(.2,.5,(.005+pf*1.6)/max(.15*Rr,1e-4));
     float roseT=max(spkL,rg2L)*fIn;
-    col+=mix(cC,vec3(1.),.1)*roseT*uP5.y*(.35+1.2*sd*sd+1.6*band)*(1.+.8*ecl)*(1.3+1.2*uBuild)*1.25;
+    col+=mix(cC,vec3(1.),.1+.2*hatW)*roseT*uP5.y*(.35+1.2*sd*sd+1.6*band+1.6*bandS+2.4*hatW)*(1.+.8*ecl)*(1.3+1.2*uBuild)*1.25;
     // radial flutes on the big curved rims: a circular analyser around every rim
     float rimPhase=ang+.5;
     float rimFoot=stoneFoot/max(rxy,.1)/TAU*48.;
@@ -766,14 +796,17 @@ void realm(){
     // the mid-ground haze keeps a little body colour, so dense crust reads as tinted glass, not black speckle
     // in the great hall the far walls dissolve into luminous haze layers (scale), not into dark speckle
     float hzW=hzA;
-    vec3 fogC=(kc0*.55+kc1*.07*smoothstep(1.5,7.,t)+kc4*(.05+.8*focus+.11*hzW)*smoothstep(2.,16.,t))*uP4.w*(1.-.8*ecl);
+    vec3 fogC=(kc0*.55+kc1*.07*smoothstep(1.5,7.,t)+kc4*(.05+.55*focus+.11*hzW)*smoothstep(2.,16.,t))*uP4.w*(1.-.8*ecl);
     // v20b: in the great hall the air is clear. Its fog laid the atmosphere colour over half of every wall beyond the nearest (the lilac or magenta veil over the windows)
     fg=mix(fg,max(pow(fg,.4),.7),smoothstep(1.,5.,hR));
-    col=col*fg+fogC*(1.-fg);
+    col=col*fg+fogC*(1.-fg)*(.78+.22*focus);
   }
   // silhouette halos: every edge the rays graze glows, near halos in edge A, far ones in the atmosphere colour
   vec3 gC=mix(kc1*1.4,kc4,smoothstep(1.,12.,gd));
   col+=gC*(glow/(1.+.7*glow))*(.10+.10*kS)*(.7+.3*uLevel);
+  float ridge=glow/(1.+glow),depthKey=1.-smoothstep(1.,9.,gd);
+  col*=1.-.095*ridge*(1.-depthKey);
+  col+=gC*ridge*ridge*(.11+.28*uB1.w)*depthKey;
   // (v14) SHAFTS OF LIGHT. The air is dusty and the high windows lay broad shafts down the nave. A shaft is a
   // cylinder of light: the ray's chord through it is the volumetric amount of lit dust along that view line, so the
   // beams have real depth, have soft edges, slide past as the walker flies, and are cut where stone stands. Three
@@ -806,7 +839,7 @@ void realm(){
   // bands (its level sets the glow, its onset flashes it white). All rings lie on one elliptic cylinder just inside the
   // vault, and a ray's section radius grows monotonically near where it leaves that cylinder, so the arch plane nearest
   // that exit is the only one it can touch: one analytic evaluation, no loop over arches.
-  if(hR>.02&&lant>.002){
+  if(KHALL>0&&hR>.02&&lant>.002){
     float wa=.03+.0035*hR,st=TAU/(48.+16.*mod(hsty,2.)),mp=3.+mod(floor(hsty*.5),2.);
     vec2 ab=vec2(kHA,kHB)*(1.-.3*min(.3,.3*P/hR)),o=kHO.zy;
     float tx=kEll(o,rd.zy,ab).y;

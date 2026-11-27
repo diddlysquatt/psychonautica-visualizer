@@ -1,9 +1,9 @@
 # Psychonautica Visualizer
 
-A music visualizer you can get lost in. Press play, put on your music, and it travels by itself through
-thirty hand-made scenes that dance to what it hears: endless flowers, stained-glass cathedrals, cities of
-boxes, swarms, marbled paper, machine elves. It runs in a browser from one HTML file. No install, no
-account, nothing sent anywhere.
+A music visualizer you can get lost in. Put on your music and it travels by itself through 31 hand-made
+scenes that dance to what it hears: endless flowers, stained-glass cathedrals, cities of boxes, swarms,
+marbled paper, machine elves. It runs in a browser from one HTML file. No install, no account, nothing sent
+anywhere.
 
 It is a gift. Use it at home, at a party, on stage. And if you want a scene that does not exist yet, this
 repository is set up so that you, or a coding agent you point at it, can make one.
@@ -14,17 +14,41 @@ repository is set up so that you, or a coding agent you point at it, can make on
 
 | | | |
 |---|---|---|
-| ![CHROMA](scenes/chroma/thumb.jpg) | ![KUB1K](scenes/kubik/thumb.jpg) | ![SOL 70](scenes/sol/thumb.jpg) |
+| ![SUC1NT](scenes/chroma/thumb.jpg) | ![KUB1K](scenes/kubik/thumb.jpg) | ![SOL 70](scenes/sol/thumb.jpg) |
 | ![LED 06](scenes/lattice/thumb.jpg) | ![ESCHR](scenes/eschr/thumb.jpg) | ![MARBL](scenes/marbl/thumb.jpg) |
+
+## Start here: pick what you want to do
+
+| You want to | Do this | Then read |
+|---|---|---|
+| Just watch it | Open the link above, or double-click `dist/psychonautica-visualizer.html` | "Run it" below |
+| Get the code onto your computer | `git clone https://github.com/diddlysquatt/psychonautica-visualizer.git` (or Code > Download ZIP on GitHub) | this page |
+| Make a new scene | `python tools/new-scene.py <key> "NAME"`, build, check | [docs/MAKE-A-SCENE.md](docs/MAKE-A-SCENE.md) |
+| Have a coding agent make one | Point it at this repository and say what you want | [AGENTS.md](AGENTS.md) (written for it) |
+| Share a scene | `python tools/pack.py <key>` makes one file | [docs/SCENE-PACKS.md](docs/SCENE-PACKS.md), [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Change the engine | Open an issue first | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+
+Rules that are never broken: a scene lives in its own folder `scenes/<key>/` and never needs an engine
+change; the visualizer stays ONE file that works offline from a double click; scenes are original work;
+never edit `dist/` by hand (it is built). The full list for scenes is in
+[docs/SCENE-CONTRACT.md](docs/SCENE-CONTRACT.md#14-hard-rules).
 
 ## Run it
 
 - **Online:** open the link above.
 - **Offline:** download `dist/psychonautica-visualizer.html` and double-click it. That one file is the whole
-  thing.
-- Play the built-in song, drop in your own music files, or let it listen to your microphone or a browser tab.
+  thing. To build it yourself from the sources: `node tools/build.mjs . dist/psychonautica-visualizer.html`
+  (Node 18+) or `python tools/build.py . dist/psychonautica-visualizer.html` (Python 3.8+), from the
+  repository folder. Nothing to install for that.
+- Drop your own music files on the page (or use the buttons in the bottom bar), or let it listen to your
+  microphone or a browser tab. The songs you add are remembered in that browser for your next visit. With no
+  music yet it opens in a silent mode that moves to a built-in beat and invites you to add some. No music
+  comes with it.
 - The Auto Show does everything: which scene, how long, the camera, the kaleidoscope. You never have to
   touch a control. If you want to, press **H** (or tap the top or bottom edge on a phone) for the controls.
+- **Make a video:** the Studio button opens the Recording Studio: pick a song, lay out which scene plays
+  when, with which transition and settings, and render the video right in the page.
+ 
 - It needs a browser with WebGL2 (any current Chrome, Edge, Firefox or Safari). It runs on phones; a
   computer with a graphics card shows far more detail.
 - A note on comfort: scenes flash and move with the music. The Flashes control turns that down, and the
@@ -55,8 +79,8 @@ python tools/pack.py aurora                              # one file you can shar
 - What goes wrong: [docs/PITFALLS.md](docs/PITFALLS.md) · Testing: [docs/TESTING.md](docs/TESTING.md)
 - Working with a coding agent? Point it at [AGENTS.md](AGENTS.md). It is written for that.
 
-Every built-in scene is in [`scenes/`](scenes/) with its source and a short README, so there are thirty
-worked examples to learn from.
+Every built-in scene is in [`scenes/`](scenes/) with its source and a README, so there are 31 worked
+examples to learn from ([scenes/README.md](scenes/README.md) lists them).
 
 ## Share a scene
 
@@ -73,13 +97,16 @@ Bugs: [Issues](https://github.com/diddlysquatt/psychonautica-visualizer/issues).
 ## How the repository is laid out
 
 ```
-dist/psychonautica-visualizer.html   the visualizer, built
+dist/psychonautica-visualizer.html   the visualizer, built (never edit it by hand)
 scenes/<key>/                        one folder per scene (shader, JavaScript, scene.json, README, thumb)
+scenes/_template/                    the starting point for a new scene
 src/                                 the engine, in small parts
 tools/                               build, new-scene, check-scene, pack, gallery
 docs/                                the guides
 gallery/                             the scene gallery page (generated)
 ```
+
+Each of `scenes/`, `src/`, `tools/` and `docs/` has a short README saying what is in it.
 
 The single file is built from `src/` and `scenes/` by `tools/build.py` or `tools/build.mjs` (same result;
 use Python 3.8+ or Node 18+). Nothing else is needed to build. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

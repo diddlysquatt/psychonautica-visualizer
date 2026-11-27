@@ -1,893 +1,745 @@
 const R_OPTIK = `
-// OPTIK. Neon op-art: Vasarely Vega checkers (balls, pyramids, Hommage nested squares, wave-warped lattices),
-// Riley stripe fields, Zebra contours and moire interference, impossible / striped cube tilings, a gallery of
-// twisted square tunnels and polar zigzag checkers. The flat plane is bent by a stack of moving lenses (a big focal
-// sphere on the sub/bass, four satellites on the mid bands) and, beyond the frame, by a vast two-scale field of
-// lenses each tied to its own band, so zooming out reveals an endless op-art wall swelling and sinking with the
-// music. Every pattern is box-filtered against its own pixel footprint (chain rule through the lens map), so
-// stripes never moire. Snares invert figure/ground behind a sweeping wipe, kicks send a ripple out of the focal
-// sphere, drops and phrases iris into another illusion.
-vec3 oS0,oS1,oS2,oS3,oS4;vec4 oB1,oB2;
-vec2 oEU;float oEW;int oZ;
-#if HD>=1
-#define oZi 0
-#else
-#define oZi oZ
-#endif
-float oPx,oKE,oEv,oFS,oAx,oHat,oSn;vec2 oP,oRim;
-#if HD>=5
-const float oDF=1.4,oSS=4.,oHK=.44;
-#elif HD==4
-const float oDF=1.35,oSS=3.,oHK=.5;
-#elif HD==3
-const float oDF=1.3,oSS=2.,oHK=.58;
-#elif HD==2
-const float oDF=1.25,oSS=1.5,oHK=.66;
-#elif HD==1
-const float oDF=1.15,oSS=1.,oHK=.78;
-#else
-const float oDF=1.,oSS=1.,oHK=1.;
-#endif
-// ten curated 5-stop palettes, precomputed (linear, dark stops lifted, stored as sqrt and packed 8:8:8 at 2x range);
-// a one-hot dot product picks the palette without a branch chain
-vec3 opkU(float x){return vec3(mod(x,256.),mod(floor(x/256.),256.),floor(x/65536.))*(2./255.);}
-void opkLoad(float P){
-  float h=.35*sin(uHue*TAU),ca=cos(h),sa=sin(h),k=.57735,o=(1.-ca)/3.;
-  // small hue nudge from the global drift (a rotation about the grey axis, applied in the sqrt space)
-  mat3 H=mat3(ca+o,o+k*sa,o-k*sa, o-k*sa,ca+o,o+k*sa, o+k*sa,o-k*sa,ca+o);
-  vec4 o1=max(1.-abs(P-vec4(0.,1.,2.,3.)),0.),o2=max(1.-abs(P-vec4(4.,5.,6.,7.)),0.);vec2 o3=max(1.-abs(P-vec2(8.,9.)),0.);
-  oS0=H*opkU(dot(o1,vec4(9701423.,11605504.,9836099.,8413440.))+dot(o2,vec4(8401920.,10625792.,6955904.,9969920.))+dot(o3,vec2(8419188.,4355072.)));
-  oS1=H*opkU(dot(o1,vec4(4067195.,8417536.,2490496.,9764943.))+dot(o2,vec4(7733346.,8410624.,1720704.,8412672.))+dot(o3,vec2(8411392.,8403200.)));
-  oS2=H*opkU(dot(o1,vec4(12928.,32848.,14720.,6815872.))+dot(o2,vec4(1838208.,6455296.,2324352.,1862784.))+dot(o3,vec2(11210279.,9442890.)));
-  oS3=H*opkU(dot(o1,vec4(289152.,2256768.,26240.,3090560.))+dot(o2,vec4(17792.,30336.,5603363.,16512.))+dot(o3,vec2(2230400.,4922496.)));
-  oS4=H*opkU(dot(o1,vec4(8415232.,6886016.,5011968.,809344.))+dot(o2,vec4(29056.,4329600.,8405283.,658048.))+dot(o3,vec2(681600.,2253184.)));
-  oS0=max(oS0,0.);oS1=max(oS1,0.);oS2=max(oS2,0.);oS3=max(oS3,0.);oS4=max(oS4,0.);
+// OPTIK (v4.1 — 25 Nov 2026). Living liquid-neon op-art on deep obsidian velvet: an asymmetric, seam-free, ever-breathing
+// optical canvas where sculpted 3D cylindrical glass ribbons, caustic interference pools, and glowing crystal monoliths
+// dance naturally to every layer of the music, morphing along seven travelling fronts on musical arrivals.
+//   0 CURRENT  Riley liquid-silk waves: counter-flowing undulating rows with glossy crests and harmonic cross-swells
+//   1 VEGA     sculpted 3D crystal Vasarely spheres breathing in size with Fresnel refraction halos and swirling bands
+//   2 VORTEX   silky counter-turning liquid whirlpools with drifting luminous eyes and coiled spiral currents
+//   3 MOIRE    organic curved liquid interference fringes rolling over breathing 3D velvet hills and nested contours
+//   4 NEST     breathing 3D neon glass pyramids, diamonds and cones swaying in wave choreography with glowing ridges
+//   5 TUNNEL   spiraling luminous tubular portals plunging into swaying vanishing points with sculpted bevel seams
+//   6 QUASI    iridescent liquid-crystal rosettes and quasi-crystal stars from three to six rotating plane waves
+//   7 HYPER    C-infinity periodic hyperbolic saddle portals with continuously twisting liquid streamlines and focal cores
+//   8 FRET     curved Art-Nouveau neon labyrinth coils with softly flexing squircle contours and jeweled hubs
+//   9 CAUSTIC  liquid-mercury acoustic interference lenses & orbiting prism wavefronts with glowing caustic ridges
+//  10 ZEBRA    flowing multi-octave liquid-marble topographic silk contours with iridescent hills and drifting eyes
+//  11 BLOCKS   undulating Escher crystal monoliths on a liquid hex wave with nested diamond ripples and glowing bevels
+//  12 DOTS     glossy 3D Vasarely crystal orbs with gently swirling luminous gem-dot constellations over each crown
+//  13 SPIRAL   hypnotic coiled liquid-neon vortex springs in breathing bezel medallions over undulating silk waves
+//  14 CHEVRON  3D folded iridescent accordion-silk waves and breathing counter-spinning BLAZE sunburst medallions
+//  15 WARP     grand log-polar hyperspace portal rushing from an asymmetric figure-8 wandering vanishing point
+// Asymmetric living space: orbiting magnifying & curling optical lenses, diagonal sweeping S-currents, continent-scale
+// world swells, wide 3-ink harmonic ocean currents, and floating asymmetric crystalline portals.
+// uP1 = (code A, code B, front progress or -1, front angle); code = motif + 16 x variant + 256 x palette + 4096 x win
+// uP2 = (camera x, camera y, camera roll, view scale)  uP3 = (sub/bass W, mid flow, mid swirl, snare prism bloom)
+// uP4, uP5 = the eight smoothed band levels            uM1 = kick mercury swells (age, amp) x3, hats, highs, impact
+// uM2[0] = (front style, bar sheen pos, sheen angle)   uM2[1] = (portal dial spin, snare sheen pos, organic drift)
+// uM2[2] = (iridescence drift, musical energy, prism sparkle)
+const float oP=.045,oPc=.1111;
+float oF,oG,oX,oC,oS,oS2,oL,oPx,oDt,oSp,oRm,oJ;
+// smooth periodic 8-band sampler (continuous wrap across band 7 <-> band 0 so zero cell or contour seams ever appear)
+float oBand(float i){
+  float m=mod(i,8.);
+  vec4 d0=min(abs(m-vec4(0.,1.,2.,3.)),8.-abs(m-vec4(0.,1.,2.,3.)));
+  vec4 d1=min(abs(m-vec4(4.,5.,6.,7.)),8.-abs(m-vec4(4.,5.,6.,7.)));
+  return dot(max(1.-d0,0.),uP4)+dot(max(1.-d1,0.),uP5);
 }
-// curated 5-stop gradient, ping-ponged so it never wraps through a muddy seam; returns linear colour
-vec3 opkGrad(float t){
-  float x=abs(fract(t*.5)*2.-1.)*4.;
-  vec3 c=oS0+(oS1-oS0)*smoothstep(0.,1.,x)+(oS2-oS1)*smoothstep(1.,2.,x)+(oS3-oS2)*smoothstep(2.,3.,x)+(oS4-oS3)*smoothstep(3.,4.,x);
-  return c*c;
+float oAtan(vec2 v){return atan(v.y,abs(v.x)+abs(v.y)<1e-5?1e-5:v.x);}
+// twelve curated 3-ink neon jewel sets (sRGB -> linear), picked with a one-hot sum (no branch chain), each balancing
+// warm fire/gold/coral against electric cyan/turquoise and ultraviolet/magenta: 0 laser, 1 ultra, 2 ember, 3 miami,
+// 4 toxic, 5 inferno, 6 plasma, 7 rave, 8 coral, 9 tango, 10 ruby-aqua, 11 ice-fire. Zero plain blue, yellow, or green.
+mat3 oPal(float P){
+  vec4 a=max(1.-abs(P-vec4(0.,1.,2.,3.)),0.),b=max(1.-abs(P-vec4(4.,5.,6.,7.)),0.),e=max(1.-abs(P-vec4(8.,9.,10.,11.)),0.);
+  vec3 c0=a.x*vec3(1.,0.,.22)+a.y*vec3(.64,.08,1.)+a.z*vec3(1.,.56,.04)+a.w*vec3(1.,.08,.62)
+         +b.x*vec3(0.,.98,.92)+b.y*vec3(1.,.56,.04)+b.z*vec3(.66,.04,1.)+b.w*vec3(1.,.04,.56)
+         +e.x*vec3(1.,.46,.28)+e.y*vec3(1.,.56,.05)+e.z*vec3(1.,.02,.14)+e.w*vec3(0.,.94,1.);
+  vec3 c1=a.x*vec3(1.,.56,.02)+a.y*vec3(1.,0.,.65)+a.z*vec3(.62,.04,1.)+a.w*vec3(0.,.95,1.)
+         +b.x*vec3(.68,.04,1.)+b.y*vec3(1.,.04,.26)+b.z*vec3(0.,.92,1.)+b.w*vec3(0.,.94,.96)
+         +e.x*vec3(0.,.94,1.)+e.y*vec3(1.,.06,.74)+e.z*vec3(0.,.92,.88)+e.w*vec3(1.,.46,.04);
+  vec3 c2=a.x*vec3(0.,.92,1.)+a.y*vec3(0.,.96,.92)+a.z*vec3(0.,.90,.86)+a.w*vec3(1.,.56,.04)
+         +b.x*vec3(1.,.12,.32)+b.y*vec3(.18,.88,1.)+b.z*vec3(1.,.16,.68)+b.w*vec3(1.,.56,.04)
+         +e.x*vec3(.68,.08,1.)+e.y*vec3(0.,.92,.96)+e.z*vec3(1.,.56,.04)+e.w*vec3(.74,.06,1.);
+  return mat3(pow(max(c0,0.),vec3(2.2)),pow(max(c1,0.),vec3(2.2)),pow(max(c2,0.),vec3(2.2)));
 }
-// v20b: hue direction of a colour (unit vector across the grey axis), and the palette stop farthest in hue from a given ink
-vec3 opkCh(vec3 c){c-=dot(c,vec3(.33333));return c/max(length(c),1e-3);}
-vec3 opkFar(vec3 n){
-  vec3 a=oS0*oS0,b=oS1*oS1,c=oS2*oS2,d=oS3*oS3,e=oS4*oS4;
-  vec4 w=vec4(dot(n,opkCh(a)),dot(n,opkCh(b)),dot(n,opkCh(c)),dot(n,opkCh(d)));float w4=dot(n,opkCh(e));
-  // weight by hue distance (steep, so the result is one stop, not a mix) and by the stop's own chroma (never a pale stop)
-  w=max(.5-.5*w,0.);w4=max(.5-.5*w4,0.);w*=w;w*=w;w*=w;w4*=w4;w4*=w4;w4*=w4;
-  w*=vec4(a.r+a.g+a.b-3.*min(a.r,min(a.g,a.b)),b.r+b.g+b.b-3.*min(b.r,min(b.g,b.b)),c.r+c.g+c.b-3.*min(c.r,min(c.g,c.b)),d.r+d.g+d.b-3.*min(d.r,min(d.g,d.b)));
-  w4*=e.r+e.g+e.b-3.*min(e.r,min(e.g,e.b));
-  return (a*w.x+b*w.y+c*w.z+d*w.w+e*w4)/max(w.x+w.y+w.z+w.w+w4,1e-4);
+// vibrancy-preserving neon blend: keeps complementary transitions electric without muddying into grey or green,
+// while letting turquoise, gold, and cyan hold full luminous clarity (zero red-pink takeover)
+vec3 oMix(vec3 a,vec3 b,float t){
+  vec3 m=mix(a,b,t);
+  float mn=min(m.r,min(m.g,m.b)),opp=clamp(mn*2.6,0.,1.);
+  vec3 br=vec3(max(a.r,b.r),min(a.g,b.g)*.55,max(a.b,b.b));
+  vec3 c=mix(m,br,.56*opp*4.*t*(1.-t));
+  float mx=max(max(c.r,c.g),max(c.b,1e-4));
+  float tg=mix(max(max(a.r,a.g),a.b),max(max(b.r,b.g),b.b),t);
+  return c*mix(1.,tg/mx,.68);
 }
-// box-filtered pulse train: period 1, "on" for fract(x)<d; returns the on-fraction of a pixel of width w
-float opkIP(float x,float d){return floor(x)*d+min(fract(x),d);}
-float opkPulse(float x,float d,float w){
-  w=max(w,1e-4);float a=(opkIP(x+.5*w,d)-opkIP(x-.5*w,d))/w;
-  return mix(a,d,smoothstep(.5,1.,w));
+// crisp 3-ink harmonic cycle with jewel plateaus so all three neon inks command equal vivid territory across the frame
+// (25 Nov, Claude: one blend per call instead of three, picked by a one-hot mask; shorter blends so each ink holds a
+// wide flat plateau and the frame reads as separate colour families instead of one smeared wash)
+vec3 oGrad(mat3 P,float g){
+  float f=fract(g)*3.;
+  vec3 e=max(1.-abs(floor(f)-vec3(0.,1.,2.)),0.);
+  return oMix(e.x*P[0]+e.y*P[1]+e.z*P[2],e.x*P[1]+e.y*P[2]+e.z*P[0],smoothstep(.34,.66,fract(f)));
 }
-// a pulse train that does not melt into a blur: where its period drops below ~3 px, pairs of stripes merge into one
-// (an octave coarser). on=0 keeps the plain train.
-float opkPL(float x,float d,float w,float on){
-  return mix(opkPulse(x,d,w),opkPulse(x*.5,d,w*.5),smoothstep(.28,.5,w)*on);
+// box-filtered pulse train (period 1, on for fract(x)<d) against a pixel of width w
+float oIP(float x,float d){return floor(x)*d+min(fract(x),d);}
+float oPulse(float x,float d,float w){w=max(w,1e-4);return mix((oIP(x+.5*w,d)-oIP(x-.5*w,d))/w,d,smoothstep(.5,1.,w));}
+// stripes that never melt into grey: where a stripe falls under ~5 px, pairs merge into one (an octave coarser)
+float oStripe(float x,float d,float w){
+  float L=clamp(log2(max(w,1e-5)/.2),0.,3.),L0=floor(L),s=exp2(-L0),t=smoothstep(.55,1.,L-L0);
+  return mix(oPulse(x*s,d,w*s),oPulse(x*s*.5,d,w*s*.5),t);
 }
-float opkBar(float x,float hw,float w){w=max(w,1e-4);return clamp((hw-abs(x))/w+.5,0.,1.)*min(1.,2.*hw/w);}
-// v20 INK. Black paper, flat inks. Hairlines cross a gap level by level as the lens or the zoom magnifies it (a centre line,
-// then quarters, then eighths), so there is line work at every scale; u runs 0..1 across the gap, gpx is the gap in screen
-// pixels. Thresholds relax with the detail tier (oHK), and the lines are never thinner than half a screen pixel.
-float oHr,oCt,oIv,oSw;
-float opkHair(float u,float gpx){
-  float wu=1./max(gpx,1e-3),wr=wu/oSS,hw=max(.5*wu,.016)*(1.+1.2*oHat+.5*oB2.w);
-  float a=smoothstep(7.*oHK,11.*oHK,gpx)*opkBar(u-.5,hw,wr);
-  float b=smoothstep(20.*oHK,30.*oHK,gpx)*opkBar(abs(u-.5)-.25,hw*.8,wr);
-  float c=smoothstep(52.*oHK,76.*oHK,gpx)*opkBar(abs(abs(u-.5)-.25)-.125,hw*.64,wr);
-  return max(a,max(b,c))*step(0.,u)*step(u,1.);
+float oBar(float x,float hw,float w){w=max(w,1e-4);return clamp((hw-abs(x))/w+.5,0.,1.)*min(1.,2.*hw/w);}
+// sculpted optical detail by footprint for one field:
+// x = multi-scale glowing hairlines in dark velvet gaps (1, 3, 7 per valley as gaps widen)
+// y = 3D cylindrical neon tube shading (+ fine glowing refractive flutes when zoomed in)
+// z = incandescent plasma hot core along ribbon spine (or gem center when dt=1)
+// w = luminous silhouette rim (catches sweeping bar sheen, snare prism waves, hi-hat glints and kick swells)
+float oBl;
+vec4 oDet(float x,float d,float w,float hk,float dt){
+  float f=fract(x),in_=step(f,d),u=mix((f-d)/max(1.-d,1e-3),f/max(d,1e-3),in_);
+  float span=mix(1.-d,d,in_)/max(w,1e-4),pw=1./max(span,1e-3),hw=max(.5*pw,.016)*(1.+1.7*hk);
+  float h=smoothstep(3.6,7.5,span)*oBar(u-.5,hw,pw);
+  h=max(h,smoothstep(18.,28.,span)*oBar(abs(u-.5)-.25,hw*.78,pw));
+  h=max(h,smoothstep(46.,70.,span)*oBar(abs(abs(u-.5)-.25)-.125,hw*.62,pw));
+  float rc=mix(abs(2.*u-1.),u,dt);
+  float roundP=sqrt(max(1.-rc*rc,0.));
+  float flute=smoothstep(14.,28.,span)*oBar(abs(rc)-.58,hw*1.1,pw)*.20
+             +smoothstep(38.,62.,span)*oBar(abs(rc)-.34,hw*.85,pw)*.13;
+  // (25 Nov, Claude) engraved double contours cut in black inside wide inks (the 22 Nov line work, back under the tube
+  // shading): close up every ribbon is drawn, not airbrushed
+  float eg=smoothstep(12.,22.,span)*oBar(abs(u-.5)-.37,hw*.85,pw);
+  eg=max(eg,smoothstep(34.,52.,span)*oBar(abs(u-.5)-.29,hw*.65,pw))*(1.-dt);
+  float cyl=mix(1.,.52+.58*roundP+flute,smoothstep(2.4,7.5,span))*(1.-.86*eg*in_);
+  float cu=max(1.-rc,0.),core=smoothstep(3.8,10.,span)*pow(cu,2.4);
+  float ed=mix(min(u,1.-u),1.-u,dt);
+  float rim=smoothstep(2.2,.35,ed*span);
+  // tight saturated velvet neon light-bleed hugging ribbon and gem edges inside the dark obsidian valleys (25 Nov,
+  // Claude: narrower, and worked out here from the same numbers instead of a second function)
+  oBl=(1.-in_)*exp(-mix(min(u,1.-u),u,dt)*10.)*smoothstep(3.2,10.,span);
+  return vec4(h*(1.-in_),cyl,core*in_,rim*in_);
 }
-// a pulse train drawn in ink: returns the coverage, and leaves hairlines in its black gaps (oHr) and thin black cuts in its
-// inked stripes (oCt); oIv swaps them where figure and ground are exchanged
-float opkInkP(float x,float d,float w,float on){
-  d=clamp(d+.08*oKE+.05*oB1.y-.05,.08,.66);
-  float f=fract(x),ws=max(w*oSS,1e-4),g=1.-d,k=1.-smoothstep(.2,.4,w)*on;
-  float inS=step(f,d),h=opkHair(mix((f-d)/g,f/d,inS),mix(g,d,inS)/ws)*k,sw=abs(inS-oIv);
-  oHr=max(oHr,h*(1.-sw));oCt=max(oCt,h*sw);
-  return opkPL(x,d,w,on);
+// dual-harmonic silky longitudinal satin-silk veins gliding along curved 3D ribbons (awakened richly by highs)
+// (25 Nov, Claude: the veins were soft sine bands that smeared the inks at close range; now they are crisp, box-filtered
+// satin threads of the same rhythm: a main thread and a finer one at twice the rate; the highs widen both)
+float oVein(float y,float w,float drift,float hi){
+  float x1=y-drift/TAU,p1=max(w,1e-5),x2=y*2.+drift*.65/TAU,p2=2.*max(w,1e-5);
+  float hw=.042*(1.+1.1*hi);
+  float t1=oBar(fract(x1)-.5,max(hw,.6*p1),p1);
+  float t2=oBar(fract(x2)-.5,max(.55*hw,.6*p2),p2);
+  // threads only once a crossing period is ~14 px or more: close-range detail, not a plaid at home framing
+  return smoothstep(.07,.035,p1)*(.46*t1+.24*smoothstep(.06,.03,p2)*t2)*(1.+.6*hi);
 }
-float opkSeg(vec2 p,vec2 b){float h=clamp(dot(p,b)/dot(b,b),0.,1.);return length(p-b*h);}
-// band i (0 sub .. 7 air): the engine's band envelope (one-hot pick, no branches)
-float opkBand(float i){return dot(max(1.-abs(i-vec4(0.,1.,2.,3.)),0.),oB1)+dot(max(1.-abs(i-vec4(4.,5.,6.,7.)),0.),oB2);}
-// globals shared by the stages: screen pixel in plane units, the flat (pre-lens) plane point, the kick envelope,
-// the lens-storm event, and the band rim lights (x: strength, y: strength x gradient position)
-// a lens: radial remap of the plane (k>0 bulge/sphere, k<0 dimple); accumulates height and its gradient (hg.xyz)
-// and the shadow a bulge casts down-right, away from the key light (hg.w: crisp core, soft penumbra). lt lights a
-// 1.5 px ring on the lens rim in gradient colour tb (each band its own colour)
-void opkLens(inout vec2 q,inout vec4 hg,vec2 c,float R,float k,float m,float lt,float tb){
-  R=max(R,1e-3);
-  vec2 d=q-c;float r2=dot(d,d),R2=R*R;
-  float sx=length(d-R*vec2(.13,-.17))/(R*1.04);
-  hg.w=max(hg.w,(.7-.7*smoothstep(.9,1.01,sx)+.3-.3*smoothstep(.55,1.15,sx))*smoothstep(R2*.98,R2*1.05,r2)*clamp(k*1.5,0.,1.));
-  float rd=(r2-R2)/(2.*R*oPx),rl=exp(-rd*rd*.45)*lt*min(abs(k)*4.,1.);
-  oRim+=vec2(rl,rl*tb);
-  // branch-free: outside the lens u=0, so nothing moves
-  float u=max(1.-r2/R2,0.),sm=step(1.5,m),um=mix(u,u*u,sm);
-  q=c+d*(1.-k*um);
-  float pp=mix(.75,1.5,sm),uc=max(u,.03),su=sqrt(uc),pu=mix(inversesqrt(su),su,sm)*step(1e-9,u);
-  hg.xyz+=k*vec3(-2.*pp*pu*d/R,R*pu*uc);
-}
-// nearest site of a unit hex lattice
-vec2 opkHex(vec2 a){
-  const vec2 sv=vec2(1.,1.7320508);
-  vec4 hc=floor(vec4(a,a-vec2(.5,1.))/sv.xyxy)+.5;
-  vec2 A=a-hc.xy*sv,B=a-(hc.zw+.5)*sv;
-  return mix((hc.zw+.5)*sv,hc.xy*sv,step(dot(A,A),dot(B,B)));
-}
-// the wall beyond the frame: two hex lattices of lenses (giant swells and smaller bulges/dimples), each lens on its
-// own band; they fade in away from the focal composition, so they only show when the view pulls back.
-// Returns the lens (centre, radius, strength) for lattice j at plane point q; m: profile for this lens.
-// bi returns the lens's band (0..7); the radius carries its rim light (the band's level, peaky) packed like the
-// composition lenses' (radius + 2 x light in 1/100)
-vec4 opkSite(vec2 q,float fj,inout float m,out float bi){
-  float Ls=mix(5.2,2.1,fj)*(1.-.55*oEv);
-  vec2 dr=vec2(.023,.011)*uMT*(1.-.6*(1.-fj));
-  vec2 s=opkHex(q/Ls+dr),c=(s-dr)*Ls;
-  float hs=h21(s*vec2(1.37,2.11)+fj*7.1+uSeed.x*13.);
-  // the lens storm event pulls the wall right up to the focal composition
-  float fade=smoothstep(mix(2.6,1.6,fj)*(1.-.8*oEv),mix(3.8,2.3,fj)*(1.-.75*oEv),length(c-uP2.xy*.6));
-  bi=floor(fract(hs*7.13)*8.);
-  float lv=opkBand(bi);
-  float sg=mix(1.,-.55,step(fract(hs*3.71),.36));
-  m=1.+max(step(2.5,m),step(fract(hs*9.1),.3));
-  return vec4(c,Ls*(.26+.09*fract(hs*5.3))+2.*floor(10.+120.*lv*lv*lv),sg*(.22+.42*lv+.08*sin(uMT*.5+hs*40.))*oFS*fade*mix(.8,1.,fj));
-}
-float opkShim(vec2 id){float s=max(1.-abs(fract(uTime*.37+h21(id+uSeed.xy)*9.)-.5)*3.6,0.);return s*s*oHat*1.15;}
-float opkAsp(){return uRes.x/uRes.y;}
-// pulled far back, cells grow (zoom^.5) so they stay readable while the view still opens up ~7x wider; pushed in
-// (v13), the pattern gets denser (zoom^.7) so the lenses grow but the cells only grow ~1.3x at 2.5: finer detail,
-// never a few big flat cells
-float opkZD(){return uZoom<1.?sqrt(max(uZoom,.1)):pow(min(uZoom,3.),.7);}
-// Families return a colour as weights over three gradient colours and white: (C(t), C(t+o1), C(t+o2), white).
-// They set the gradient position oT and offsets oO1/oO2; the gradient itself is evaluated once, after the switch.
-float oT,oO1,oO2,oSp,oGlow;
-// Shared cell pipeline for VEGA, STRIPES, TUNNEL and BLAZE. Each family only builds pattern coordinates U (in cells)
-// with a per-axis pixel footprint W; this draws the field (md.x: 0 checker, 1 lattice of grid lines, 2 stripes of
-// duty md.y, 3 rings), raised-tile bevels, and one inner decoration per cell: a lit ball, diamond, square, ring, or a
-// Hommage stack of nested squares/discs (a stepped pyramid seen from above), or a peripheral-drift tile;
-// stripes get a hairline down every dark stripe instead. xo >= 0 is a second grating XORed in (moire).
-// md.z: figure gain, md.w: overall gain (depth fog). R maps plane directions into the cell frame.
-vec4 opkCells(vec2 U,vec2 W,vec2 tk,float tb,vec4 md,float shape,float duo,float iv,vec3 hg,mat2 R){
-  float lat=step(.5,md.x)*step(md.x,1.5),str=step(1.5,md.x)*step(md.x,2.5),rng=step(2.5,md.x);
-  float w=max(W.x,W.y);
-  vec2 id=floor(U),f=fract(U)-.5;
-  float kx=mix(.5,1.,max(lat,str)),dx=mix(mix(.5,.14,lat),md.y,str);
-  float ax=str>.5?opkInkP(U.x,dx,W.x,1.):opkPL(U.x*kx+lat*.07,dx,W.x*kx,0.),ay=mix(opkPulse(U.y*kx+lat*.07,dx,W.y*kx),1.,rng);
-  float chk=mix(mix(.5+.5*(2.*ax-1.)*(2.*ay-1.),ax+ay-ax*ay,lat),ax,str);
-  // tunnels and blazes stream their tiniest cells toward the vanishing point: fade their contrast there so the
-  // moving sub-4 px checks never shimmer
-  chk=mix(chk,.5,oAx*smoothstep(.16,.42,w));
-  float par=mod(id.x+id.y*(1.-rng),2.);
-  float fF=mix(abs(1.-par-iv),iv,lat);          // 1 on figure cells
-  oT=dot(id,tk)+tb+uP5.y+hg.z*3.;oO1=.4+.15*duo;oO2=.27;
-  float tw=opkShim(id);
-  vec4 FIG=vec4(md.z*(1.+1.3*tw+.3*oKE+.25*oB1.y),0.,0.,0.),GND=vec4(0.,.07*duo,0.,0.),AC=vec4(0.,0.,1.28,0.)*(1.+.9*oHat)+vec4(0.,0.,0.,.25*oHat);   // hats light every cell's accent decoration
-  vec4 col=mix(GND,FIG,abs(chk-iv));
-  vec2 Lc=R*vec2(-.55,.6);
-  // raised tiles: a bevel catches the key light on one side and falls into shade on the other
-  float e=.5-max(abs(f.x),abs(f.y));
-  float lod=smoothstep(.42,.18,w);
-  col*=1.+smoothstep(.075+.6*w,.075-.6*w,e)*lod*2.*(1.-lat)*(1.-str)*.6*dot(f,Lc)*(2.*fF-1.);
-  // v20: an inset frame line in every cell (accent hairline in the black cells, a black cut in the inked ones)
-  {float fr=opkBar(e-.075,max(.011,.5*w*oSS),w)*smoothstep(.1,.05,w*oSS)*(1.-str)*(1.-rng);oHr=max(oHr,fr*(1.-fF));oCt=max(oCt,fr*fF);}
-  if(str>.5){
-  }else if(lod>0.){
-    float rad=clamp(.2+.75*hg.z+.08*(oSp-.3)+.05*oKE+.1*oSn+.06*lat+.09*oB1.w+.04*oB1.z,.05,.45);
-    float hom=step(3.5,shape);
-    // Hommage level index lv, solved analytically
-    float sz=.1*(.7+.75*rad),sq=step(shape,4.5);
-    float lv=(4.4*sz-mix(length(f)*.94,max(abs(f.x),abs(f.y)),sq))/sz;
-    float lf=length(f);
-    float sd=mix(mix(lf-rad,(abs(f.x)+abs(f.y))*.7071-rad*.82,step(.5,shape)),mix(max(abs(f.x),abs(f.y))-rad*.8,abs(lf-rad*.9)-.085,step(2.5,shape)),step(1.5,shape));
-    sd=mix(sd,-lv*sz,hom);
-    // one box-filtered pulse: the Hommage level parity, or concentric echoes inside the shape where the lens
-    // magnifies them above the pixel size (mid-band onsets brighten them)
-    float pv=opkPulse(mix(-sd*11.*oDF+uP5.y*3.,min(lv,3.99)*.5,hom),mix(.42,.5,hom),mix(w*11.*oDF,w*.5/sz,hom));
-    float rings=pv*mix(smoothstep(.04,.022,w)*step(sd,0.)*(1.+.6*oB1.w)*mix(.85,1.,fF),1.,hom);
-    vec4 e3=vec4(0.,0.,0.,.003);
-    vec4 A1=mix(mix(AC*(1.+tw),GND*1.5+e3,fF),mix(GND*1.3+e3,FIG*.95,fF),hom);
-    vec4 B1=mix(mix(GND,AC,fF),mix(AC*.9,GND*1.4+e3,fF),hom);
-    vec4 sc=mix(A1,B1,rings)*mix(1.,(1.+.13*clamp(lv,0.,4.))*(1.+tw),hom);
-    if(shape<.5){
-      // balls: each dot is a little lit sphere (a bump on ground cells, a dent in figure cells)
-      vec2 nb=f/max(rad,.05),hd=nb-Lc*.42;float sg=1.-2.*fF,hl=max(1.-dot(hd,hd),0.);hl*=hl;hl*=hl;hl*=hl;
-      sc=sc*(.3+.91*clamp(dot(nb*sg,Lc)+.62*sqrt(max(1.-dot(nb,nb),0.)),0.,1.))+vec4(0.,0.,0.,hl*(1.-fF)*(.35+.9*oB2.y)*smoothstep(.3,.12,w));
+void oMotif(vec2 q,float code){
+  float m=mod(code,16.),v=mod(floor(code/16.),16.),W=uP3.x,dr=uM2[1].z;
+  float b0=mod(v,2.),b1=mod(floor(v/2.),2.),b2=mod(floor(v/4.),2.),b3=floor(v/8.);
+  // far away (a pixel covers much of a figure) the busiest fields thin cleanly instead of aliasing into static
+  float lod=smoothstep(.007,.022,oPx);
+  oF=0.;oG=0.;oX=0.;oC=0.;oS=1.;oS2=-1.;oL=.3;oDt=0.;oSp=0.;oRm=0.;
+  // oJ: what oF would add with its whole-turn jump line moved elsewhere (see the footprint in realm)
+  oJ=0.;
+  if(m<.5){
+    // 0 CURRENT: silky Riley liquid-neon waves — C1-continuous across every row seam (zero horizontal cut lines!)
+    vec2 r=mix(q,vec2(q.y,-q.x),b0);
+    float crossWave=.11*sin(r.x*.85+dr*.52)+.06*cos(r.x*1.55-dr*.38);
+    r.y+=crossWave*(.5+.6*W);
+    float row=floor(r.y+.5),ry=r.y-row,sg=mod(row,2.)*2.-1.;
+    float L=oBand(r.y*2.4+r.x*.45);
+    float ec=cos(PI*ry),env=ec*ec;
+    // asymmetric swell variant (b2=1) still vanishes C1-smoothly (value & slope 0) at ry = +-0.5
+    float envS=mix(env,env*(.76+.48*sin(PI*ry)),b2);
+    float lam=mix(.62,.43,b1)*(1.+.20*sin(row*1.7+dr*.25));
+    float A=(.085+.12*W*(.35+.9*L))*envS;
+    float ph=TAU*(r.x/lam+.42*sin(r.x*1.1+row*2.3+dr*.3))-sg*uP3.y*1.2566+row*2.1;
+    float wvDisp=sin(ph)+.22*sin(ph*2.+row*1.3+uP3.z*.75);
+    oF=(r.y+A*wvDisp)/(oP*1.25);
+    oG=r.x/oPc+.34*env*sin(ph);
+    float cr=cos(ph);
+    oC=.24*r.y+.18*env*sin(ph*.5+dr*.2)+.08*r.x+.12*envS;
+    oS=.74+.28*cr*envS;
+    oSp=pow(max(cos(ph-.45),0.),3.8)*envS*(.7+.52*L);
+    oRm=.26*envS*(.45+.75*L);oL=L;
+  }
+  if(abs(m-1.)<.5){
+    // 1 VEGA: glossy 3D crystal Vasarely spheres — cell-local terms masked strictly inside sphere (zero tile seams!)
+    float rw=floor(q.y+.5);vec2 qq=q-vec2(.5*mod(rw,2.)*b0,0.);
+    vec2 cid=floor(qq+.5),l=qq-cid;
+    float Lc=oBand(cid.x+3.*cid.y),Lg=oBand(q.x+2.3*q.y),par=mod(cid.x+cid.y,2.);
+    float cellPh=cid.x*1.7+cid.y*2.3;
+    l-=.022*vec2(sin(dr*.58+cellPh),cos(dr*.49-cellPh*.8));
+    float R=.425+.025*sin(dr*.64+cellPh)+.014*min(W,1.3)*Lc;
+    float r2=dot(l,l),u=max(1.-r2/(R*R),0.),zn=sqrt(u);
+    float spM=smoothstep(0.,.18,u);
+    float k=clamp((.38+.50*W)*(.5+.8*Lc),0.,.86)*mix(1.,par*2.-1.,b1);
+    vec2 lw=rot((.28*uP3.z+.18*sin(dr*.45+cellPh))*u*(par*2.-1.))*l*(1.-k*u);
+    vec2 g=q-l+lw;g=mix(g,vec2(g.x+g.y,g.y-g.x)*.7071,b2);
+    // (26 Nov, Claude: the swirl terms from the angle's double and quadruple, built from the unit vector: no atan)
+    vec2 un=lw/max(length(lw),1e-4);float c2a=un.x*un.x-un.y*un.y,s2a=2.*un.x*un.y,c4a=c2a*c2a-s2a*s2a,s4a=2.*s2a*c2a;
+    float P4=uP3.z*1.3+dr*.6,P2=dr*.4;
+    float spFlow=mix(g.y/(oP*1.26)+.38*sin(g.x*TAU*.75-uP3.y*.48+dr*.3),
+                     sqrt(r2)/(oP*1.12)+.22*(s4a*cos(P4)+c4a*sin(P4))+.08*(par*2.-1.)*un.y,
+                     b2*smoothstep(0.,.14,u));
+    oF=spFlow-uP3.y*.58;oG=g.x/(oPc*1.06)+.25*spM*(s2a*cos(P2)+c2a*sin(P2))-uP3.y*.28;
+    vec3 n=vec3(l/max(R,1e-3),zn);
+    vec3 lDir=normalize(vec3(-.5+.14*sin(dr*.35),.62,.6)),hDir=normalize(lDir+vec3(0.,0.,1.));
+    float litM=spM*min(abs(k)*2.1+.44,1.);
+    float lit=pow(max(dot(n,lDir),0.),1.15);
+    oS=mix(.64,.34+.94*lit,litM);
+    oSp=pow(max(dot(n,hDir),0.),15.)*litM*(1.25+.62*Lc);
+    oRm=pow(max(1.-zn,0.),2.3)*smoothstep(0.,.16,u)*(.88+.58*Lc);
+    oC=.46*(1.-zn)*spM+.20*par*spM+.09*(q.x+q.y)+.12*spM*dot(n.xy,vec2(.7,.7))+.06*spM*sin(cellPh+dr*.4);
+    oL=mix(Lg,Lc,spM);
+  }
+  if(abs(m-2.)<.5){
+    // 2 VORTEX: silky counter-turning liquid whirlpools — C1-continuous across every cell border (zero tile borders!)
+    vec2 cid=floor(q),l=q-cid-.5;
+    float cellPh=cid.x*2.1-cid.y*1.7;
+    vec2 sn=sin(PI*q);float sw=sn.x*sn.y,asw=abs(sw),w2=mix(sw*asw,sw*sw,b1);
+    float vMask=smoothstep(0.,.24,asw);
+    vec2 vOff=.055*asw*vec2(sin(dr*.55+cellPh),cos(dr*.47+cellPh*.9));
+    vec2 lc=l-vOff;
+    float Lc=oBand(cid.x+3.*cid.y),Lg=oBand(q.x+2.3*q.y),L=mix(Lg,Lc,vMask);
+    float th=((2.5+2.2*W)*(.52+.8*L)+2.0*uP3.z+.35*sin(dr*.5+cellPh))*w2;
+    vec2 lr=rot(th)*lc+vOff,g=cid+.5+lr;
+    float sq=max(abs(lr.x),abs(lr.y)),cr=length(lc);
+    float sna=lr.y/max(length(lr),1e-4);   // sin of the eye's angle, without an atan
+    // seamless spiral rings: (1.-asw) equals 1.0 continuously on every border while coiling cleanly inside each eye.
+    // (26 Nov, Claude: the coil's angle comes from cos(PI*g), which winds once round every eye, alternating
+    // direction like the gears, and is continuous across the cell borders, so a whole number of arms needs no fade
+    // and leaves no seam on the atan line)
+    vec2 cg=cos(PI*g);
+    float spiralW=(1.-asw)*9.2-oAtan(cg)/TAU*mix(2.,4.,b1)-uP3.y*.72;
+    oJ=-mix(2.,4.,b1)*b0*(1.-b2)*step(cg.y,0.);
+    oF=mix(mix((g.x+g.y)*.7071/oP+.28*sin((g.x-g.y)*4.+dr*.4)-uP3.y*.45,spiralW,b0),sq/oP-uP3.y,b2);
+    oG=(g.x-g.y)*.7071/(oPc*1.18)+.21*vMask*sna;
+    oC=.48*asw+.11*vMask*sna+.10*(q.x+q.y);
+    oS=(.74+.32*cos(th*1.6+oAtan(lc))*vMask)*smoothstep(.008,.06,cr);
+    oSp=pow(max(asw,0.),1.75)*(.55+.45*sin(th*2.-uP3.y))*(.78+.58*L);
+    oRm=exp(-cr*6.8)*vMask*(.80+.58*L)+.24*sw*sw;oL=L;
+  }
+  if(abs(m-3.)<.5){
+    // 3 MOIRE: organic curved liquid interference fringes rolling over breathing 3D velvet hills (100% seamless)
+    vec2 r=mix(q,vec2(q.y,-q.x),b1);
+    float L=oBand(r.x+2.5*r.y);
+    vec2 rCurv=r+vec2(.11*sin(r.y*1.65+dr*.52),.13*cos(r.x*1.45-dr*.44))*(.65+.55*W);
+    vec2 qb=rot(.055+.065*b2+.055*uP3.z+.045*sin(dr*.36))*rCurv;
+    vec2 sn=sin(PI*rCurv+vec2(dr*.32,-dr*.26));
+    float hill=mix(sn.x*sn.y,.5*(cos(TAU*rCurv.x+dr*.4)+cos(TAU*rCurv.y-dr*.35))*.5,b0);
+    float bf=(.14+.22*W)*hill;
+    float dl=(qb.y+bf-rCurv.y)/(oP*2.25)-uP3.y*.16,fz=fract(dl*.5);
+    float zs=smoothstep(.40,.5,fz)-smoothstep(.90,1.,fz);
+    float fold=smoothstep(.04,.35,zs)*(1.-smoothstep(.65,.96,zs));
+    oF=rCurv.y/(oP*1.48)+.55*zs-uP3.y*.54;oG=rCurv.x/oPc+.45*hill;
+    oC=bf*1.5+.36*zs+.10*(rCurv.x-rCurv.y);
+    oS=.76+.32*hill*sign(bf+1e-4)*min(abs(bf)*6.,1.);
+    oSp=(.38*max(hill,0.)+.72*fold)*(.58+.52*L);
+    oRm=.40*fold+.24*max(hill,0.);oL=L;
+  }
+  if(abs(m-4.)<.5){
+    // 4 NEST: breathing 3D neon glass pyramids, diamonds & cones — smooth valley bevels across cell borders
+    vec2 cid=floor(q+.5),l=q-cid;float par=mod(cid.x+cid.y,2.);
+    float n=max(abs(l.x),abs(l.y))*2.,inC=smoothstep(1.,.72,n);
+    float Lc=oBand(cid.x+3.*cid.y),Lg=oBand(q.x+2.3*q.y),L=mix(Lg,Lc,inC);
+    vec2 dv=cid-uP2.xy;float dl=length(dv);
+    float wPh=cid.x*1.15+cid.y*.85;
+    vec2 sway=.095*(.55+.65*W)*vec2(sin(dr*.62+wPh),cos(dr*.51-wPh*.9));
+    vec2 o=dv/max(dl,1e-3)*min(dl*.42,1.)*(.09+.14*W)*(.5+.8*Lc)*mix(1.,-1.,b2)+sway;
+    vec2 d=l-o*(1.-n);
+    float nv=mod(v,3.);
+    vec3 nm=max(1.-abs(nv-vec3(0.,1.,2.)),0.);
+    float ds=nm.x*max(abs(d.x),abs(d.y))+nm.y*(abs(d.x)+abs(d.y))*.7071+nm.z*length(d);
+    float fCurv=.024*(.6+.6*W)*(1.-n)*sin(oAtan(d)*4.+uP3.z*1.2+ds*9.-dr*.7);
+    oF=(ds+fCurv)/oP-uP3.y;oG=(q.x-q.y)/(oPc*.8)+fCurv*4.;
+    vec2 fx=mix(vec2(0.,sign(d.y)),vec2(sign(d.x),0.),step(abs(d.y),abs(d.x)));
+    vec2 nr=nm.x*fx+nm.y*sign(d)*.7071+nm.z*d/max(length(d),1e-3);
+    float lit=dot(nr,vec2(-.58,.81))*inC;
+    float ridge=nm.x*exp(-abs(abs(d.x)-abs(d.y))*20.)+nm.y*exp(-min(abs(d.x),abs(d.y))*20.)+nm.z*exp(-length(d)*8.5);
+    oS=(.72+.38*lit*(.48+.52*min(length(o)*8.,1.)))*(.7+.3*(1.-n*.4));
+    oSp=(.48*max(lit,0.)+.66*exp(-ds*7.2)*inC)*(.62+.52*L);
+    oRm=ridge*(.58+.48*L)*smoothstep(.02,.12,ds)*inC+.38*exp(-ds*9.5);
+    oC=.56*ds+.24*par*inC+.12*inC*dot(nr,vec2(.7,-.7))+.09*(q.x-q.y);oL=L;
+  }
+  if(abs(m-5.)<.5){
+    // 5 TUNNEL: spiraling luminous tubular portals plunging into swaying vanishing points with sculpted bevel seams
+    vec2 cid=floor(q+.5),l=q-cid;float par=mod(cid.x+cid.y,2.);
+    float nv=mod(v,3.),tw=mod(floor(v/3.),2.),ck=mod(floor(v/6.),2.);
+    vec3 nm=max(1.-abs(nv-vec3(0.,1.,2.)),0.);
+    float n0=pow(max(pow(max(abs(l.x),1e-4),3.2)+pow(max(abs(l.y),1e-4),3.2),1e-6),.3125)*2.,dp0=-log(max(n0,1e-3));
+    float inT=smoothstep(.98,.80,n0);
+    float Lc=oBand(cid.x+3.*cid.y),Lg=oBand(q.x+2.3*q.y),L=mix(Lg,Lc,inT);
+    vec2 dv=cid-uP2.xy;float dl=length(dv);
+    float cPh=cid.x*1.5-cid.y*1.3;
+    vec2 sway=.085*vec2(sin(dr*.55+cPh),cos(dr*.46+cPh*.8));
+    vec2 l2=l+(dv/max(dl,1e-3)*min(dl*.38,1.)*(.11+.1*W)+sway)*(1.-min(n0,1.));
+    float twistAmt=(.20+.34*tw)*dp0*(.38+.30*uP3.z+.26*W+.14*sin(dr*.4+cPh))*(par*2.-1.);
+    vec2 lr=rot(twistAmt)*l2;
+    vec2 ld=mix(lr,vec2(lr.x+lr.y,lr.y-lr.x)*.7071,nm.y);
+    vec2 al=abs(ld);float sx=step(al.y,al.x);
+    float n=mix(pow(max(pow(max(al.x,1e-4),2.8)+pow(max(al.y,1e-4),2.8),1e-6),.357)*2.,length(lr)*2.,nm.z);
+    float dp=-log(max(n,1e-3));
+    float tq=mix(ld.x/max(al.y,1e-4),ld.y/max(al.x,1e-4),sx);
+    float rn=mix(4.,6.,b3);
+    // (26 Nov, Claude) the corkscrew runs on a coordinate that goes once round the corridor's walls (8 per turn,
+    // continuous at every corner; the raw wall slope jumped by 2 at two corners and tore the rungs there), with a
+    // whole number of turns, and round corridors wind whole turns of the angle: no seam anywhere
+    float tw8=mix(mix(6.+tq,2.-tq,step(0.,ld.y)),mix(4.-tq,tq,step(0.,ld.x)),sx);
+    float cork=(par*2.-1.)*mix(mix(4.,10.,ck)*.125*tw8,mix(2.,4.,ck)*oAtan(lr)/TAU,nm.z);
+    oF=dp*(3.2+1.25*W*L)+cork-uP3.y*1.55;
+    float jT=step(4.,tw8),jR=step(lr.y,0.);
+    oJ=(par*2.-1.)*mix(-mix(4.,10.,ck)*jT,mix(2.,4.,ck)*jR,nm.z);
+    oG=mix(tw8,oAtan(lr)/TAU*8.,nm.z)*rn*.5;
+    vec2 fx=mix(vec2(0.,sign(ld.y)),vec2(sign(ld.x),0.),sx);
+    fx=mix(fx,vec2(fx.x-fx.y,fx.x+fx.y)*.7071,nm.y);
+    fx=mix(fx,lr/max(length(lr),1e-4),nm.z);
+    float wl=.72+.34*dot(fx,vec2(-.58,.81));
+    float vpGlow=exp(-n*4.8)*(.78+.56*L);
+    float seam=(1.-nm.z)*exp(-abs(al.x-al.y)*18.)*smoothstep(.96,.76,n0);
+    oS=wl*(.34+.66*smoothstep(0.,.58,n))*smoothstep(.98,.92,n0);
+    oSp=(pow(max(dot(fx,vec2(-.58,.81)),0.),2.)*smoothstep(.1,.7,n)*(.58+.46*L)+vpGlow*.38)*inT;
+    oRm=(vpGlow*.86+seam*.54)*inT;
+    oC=dp*.28+.08*(q.x+q.y)+.12*inT*dot(fx,vec2(.8,.6))-uP3.y*.06;oL=L;
+  }
+  if(abs(m-6.)<.5){
+    // 6 QUASI: iridescent liquid-crystal rosettes and quasi-crystal stars from three to six rotating plane waves
+    float nd=3.+mod(v,4.),k=TAU/mix(1.15,.85,b2),f=0.,f2=0.;
+    float rotDrift=.09*uP3.z+.06*sin(dr*.28);
+    // (25 Nov, Claude: no break in the loop, the unused waves are weighted out; same picture, lighter on Direct3D)
+    for(int j=0;j<6;j++){
+      float aj=float(j)*PI/nd+.3+rotDrift,sj=mod(float(j),2.)*2.-1.,on=step(float(j)+.5,nd);
+      float pj=dot(q,vec2(cos(aj),sin(aj)));
+      f+=on*cos(k*pj+sj*(uP3.y*.65+W*1.15));
+      f2+=on*cos(k*1.12*pj-sj*uP3.y*.45+1.7+dr*.3);
     }
-    col=mix(col,sc,smoothstep(.75*w,-.75*w,sd)*lod*step(shape,6.5));
-    // peripheral drift (Kitaoka): every tile carries the luminance run black, dark, white, light along its row or
-    // ring, alternate rows reversed, so the field seems to creep and turn by itself. A snare (figure/ground)
-    // reverses it, the kick flashes its contrast (flicker is what drives the illusion)
-    float rc=mix(f.x,f.y,oAx)*(1.-2.*mod(mix(id.y,id.x,oAx)+iv,2.));
-    float x4=(rc+.5)*4.,aw=4.*mix(W.x,W.y,oAx)+.03;
-    float s1=clamp((x4-1.)/aw+.5,0.,1.),s2=clamp((x4-2.)/aw+.5,0.,1.),s3=clamp((x4-3.)/aw+.5,0.,1.);
-    float fl=1.+.4*oKE;
-    vec4 dc=vec4(1.3*s3*fl*(1.+tw),.3*(s2-s3),.6*(s1-s2),.003+(.6*fl+.5*tw)*(s2-s3));
-    col=mix(col,mix(GND*.4,dc,smoothstep(.035-w,.035+w,e))*(1.+.4*fF),step(5.5,shape)*step(shape,6.5));
+    float fn=f/nd,fn2=f2/nd;
+    oL=oBand(f*1.4+6.);
+    oF=f*1.72*(1.-.45*lod);oG=f2*1.72*(1.-.45*lod);
+    oC=fn*.48+fn2*.26+.08*nd;
+    oS=.74+.34*clamp(fn*1.35,-1.,1.);
+    oSp=pow(max(abs(fn),0.),2.1)*(1.05+.55*oL);
+    oRm=pow(max(fn,0.),2.5)*.76+.24*fn2*fn2;
   }
-  return col*md.w;
-}
-// ---- family 2: CUBE. rhombille tiling read as cubes: engraved contours, Vasarely Tridim striped faces, an
-// impossible cube with a reversed corner nested inside each one, or a Schroeder-stair field (every other pair of
-// rows lit from the other side, so the cubes read as stairs going up and down at once). Snares flip them (Necker).
-vec4 opkCube(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float cv=mod(bits,8.);
-  float zd=opkZD(),dens=uP3.x*mix(.95,.68,step(1.5,cv))*zd*sqrt(min(zd,1.));
-  vec2 v=(q-uP2.xy)*dens+vec2(uP3.z,uP3.z*.577);
-  float w=pw*dens;
-  const vec2 sv=vec2(1.,1.7320508);
-  vec4 hc=floor(vec4(v,v-vec2(.5,1.))/sv.xyxy)+.5;
-  vec2 a=v-hc.xy*sv,b=v-(hc.zw+.5)*sv;
-  bool ab=dot(a,a)<dot(b,b);
-  vec2 h=ab?a:b,id=ab?hc.xy:hc.zw+.5;
-  // nested corner: inside the inner hexagon the shading permutes, so a reversed cube sits in the corner of each one
-  float inr=step(1.5,cv)*step(cv,2.5)*step(max(abs(h.x),dot(abs(h),vec2(.5,.8660254))),.25);
-  h*=1.+inr;
-  float hexD=max(abs(h.x),dot(abs(h),vec2(.5,.8660254)))-.5;
-  float e=min(min(opkSeg(h,vec2(.5,.288675)),opkSeg(h,vec2(-.5,.288675))),min(opkSeg(h,vec2(0.,-.57735)),-hexD))/(1.+inr);
-  float dT=h.y,dL=dot(h,vec2(-.866,-.5)),dR=dot(h,vec2(.866,-.5));
-  float face=dT>max(dL,dR)?0.:(dL>dR?1.:2.);
-  // v20b snare: the Necker flip. The snare's ring out of the focal sphere flips whole cubes as it passes (the three inks move
-  // one face on), cube by cube, so the wall reverses in a crisp travelling band; the generic ink exchange is switched off here
-  float flp=step(abs(length(id*sv-vec2(uP3.z,uP3.z*.577))/dens-floor(uP4.y)/100.),.4)*step(.1,fract(uP4.y));oSw=0.;
-  float fs=mod(face+inr+2.*iv+flp,3.);fs=mix(fs,2.-fs,step(2.5,cv)*mod(floor(id.y),2.));
-  oT=dot(id,vec2(.075,.05))+uP5.y+hg.z*3.;oO1=.4;oO2=.8;oEU=v;oEW=w;
-  float tw=opkShim(id);
-  // v20: three line treatments instead of three flat tones. The lit face is solid ink cut by thin black lines, the middle
-  // face a grating of the second ink (its duty plays the spectrum), the dark face black paper with hairlines of the third.
-  // Far away the three duties average into the classic three-tone cube; close up every face is line work.
-  float isT=step(.5,cv),gl=1.+1.2*tw+.55*oKE+.45*oB1.y+.45*oB1.z*step(fs,.5);
-  float X=mix(e/(.055/oDF)-uP5.y*2.,(face<.5?-h.x+1.732*h.y:2.*h.x*(face<1.5?-1.:1.))*6.*oDF+.25,isT),wX=mix(w*oDF/.055,w*12.*oDF,isT);
-  float dty=fs<.5?.8:(fs<1.5?clamp(.28+.22*oSp+.2*oKE+.08*oB1.y,.2,.62):.13+.17*oKE+.1*oHat+.05*oB2.w+.3*fract(uP4.y));
-  oIv=0.;float pv=opkInkP(X,dty,wX,0.);
-  vec4 fc=(fs<.5?vec4(1.12,0.,0.,0.)*gl:(fs<1.5?vec4(0.,1.05,0.,0.)*(1.+.5*oB1.w+.3*oB1.z):vec4(0.,0.,.9+1.6*oHat+.5*oB2.z,0.)))*pv;
-  fc+=vec4(0.,0.,(1.-pv)*step(fs,.5)*(1.6*oHat+.5*oB2.w),0.);
-  // v20b kick: the wireframe fires. Every cube edge (the black seam between faces) carries a line of the first ink for the
-  // length of the kick, thickest on the hit
-  return fc*smoothstep(.022-w,.022+w,e)+vec4(1.5*oKE*opkBar(e,.004+.012*oKE,w),0.,0.,.25*oKE*opkBar(e,.003,w));
-}
-// ---- family 5 QUASI: N line families at equal angles, XORed. The parity map is an endless non-repeating mosaic of
-// little polygons (or, as ring gratings around N moving sources, interference fringes). Every line family is one band
-// of the spectrum: when that band sings, its whole family of lines slides, so each instrument reshuffles the tiling its own way.
-vec4 opkQuasi(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,8.),N=mix(5.,7.,mod(sub,2.)),rg=step(3.5,sub),hr=mod(floor(sub*.5),2.);
-  vec2 v=q-uP2.xy;float dens=uP3.x*(.8+.3*rg)*opkZD()*mix(.5,1.,smoothstep(.2,.7,uZoom)),wp=pw*dens,xr=0.,lv=0.,ed=1.;
-  for(int i=oZi;i<7;i++){
-    if(float(i-oZi)>=N)break;
-    float fi=float(i-oZi),a=fi*PI/N+uP3.y*.5,b=opkBand(mod(fi*8./N,8.));
-    vec2 dir=vec2(cos(a),sin(a));
-    float s=rg>.5?length(v-dir*vec2(1.3,.8)*(1.+.14*sin(uMT*.05+fi*2.)))*dens:dot(v,dir)*dens*(1.+.07*fi);
-    s+=(mod(fi,2.)*2.-1.)*uP3.z*.33+1.5*b+.3*oKE;
-    float p=opkPulse(s,.5,wp);
-    xr=xr+p-2.*xr*p;lv+=p;
-    ed=min(ed,abs(fract(s+.5)-.5));
+  if(abs(m-7.)<.5){
+    // 7 HYPER: C-infinity periodic hyperbolic saddle lattice — mathematically zero tile seams at every scale!
+    float L=oBand(q.x+2.3*q.y);
+    float K=mix(2.6,3.8,b1)*(1.+.26*W*(.5+L))*(1.-.42*lod);
+    vec2 qp=q+.06*vec2(sin(q.y*PI+dr*.52),cos(q.x*PI-dr*.44));
+    float cx=cos(TAU*qp.x),cy=cos(TAU*qp.y),sx=sin(TAU*qp.x),sy=sin(TAU*qp.y);
+    float u=(cx-cy)*K,w=2.*sx*sy*K;
+    float sad=(cx-cy)*.68;
+    // glowing radiant cores smoothly centered at every saddle & dual saddle (pure trig, zero floor!)
+    float coreA=pow(max(.25*(1.+cx)*(1.+cy),0.),4.),coreB=pow(max(.25*(1.-cx)*(1.-cy),0.),4.);
+    float core=coreA+coreB;
+    float asym=exp(-abs(sx*sy)*8.)*(1.-.4*core);
+    float twA=.48*uP3.z+.36*W+.38*sin(qp.x*1.3+qp.y*1.1+dr*.46);
+    float hRot=u*cos(twA)+w*sin(twA);
+    float hFlow=mix(mix(u,abs(w),b0),hRot,mix(.48,1.,1.-b2));
+    oF=hFlow-uP3.y*.60;oG=mix(w,u,b0)*.65-uP3.y*.22;
+    oC=.44*sad+.26*(coreA-coreB)+.11*(qp.x+qp.y);
+    oS=(.72+.36*clamp(sad,-1.,1.))*(.74+.26*(1.-.5*core));
+    oSp=(pow(max(abs(sad),0.),2.)*.62+core*.92)*(.64+.52*L);
+    oRm=core*(.82+.48*L)+asym*.34;oL=L;
   }
-  oT=lv*.135+uP5.y+hg.z*2.+.12*hr;oO1=.42;oO2=.77;
-  oEU=v*dens*1.4;oEW=wp*1.4;
-  float tw=opkShim(floor(oEU));
-  vec4 FIG=vec4(1.2*(1.+.8*oB1.z+1.2*tw),0.,0.,0.),GND=vec4(0.,.015+.1*oSn,0.,0.);
-  vec4 col=mix(GND,FIG,abs(xr-iv));
-  return mix(col,vec4(0.,0.,1.+1.4*oHat+.5*oB2.z,.04+.6*oHat),opkBar(ed,mix(.05,.03,hr),wp)*smoothstep(.55,.2,wp));
-}
-// ---- family 6 QUILT: a quadtree of tiles, big ones on the low end and small ones on the highs. Tiles are Truchet arc
-// bundles, concentric squares, diagonal slats or target rings, inked at every seam.
-vec4 opkQuilt(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,8.),dens=uP3.x*.4*opkZD();
-  vec2 v=rot(uP3.y)*(q-uP2.xy)*dens+vec2(uP3.z*.5,-uP3.z*.31);
-  vec2 id=floor(v),f=v-id;
-  float s=1.,lv=0.,wp=pw*dens,hs,n=2.+mod(sub,2.)+clamp(floor(log2(max(uDetail,1.))),0.,3.);
-  for(int i=oZi;i<6;i++){
-    if(float(i-oZi)>=n)break;
-    hs=h21(id*vec2(1.27,2.13)+s*vec2(7.,3.)+uSeed.xy*11.);
-    if(hs<.3+.12*float(i-oZi)||wp*s*2.>.28)break;
-    id=id*2.+floor(f*2.);f=fract(f*2.);s*=2.;lv+=1.;
+  if(abs(m-8.)<.5){
+    // 8 FRET: sculpted Art-Nouveau curved neon labyrinth coils — boundary-safe flexing medallions (zero tile seams!)
+    vec2 cid=floor(q+.5),l=q-cid;float par=mod(cid.x+cid.y,2.);
+    float boxN=max(abs(l.x),abs(l.y))*2.,inF=smoothstep(.98,.72,boxN);
+    float Lc=oBand(cid.x+3.*cid.y),Lg=oBand(q.x+2.3*q.y),L=mix(Lg,Lc,inF);
+    float chir=mix(1.,par*2.-1.,b0),arms=1.+b1,cPh=cid.x*1.4-cid.y*1.9,rC=length(l);
+    // rotational flex vanishes smoothly at cell edge (boxN -> 1) so borders never tear
+    float flexA=(.28*sin(dr*.50+cPh)+.36*uP3.z+.22*W*Lc)*smoothstep(1.,.22,boxN)*chir;
+    vec2 lf=rot(flexA)*l;
+    vec2 af=abs(lf);
+    float squircle=pow(max(pow(max(af.x,1e-4),2.5)+pow(max(af.y,1e-4),2.5),1e-6),.4)*2.;
+    float n=mix(squircle,(af.x+af.y)*1.36,b2);
+    float t=fract((oAtan(lf)-mix(2.3562,3.1416,b2))/TAU);
+    float wv=smoothstep(.94,.70,n);
+    oF=n*mix(8.5,11.5,b3)+chir*arms*wv*t-uP3.y*.64;oG=(q.x+q.y)/oPc+t*14.*wv;
+    vec2 fx=mix(vec2(0.,sign(lf.y)),vec2(sign(lf.x),0.),step(af.y,af.x));
+    float lit=dot(fx,vec2(-.58,.81))*inF;
+    float corner=mix(exp(-abs(af.x-af.y)*18.),exp(-min(af.x,af.y)*18.),b2)*inF;
+    oS=(.72+.32*lit*(.55+.55*W))*(.68+.32*(1.-n*.38))*smoothstep(1.,.88,boxN);
+    oSp=(.48*max(lit,0.)+.68*exp(-rC*9.0))*inF*(.62+.48*L);
+    oRm=corner*.44+exp(-rC*9.5)*(.76+.50*L);
+    oC=.48*n+.24*par*inF+.20*t*wv+.09*(q.x-q.y);oL=L;
   }
-  hs=h21(id*vec2(2.31,1.73)+s*vec2(3.,7.)+uSeed.zw*9.);
-  float w=wp*s,mo=floor(fract(hs*7.13)*(sub>3.5?2.:4.)),band=lv<.5?oB1.y:(lv<1.5?oB1.w:oB2.y),x,fg=mod(lv,2.);
-  vec2 g=f;if(hs>.5)g.x=1.-g.x;
-  vec2 c=f-.5;
-  float e=.5-max(abs(c.x),abs(c.y));
-  if(mo<.5){x=min(length(g),length(1.-g))*6.;}
-  else if(mo<1.5){x=e*12.;}
-  else if(mo<2.5){x=(g.x+g.y)*5.;w*=1.41;}
-  else{x=length(c)*12.;}
-  float wx=w*mix(6.,mix(12.,mix(5.,12.,step(2.5,mo)),step(1.5,mo)),step(.5,mo));
-  x*=oDF;wx*=oDF;
-  float duty=.5+.22*band+.1*oKE;
-  oIv=mod(iv+fg,2.);float p=opkInkP(x-uP5.y*2.-1.5*band,clamp(duty,.15,.8),wx,1.);
-  oT=hs*.62+lv*.2+hg.z*2.+uP5.y;oO1=.46;oO2=.74;
-  oEU=c*4.;oEW=w*4.;
-  float tw=opkShim(id);
-  vec4 FIG=vec4(1.2*(1.+1.2*band+1.2*tw),0.,0.,0.),GND=vec4(0.,.03*fg,0.,0.);
-  vec4 col=mix(GND,FIG,abs(p-mod(iv+fg,2.)));
-  return mix(col,vec4(0.,0.,.9+1.5*oHat,0.)*.9+vec4(0.,0.,0.,.03),opkBar(e,.022+.008*(1.+lv),w)*smoothstep(.6,.25,w));
-}
-// ---- family 7 LOOM: a real over-under weave of round ribbons, plain, twill, basket and broken twill. Every warp and weft is
-// one band of the spectrum, so columns and rows of the cloth each swell and glow on their own band; threads engraved along each.
-vec4 opkLoom(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.),dens=uP3.x*1.05*opkZD(),wp=pw*dens;
-  vec2 v=rot(uP3.y*.5)*(q-uP2.xy)*dens+uP3.zz*.4;
-  vec2 id=floor(v),f=v-id-.5;
-  float ov=sub<.5?mod(id.x+id.y,2.):(sub<1.5?step(mod(id.x+id.y,4.),1.):(sub<2.5?mod(floor(id.x*.5)+floor(id.y*.5),2.):step(mod(id.x+2.*id.y,5.),1.)));
-  float bx=opkBand(mod(id.x,8.)),by=opkBand(mod(id.y,8.)),wx=.23+.11*bx,wy=.23+.11*by;
-  float cx=opkBar(f.x,wx,wp),cy=opkBar(f.y,wy,wp);
-  float wa=cx*(ov+(1.-ov)*(1.-cy)),we=cy*((1.-ov)+ov*(1.-cx));
-  float isW=step(we,wa),pr=isW>.5?1.-f.x*f.x/(wx*wx):1.-f.y*f.y/(wy*wy),bn=isW>.5?bx:by;
-  // v20: every ribbon is a bundle of ink lines (five, more on the higher tiers) on black, shaded round
-  float u=isW>.5?f.x/wx:f.y/wy,wu=wp/(isW>.5?wx:wy);
-  float th=mix(.6,opkPulse(abs(u)*2.*oDF+.27,.54,wu*2.*oDF),smoothstep(.5,.2,wu*2.*oDF));
-  oT=(isW>.5?id.x*.21:id.y*.17+.5)+hg.z*2.+uP5.y;oO1=.33+.2*iv;oO2=.66;
-  float lg=(.4+.6*max(pr,0.))*(.75+1.*bn)*th*(1.+.4*oKE)*1.25;
-  float ctr=step(abs(u)*2.*oDF,.28);
-  vec4 col=vec4(lg*isW*(1.-ctr),lg*(1.-isW)*(1.-ctr),lg*ctr*1.1,0.)*max(wa+we,0.);
-  float tw=opkShim(id);
-  col.xy*=1.+1.1*tw;
-  return col;
-}
-// ---- family 8 SCALES: overlapping fans in offset rows (rows swell one after another on their own band, a kick sends a crest
-// up them); each fan engraved with its ribs, rim, target eye or a pointed keel. The lens bulges carry them like armour.
-vec4 opkScale(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.),dens=uP3.x*.5*opkZD(),wp=pw*dens;
-  vec2 v=rot(uP3.y*.25)*(q-uP2.xy)*dens+vec2(0.,uP3.z*.3),cc=vec2(0.);
-  float jr=floor(v.y*2.)-1.,d=1.,hs=0.,jc=0.,r0=.73;
-  for(int j=oZi;j<4;j++){
-    float xo=mod(jr,2.)*.5;vec2 c=vec2(floor(v.x-xo+.5)+xo,jr*.5),e=v-c;
-    float h=h21(c*vec2(1.3,2.7)+uSeed.xy*7.),bnd=opkBand(mod(jr,8.)),r=r0*(1.+.1*bnd+.04*oKE);
-    float dd=sub>2.5?(abs(e.x)*1.2+max(e.y+.3,0.)*.7):length(e);
-    if(dd<r){d=dd/r;cc=e/r;hs=h;jc=jr;break;}
-    jr+=1.;
+  if(abs(m-9.)<.5){
+    // 9 CAUSTIC: liquid-mercury acoustic interference lenses & orbiting prism wavefronts with iridescent caustic ridges
+    float t=dr*.44+uP3.y*.16,tw=.65+.75*W;
+    vec2 qr=(q-uP2.xy)*mix(.92,1.28,b3);
+    vec2 c0=vec2(-.58*cos(t*.67)+.22*sin(t*.43),.36*sin(t*.79+.4));
+    vec2 c1=vec2(.60*cos(t*.53+1.3),-.38*sin(t*.71+.9));
+    vec2 c2=vec2(.22*sin(t*.89+2.2),.50*cos(t*.61-1.1));
+    vec2 pool=fract(q*.48+.15*vec2(sin(q.y*1.25+t),cos(q.x*1.15-t*1.1)))-.5;
+    float d0=length(qr-c0),d1=length(qr-c1),d2=length(qr-c2),dp=length(pool);
+    float k0=mix(5.0,7.2,b0)*(1.-.38*lod);
+    float w0=sin(d0*k0-uP3.y*1.35+tw*sin(d1*2.8+uP3.z*.7));
+    float w1=sin(d1*k0*1.16+uP3.y*1.05+tw*cos(d2*2.6-uP3.z*.6));
+    float w2=cos(d2*k0*.86-uP3.y*.85+uP3.z*1.1+mix(1.6,3.2,b1)*dp);
+    float caust=(w0+w1+w2)*.58;
+    float focus=exp(-abs(w0-w1)*2.9)+.68*exp(-abs(w1+w2)*2.7);
+    float L=oBand((caust+3.5)*1.8);
+    float angC=oAtan(vec2(w0-w2,w1-w0))/TAU;
+    oF=caust*mix(3.4,4.8,b2)+.38*sin(dp*TAU*2.-uP3.y*.9)-uP3.y*.42;
+    oG=(w0-w1)*mix(2.5,3.7,b2)+angC*3.-uP3.y*.28;
+    oX=mix(.36,.64,b1)*smoothstep(.25,1.05,focus)*(1.-.42*lod);
+    oC=.34*caust+.12*(w1-w0)/max(length(vec2(w0-w2,w1-w0)),1e-4)+.20*focus+.10*(qr.x-qr.y);
+    oS=.68+.36*clamp(caust*.88,-1.,1.)+.18*min(focus,1.2);
+    oSp=(pow(max(min(focus,1.3)*.58,0.),2.1)+.48*pow(max(caust*.62,0.),3.))*(.74+.54*L);
+    oRm=min(focus,1.3)*.54*(.64+.52*L)+.24*pow(max(1.-dp*2.,0.),2.);
+    oL=L;
   }
-  float bnd=opkBand(mod(jc,8.)),w=wp/r0;
-  float isF=step(.5,sub)*step(sub,1.5);
-  float pv=opkInkP(mix(d*9.*oDF-uP5.y*2.-1.5*bnd,atan(cc.x,cc.y+1.2)*14.*oDF,isF),.42,mix(w*9.*oDF,w*14.*oDF/max(d,.1),isF),0.);
-  oT=hs*.3+jc*.045+hg.z*2.+uP5.y+d*.28;oO1=.46;oO2=.74;
-  oEU=cc*3.;oEW=w*3.;
-  float tw=opkShim(vec2(jc,floor(hs*40.)));
-  vec4 FIG=vec4(1.2*(1.+1.5*bnd+tw*1.2)*(.55+.55*d),0.,0.,0.),GND=vec4(0.,.03*d,0.,0.);
-  vec4 col=mix(GND,FIG,abs(pv-iv));
-  col=mix(col,vec4(0.,0.,.1,0.),opkBar(d-1.,.05,w));
-  if(sub>1.5&&sub<2.5){float ey=length(cc-vec2(0.,.55));
-    col=mix(col,vec4(0.,1.2,0.,.05+.5*oHat),opkBar(ey,.16+.1*oB1.x,w));}
-  return col;
-}
-// ---- family 9 ROSETTE: star-polygon medallions on a lattice (8-, 12- or 6-fold, nested star rings). Every point of each
-// star belongs to one band of the spectrum, so each medallion is a tiny spectrum clock; the core blooms on mids.
-vec4 opkStar(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.),n=sub<.5?8.:(sub<1.5?12.:(sub<2.5?6.:16.));
-  float dens=uP3.x*.5*opkZD(),wp=pw*dens;
-  vec2 v=rot(uP3.y*.5)*(q-uP2.xy)*dens+vec2(uP3.z*.25,0.);
-  vec2 id,f;
-  if(n<6.5){vec2 hv=v*.9;vec2 h=opkHex(hv);id=h;f=(hv-h)/.9;wp/=.9;}else{id=floor(v);f=v-id-.5;}
-  float r=length(f)+1e-4,a=atan(f.y,f.x);
-  float seg=floor((a+PI)/TAU*8.),b=opkBand(seg),a2=abs(mod(a,TAU/n)-PI/n);
-  vec2 p=r*vec2(cos(a2),sin(a2));
-  // star edge line from the tip (R,0) to the valley: signed distance by the edge normal
-  float R=.56,vr=.3*(1.+.1*b),va=PI/n;
-  vec2 ve=vec2(vr*cos(va),vr*sin(va)),ed=normalize(ve-vec2(R,0.)),nm=vec2(-ed.y,ed.x);
-  float sd=dot(p-vec2(R,0.),nm);
-  float lv=-sd/(.075/oDF),pv=opkInkP(lv-uP5.y*3.-1.2*b,.5,wp*oDF/.075,0.);
-  float hs=h21(id*vec2(1.7,.9)+uSeed.yz*5.);
-  oT=hs*.45+floor(max(lv,0.))*.06+hg.z*2.+uP5.y;oO1=.42;oO2=.76;
-  oEU=f*3.5;oEW=wp*3.5;
-  float tw=opkShim(id+seg);
-  vec4 FIG=vec4(1.2*(1.+1.5*b+1.2*tw),0.,0.,0.),GND=vec4(0.,.02,0.,0.);
-  vec4 col=mix(GND,FIG,abs(pv-iv));
-  float gap=opkPulse((f.x+f.y)*8.*oDF+uP5.y*2.,.2,wp*11.*oDF);
-  col=mix(col,vec4(0.,(.85+.9*oB1.w)*gap,0.,0.),step(0.,sd));oHr*=step(sd,0.);oCt*=step(sd,0.);
-  col=mix(col,vec4(0.,0.,.2,0.),opkBar(sd,.016,wp));
-  col=mix(col,vec4(0.,0.,1.25*(1.+oB1.w),.15*oB1.z),max(opkBar(r-.07-.09*(oB1.z+oB1.w),.02,wp),opkBar(r,.028,wp)));
-  return col;
-}
-// ---- family 11 ROWS: courses of tiles, each course sliding by its own band (rows slam across with the music), with a
-// lit mortar line (the skew illusion of misaligned rows), chevrons, or rope twists.
-vec4 opkRows(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.),dens=uP3.x*1.25*opkZD(),wp=pw*dens;
-  vec2 v=rot(uP3.y*.25)*(q-uP2.xy)*dens;
-  float row=floor(v.y),bnd=opkBand(mod(row,8.)),dir=mod(row,2.)*2.-1.;
-  float sl=mod(row,2.)*.5+dir*(bnd*1.05+uP3.z*.2)+.13*sin(row*2.3);
-  float fy=v.y-row-.5,x=v.x+sl;
-  if(sub>.5&&sub<1.5)x+=abs(fy)*1.2*dir;
-  if(sub>2.5)x+=fy*.8;
-  float cell=floor(x);vec2 f=vec2(x-cell-.5,fy);
-  float w=wp*(sub>.5&&sub<1.5?1.8:1.),p=opkInkP(x*.5,.5,w*.5,0.),hs=h21(vec2(cell,row)*vec2(1.3,2.7)+uSeed.xy*7.);
-  oT=row*.26+hs*.35+hg.z*2.+uP5.y;oO1=.45;oO2=.72;
-  oEU=vec2(x,v.y)*2.;oEW=w*2.;
-  float tw=opkShim(vec2(cell,row));
-  vec4 FIG=vec4(1.05*(.8+.9*bnd+tw*1.2)*(1.+.25*dir*f.x),0.,0.,0.),GND=vec4(0.);
-  float tn=opkPulse((x*3.+abs(fy)*2.2*(sub<1.5?1.:-1.)+row*.5)*oDF,.28,w*3.*oDF);
-  vec4 col=mix(GND,FIG,abs(p-iv));
-  col*=1.-.85*tn*smoothstep(.5,.2,w*3.);
-  col=mix(col,col*.5+vec4(0.,0.,.6,0.),opkBar(abs(f.y)-.32,.025,wp)*smoothstep(.4,.12,wp));
-  return mix(col,vec4(0.,0.,.95+.9*oB1.z+.8*oB1.w,.06*oB2.y),opkBar(fract(v.y)-.5,.04,wp)*smoothstep(.6,.2,wp));
-}
-// ======== v20: eight more illusions (12 SNAKES, 13 ROTO, 14 STRING, 15 RIDGE, 16 MOVE lives in opkFam, 17 PINNA, 18 ENIGMA, 19 TRIBAR)
-// ---- family 12 SNAKES: discs of rings cut into segments that run black, ink, white, ink (the peripheral-drift order), alternate
-// rings offset half a segment, neighbouring discs wound the other way, so the whole wall seems to turn on its own. The rings
-// really do turn as well: each ring is one band and twists on it; the kick swells every disc.
-vec4 opkSnake(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.),dens=uP3.x*.2*opkZD(),wp=pw*dens;
-  vec2 v=rot(uP3.y*.25)*(q-uP2.xy)*dens+vec2(uP3.z*.04,0.);
-  vec2 h=opkHex(v),f=v-h;
-  float hs=h21(h*vec2(1.3,2.1)+uSeed.xy*7.),dirn=step(.5,fract(hs*5.3))*2.-1.;
-  float len=length(f)+1e-5,R=len*2./(.96+.05*oKE),NR=4.+mod(sub,3.);
-  float rr=pow(R,.85)*NR,k=floor(rr),fr=fract(rr),b=opkBand(mod(k+floor(hs*8.),8.));
-  float NS=6.*(k+1.),a=atan(f.y,f.x)/TAU,wr=wp*2.*NR;
-  float s=dirn*((a-uP3.z*.012-.03*(b-.3)*(mod(k,2.)*2.-1.))*NS+.5*mod(k,2.))+(sub>2.5?rr*.6:0.);
-  float aw=4.*wp*NS/(TAU*len)+.02,x4=fract(s)*4.;
-  float s1=clamp((x4-1.)/aw+.5,0.,1.),s2=clamp((x4-2.)/aw+.5,0.,1.),s3=clamp((x4-3.)/aw+.5,0.,1.),s4=clamp((4.-x4)/aw,0.,1.);
-  float tw=opkShim(h+k);
-  vec4 c=vec4(1.1*(s1-s2)*(1.+.9*b),1.05*s3*s4*(1.+.5*b),0.,.9*(s2-s3)*(1.+tw+.4*oHat));
-  c=mix(c,vec4(.27,.26,0.,.2),smoothstep(1.6,3.2,aw));
-  c*=mix(smoothstep(.06-wr,.06+wr,min(fr,1.-fr)),1.,smoothstep(.3,.6,wr));
-  // hub: an accent bead with a black eye
-  c=mix(c,vec4(0.,0.,(1.2+1.6*oHat)*smoothstep(.16-wr,.16+wr,rr),0.),smoothstep(.42+wr,.42-wr,rr));
-  c*=smoothstep(1.+wp*2.,1.-wp*2.,R);
-  oHr=max(oHr,opkBar(R-1.05,max(.016,wp*oSS),wp*2.)*smoothstep(.12,.05,wp*oSS));
-  oT=hs*.6+uP5.y+hg.z*2.;oO1=.5;oO2=.28;
-  return c;
-}
-// ---- family 13 ROTO: nested circles (or squares) whose centres slide off along a turning arm, so the flat rings read as a
-// deep cone leaning out of the wall and precessing: the rotorelief, and with squares the receding corridor. The lean follows the
-// bass, every ring is a band (its width), rings march outward; variants shift alternate sectors, wind into a spiral or zigzag.
-vec4 opkRoto(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,8.),sq=step(3.5,sub),sv=mod(sub,4.),S=1.18/sqrt(opkZD());
-  vec2 v=(q-uP2.xy)/S,id=floor(v*.5+.5),f=v-2.*id;
-  float hs=h21(id*vec2(1.7,2.3)+uSeed.zw*5.),own=step(dot(id,id),.5);
-  float E=(.26+.3*max(oB1.x,oB1.y)+.08*oKE)*mix(.55+.45*hs,1.,own),th=uP3.z*.35*(step(.5,hs)*2.-1.)+hs*TAU,tw=(fract(hs*7.3)-.5)*2.2;
-  float t=sq>.5?max(abs(f.x),abs(f.y)):length(f);
-  vec2 d=f;
-  for(int i=oZi;i<6;i++){
-    float a=th+tw*t;d=f-E*max(1.-t,0.)*vec2(cos(a),sin(a));
-    t=sq>.5?max(abs(d.x),abs(d.y)):length(d);
+  if(abs(m-10.)<.5){
+    // 10 ZEBRA: flowing multi-octave liquid-marble topographic silk contours with glossy swells & drifting raised eyes
+    vec2 r=q*mix(.8,.55,b3),cid=floor(q+.5),l0=q-cid;
+    float cPh=cid.x*1.8-cid.y*1.4;
+    vec2 l=l0-.065*vec2(sin(dr*.52+cPh),cos(dr*.46+cPh*.8));
+    float t=uP3.y*.105+dr*.12,wa=.48+.36*W;
+    vec2 wq=r+wa*vec2(sin(r.y*1.7+t+sin(r.x*.9+uP3.z*.4)),sin(r.x*1.5-t*1.3+cos(r.y*1.1-uP3.z*.4)));
+    float h=sin(wq.x*1.3)+sin(wq.y*1.1+wq.x*.4)+.62*sin((wq.x-wq.y)*.9+t);
+    float L=oBand(h*1.4+4.);
+    float eye=b2*exp(-dot(l,l)*7.2)*smoothstep(.49,.18,length(l0));
+    h+=eye*(1.35+.82*W*L);
+    float k=mix(6.8,9.2,b1);
+    float h2=h+b0*.54*sin(wq.x*2.2-wq.y*1.9+t*1.45);
+    oF=h2*k-uP3.y*.42;
+    oG=(cos(wq.x*1.2-wq.y)+.7*sin(wq.y*.8+wq.x*1.4-t))*k*.4;
+    oC=h2*.20+.10*sin(wq.x-wq.y)+.26*eye;
+    oS=.74+.32*sin(h2*1.65)+.26*eye;
+    oSp=(pow(max(sin(h2*1.65+.6),0.),3.)*.65+eye*(1.05+.55*L))*(.64+.52*L);
+    oRm=eye*.84+.28*pow(max(cos(h2*1.2),0.),3.);oL=L;
   }
-  float N=uP3.x*3.4*oDF,ang=atan(d.y,d.x)/TAU,X=t*N-uP3.z*1.3,k=floor(X),b=opkBand(mod(k+64.,8.));
-  if(sv>.5&&sv<1.5)X+=.5*step(.5,fract(ang*12.+k*.5));
-  else if(sv>1.5&&sv<2.5)X+=ang*3.;
-  else if(sv>2.5)X+=.8*abs(fract(ang*6.)-.5);
-  float wX=pw/S*N*(1.+2.*E);
-  float p=opkInkP(X,clamp(.46+.3*(b-.35),.2,.7),wX,1.);
-  oT=floor(X)*.045+hs*.4+uP5.y+hg.z*2.;oO1=.45;oO2=.72;
-  float tw2=opkShim(id+k);
-  vec4 col=mix(vec4(0.),vec4(1.15*(1.+.9*b+1.2*tw2),0.,0.,0.),abs(p-iv));
-  // the apex: a bead at the tip of the cone
-  return mix(col,vec4(0.,0.,1.3+1.5*oHat,.1),smoothstep(.035+pw/S,.035-pw/S,t)*step(t,.2));
-}
-// ---- family 14 STRING: string art. From every corner of a tile a fan of straight lines is stretched side to side; no curve is
-// drawn, the eye makes one from the envelope. Two lines of each fan cross at every point (two inks), and a four-pointed star of
-// the same construction (third ink) fills the middle. The lines slide along their envelopes with the bass and the kick and
-// each line thickens on its own band, so the mesh shimmers and the moire between the fans runs.
-vec4 opkString(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.),dens=uP3.x*(sub>2.5?.24:.15)*opkZD(),wg=pw*dens;
-  vec2 v=rot(uP3.y*.5+(sub>1.5&&sub<2.5?.7854:0.))*(q-uP2.xy)*dens+uP3.zz*.02;
-  vec2 id=floor(v),pt=v-id;
-  float par=mod(id.x+id.y,2.),hs=h21(id*vec2(1.9,1.3)+uSeed.xy*5.),sg=par*2.-1.;
-  float N=20.*oDF,off=(uP3.z*.6+.7*oB1.y+.3*oKE)*sg+hs,ai=0.,lod=smoothstep(.6,.3,N*wg*oSS);
-  vec4 c=vec4(0.);
-  for(int i=oZi;i<4;i++){
-    int ii=i-oZi;
-    // fans: corner coordinates in whole-tile units; star: centred coordinates
-    vec2 g=ii<2?min(pt,1.-pt):abs(pt*2.-1.);
-    float ws=ii<2?wg:wg*2.,Nn=ii<2?N:N*.4,B=1.+g.x-g.y,disc=B*B-4.*g.x;
-    if(disc>0.&&(ii<2||sub<.5||sub>1.5||par>.5)){
-      float a=.5*(B+(ii==0||ii==2?1.:-1.)*sqrt(disc)),bd=opkBand(clamp(a,0.,.999)*8.),o2=ii<2?off:-off*.7;
-      float an=(floor(a*Nn-o2)+.5+o2)/Nn;an=clamp(an,.5/Nn,1.-.5/Nn);
-      float L=g.x*(1.-an)+g.y*an-an*(1.-an),dl=abs(L)/length(vec2(1.-an,an));
-      float cv=mix(.16,opkBar(dl,max(.004*(1.+1.2*bd),.55*ws*oSS),ws)*(.7+1.1*bd),lod);
-      if(ii==0){c.x=cv;ai=an;}else if(ii==1)c.y=cv;else c.z=max(c.z,cv);
-    }
+  if(abs(m-11.)<.5){
+    // 11 BLOCKS: undulating Escher crystal monoliths on a liquid hex wave with nested diamond ripples & glowing bevels
+    vec2 s=q*mix(1.8,2.4,b3);
+    s+=.12*(.55+.65*W)*vec2(sin(q.y*1.35+dr*.58),cos(q.x*1.2-dr*.48));
+    vec2 HX=vec2(1.,1.7320508);
+    vec2 ha=mod(s,HX)-.5*HX,hb=mod(s-.5*HX,HX)-.5*HX;
+    vec2 p=mix(hb,ha,step(dot(ha,ha),dot(hb,hb))),hc=s-p;
+    float row=floor(hc.y/.8660254+.5);
+    p.y*=mix(1.,mod(row,2.)*2.-1.,b2);
+    float A=p.x+1.7320508*p.y,B=-p.x+1.7320508*p.y;
+    float top=step(0.,A)*step(0.,B),lf=(1.-top)*step(p.x,0.),rt=(1.-top)*(1.-lf);
+    vec2 uv=top*vec2(A,B)+lf*vec2(-2.*p.x,-p.x-1.7320508*p.y)+rt*vec2(2.*p.x,p.x-1.7320508*p.y);
+    float uu=mix(uv.x,uv.y,lf),vv=mix(uv.y,uv.x,lf);
+    float hPulse=.5+.5*sin(hc.x*1.65+row*2.05+dr*.72);
+    float nestD=max(abs(uv.x-.5),abs(uv.y-.5))*2.;
+    float silkW=uu+.19*sin(vv*TAU+uP3.y*.85+row+dr*.4);
+    oF=mix(mix(silkW,nestD,b0),length(uv-.5)*2.1,b1)*(6.2+.6*hPulse*W)-uP3.y*.58;oG=vv*6.4;
+    float L=oBand(hc.x*1.6+row*2.2+64.),k=(.35+.32*W)*(.6+.6*L);
+    float eDist=min(min(uv.x,uv.y),min(max(1.-uv.x,0.),max(1.-uv.y,0.)));
+    float bevel=exp(-eDist*22.);
+    oS=max(top*(1.04+.18*hPulse+.12*(1.-.5*(uv.x+uv.y)))+lf*(.90-.38*k)+rt*(.66-.42*k),.22)*smoothstep(0.,.045,min(uv.x,uv.y));
+    float topGlint=pow(max(1.-length(uv-vec2(.35,.35)),0.),2.);
+    oSp=top*(.52+.56*topGlint)*(.64+.52*L)+lf*.28*L;
+    oRm=bevel*(.88+.58*L)*(.75+.35*hPulse);
+    oC=.33*(lf+2.*rt)+.16*(uv.x+uv.y)+.09*row+.05*hc.x+.08*hPulse;oL=L;
   }
-  // what is left between fans and star holds a target of fine rings (hats light it)
-  if(c.x+c.y+c.z<=0.){vec2 e=min(pt,1.-pt);float rh=abs(e.x-e.y)+.6*(e.x+e.y);oHr=max(oHr,opkPulse(rh*N-uP5.y*3.,.25,wg*N*1.5)*smoothstep(.5,.2,wg*N*1.5));}
-  oT=hs*.5+ai*.45+uP5.y+hg.z*2.;oO1=.4;oO2=.75;
-  float tw=opkShim(id);
-  return vec4(1.2*c.x*(1.+tw),1.15*c.y*(1.-.6*c.x),1.25*c.z*(1.+.8*oHat)*(1.-.5*max(c.x,c.y)),.3*c.x*c.y+.3*c.z*max(c.x,c.y));
-}
-// ---- family 15 RIDGE: a landscape drawn only with lines. Each line is a band of the spectrum and rises into peaks when its band
-// sings; lines in front hide the ones behind (hidden-line relief), the lens bulges lift the land, pleats of fine lines hang
-// under every crest. Straight ranges, mirrored ranges, or rings of ridges around the focal point.
-float opkRH(float X,float j,float amp){
-  float b=opkBand(abs(mod(j*.5+800.,14.)-7.)),wn=.5+.5*cos(X*2.+j*.13+uP3.z*.3);
-  return amp*(.2+2.6*b)*wn*wn*(.62+.38*sin(X*5.+j*.31+uP3.z))*(1.+.4*oKE);
-}
-vec4 opkRidge(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.),dens=uP3.x*1.9*opkZD(),wp=pw*dens,X,y,amp=1.;
-  vec2 v=q-uP2.xy;
-  if(sub>1.5){float r=length(v)+1e-5;X=atan(v.y,v.x);y=log(r)*dens*.3-uP3.z*.5;wp=pw*dens*.3/r;amp=.8;}
-  else{v=rot(uP3.y*.5)*v;X=(sub>.5?abs(v.x):v.x)*1.7;y=v.y*dens+uP3.z*.5;}
-  y+=12.*hg.z;
-  float j0=ceil(y-3.4),js=j0,H=0.,dn=-1.;
-  for(int i=oZi;i<5;i++){
-    float j=j0+float(i-oZi);H=opkRH(X,j,amp);
-    if(j+H>=y){js=j;dn=j+H-y;break;}
+  if(abs(m-12.)<.5){
+    // 12 DOTS: glossy 3D Vasarely crystal orbs — seamless dot lattice & boundary-safe crown breathing (zero tile seams!)
+    float rw=floor(q.y+.5);vec2 qq=q-vec2(.5*mod(rw,2.)*b0,0.);
+    vec2 cid=floor(qq+.5),l=qq-cid;
+    float Lc=oBand(cid.x+3.*cid.y),Lg=oBand(q.x+2.3*q.y),par=mod(cid.x+cid.y,2.),cPh=cid.x*1.9+cid.y*2.1;
+    float R=.455+.025*sin(dr*.62+cPh),r2=dot(l,l),u=max(1.-r2/(R*R),0.),zn=sqrt(u);
+    float spM=smoothstep(0.,.18,u);
+    float k=clamp((.32+.34*W)*(.48+.8*Lc),0.,.54);
+    vec2 ls=rot((.34*uP3.z+.22*sin(dr*.48+cPh))*u*(par*2.-1.))*l;
+    vec2 g=(cid+ls*(1.-k*u))*8.6;g=mix(g,vec2(g.x+g.y,g.y-g.x)*.7071,b1)+vec2(.18*sin(dr*.5),uP3.y*.52);
+    vec2 f=fract(g)-.5,af=abs(f);
+    float dd=mix(mix(length(f),max(af.x,af.y)*1.1,b3),(af.x+af.y)*.78,b2*(1.-b3));
+    float rad=.21+(.15+.08*W)*u;
+    oF=min(.5*dd/rad,.999);oDt=1.;
+    oG=g.y*2.;
+    vec3 n=vec3(l/max(R,1e-3),zn);
+    vec3 lDir=normalize(vec3(-.5+.14*sin(dr*.38),.62,.6)),hDir=normalize(lDir+vec3(0.,0.,1.));
+    oS=mix(.66,.36+.90*pow(max(dot(n,lDir),0.),1.15),spM);
+    oSp=pow(max(dot(n,hDir),0.),15.)*spM*(1.18+.56*Lc)+.34*(1.-smoothstep(0.,.24,dd))*spM;
+    oRm=pow(max(1.-zn,0.),2.5)*spM*(.78+.52*Lc);
+    oC=.46*(1.-zn)*spM+.18*par*spM+.08*(q.x+q.y)+.09*spM*dot(n.xy,vec2(.7,-.7));
+    oL=mix(Lg,Lc,spM);
   }
-  if(dn<0.){js=ceil(y);H=opkRH(X,js,amp);dn=js+H-y;}
-  float sl=(opkRH(X+.02,js,amp)-H)/.02*(sub>1.5?1./(dens*.3):1.7/dens),b=opkBand(abs(mod(js*.5+800.,14.)-7.));
-  float dl=dn/sqrt(1.+sl*sl),hw=max(.055+.065*b,.6*wp*oSS);
-  float ln=opkBar(dl-hw,hw,wp);
-  // pleats: fine lines hanging under every crest, longer where the ridge stands taller
-  float pf=sub>1.5?120.*oDF/TAU:9.*oDF,pl=opkPulse(X*pf+floor(js)*.5,.32,pf*(sub>1.5?pw/(length(v)+1e-5):1.7*pw))*smoothstep(.25+.6*H,.1,dn)*step(hw*2.,dn);
-  oT=js*.07+uP5.y+hg.z*1.5;oO1=.38;oO2=.7;
-  float tw=opkShim(vec2(js,floor(X*3.)));
-  return vec4(1.25*ln*(1.+1.3*b+tw),1.15*pl*(.6+1.2*b),1.3*ln*smoothstep(.7,1.6,H)*(.3+1.5*oHat),0.);
-}
-// ---- family 17 PINNA: rings of tilted squares, each with two white edges and two inked ones. Rings lean opposite ways, so
-// when anything moves the rings seem to counter-rotate; here they really do, each on its own band, while the whole
-// field falls toward the focal point.
-vec4 opkPinna(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.);
-  vec2 d=q-uP2.xy;float r=length(d)+1e-5,M=28.+8.*step(.5,uSeed.y),K=M/TAU;
-  float lr=log(r)*K+uP3.z*.8,j=floor(lr),b=opkBand(mod(j+400.,8.)),dj=mod(j,2.)*2.-1.;
-  float sa=atan(d.y,d.x)/TAU*M+dj*(uP3.z*.25+.9*b)+(sub>1.5&&sub<2.5?lr*.5:0.);
-  float ci=floor(sa),w=pw*K/r;
-  vec2 u=vec2(fract(sa),fract(lr))-.5;
-  float tl=(sub>.5&&sub<1.5?mod(ci+j,2.)*2.-1.:dj)*(sub>2.5?.3+1.2*b:.52);
-  vec2 p=rot(tl)*u;
-  float sz=.33*(1.+.2*b+.08*oKE),m=max(abs(p.x),abs(p.y)),sd=m-sz;
-  float wh=abs(p.x)>abs(p.y)?step(0.,p.x):step(0.,p.y);
-  float edge=opkBar(sd+.035,.035,w),ins=smoothstep(w,-w,sd+.07);
-  float tw=opkShim(vec2(ci,j));
-  oHr=max(oHr,opkBar(m-sz*.45,max(.012,.5*w*oSS),w)*smoothstep(.1,.04,w*oSS));
-  vec4 col=vec4(0.,(.4+.7*b)*ins,0.,0.);
-  col=mix(col,mix(vec4(1.2*(1.+.8*b),0.,0.,0.),vec4(0.,0.,0.,.95*(1.+tw+.4*oHat)),wh),edge);
-  oT=j*.07+uP5.y+hg.z*2.;oO1=.5;oO2=.26;
-  return col*smoothstep(-4.2,-2.6,log(r))*smoothstep(.75,.4,w);
-}
-// ---- family 18 ENIGMA: hundreds of fine rays around the focal point, broken by solid rings where the eye sees colour
-// streaming. The ray count doubles at every ring so the rays stay fine all the way out; each zone of rays turns on its own band,
-// opposite to its neighbours, and each ring swells on its band.
-vec4 opkEnigma(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.);
-  vec2 d=q-uP2.xy;float r=length(d)+1e-5,lb=log2(r/.17),k=floor(lb),fl=lb-k,wl=pw/(r*.693);
-  float b=opkBand(mod(k+4.,8.)),b2=opkBand(mod(floor(lb+.5)+3.,8.)),dk=mod(k,2.)*2.-1.;
-  float N=48.*exp2(clamp(k,-3.,5.)),an=atan(d.y,d.x)/TAU;
-  float s=an*N+dk*(uP3.z*.5+1.3*b);
-  if(sub>.5&&sub<1.5)s+=.45*sin(fl*TAU*2.);
-  else if(sub>1.5&&sub<2.5)s+=dk*fl*2.5;
-  float ws=pw*N/(TAU*r);
-  float p=opkInkP(s,.5,ws,1.);
-  float hwR=.05*(1.+1.1*b2),x=fract(lb+.5)-.5;
-  float ring=opkBar(sub>2.5?abs(x)-hwR*.9:x,sub>2.5?hwR*.45:hwR,wl),moat=opkBar(x,hwR*(sub>2.5?1.6:1.)+.035,wl);
-  oT=k*.11+uP5.y+hg.z*2.;oO1=.5;oO2=.25;
-  float tw=opkShim(vec2(k,floor(an*24.)));
-  vec4 col=vec4(1.12*(1.+.7*b+tw),0.,0.,0.)*abs(p-iv)*(1.-moat);
-  oHr*=1.-moat;oCt*=1.-moat;
-  oCt=max(oCt,opkHair(x/(2.*hwR)+.5,2.*hwR/max(wl*oSS,1e-4))*ring*step(sub,2.5));
-  return mix(col,vec4(0.,1.1*(1.+.8*b2),0.,.05*oHat),ring);
-}
-// ---- family 19 TRIBAR: a wall of impossible triangles. Each bar turns the corner into the next and comes back in front of
-// itself; the three faces are three line treatments (solid ink, a grating, white hairlines), every tribar swells on its own
-// band, and the hollow in the middle holds a nest of fine triangles.
-vec4 opkTribar(vec2 q,float pw,vec3 hg,float iv,float bits){
-  float sub=mod(bits,4.),dens=uP3.x*.26*opkZD(),wp=pw*dens*1.3;
-  vec2 v=rot(uP3.y*.5)*(q-uP2.xy)*dens+vec2(uP3.z*.05,uP3.z*.03);
-  vec2 sk=vec2(v.x-v.y*.57735,v.y*1.1547),id=floor(sk),f=sk-id;
-  float up=step(1.,f.x+f.y);f=mix(f,1.-f,up);
-  float hs=h21((id+up*.37)*vec2(1.3,2.9)+uSeed.xy*3.),b=opkBand(floor(hs*7.99));
-  vec3 D=(vec3(f.y,f.x,1.-f.x-f.y)-.045)/.865;
-  float mn=min(D.x,min(D.y,D.z)),T=.125+.028*b+.01*oKE,ws=wp/.865;
-  vec4 res=vec4(0.);oT=hs*.5+uP5.y+hg.z*2.;oO1=.4;oO2=.74;
-  if(mn<0.||(sub>1.5&&sub<2.5&&up>.5)){
-    // gaps between tribars are black; in the alternate variant the down triangles hold a target instead
-    float tg=opkPulse(mn*14.*oDF-uP5.y*3.,.3,ws*14.*oDF)*step(0.,mn);
-    res=vec4(0.,0.,tg*(.7+1.5*oHat),0.);
-  }else{
-  // each bar: the strip along its own edge, running to the tip at the next corner, plus the strip along the next edge's
-  // inner side (the bend that makes it impossible)
-  vec3 Dn=D.yzx,Dp=D.zxy,so=step(D,vec3(T))*(1.-step(Dp,vec3(T))),si=step(D,vec3(2.*T))*(1.-step(Dn,vec3(2.*T)))*step(T,mn);
-  float pc=-1.,sd=0.,ed=1.;
-  if(so.x+so.y+so.z>.5){pc=dot(so,vec3(0.,1.,2.));sd=dot(so,D);ed=dot(so,min(min(D,Dn),min(Dp-T,max(T-D,min(Dn-T,2.*T-Dn)))));}
-  else if(si.x+si.y+si.z>.5){pc=dot(si,vec3(2.,0.,1.));sd=dot(si,D)-T;ed=dot(si,min(min(2.*T-D,Dn-2.*T),D-T));}
-  if(pc<0.){
-    oHr=max(oHr,opkPulse((mn-2.*T)*16.*oDF,.25,ws*16.*oDF)*smoothstep(.5,.2,ws*16.*oDF)*step(.03,mn-2.*T));
-  }else{
-  float tone=mod(pc+floor(hs*3.)+up,3.),tw=opkShim(id+up),X=sd/T*3.*oDF,wX=ws/T*3.*oDF;
-  float dty=tone<.5?(sub>2.5?.7:1.):(tone<1.5?(sub>2.5?.45:1.):.2);
-  float pv=dty>.99?1.:opkPulse(X+.1,dty,wX);
-  vec4 fc=(tone<.5?vec4(1.15*(1.+.8*b+1.2*tw+.3*oKE),0.,0.,0.):(tone<1.5?vec4(0.,(sub>2.5?1.1:.6)*(1.+.6*b),0.,0.):vec4(0.,0.,.25,.8+.8*oHat)))*pv;
-  res=fc*smoothstep(.014-ws,.014+ws,ed);
-  }}
-  return res;
-}
-vec4 opkFamC(float F,vec2 q,float pw,vec3 hg,float iv,float bits){
-  vec4 r;
-  if(F<12.5)r=opkSnake(q,pw,hg,iv,bits);
-  else if(F<13.5)r=opkRoto(q,pw,hg,iv,bits);
-  else if(F<14.5)r=opkString(q,pw,hg,iv,bits);
-  else if(F<15.5)r=opkRidge(q,pw,hg,iv,bits);
-  else if(F<17.5)r=opkPinna(q,pw,hg,iv,bits);
-  else if(F<18.5)r=opkEnigma(q,pw,hg,iv,bits);
-  else r=opkTribar(q,pw,hg,iv,bits);
-  return r;
-}
-vec4 opkFamB(float F,vec2 q,float pw,vec3 hg,float iv,float bits){
-  vec4 r;
-  if(F<5.5)r=opkQuasi(q,pw,hg,iv,bits);
-  else if(F<6.5)r=opkQuilt(q,pw,hg,iv,bits);
-  else if(F<7.5)r=opkLoom(q,pw,hg,iv,bits);
-  else if(F<8.5)r=opkScale(q,pw,hg,iv,bits);
-  else if(F<9.5)r=opkStar(q,pw,hg,iv,bits);
-  else r=opkRows(q,pw,hg,iv,bits);
-  return r;
-}
-vec4 opkFam(float F,vec2 q,float pw,vec3 hg,float iv,float bits){
-  vec4 r;
-  if(F>4.5&&F<11.5)r=opkFamB(F,q,pw,hg,iv,bits);
-  else if(F>11.5&&(F<15.5||F>16.5))r=opkFamC(F,q,pw,hg,iv,bits);
-  else if(F>1.5&&F<2.5)r=opkCube(q,pw,hg,iv,bits);
-  else{
-  float shape=mod(bits,8.),duo=mod(floor(bits/8.),2.),lat=mod(floor(bits/32.),2.);
-  vec2 U,W,tk;float tb,fr=1.;vec4 md;mat2 R;
-  if(F<.5){
-    // ---- VEGA: checker (or lattice) cells holding inner shapes that grow on the bulges; columns play the spectrum.
-    // The checker is warped into travelling waves (op-art current) breathing with the mids; the wave relaxes on
-    // steep lens rims so it never pinches cells into slivers there.
-    float dens=uP3.x*opkZD();R=rot(uP3.y);
-    U=R*(q-uP2.xy)*dens+uP3.zz;
-    float wv=(max(step(.45,uSeed.y),lat)*.3+.07*(oB1.z+oB1.w))/(1.+.6*length(hg.xy)),ph=uP3.z*1.6;
-    U+=wv*vec2(sin(U.y*.5+ph),sin(U.x*.5-ph*.7));
-    W=vec2(pw*dens*(1.+wv*.5));tk=vec2(.075,.1);tb=0.;md=vec4(lat,.5,1.15,1.);oAx=0.;
-  }else if(F<1.5){
-    // ---- STRIPES: Riley waved stripes (a surge rides every kick), Zebra contours around drifting swells, or two
-    // gratings whose interference (moire) fringes are the design; stripe thickness along x plays the spectrum
-    float sv=mod(bits,8.);
-    vec2 v=rot(uP3.y*.5)*(q-uP2.xy);
-    float dens=uP3.x*2.3*opkZD(),s,w,t;
-    if(sv<.5){
-      float A1=.55+.75*oB1.y+.4*oKE,f1=3.+2.*uSeed.x,ph=uP3.z*2.;
-      float a1=v.x*f1+ph,a2=v.x*f1*2.3-ph*1.4+v.y*3.;
-      s=v.y*dens+A1*sin(a1)+.3*sin(a2);
-      w=pw*length(vec2(A1*f1*cos(a1)+.3*f1*2.3*cos(a2),dens+.9*cos(a2)));
-      t=v.x*.32;
-    }else{
-      // Zebra: contours of a tilted plane plus the height of every lens, so the stripes wrap into closed loops
-      // around each bulge and dimple and flow as the lenses move
-      vec2 gg=vec2(0.,.6)+.55*hg.xy;
-      s=(v.y*.6+.55*hg.z)*dens*1.3-uP3.z;w=pw*length(gg)*dens*1.3;t=hg.z*.6+v.x*.2;
-    }
-    U=vec2(s,0.);W=vec2(w,0.);tk=vec2(.06,0.);tb=t;R=mat2(1.);
-    md=vec4(2.,mix(clamp(.56+.15*(oSp-.4),.4,.7),.56,step(1.5,sv)),1.3,1.);duo=0.;oAx=0.;
-  }else if(F>15.5){
-    // ---- MOVE: a checker whose columns are squeezed toward travelling folds (in variants its rows too, or along wavy
-    // folds), so the plane seems to dive into creases. The squeeze follows the bass and the kick; the folds travel.
-    float dens=uP3.x*.8*opkZD(),A=clamp(.6+.3*max(oB1.x,oB1.y)+.1*oKE,0.,.93),kf=2.6,ph=uP3.z*.9;
-    R=rot(uP3.y*.5);vec2 v=R*(q-uP2.xy);
-    float wf=step(.5,mod(floor(bits/16.),2.)),wob=wf*.9*sin(v.y*1.4+uP3.z*.3),a1=kf*v.x-ph+wob,a2=kf*v.y+ph*.6,both=lat;
-    lat=0.;
-    U=dens*vec2(v.x+A/kf*sin(a1),v.y+both*A/kf*sin(a2));
-    W=pw*dens*vec2(1.+A*cos(a1)+.45*wf,1.+both*A*cos(a2));tk=vec2(.05,.08);tb=0.;md=vec4(0.,.5,1.15,1.);oAx=0.;
-  }else{
-    // ---- TUNNEL (twisted concentric squares) and BLAZE (polar
-    // zigzag checker whose sectors double every octave outward), both falling inward one ring per beat; ring
-    // brightness plays the spectrum (outer rings bass, inner rings treble)
-    vec2 d=q-uP2.xy;
-    float K=uP3.x*.75,s,sa,wr,wa,z,ta,r,lr,rg=0.;
-    if(F<3.5){
-      r=length(d)+1e-6;lr=log(r);
-      float tw=(uSeed.y-.5)*1.4;
-      d=rot(lr*tw+uMT*.04*sign(uSeed.w-.5))*d;
-      float rho=max(max(abs(d.x),abs(d.y)),1e-5);
-      z=log(rho);
-      float M=mix(12.,8.,step(uSeed.x,.5));
-      vec2 ad=max(abs(d),1e-6);
-      float Pm=abs(d.x)>=abs(d.y)?(d.x>0.?1.+d.y/ad.x:5.-d.y/ad.x):(d.y>0.?3.-d.x/ad.y:7.+d.x/ad.y);
-      s=z*K-uP3.z*1.9;
-      sa=Pm*M*.5+uP3.z*sign(.5-uSeed.z)*.5;
-      wr=pw*K/rho*(1.+abs(tw)*.5);wa=pw*M/rho*1.2;
-      ta=.3*abs(Pm-4.)/4.;rg=step(.75,uSeed.z);
-    }else{
-      r=length(d)+1e-6;lr=log(r);
-      float an=atan(d.y,d.x+1e-7);
-      // sectors double every octave beyond r=1.2, so the cells stay small all the way out
-      float lb=log2(r/1.2);
-      float N=mix(mix(32.,24.,step(uSeed.x,.66)),16.,step(uSeed.x,.33))*exp2(clamp(floor(lb)+1.,0.,3.));
-      float tws=(uSeed.z-.5)*3.,zig=.55*step(uSeed.w,.6);
-      sa=an/TAU*N+lr*tws+uMT*.035;
-      z=lr;
-      s=lr*K-uP3.z*1.9+zig*abs(fract(sa)-.5)*2.;
-      wr=pw/r*(K+zig*N/PI+abs(tws)*.2);wa=pw/r*(N/TAU+abs(tws));
-      ta=.3*cos(an-uP5.y*3.);
-      fr=mix(1.,smoothstep(.01,.01+1.5*pw,abs(lb-floor(lb+.5))*r*.693),step(-.5,lb));
-    }
-    // depth fog, lifted wherever a lens magnifies the far cells back into view (never a big plain disc at the vanishing point)
-    float fog=max(smoothstep(-3.6,-1.,z),smoothstep(.5,.2,max(wr,wa)));
-    vec2 rh=d/r;R=mat2(rh.x,-rh.y,rh.y,rh.x);
-    U=vec2(s,sa);W=vec2(wr,wa);tk=vec2(.07,0.);tb=ta+(1.-fog)*.45;
-    md=vec4(3.*rg,.5,1.35+.5*oSp,mix(.22,1.,fog));oAx=1.;
-    oGlow=exp(-r*18.)*.5;
+  if(abs(m-13.)<.5){
+    // 13 SPIRAL: hypnotic coiled liquid-neon springs in breathing bezel medallions on seamless undulating silk waves
+    vec2 cid=floor(q+.5),l=q-cid;float par=mod(cid.x+cid.y,2.),cPh=cid.x*1.9+cid.y*2.3;
+    float Lc=oBand(cid.x+3.*cid.y),Lg=oBand(q.x+2.3*q.y);
+    float r=length(l),a=oAtan(l)/TAU;
+    float arms=1.+b0+2.*b1,ch=mix(1.,par*2.-1.,b2);
+    float spi=mix(r*(13.+5.2*W*Lc),log(max(r,1e-3))*(4.5+1.6*W*Lc),b3)+ch*(arms*a-uP3.y+.18*sin(r*12.-dr*.8));
+    float mRad=.43+.022*sin(dr*.65+cPh)+.014*min(W,1.3)*Lc;
+    float inD=step(r,mRad);
+    float bezel=exp(-abs(r-mRad)*44.),hub=exp(-r*12.5)*inD;
+    float bgWave=(q.x-q.y)*.7071+.11*sin((q.x+q.y)*1.75-dr*.55);
+    oF=mix(bgWave/(oP*1.2)+uP3.y*.54,spi,inD);
+    oJ=inD*step(l.y,0.)*ch*arms;
+    oG=mix((q.x+q.y)*.7071/oPc,a*arms*8.+r*5.,inD);
+    oS=mix(.66,.76+.32*cos(TAU*a-.8+spi*.22),inD)*smoothstep(.005,.02,abs(r-mRad))*smoothstep(.01,.05,r);
+    oSp=inD*(.56*pow(max(cos(TAU*a-.7),0.),3.)+.58*hub)*(.66+.52*Lc);
+    oRm=bezel*(.68+.46*Lc)+hub*.76;
+    oC=mix(.54+.08*(q.x+q.y)+.05*sin(bgWave*3.),.56*r+.095*ch*l.y/max(r,1e-4)+.24*par,inD);
+    oL=mix(Lg,Lc,inD);
   }
-  if(F>.5&&F<1.5){oEU=vec2(U.x,tb*6.);oEW=W.x;}else{oEU=U;oEW=max(W.x,W.y);}
-  vec4 col=opkCells(U,W,tk,tb,md,shape,duo,iv,hg,R);
-  r=mix(vec4(0.,0.,.75+.8*oB2.z,.15),col,fr);
+  if(abs(m-14.)<.5){
+    // 14 CHEVRON: 3D folded accordion-silk waves & BLAZE sunburst medallions — zero horizontal row cut lines!
+    vec2 r=mix(q,vec2(q.y,-q.x),b0);
+    r.y+=.08*sin(r.x*1.2+dr*.48)*(.5+.5*W);
+    float row=floor(r.y+.5),ry=r.y-row,sg=mod(row,2.)*2.-1.;
+    float L=oBand(r.y*2.4+r.x*.6),env=cos(PI*ry);env*=env;
+    float xx=r.x/.34-sg*uP3.y*.38+.12*sin(row*1.4+dr*.4);
+    float zz=mix(abs(fract(xx)-.5)*4.-1.,cos(TAU*xx),b1);
+    float slope=mix(step(.5,fract(xx))*2.-1.,-sin(TAU*xx),b1);
+    float A=(.06+.10*W*(.35+.9*L))*env*mix(1.,sg,b3);
+    vec2 cid=floor(q+.5),l=q-cid;float pr=mod(cid.x+cid.y,2.)*2.-1.,rr=length(l),an=oAtan(l)/TAU;
+    float cPh=cid.x*1.7-cid.y*2.1;
+    float tb=abs(fract(an*mix(12.,16.,b3)+rr*3.2*pr+(uP3.y*.22+.06*uP3.z)*pr)-.5)*4.-1.;
+    float LB=oBand(cid.x+3.*cid.y);
+    float dRad=.435+.022*sin(dr*.6+cPh);
+    float inD=b2*step(rr,dRad);
+    oL=mix(L,LB,inD);
+    oF=mix((r.y+A*zz)/(oP*1.15),(rr+(.018+.022*W*(.5+LB))*tb*smoothstep(0.,.15,rr))/(oP*.85)-uP3.y*pr,inD);
+    oG=mix(r.x/oPc,an*20.,inD);
+    float crest=pow(max(abs(zz),0.),2.1)*env;
+    oS=mix(.76+.30*slope*env,.74+.34*tb,inD)*mix(1.,smoothstep(.005,.02,abs(rr-dRad-.007))*mix(1.,smoothstep(.015,.06,rr),inD),b2);
+    oSp=mix(crest*.78,pow(max(tb,0.),2.)*.78+exp(-rr*11.5)*.64,inD)*(.62+.52*oL);
+    oRm=mix(.24*crest,exp(-abs(rr-dRad-.007)*40.)*.68+exp(-rr*10.5)*.72,inD);
+    oC=mix(.24*r.y+.15*zz*env+.08*r.x,.66*rr+.24*pr+.07*l.y/max(rr,1e-4),inD);
   }
-  return r;
+  if(abs(m-15.)<.5){
+    // 15 WARP: grand hypnotic log-polar hyperspace portal rushing from an asymmetric figure-8 wandering focal core
+    float t=uP3.y*.068+dr*.18;
+    vec2 qc=q-uP2.xy-vec2(.42*sin(t*1.1),.26*sin(t*2.2+.7)),aq=abs(qc);
+    vec4 sm=max(1.-abs(mod(v,4.)-vec4(0.,1.,2.,3.)),0.);
+    float r=sm.x*length(qc)+sm.y*max(aq.x,aq.y)+sm.z*max(aq.x*.866+aq.y*.5,aq.y)+sm.w*max(max(aq.x,aq.y),(aq.x+aq.y)*.7071);
+    float lr=log(max(r,1e-4)),an=oAtan(qc)/TAU;
+    float N=mix(18.,26.,b2),K=N/TAU;
+    oL=oBand(lr*K*.45+64.);
+    float ripple=.16*W*sin(an*TAU*3.+lr*2.-uP3.y*.9);
+    float spiralArm=(1.-b3)*(an*mix(6.,10.,b2)+(.48*W+.44*uP3.z)*lr*K*.38);
+    oF=lr*K*(1.+.45*b3)+spiralArm+ripple-uP3.y*1.28;
+    oJ=(1.-b3)*mix(6.,10.,b2)*step(qc.y,0.);
+    oG=an*N+(.48*W+.44*uP3.z)*lr*K;
+    float coreG=exp(-r*3.6)*(1.+.68*W);
+    oS=(.74+.30*cos(an*TAU*2.-1.+lr*.35))*smoothstep(.012,.18,r);
+    oSp=(pow(max(cos(an*TAU*2.-.8+lr*.3),0.),3.)*.68+coreG*.78)*(.62+.52*oL);
+    oRm=coreG*.92+.24*(1.-smoothstep(.1,1.2,r));
+    oC=lr*.24+.14*sin(an*TAU+lr*.35)-uP3.y*.06;
+  }
+  oS2=mix(oS2,oS,step(oS2,-.5));
+}
+// LIVING ASYMMETRIC COMPOSITIONAL PORTALS: floating crystalline optical windows of varied sizes & organic off-center
+// placements, each revealing a contrasting harmonic scale, counter-flow, and complementary neon chord inside a glowing
+// beveled frame. Bounded strictly inside each cell so zero portal ever clips. w = mode + 6 x shape + 36 x spacing.
+float oWe,oWi,oWs,oWb,oWn,oWc;
+vec2 oWt(vec2 l,vec4 mm,float sc,float ph,float dir){
+  float a1=1.5707963+.20*sin(uM2[1].x*.45+ph);
+  return mm.x*(rot(a1)*l)+(mm.y+mm.z)*l*sc+mm.w*(rot(uM2[1].x*dir+ph)*l)+(1.-mm.x-mm.y-mm.z-mm.w)*l;
+}
+vec2 oWin(vec2 q,float w){
+  float md=mod(w,6.),sh=mod(floor(w/6.),6.),pd=mod(floor(w/36.),3.),P=1.+pd,on=step(.5,md);
+  vec2 qCell=q/P+.5*step(pd,.5);
+  vec2 cid=floor(qCell);
+  vec2 l0=(fract(qCell)-.5)*P;
+  float hA=h21(cid+vec2(3.17,7.41)),hB=h21(cid.yx+vec2(11.3,2.89)),hC=h21(cid*1.37+vec2(5.2,9.7));
+  float cellOn=on*step(.22,hC);
+  float dr=uM2[1].z;
+  vec2 jOff=((vec2(hA,hB)-.5)*.14+.025*vec2(sin(dr*.48+hA*TAU),cos(dr*.41+hB*TAU)))*P;
+  vec2 l=l0-jOff;
+  float R=P*.23*mix(.70,1.12,hA)*(1.+.12*min(uP3.x,1.3));
+  vec3 sa=max(1.-abs(sh-vec3(0.,1.,2.)),0.),sb=max(1.-abs(sh-vec3(3.,4.,5.)),0.);
+  vec2 al=abs(l);float ln=length(l);
+  float eye=length(vec2(al.x*.92,al.y*1.38));
+  float ds=sa.x*ln+sa.y*max(al.x,al.y)*1.08+sa.z*(al.x+al.y)*.96
+          +sb.x*max(al.x*.866+al.y*.5,al.y)*1.08+sb.y*eye+sb.z*(abs(ln-.62*R)+.64*R);
+  float sd=ds-R,inn=step(sd,0.)*cellOn,hasIn=step(.44,hA);
+  float sd2=ds-.52*R,in2=inn*hasIn*step(sd2,0.);
+  oWe=mix(9.,mix(sd,sd2,inn*hasIn*step(abs(sd2),abs(sd))),cellOn);
+  oWb=(.020+.011*P)*cellOn;
+  oWi=inn+in2;
+  vec4 mm=max(1.-abs(md-vec4(1.,3.,4.,5.)),0.);
+  float sc=mm.y*mix(.44,.62,hB)+mm.z*mix(1.85,2.45,hB)+(1.-mm.y-mm.z)*mix(.82,1.28,hB);
+  float ph=hB*TAU,dir=step(.5,hB)*2.-1.;
+  vec2 lt=oWt(l,mm,sc,ph,dir);
+  lt=mix(lt,oWt(lt,mm,sc,ph+1.57,-dir),in2);
+  oWs=mix(1.,sc,inn)*mix(1.,sc,in2);
+  oWn=.5*(inn+in2)*max(1.-abs(md-2.),0.)+.32*inn*(hA-.5);
+  // bold complementary chord shift inside every crystalline portal so portals glow in contrasting neon registers
+  oWc=(.38+.26*hB)*inn+.28*in2;
+  vec2 pShift=inn*vec2(hA-.5,hB-.5)*.72*P;
+  return mix(q,q-l0+jOff+lt+pShift,inn);
 }
 void realm(){
-  vec2 sc=scr();
-  // default framing a little further back than the raw screen; the zoom wheel pulls back to the whole lens wall
-  oZ=int(step(1e9,uDetail));
-  float Z=uZoom*.9;
-  vec2 c0=uP2.xy;
-  // v13: pushing in dollies toward the focal sphere (it stays where it sits at zoom 1) instead of the screen centre,
-  // so the tunnels keep their vanishing point and the sphere never slides out of frame
-  float zf=smoothstep(1.,1.8,uZoom)*(1.-.9/Z);
-  vec2 p=sc/Z+c0*zf,sF=c0*Z*(1.-zf);
-  float px=1./(uRes.y*Z);
-  float bits=uM2[2][1],bits0=uM2[2][2];
-  // unpacked channels: field strength + kick envelope, inversion parity + lens storm, transition type + progress
-  oFS=floor(uP3.w)/512.;oKE=fract(uP3.w);oEv=floor(uP4.x*.5)/100.;
-  float wT=floor(uP4.w*.5),wE=uP4.w-2.*wT;
-  oPx=px;oP=uP2.zw;oRim=vec2(0.);
-  {vec3 a=vec3(uP1.z,uP1.w,uP5.x),hi=floor(a/65536.),md=floor((a-hi*65536.)/256.),lo=a-hi*65536.-md*256.;
-   oB1=vec4(lo.x,md.x,hi.x,lo.y)/255.;oB2=vec4(md.y,hi.y,lo.z,md.z)/255.;oHat=hi.z/255.;
-   float sr=floor(uP4.y)/100.,x=(length(p-c0)-sr)/.42;oSn=fract(uP4.y)*exp(-x*x);}
-  // drops and phrases change family / palette through a transition in screen space: 0 an iris out of the focal
-  // sphere, 1 a sweep with a zigzag front, 2 Riley blinds (parallel bands all opening at once), 3 tiles flipping
-  // outward from the focal sphere (all four are cheap; a one-hot picks one, no branches)
-  vec2 cs=sc-sF,wd=vec2(cos(uP4.z+1.),sin(uP4.z+1.)),g=floor(sc*6.)+.5;float sd=dot(sc,wd);
-  float dw=dot(max(1.-abs(wT-vec4(0.,1.,2.,3.)),0.),vec4(length(cs)-wE*2.6,sd+1.1+.06*abs(fract(dot(sc,vec2(-wd.y,wd.x))*5.)*2.-1.)-wE*2.4,
-    (fract(sd*3.5)-wE*1.1+.03)*.28,length(g/6.-sF)*.5+h21(g+uSeed.xy*9.)*.35-wE*1.35));
-  bool nw=dw<0.||wE>=1.;
-  float fp=nw?uP1.x:uP1.y;float fam=floor(fp/16.),bt=nw?bits:bits0;bool ri=abs(fam-1.)<.5;
-  // stripes would show the kink of a sharp lens rim, so their lenses are always smooth swells
-  float prof=ri?2.:1.+mod(floor(bt/16.),2.);
-#if HD>=1
-  // v19 HD: each tap is a complete run of the optical path (lenses, zones, family, lighting) at one wavelength and one
-  // sub-pixel position (v20: no mirror bounce). One loop body, so compile cost does not multiply.
-  vec2 p0=p;float fpP=fp,famP=fam,btP=bt;bool riP=ri;vec3 colOut=vec3(0.),cSum=vec3(0.);
-  int nT=int(clamp(floor(pow(uDetail,1.5)*1.9)+2.,2.,64.));
-  for(int it=oZ;it<nT;it++){
-    float fk=float(it-oZ),tn=(fk+.5)/float(nT);
-    p=p0+(vec2(fract(fk*.75487767),fract(fk*.56984029))-.5)*px;
-    fp=fpP;fam=famP;bt=btP;ri=riP;oRim=vec2(0.);
-#endif
-  vec2 q=p;vec4 hg=vec4(0.);float hzP=0.;   // hzP: the part of the height that is pure music pump
-  // v14: a breathing pleated surface and braided torsion move the geometry between the lenses.
-  float travel=uP3.z,rad=length(q-c0),angle=.03*sin(travel*.23)+.02*sin(rad*2.4-travel*.4);
-  mat2 turn=mat2(cos(angle),-sin(angle),sin(angle),cos(angle));q=c0+turn*(q-c0);
-  vec2 wave=vec2(sin(q.y*3.1+travel*.47),sin(q.x*2.6-travel*.36));
-  float amp=(.004+.036*oB1.z+.04*oB2.x)*(.25+.75*smoothstep(.25,.8,rad));   // v18: the mids undulate the field, the sphere stays clean
-  vec2 radial=(q-c0)/max(rad,.08);
-  q+=amp*wave;hg.xy+=amp*vec2(2.6*cos(q.x*2.6-travel*.36),3.1*cos(q.y*3.1+travel*.47));
-  hg.z+=.045*(wave.x+wave.y);
-  // v18 OOMPH. Bass quilt: the whole plane is a padded op-art surface whose swells pump with the sub and bass, so the low
-  // end physically lifts the field (cells magnify on the crests, colour bands surge through hg.z); relaxed near the sphere.
-  {float bq=max(oB1.x,oB1.y),qA=(.01+.075*bq*bq)*uDose*smoothstep(.25,.8,rad);
-   if(qA>1e-4){vec2 v=rot(.5+uP3.y*.3)*(q-c0)*4.6+vec2(travel*.21,-travel*.13);
-    float vs=.72+.28*sin(v.x*.37+v.y*.23+travel*.05),cx=cos(v.x),sx=sin(v.x),cy=cos(v.y),sy=sin(v.y);
-    vec2 gq=rot(-.5-uP3.y*.3)*vec2(cx*sy,sx*cy)*qA*vs;
-    q-=gq;hg.xy+=gq*19.;hzP+=sx*sy*qA*vs*4.6;hg.z+=sx*sy*qA*vs*4.6;}}
-  // v18: the kick punches the whole field toward the focal point (a smoothed dolly), and a drop wrings it into a twist
-  {float dropS=uM2[2].x,kk=1.-.04*oKE,tw=dropS*1.9*exp(-rad*.8);
-   vec2 dd=q-c0;if(tw>1e-3)dd=rot(tw)*dd;q=c0+dd*kk;}
-  // kick: heavy shockwave rings run across the glass, outward from the focal sphere; three live at once so a new kick
-  // never cuts off the last one
-  for(int j=0;j<3;j++){
-    float rk=j==0?uP5.z:(j==1?uM1[2].x:uM1[2].z),ka=j==0?uP5.w:(j==1?uM1[2].y:uM2[0].x);
-    if(ka>1e-3){
-      vec2 d=q-c0;float r=length(d)+1e-5,wd=.085+.06*rk,x=(r-rk)/wd,e=exp(-x*x);
-      q-=d/r*ka*.105*x*e;
-      hzP+=ka*.21*e;hg.z+=ka*.21*e;hg.xy-=d/r*ka*2.1*x*e;
-    }
+  vec2 sp=scr();
+  float W=uP3.x,flow=uP3.y,sw=uP3.z,sn=uP3.w,dr=uM2[1].z;
+  // ASYMMETRIC LIVING OPTICAL FIELD: two counter-orbiting magnifying/pinch vortices + sweeping diagonal S-currents
+  vec2 c1=vec2(-.44*cos(dr*.29)-.16*sin(dr*.19+1.1),.24*sin(dr*.37+.4));
+  vec2 c2=vec2(.46*cos(dr*.26+.65)+.14*cos(dr*.17-.7),-.25*sin(dr*.33+1.3));
+  vec2 d1=sp-c1,d2=sp-c2;
+  float g1=exp(-dot(d1,d1)*2.2),g2=exp(-dot(d2,d2)*2.6);
+  float mag1=(.18+.15*W)*g1,mag2=(.14+.12*W)*g2;
+  float crl1=(.11+.22*sw)*g1,crl2=(.13+.24*sw)*g2;
+  vec2 lensD=-mag1*d1+crl1*vec2(-d1.y,d1.x)+mag2*d2-crl2*vec2(-d2.y,d2.x);
+  float cPh=dr*.62+flow*.18;
+  vec2 sCur=vec2(sin(sp.y*2.5+sp.x*.9+cPh)*(.048+.042*W),cos(sp.x*2.1-sp.y*1.1-cPh*.82)*(.052+.046*W));
+  // kick: lush chromatic optical pressure swells gliding outward from a drifting focal center like liquid-mercury ripples
+  vec2 kOrig=vec2(.26*sin(dr*.34+.5),.16*cos(dr*.27-.4));
+  vec2 kVec=sp-kOrig;
+  float kDist=length(kVec);
+  vec2 kDir=kVec/max(kDist,.04);
+  float rs=kDist/.19;
+  vec3 rk=rs-vec3(uM1[0].x,uM1[0].z,uM1[1].y)*7.2;
+  vec3 kAmp=vec3(uM1[0].y,uM1[1].x,uM1[1].z);
+  vec3 kExp=exp(-rk*rk*.68);
+  float rg=dot(kAmp,kExp);
+  float kSlope=dot(kAmp,-rk*kExp);
+  vec2 kWarp=kDir*(.05*kSlope);
+  vec2 spW=sp+lensD+sCur+kWarp;
+  vec2 qBase=uP2.xy+rot(uP2.z)*(spW/uZoom*uP2.w);
+  vec2 wSwell=(.14+.12*W)*vec2(sin(qBase.y*.42+qBase.x*.21+dr*.48),cos(qBase.x*.36-qBase.y*.24-dr*.39));
+  vec2 q=qBase+wSwell;
+  float px0=max(length(fwidth(q))*.7071,1e-4);
+  vec2 qa=oWin(q,floor(uP1.x/4096.));
+  float weA=oWe,wbA=oWb,wiA=oWi,wnA=oWn,wcA=oWc;
+  oPx=px0*oWs;
+  oMotif(qa,uP1.x);
+  float JA=oJ;
+  float F0=oF+wnA,G0=oG+wnA,X0=oX,C0=oC+wcA,S0=oS,T0=oS2,L0=oL,D0=oDt,SP0=oSp,RM0=oRm;
+  float weB=weA,wbB=wbA,wiB=wiA,JB=JA;
+  // seven travelling transition fronts: 0 figure-by-figure from centre, 1 across, 2 scalloped iris, 3 venetian slats,
+  // 4 morph, 5 scattered figures, 6 spiral sweep; smooth fronts (2, 3, 6) cut with a laser prism seam
+  float b=0.,st=uM2[0].x,fp=uP1.z*1.35-.12;
+  vec2 fd=vec2(cos(uP1.w),sin(uP1.w)),fn=vec2(-fd.y,fd.x);
+  vec2 tc=rot(-uP2.z)*(floor(q)+.5-uP2.xy)*uZoom/uP2.w;
+  vec4 s1=max(1.-abs(st-vec4(0.,1.,2.,3.)),0.);vec3 s2=max(1.-abs(st-vec3(4.,5.,6.)),0.);
+  float an=oAtan(sp)/TAU,sl=length(sp);
+  float dsf=s1.x*length(tc)*1.1+s1.y*(dot(tc,fd)*.55+.6)+s1.z*(sl*1.05+.025*sin(an*TAU*12.+uP1.w))
+           +s1.w*(dot(sp,fd)*.5+.48+.22*h11(floor(dot(sp,fn)*7.)+uP1.w))+s2.x*.5+s2.y*h21(floor(q)+uP1.w)*1.15
+           +s2.z*(fract(an+uP1.w/TAU)*.6+sl*.55);
+  float smf=s1.z+s1.w+s2.z,fw=mix(.1,.008,smf);
+  if(uP1.z>=0.){
+    vec2 qb=oWin(q,floor(uP1.y/4096.));
+    weB=oWe;wbB=oWb;wiB=oWi;
+    oPx=px0*oWs;
+    float wnB=oWn,wcB=oWc;
+    oMotif(qb,uP1.y);
+    JB=oJ;
+    oF+=wnB;oG+=wnB;oC+=wcB;
+    b=mix(smoothstep(fp+fw,fp-fw,dsf),smoothstep(.32,.68,uP1.z),s2.x);
   }
-  // v18 snare: the soft wave out of the focal sphere now physically lifts the cells it passes
-  q+=radial*oSn*.075;hzP+=oSn*.16;hg.z+=oSn*.16;
-  // the lens wall first (only when pulled back), then the focal sphere in front and the band lenses behind it
-  // (the lens storm event brings the wall in at any zoom). Every lens rim lights up in its band's colour on that
-  // band: sub/bass onsets ring the focal sphere, low-mid..presence onsets each ring their satellite, the wall's
-  // lenses glow with their band's level
-  int i0=oFS>1e-3&&(Z<1.3||oEv>.01)?0:2;
-  for(int i=0;i<5;i++){
-    if(i<i0)continue;
-    float m=prof,tb=float(i-1)*.125*step(2.5,float(i));vec4 L;
-    if(i<2){m=ri?3.:prof;L=opkSite(q,float(i),m,tb);tb*=.125;}
-    else L=i==2?vec4(c0,uP2.zw):(i==3?vec4(uM1[0],uM2[1].x):vec4(uM1[1],uM2[1].y));
-    float lt=floor(L.z*.5);
-    opkLens(q,hg,L.xy,L.z-2.*lt,L.w,m,lt*.01,tb);
-  }
-  // the wall's giant lenses rise far higher than the focal sphere; their height is compressed above .3 so they
-  // keep crisp, dark-grounded patterns instead of washing out into bright blobs
-  hg.z=min(hg.z,.3+.25*max(hg.z-.3,0.));
+  float ph=mix(F0,oF,b),ps=mix(G0,oG,b),xr=mix(X0,oX,b),gc=mix(C0,oC,b),sh=mix(S0,oS,b),sh2=mix(T0,oS2,b),lv=mix(L0,oL,b);
+  float dt=mix(D0,oDt,b),sp3=mix(SP0,oSp,b),rm3=mix(RM0,oRm,b);
+  float bs=step(.5,b),we=mix(weA,weB,bs),wb=mix(wbA,wbB,bs),wi=mix(wiA,wiB,bs);
+  // snare: velvety elastic harmonic wave breathes smoothly across the silk phase (zero jerky sideways step!)
+  ph+=.30*sn*sin(sp.x*2.8-sp.y*2.1+dr*.75)*(1.-.45*dt);
+  // kick pressure wave softly refracts ribbon phase & swells tube thickness as it rolls past
+  ph+=.16*rg*(1.-dt);
+  // (25 Nov, Claude) highs: the stripes themselves ripple, straight in quiet passages and wavy as the cymbals and air come
+  // in (a change of shape, not of light); two crossing swells drifting with the mids' flow, in view space so they are
+  // continuous over every motif's seams
+  float hrp=flow*.9+dr*.5;
+  ph+=.30*uM1[2].y*(sin(spW.x*4.+spW.y*1.7+hrp)+sin(spW.y*3.8-spW.x*1.6-hrp*.8))*(1.-dt);
+  // (25 Nov, Claude) the ink width answers every part of the music: bass and the figure's own band fatten it, the kick
+  // ring swells it as it passes, and the highs add a hair
+  float d=clamp(.43+.14*W+.20*rg+.08*lv+.02*uM1[2].y,.32,.68);
+  // (26 Nov, Claude) footprint without a one-pixel spike on the jump lines: coils and corridors wind whole turns, so
+  // their phase jumps by a whole number on one line (the atan line, one corridor corner); each motif also says what
+  // its phase would be with that line moved elsewhere (oJ), and the smaller footprint is right everywhere
+  float wf=min(fwidth(ph),fwidth(ph+mix(JA,JB,b))),wg=fwidth(ps);
+  float a=mix(oStripe(ph,d,wf),oPulse(ph,d,wf),dt),c=oStripe(ps,d,wg);
+  float iA=a*(1.-c*xr),iB=c*xr*(1.-a),iX=a*c*xr;
+  mat3 PA=oPal(mod(floor(uP1.x/256.),16.)),PB=oPal(mod(floor(uP1.y/256.),16.));
+  float hat=uM1[2].x,hi=uM1[2].y,irid=uM2[2].x,eng=uM2[2].y,spk=uM2[2].z;
+  // sweeping holographic bar sheen + snare liquid-prism wave gliding organically across crests and portals
+  vec2 sd=vec2(cos(uM2[0].z),sin(uM2[0].z));
+  float sb=dot(sp,sd)-uM2[0].y,swp=exp(-sb*sb*8.5);
+  vec2 snd=vec2(cos(uM2[0].z+1.15),sin(uM2[0].z+1.15));
+  float snb=dot(sp,snd)-uM2[1].y,snSwp=exp(-snb*snb*4.0)*sn;
+  // silky longitudinal satin-silk energy veins flowing along curved 3D ribbons (ignited by highs!)
+  float vA=oVein(ps,wg,flow*1.45+irid*TAU,hi),vB=oVein(ph,wf,-flow*1.45+irid*TAU,hi);
+  // wide 3-ink harmonic ocean current: opposite regions of the canvas shimmer across all three neon jewel inks
+  float cField=.42*sp.x*cos(irid*.58)+.36*sp.y*sin(irid*.46)
+              +.26*sin(sp.x*2.1-sp.y*1.55+irid*1.25)
+              +.24*(g1-g2)+.18*rg+.26*sn*(.45+.55*snSwp)+.36*hi*sin(dot(sp,vec2(2.3,-1.7))+dr*.7)
+              // (25 Nov, Claude) the colour families stream across the wall with the mids' flow (flow wraps at 200, so
+              // this wraps at a whole number of ink cycles: no jump)
+              +.055*flow;
+  // in a morph each ribbon transitions ink cleanly without passing through grey
+  float bc=mix(b,step(h11(floor(ph)+.37*floor(ps)),b),s2.x);
+  float gcA=gc+cField+irid*.22+vA*.12,gcB=gc+cField+irid*.22+.34+vB*.12,gcH=gc+cField+irid*.22+.67;
+  // (25 Nov, Claude: the two ink sets are blended before the ramp, three ramps instead of six; bc is 0 or 1 almost
+  // everywhere, so the picture is the same)
+  mat3 PM=PA*(1.-bc)+PB*bc;
+  vec3 kA=oGrad(PM,gcA),kB=oGrad(PM,gcB),kH=oGrad(PM,gcH);
+  float macroLit=1.+.11*(g1-g2);
+  float lift=(.90+.34*lv+.14*eng+.12*W)*(1.+.50*rg+.14*uM1[2].z)*macroLit;
+  float hk=max(hat,hi*.68);
+  vec4 dA=oDet(ph,d,wf,hk,dt);
+  float blA=oBl;
+  vec4 dB=oDet(ps,d,wg,hk,0.);
+  float blB=oBl*xr;
+  float fl=hat*(.26+1.15*swp)+spk*.18*swp+sn*.18;
+  float gl=smoothstep(.82,1.08,sh)*(hat*1.10+hi*.55+snSwp*.85);
+  // 3rd-accent prism filament cores & iridescent satin-silk veins (flows cyan/gold/turquoise right along warm ribbons!)
+  vec3 hotA=mix(kA*1.38,kH*1.34,.40)+kA*.16;
+  vec3 hotB=mix(kB*1.38,kH*1.34,.40)+kB*.16;
+  vec3 coreA=mix(kA,hotA,.48*dA.z*(.72+.42*hat+.34*hi));
+  vec3 coreB=mix(kB,hotB,.48*dB.z*(.72+.42*hat+.34*hi));
+  coreA=mix(coreA,kH*1.18,clamp(vA*(.7+.8*hi),0.,.62));
+  coreB=mix(coreB,kA*1.18,clamp(vB*(.7+.8*hi),0.,.62));
+  float eA=(sh*lift+.76*gl)*dA.y*(1.+vA*.85+(.32+.38*hat+.24*hi)*dA.z)+fl*(dA.w*1.15+dA.z*.32)+rg*dA.w*.58;
+  float eB=(sh2*lift+.76*gl)*dB.y*(1.+vB*.85+(.32+.38*hat+.24*hi)*dB.z)*1.12+fl*(dB.w*1.15+dB.z*.32)+rg*dB.w*.58;
+  vec3 paper=vec3(.004,.002,.011)+.010*kH*(.2+.8*eng);
+  vec3 col=paper+iA*coreA*eA+iB*coreB*eB;
+  // dedicated multi-color prism audio highlights: snare sweeps & hi-hat diamond glints fire in vivid 3rd-accent kH/kB!
+  col+=kH*(iA*(snSwp*1.35*(dA.w+.42*dA.z)+hat*swp*1.10*dA.w)+iB*(snSwp*1.35*(dB.w+.42*dB.z)+hat*swp*1.10*dB.w));
+  col+=kB*rg*(iA*dA.w+iB*dB.w)*.55;
+  // translucent sculpted caustic-crystal overlaps (curved liquid interference ridges only)
+  float xCore=.24+.52*dA.z*dB.z+.36*sp3;
+  col+=iX*mix(kH,oMix(kA,kB,.5),.42)*xCore*lift*(.55+.45*sh);
+  // tight saturated velvet neon light-bleed hugging ribbon edges inside dark obsidian valleys
+  float dark=clamp(1.-iA-iB-iX,0.,1.);
+  col+=dark*(kA*blA+kB*blB)*(.17+.13*lv+.17*W+.21*rg+.10*eng);
+  // 3D glossy glass specular glints & iridescent Fresnel rim / bevel glow in pure saturated accent prism hues!
+  vec3 specCol=mix(kH,kB,.35+.25*sin(irid*1.7+sp.x*2.5));
+  // (25 Nov, Claude: no grey lift on the glints, they stay the ink's own colour)
+  col+=specCol*sp3*(.36+.50*hat+.42*hi+.34*rg+.44*snSwp+.18*spk)*(iA+iB+.45*iX+.14*dark);
+  // (25 Nov, Claude) the rim / core glows sit on the inks; in the black gaps only a trace of them, so the gaps stay ink
+  // black instead of a glowing veil over the pattern
+  col+=mix(kH,kB,.42)*rm3*(.32+.26*lv+.36*hat+.32*hi+.36*rg+.56*sn+.58*snSwp)*(1.-.75*dark);
+  float hl=max(dA.x,dB.x*xr)*dark;
+  col+=kH*hl*(.32+.84*hi+1.22*hat+.48*snSwp+.28*spk);
+  // (25 Nov, Claude) a second, deeper wall behind the inks, seen through the black gaps wherever they are a few pixels wide:
+  // a lattice of Vasarely target rings at its own scale, gliding at half the camera's pace (parallax: it zooms less than
+  // the front wall), rings swelling with the bass and streaming outward with the mids, in the set's third ink
+  vec2 qd=uP2.xy*.55+rot(.62-.45*uP2.z)*(spW/pow(uZoom,.55)*uP2.w)*1.9;
+  vec2 ldc=fract(qd)-.5;
+  float rdk=9.-2.2*W,rdd=length(ldc)*rdk-flow*.55,wdd=rdk*1.9*uP2.w/(uRes.y*pow(uZoom,.55));
+  float ringD=oPulse(rdd,.15+.12*hi,wdd)*smoothstep(.45,.2,wdd)*smoothstep(.5,.36,max(abs(ldc.x),abs(ldc.y)));
+  float gapW=min((1.-d)/max(wf,1e-4),mix(1e3,(1.-d)/max(wg,1e-4),xr));
+  col+=dark*(1.-hl)*smoothstep(5.,12.,gapW)*ringD*mix(kB,kH,.5)*(.30+.22*lv+.25*rg+.30*hat);
 #if HD>=1
-  float pw=px*max(.6+.55*length(hg.xy),.6);
-#else
-  vec2 qx=dFdx(q),qy=dFdy(q);
-  float pw=max(max(length(qx),length(qy)),px*.3);
+  // offset luminous screen-print fringe on the shadow edge of every ribbon when the obsidian valley is wide enough
+  // (26 Nov, Claude: plain pulses; the fringe only shows where stripes are 5+ px wide, where oStripe is this pulse)
+  float fA=oPulse(ph-1.7*wf,d,wf)*(1.-a)*smoothstep(5.,10.,(1.-d)/max(wf,1e-4));
+  float fB=oPulse(ps-1.7*wg,d,wg)*(1.-c)*smoothstep(5.,10.,(1.-d)/max(wg,1e-4))*xr;
+  col+=dark*(kB*fA+kA*fB)*(.40+.50*hat+.32*hi)*sh;
 #endif
-  // v19 ZONES: most compositions split the surface into two illusions at once (window in the sphere, rings, wedges, hex
-  // patches, slabs). Each side of a wipe carries its own layout, so a layout can only ever change behind a transition.
-  float zsd=1.;
-  {float zc=nw?uM2[0].y:uM2[0].z,zm=floor(zc/131072.);
-   if(zm>.5){
-    vec2 d=q-c0;float rz=length(d)+1e-4,zp=uP3.z*.2;
-    if(zm<1.5)zsd=length(p-c0)-mod(uP2.z,2.)*1.02;
-    else if(zm<2.5){float s=log(rz+.12)*1.5-zp;zsd=(abs(fract(s)-.5)-.26)*(rz+.12)/1.5;}
-    else if(zm<3.5){float n=3.,s=(atan(d.y,d.x)/TAU+.5)*n*2.+zp*.5;zsd=(abs(fract(s)-.5)-.25)*rz*TAU/(2.*n);}
-    else if(zm<4.5){vec2 a=d*.8+vec2(zp*.4,-zp*.2),h=opkHex(a);float hd=max(abs(a.x-h.x),dot(abs(a-h),vec2(.5,.8660254)));zsd=(.5-hd)/.8*(h21(h+uSeed.xy*17.)<.5?1.:-1.);}
-    else if(zm<5.5){float s=dot(d,vec2(.707,.707))*.8+zp;zsd=(abs(fract(s)-.5)-.25)/.8;}
-    // v20: a framed picture hung on the wall, a great checkerboard of two illusions, a lattice of portholes
-    else if(zm<6.5){vec2 a=abs(p-c0)-vec2(.74,.44);zsd=max(a.x,a.y);}
-    else if(zm<7.5){vec2 a=d*.6+vec2(zp*.3,zp*.15),cf=abs(fract(a)-.5);zsd=(.5-max(cf.x,cf.y))*(mod(floor(a.x)+floor(a.y),2.)*2.-1.)/.6;}
-    else{vec2 a=d*.85+vec2(zp*.3,-zp*.2),h=opkHex(a);zsd=(length(a-h)-.38)/.85;}
-    if(zsd<0.){float zf=mod(zc,512.);fp=zf;fam=floor(zf/16.);bt=mod(floor(zc/512.),256.);}
-   }
-  }
-  ri=abs(fam-1.)<.5;
-  // stripes read the lenses the other way round: they crowd together under a bulge instead of blowing up
+  // luminous optical lens glass sheen inside asymmetric portals
+  float wSafe=max(wb,1e-4);
+  col+=step(.5,wi)*kH*(.035+.055*sn+.05*snSwp+.045*spk+.045*rg)*smoothstep(-wSafe*4.5,0.,we)*step(we,0.);
+  // jewel-like glowing beveled optical portal frames with floating 3D drop shadow and chromatic dispersion halo
+  float ae=abs(we),frm=clamp((wb-ae)/px0+.5,0.,1.)*step(.001,wb);
+  float wShad=(1.-smoothstep(wSafe,wSafe*2.4,ae))*step(.001,wb)*step(0.,we);
+  col*=1.-.44*wShad;
+  float hw=max(px0*.55,wb*.13);
+  float fl1=oBar(we,hw,px0),fl2=oBar(ae-wb*.62,hw*.6,px0)*smoothstep(3.,7.,wb/px0);
+  float dOff=wb*(.28+.18*spk+.14*sn);
+  float dAf=oBar(we-dOff,hw*.7,px0),dBf=oBar(we+dOff,hw*.7,px0);
+  col=mix(col,paper*.7,frm);
+  col+=frm*(mix(kH,kB,.25)*fl1*(1.28+1.35*rg+.88*hat+1.05*snSwp+.50*sn)+kB*fl2*.96);
+  col+=frm*(kH*dAf+kB*dBf)*(.38+.78*hat+.68*spk+.72*sn)*smoothstep(2.5,7.,wb/px0);
+  col+=step(.001,wb)*exp(-ae/max(wb*.75,1e-4))*kH*(.16+.24*rg+.20*hat+.28*sn+.26*snSwp)*(1.-frm);
 #if HD>=1
-  if(ri){q=p-(q-p)*.85;pw*=1.85;}
-#else
-  if(ri){q=p-(q-p)*.85;pw=max(max(length(vec2(1.85*px,0.)-.85*qx),length(vec2(0.,1.85*px)-.85*qy)),px*.3);}
+  // close up, a portal bezel gains extra refractive moulding hairlines and luminous jewel beads
+  float fl3=oBar(ae-wb*.36,hw*.45,px0)*smoothstep(8.,14.,wb/px0);
+  vec2 wq2=fract(q*7.)-.5;
+  float bd=smoothstep(.2,.12,length(wq2))*oBar(ae-wb*.82,wb*.1,px0)*smoothstep(10.,16.,wb/px0);
+  col+=frm*(kB*fl3*.78+kH*bd*(.60+1.20*hat+.50*hi+.42*spk));
 #endif
-  // spectrum: by screen column for the flat families, by depth (outer rings bass, inner rings treble) for the deep
-  // ones; two taps blur neighbouring bands so a sharp peak swells the pattern instead of kinking it
-  float sx=((fam>2.5&&fam<4.5)||abs(fam-13.)<.5||abs(fam-17.5)<1.)?.03+.9*clamp(-log(length(q-c0)+1e-4)/3.2,0.,1.):.05+.88*clamp(q.x/opkAsp()+.5,0.,1.);
-  // (v12: read from the smoothed band envelopes, not the raw per-frame spectrum, whose jitter made cells and stripes
-  // shimmer)
-  oSp=opkBand(clamp(sx,0.,1.)*7.);oGlow=0.;
-  // figure/ground parity belongs to each side of a transition (it only ever changes behind a wipe)
-  float iv=mod(floor(bt/64.),2.);
-  opkLoad(mod(fp,16.));
-  // v18: the pumped height lights and lifts the cells but does not spin their colours (that read as flicker)
-  vec3 hgF=vec3(hg.xy,hg.z-.85*hzP),acc=opkGrad(uP5.y+.4);
-  vec3 col=vec3(0.);
-#if HD>=1
-  float lg=length(hg.xy);
-  vec2 qs=q+hg.xy/max(lg,1e-3)*(tn-.5)*px*min(lg*1.2,1.+.6*oB2.y);float pwT=pw;
-#else
-  vec2 qs=q;float pwT=pw;
-#endif
-    oHr=0.;oCt=0.;oIv=iv;oSw=step(abs(length(p-c0)-floor(uP4.y)/100.),.11)*step(.1,fract(uP4.y));
-    vec4 cw=opkFam(fam,qs,pwT,hgF,iv,bt);
-    float tt=mix(uP5.y,oT,.8)+oSn*.35+.16*oB2.y+.09*oB2.x;
-    vec3 c1=opkGrad(tt),c2=opkGrad(tt+oO1),c3=opkGrad(tt+oO2);
-    // v20b: the second ink is a real contrast ink. If it would fall in the first ink's hue family, it is replaced by the
-    // palette stop farthest in hue from the first (a narrow switch, so it is one ink or the other, never a grey mix)
-    {vec3 n1=opkCh(c1);c2=mix(c2,opkFar(n1),smoothstep(.3,.5,dot(n1,opkCh(c2))));
-     // snare: inside its ring the first and second inks change places (a hard-edged band of exchanged colour riding the wave)
-     n1=c1;c1=mix(c1,c2,oSw);c2=mix(c2,n1,oSw);}
-    // the third ink leans to the complement of the first, so every palette has a colour that pops against its main ink
-    c3=mix(c3,max(c1.r,max(c1.g,c1.b))+min(c1.r,min(c1.g,c1.b))-c1,.45);
-    // v20 ink model: black paper, flat saturated inks. Light never lands on the paper: the snare, the kick and the bands
-    // multiply the inks, widen lines and light the hairlines, so black stays black and nothing sums toward white.
-    vec3 tap=(cw.x*c1*(1.+.45*max(oB1.x,oB1.y)+.45*oKE)+cw.y*c2*(1.+.4*(oB1.z+oB1.w)+.3*oKE)+cw.z*c3*(1.+.8*oB2.z+.5*oB2.w+.7*oHat+.25*oKE))*(1.+.8*oSn+.15*oB2.x)+cw.w*(1.+.5*oSn+.3*oKE);
-    tap*=.85*(1.+1.5*clamp(hzP,-.2,.4));
-    // highs: a fine twill of light woven over the inks, never on the paper. High and air levels weave it, every hat flashes it,
-    // and the snare lights it across the whole frame (the snare's ring still carries the big lift)
-    {float snG=fract(uP4.y),tA=.3*(oB2.z+oB2.w)+.7*oHat+.5*snG;
-     if(tA>.01){tap*=1.+tA*(1.6*opkPulse(dot(qs,vec2(.8,.6))/.017+uP3.z*2.,.5,pwT/.017)-.5);
-      // and a crisp pinstripe on the black paper for the same instant (thin lines of the third ink; it fades out rather than
-      // averaging where the pixels cannot hold it, so it is never a haze)
-      float wq=pwT/.023;oHr=max(oHr,opkPulse(dot(qs,vec2(-.6,.8))/.023-uP3.z*2.,.16,wq)*smoothstep(.45,.22,wq*oSS)*min(.9*oHat+.8*snG+.2*(oB2.z+oB2.w),1.)*.6);}}
-    // inks never leave the gamut: a hue-preserving ceiling, so loud passages cannot burn to one flat colour or feed the glow
-    tap/=max(1.,max(tap.r,max(tap.g,tap.b))/1.55);
-    tap*=1.-.92*oCt;
-    vec3 hc=mix(c3,vec3(1.),.2+.6*oSn)*(.5+1.5*oHat+.45*oB2.w+.3*oB2.z);
-    col=tap+hc*oHr*(1.-clamp(dot(tap,vec3(.6)),0.,1.))+acc*oGlow+hc*oCt*min(1.1*oHat,.9);
-  // relief: the bulges catch a key light from the upper left and dimples sink into shade, gently, so the inks stay flat
-  // and saturated; bulges cast a shadow; every lens rim is a hairline in its band's colour
-  vec3 n=normalize(vec3(-hg.xy*.8,1.));
-  vec3 L=normalize(vec3(-.55,.6,.6));
-  col*=mix(1.,clamp(dot(n,L)/L.z,.4,1.5),.42)*(1.+.45*clamp(hg.z,-.5,.6));
-  col*=1.-.6*hg.w;
-  col+=opkGrad(uP5.y+oRim.y/max(oRim.x,1e-4)*1.6)*oRim.x;
-  // presence and the highs push the inks away from grey (saturation only rises; nothing is added to the paper)
-  {float pr=uB2.y*uDose,lq=uB2.z*uHat*uDose,m=dot(col,vec3(.3333));col=max(m+(col-m)*(1.+pr*.5+lq*.3),0.);}
-  // light accents: the transition front and the snare front
-  // zone seam: an ink hairline between the two illusions, flashing with the kick
-  if(zsd<1.)col=mix(col,acc*(.04+1.4*oKE),clamp(1.6-abs(zsd)/max(pw,px),0.,1.)*.9);
-#if HD>=1
-    {vec3 sW=max(vec3(1.-2.*abs(tn-.2),1.-2.*abs(tn-.5),1.-2.*abs(tn-.8)),0.)+.08;colOut+=col*sW;cSum+=sW;}
-  }
-  vec3 col=colOut/max(cSum,vec3(1e-4));
-#endif
-  float pd=1./uRes.y;
-  if(wE<1.)col*=1.-.85*clamp(1.6-abs(dw)/(pd*1.2),0.,1.)*step(wT,2.5)*(1.-wE);
-  col*=1.-.16*dot(sc,sc);
-  fragColor=vec4(max(col,0.),0.);
-}
-`;
+  // smooth fronts cut old from new with a glowing laser prism seam and soft luminous aura
+  float gs=s1.z*1.05+s1.w*.5+s2.z*length(vec2(.6/(TAU*max(sl,.02)),.55));
+  float eR=abs(dsf-fp)*uRes.y/max(gs,1e-3),rim=smf*step(0.,uP1.z)*step(uP1.z,.97);
+  col=mix(col,paper*.6,rim*smoothstep(5.5,2.4,eR));
+  col+=rim*(mix(kH,kB,.25)*1.62*smoothstep(1.8,.45,eR)+kH*.54*exp(-eR*.28));
+  // chroma-preserving soft HDR ceiling: keeps blazing neon hue saturation intact with 0.0% pale washout on loud peaks
+  float pk=max(col.r,max(col.g,col.b));
+  float ex=max(pk-2.05,0.);
+  col*=(pk-ex+ex/(1.+ex*.72))/max(pk,1e-4);
+  fragColor=vec4(col,0.);
+}`;

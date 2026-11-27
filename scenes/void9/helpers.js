@@ -13,7 +13,7 @@ const VOID9_LY = Math.max(...VOID9_FAM.map((f) => f.ys + Math.sqrt(4 * f.k * f.k
 function void9Fam(c) {
   const A = VOID9_FAM[c.famA ?? c.fam], B = VOID9_FAM[c.famB ?? c.fam], u = void9Smooth(c.fmT ?? 1), m = (k) => A[k] + (B[k] - A[k]) * u;
   c.ya = m('ya'); c.ys = m('ys'); c.rv = 2 * m('k'); c.ka = m('ka');
-  c.t0 = c.ya + Math.sqrt(Math.max(0.5 * c.ka - 0.25, 0)) + 0.25; c.apex = c.ys + Math.sqrt(c.rv * c.rv - (c.rv - 2) * (c.rv - 2));
+  c.t0 = c.ya + Math.sqrt(Math.max(0.5 * c.ka - 0.25, 0)) + 0.25; c.apex = c.ys + Math.sqrt(Math.max(c.rv * c.rv - (c.rv - 2) * (c.rv - 2), 0));
 }
 // v12 route moods (a new one every 16 bars): 0 as before, 1 long straight runs, 2 a maze of turns, 3 towers (climbs and dives)
 const VOID9_MOOD = [[1, 1], [0.35, 0.7], [1.75, 0.8], [0.8, 2.6]];
@@ -71,19 +71,31 @@ function void9MakeLeg(c, prev, want) {
   let kind = want || c.force;
   const lv = Math.round(C[1] / c.Ly), noUp = lv >= 0, noDn = lv <= VOID9_LOW;
   if (kind === 'U' && noUp) kind = rand() < 0.5 ? 'L' : 'R';
+  // (v24) the viewpoint director asked for a climb or a dive (c.want): take it at this crossing if it is a lantern, otherwise steer to
+  // the nearest one. Along x every third crossing is a lantern (and one of the next two is); along z the lantern pattern never
+  // changes, so the route turns onto x, toward the side whose first crossing is a lantern.
+  if (!kind && c.want && (c.want === 'D' ? !noDn : !noUp)) {
+    if (lant) { kind = c.want; c.want = null; }
+    else if (d % 2 === 1) kind = 'S';
+    else kind = void9Lantern(Math.round(C[0] / 8) + VOID9_DIR[(d + 1) % 4][0], Math.round(C[2] / 8), c.seed) ? 'L' : 'R';
+  }
   if (!kind || ((kind === 'U' || kind === 'D') && !lant)) {
-    const mo = VOID9_MOOD[c.mood || 0], r = rand(), up = lant && !noUp ? Math.min(0.7, ((c.mode === 1 ? 0.5 : c.mode === 2 ? 0.1 : 0.3) * mo[1])) : 0, dn = lant && !noDn ? Math.min(0.5, (c.mode === 2 ? 0.45 : c.mode === 1 ? 0 : 0.07) * mo[1]) : 0;
-    const turn = Math.min(0.85, (c.mode === 2 ? 0.25 : 0.42) * mo[0]);
+    // (v24) no chance climbs or dives while the director holds a viewpoint (c.noV), and turns about a third as often as before
+    const mo = VOID9_MOOD[c.mood || 0], r = rand(), up = lant && !noUp && !c.noV ? Math.min(0.7, ((c.mode === 1 ? 0.5 : c.mode === 2 ? 0.1 : 0.3) * mo[1])) : 0, dn = lant && !noDn && !c.noV ? Math.min(0.5, (c.mode === 2 ? 0.45 : c.mode === 1 ? 0 : 0.07) * mo[1]) : 0;
+    const turn = Math.min(0.3, (c.mode === 2 ? 0.09 : 0.14) * mo[0]);
     kind = r < up ? 'U' : r < up + dn ? 'D' : r < up + dn + turn ? (rand() < 0.5 ? 'L' : 'R') : 'S';
     if ((kind === 'L' || kind === 'R') && prev && prev.kind !== 'S' && rand() < 0.5) kind = 'S';
   }
   let g = d;
   if (kind === 'L') g = (d + 1) % 4; else if (kind === 'R') g = (d + 3) % 4;
-  else if (kind === 'U' || kind === 'D') { const r = rand(); g = r < 0.4 ? d : r < 0.7 ? (d + 1) % 4 : (d + 3) % 4; }
+  else if (kind === 'U' || kind === 'D') { const r = rand(); g = r < 0.9 ? d : r < 0.95 ? (d + 1) % 4 : (d + 3) % 4;   // (v24) mostly straight on out of a shaft
+    // (Nov 23) on the zoom journey a drop heading along x comes out turned onto z: along z every crossing of a lantern's column is a
+    // lantern, so the climb out is at the very next crossing (along x the next lantern is three crossings on)
+    if (c.jOn && kind === 'D' && d % 2 === 1) g = r < 0.5 ? (d + 1) % 4 : (d + 3) % 4; }
   const yaw0 = prev ? prev.yaw0 + prev.dyaw : 0, dyaw = g === d ? 0 : g === (d + 1) % 4 ? Math.PI / 2 : -Math.PI / 2;
-  const v = kind === 'U' || kind === 'D', r = v ? 1.5 : 1.2;
+  const v = kind === 'U' || kind === 'D', r = v ? 1.5 : 1.8;   // (v24) a wider corner (1.2 before): the quarter turn is a curve, not a pivot
   const len = kind === 'S' ? 8 : v ? 2 * (4 - r) + Math.PI * r + c.Ly - 2 * r : 2 * (4 - r) + Math.PI * r / 2;
-  return { tb: prev ? prev.tb + prev.T : c.b0, T: v ? 16 : 8, kind, C, d, g, yaw0, dyaw, r, len, sA: 4 - r, sB: len - (4 - r), lant, spin: kind === 'S' && lant && rand() < 0.2 ? (rand() < 0.5 ? 1 : -1) : 0 };
+  return { tb: prev ? prev.tb + prev.T : c.b0, T: v ? (c.jOn ? 24 : 16) : 8, kind, C, d, g, yaw0, dyaw, r, len, sA: 4 - r, sB: len - (4 - r), lant, spin: 0 };   // (v24) no full turns under the lanterns any more
 }
 // position on a leg at path length s: [x, y, z, turn fraction (yaw), pitch fraction (vertical legs)]
 function void9LegPos(c, L, s) {
@@ -112,11 +124,29 @@ function void9LegPos(c, L, s) {
 }
 // leg time (beats since the leg began) -> path length: speed 1 at both ends, reshaped smoothly in between
 function void9LegS(L, tau) { const x = clamp(tau / L.T, 0, 1); return L.T * x + (L.len - L.T) * (x - Math.sin(2 * Math.PI * x) / (2 * Math.PI)); }
+// (Nov 22) THE ZOOM JOURNEY. While the wheel is in past 1 (c.jOn) the route ahead is laid out as a cycle of shafts: from the
+// citadel it steers to the nearest lantern and drops straight down the shaft into the great hall, climbs the next lantern it
+// meets out into the citadel on the far side, runs two legs there, and again. Its shafts are taken slower (24 beats a leg,
+// not 16), so the drop is the longest stretch of the wheel. The camera is then led forward along it by the zoom
+// (entry.js), so the wheel carries it down the shaft and out on the far side, and back. What the next leg should be:
+function void9JWant(c, prev, prev2) {
+  if (!c.jOn || !prev || prev.kind === 'U' || (prev2 && prev2.kind === 'U')) return null;   // two legs in the citadel after coming out of a shaft
+  return Math.round(prev.C[1] / c.Ly) + (prev.kind === 'D' ? -1 : 0) >= 0 ? 'D' : 'U';
+}
+function void9Push(c) {
+  const P = c.legs[c.legs.length - 1];
+  if (c.jOn) c.want = void9JWant(c, P, c.legs[c.legs.length - 2]);
+  const L = void9MakeLeg(c, P);
+  if (c.jOn) c.want = null;
+  c.legs.push(L);
+  return L;
+}
 // the leg holding beat B (legs are generated ahead as needed)
 function void9Leg(c, B) {
   if (!c.legs.length || B < c.legs[0].tb - 1 - 32 || B > c.legs[c.legs.length - 1].tb + 64) { c.b0 = B - 26; c.legs = [void9MakeLeg(c, null)]; }   // (v11) 26 beats of route behind: a zoomed-out trail never waits at the start
-  while (c.legs[c.legs.length - 1].tb + c.legs[c.legs.length - 1].T < B + 10) c.legs.push(void9MakeLeg(c, c.legs[c.legs.length - 1]));
-  while (c.legs.length > 3 && c.legs[1].tb + c.legs[1].T < B - 34) c.legs.shift();
+  while (c.legs[c.legs.length - 1].tb + c.legs[c.legs.length - 1].T < B + 10) void9Push(c);
+  // (Nov 22) legs are dropped behind the route's present (c.Bnow), never behind a point the zoom journey looks at far ahead
+  while (c.legs.length > 3 && c.legs[1].tb + c.legs[1].T < Math.min(B, c.Bnow ?? B) - 34) c.legs.shift();
   for (let i = c.legs.length - 1; i >= 0; i--) if (c.legs[i].tb <= B) return i;
   return 0;
 }
@@ -126,6 +156,13 @@ function void9At(c, B) {
   // how far this point is from the turning part of its leg (lateral shot offsets fade to zero there)
   const away = L.kind === 'S' ? 9 : Math.max(L.sA - s, s - L.sB, 0);
   return { p: P, yaw, pitch, away, L, s };
+}
+// (v24) the view heading: the route's heading averaged over a wide raised-cosine window (h beats per step, 9 steps), so a quarter turn
+// is eased in and out over about a bar and a half and the camera starts looking into the turn before it reaches the crossing
+function void9YawW(c, b, h) {
+  let s = 0, w = 0;
+  for (let k = -4; k <= 4; k++) { const q = Math.cos(Math.PI * k / 10), wk = q * q; s += wk * void9At(c, b + k * h).yaw; w += wk; }
+  return s / w;
 }
 // camera shots: [lateral, height, yaw offset, pitch offset, focal, roll]. 0 nave, 1 vault look-up, 2 triforium-level
 // tracking across at the far clerestory, 3 low glide beside the piers, 4 telephoto down the nave, 5 weave, 6 high under
@@ -146,12 +183,17 @@ function void9Shot(c, bay) {
     case 9: return [0.2 * sd, c.ys + 3.1, 0, -0.06, 0.85, 0];
     case 10: return [1.1 * sd, c.ys + 3.9, -0.75 * sd, -0.2, 0.72, 0.05 * sd];
     case 11: return [0.6 * sd, c.ys + 2.4, 0.35 * sd, 0.3, 0.7, 0];
+    // (v23) the great halls' own low shots (lower levels only): down among the piers, tilted up so the arcade, the glass and the vault stay
+    // in frame. 12 glides beside the pier row looking down the nave; 13 looks across at the far arcade and its windows
+    case 12: return [0.75 * sd, 1.55, 0.1 * sd, 0.24, 0.82, 0];
+    case 13: return [1.15 * sd, 2.0, 0.55 * sd, 0.34, 0.74, 0];
     default: return [0, c.ys * 0.62, 0, -0.06, 0.85, 0];
   }
 }
 // next shot: never the same one twice in a row; alternate forward views (0 4 5 6) with side or vertical views (1 2 3 7 8)
 function void9Next(c) {
-  const fwd = c.onTop ? [9, 10, 9, 10, 0, 5] : [0, 4, 5, 6], other = c.onTop ? [11, 8, 11, 2, 10] : [1, 2, 3, 7, 8], isF = fwd.includes(c.shot);
+  // (v23) the halls' pools carry the low shots 12 and 13 (one rand() per pick as before, so the route is unchanged)
+  const fwd = c.onTop ? [9, 10, 9, 10, 0, 5] : [0, 12, 4, 5, 12, 6], other = c.onTop ? [11, 8, 11, 2, 10] : [1, 2, 13, 3, 7, 13, 8], isF = fwd.includes(c.shot);
   if (isF) c.lastF = c.shot; else c.lastO = c.shot;
   const last = isF ? c.lastO : c.lastF, pool = (isF ? other : fwd).filter((k) => k !== c.shot && k !== last);
   return pool[Math.floor(rand() * pool.length) % pool.length];
@@ -173,7 +215,7 @@ function void9Continue(c, B) {
   const J = VOID9_J, fc = void9Tick();
   if (!J || J.c === c || fc < 0 || fc - J.fc > 3) return false;
   const o = J.c, dB = B - J.B;
-  for (const k of ['fam', 'famA', 'famB', 'fmT', 'mood', 'nextMorph', 'ya', 'ys', 'rv', 'ka', 't0', 'apex', 'Ly', 'seed', 'side', 'pet', 'mode', 'shot', 'shotN', 'lastF', 'lastO', 'dropN', 'mvA', 'mvDir', 'grow', 'trail', 'capS', 'spin', 'bars', 'air', 'airB', 'zl', 'zv'])
+  for (const k of ['fam', 'famA', 'famB', 'fmT', 'mood', 'nextMorph', 'ya', 'ys', 'rv', 'ka', 't0', 'apex', 'Ly', 'seed', 'side', 'pet', 'mode', 'shot', 'shotN', 'lastF', 'lastO', 'dropN', 'mvA', 'mvDir', 'grow', 'trail', 'capS', 'spin', 'bars', 'air', 'airB', 'zl', 'zv', 'lowA', 'lowV', 'unf', 'unP', 'unT', 'tps', 'tourT', 'vpT', 'vpNext', 'vpN', 'want', 'roofT0', 'roofN', 'lowDone', 'camLv', 'lvSeen', 'shT', 'noV', 'bR', 'jOn', 'jL', 'jK', 'jUs'])
     if (o[k] !== undefined) c[k] = o[k];
   c.legs = o.legs.map((L) => Object.assign({}, L, { C: L.C.slice(), tb: L.tb + dB }));
   c.b0 = o.b0 + dB; c.lastLeg = o.lastLeg ? c.legs[o.legs.indexOf(o.lastLeg)] || null : null;

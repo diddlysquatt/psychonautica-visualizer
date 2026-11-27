@@ -29,7 +29,9 @@
     const sp=[(.07+.5*e[0])*dtr,(.09+.45*e[1])*dtr,(.13+.3*e[2]+.2*c.hH)*(eh(fr1)-eh(fr0)),(.05+.32*e[3])*dtr];
     for(let i=0;i<4;i++){c.pos[i]=((c.pos[i]+c.dir*sp[i]*boost)%4096+4096)%4096;}
     c.ph[0]=(c.ph[0]+dtr*(.25+.8*e[0])*boost)%1000;c.ph[1]=(c.ph[1]+dtr*(.35+.75*e[1])*boost)%1000;
-    c.ph[2]=(c.ph[2]+dtr)%1000;c.ph[3]=(c.ph[3]+dtr*(.25+.45*e[3]))%1000;
+    c.ph[2]=(c.ph[2]+dtr)%1000;
+    // doves (and the bass roll of the sheet) step on the beat: each beat's share of the phase is spent mostly at its start
+    const eo=x=>{const f=x%1,n=x-f;return n+1-(1-f)*(1-f)*(1-f);};c.ph[3]=(c.ph[3]+(eo(fr1)-eo(fr0))*(.25+.45*e[3]))%1000;
     // snare: a fold wave rolls along the bands (animals fold shut and open as it passes)
     if(F.onHit&&(c.sw<0||c.sw>.7))c.sw=0;if(c.sw>=0){c.sw+=dt*1.25;if(c.sw>1.3)c.sw=-1;}
     // drop: a new route sweeps in, the palette snaps, the whole procession unfolds out of paper squares, a giant

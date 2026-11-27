@@ -26,7 +26,7 @@ const R_BOXX = `
 #define BXTH .06
 #define BXN 150
 #define BXLMAX 4.
-#define BXWORLDS 16.
+#define BXWORLDS 22.
 // light envelopes (JS: attack 70 ms, release 260 ms), 8 bands and the kick
 #define BXB1 vec4(uM2[0],uM2[1].x)
 #define BXB2 vec4(uM2[1].yz,uM2[2].xy)
@@ -65,11 +65,11 @@ vec3 bxAve(vec2 xz){
 }
 vec3 bxSun(float k,float sd){float a=k*2.39996+.7+floor(mod(sd,3.))*1.9;return normalize(vec3(cos(a),.75+.4*fract(a*.37),sin(a)));}
 // three lightings of every world (a world's seed picks one): its own, and two curated alternatives
-const vec3 BXVS[32]=vec3[32](vec3(.98,.5,.62),vec3(.5,.3,.85),vec3(.1,.55,.5),vec3(.75,.12,.5),vec3(.55,.35,.85),vec3(.95,.6,.2),vec3(.8,.28,.18),vec3(.2,.62,.55),vec3(.75,.3,.85),vec3(.25,.8,.6),vec3(.5,.9,.75),vec3(.72,.6,1.),vec3(.03,.16,.14),vec3(.25,.07,.07),vec3(1.,.55,.65),vec3(.3,.4,.8),vec3(.7,.4,.75),vec3(.35,.75,.9),vec3(.15,.55,.7),vec3(.75,.15,.35),vec3(.1,.2,.6),vec3(.4,.12,.55),vec3(.45,.12,.4),vec3(1.,.55,.12),vec3(.12,.35,.85),vec3(.1,.7,.5),vec3(.5,.32,.16),vec3(.5,.22,.34),vec3(1.,.6,.45),vec3(.32,.2,.72),vec3(.1,.42,.6),vec3(1.,.7,.35));
-float bxCs(float k){float c=.24;if(k>.5)c=.13;if(k>1.5)c=.28;if(k>2.5)c=.2;if(k>3.5)c=.13;if(k>4.5)c=.16;if(k>5.5)c=.2;if(k>6.5)c=.21;if(k>7.5)c=.26;if(k>8.5)c=.13;if(k>9.5)c=.16;if(k>10.5)c=.085;if(k>11.5)c=.15;if(k>12.5)c=.2;if(k>13.5)c=.2;if(k>14.5)c=.13;return c;}
+const vec3 BXVS[36]=vec3[36](vec3(.98,.5,.62),vec3(.5,.3,.85),vec3(.1,.55,.5),vec3(.75,.12,.5),vec3(.55,.35,.85),vec3(.95,.6,.2),vec3(.8,.28,.18),vec3(.2,.62,.55),vec3(.75,.3,.85),vec3(.25,.8,.6),vec3(.5,.9,.75),vec3(.72,.6,1.),vec3(.03,.16,.14),vec3(.25,.07,.07),vec3(1.,.55,.65),vec3(.3,.4,.8),vec3(.7,.4,.75),vec3(.35,.75,.9),vec3(.15,.55,.7),vec3(.75,.15,.35),vec3(.1,.2,.6),vec3(.4,.12,.55),vec3(.45,.12,.4),vec3(1.,.55,.12),vec3(.12,.35,.85),vec3(.1,.7,.5),vec3(.5,.32,.16),vec3(.5,.22,.34),vec3(1.,.6,.45),vec3(.32,.2,.72),vec3(.1,.42,.6),vec3(1.,.7,.35),vec3(.95,.32,.18),vec3(.42,.12,.72),vec3(.12,.42,.8),vec3(.8,.18,.38));
+float bxCs(float k){float c=.24;if(k>.5)c=.13;if(k>1.5)c=.28;if(k>2.5)c=.2;if(k>3.5)c=.13;if(k>4.5)c=.16;if(k>5.5)c=.2;if(k>6.5)c=.21;if(k>7.5)c=.26;if(k>8.5)c=.13;if(k>9.5)c=.16;if(k>10.5)c=.085;if(k>11.5)c=.15;if(k>12.5)c=.2;if(k>13.5)c=.2;if(k>14.5)c=.13;if(k>15.5)c=.16;if(k>16.5)c=.15;if(k>17.5)c=.22;if(k>19.5)c=.18;return c;}
 // the tallest anything stands in a world (before the bass swell)
-float bxTop(float k){float t=.2;if(k>.5)t=.62;if(k>1.5)t=.6;if(k>2.5)t=.36;if(k>3.5)t=.34;if(k>4.5)t=.24;if(k>5.5)t=.2;if(k>6.5)t=.34;if(k>7.5)t=.34;if(k>8.5)t=.32;if(k>9.5)t=.26;if(k>10.5)t=.34;if(k>11.5)t=.26;if(k>12.5)t=.34;if(k>13.5)t=.5;if(k>14.5)t=.26;return t;}
-vec3 bxHz(float k){vec3 h=vec3(1.,.55,.25);if(k>.5)h=vec3(.42,.2,.62);if(k>1.5)h=vec3(.26,.75,.62);if(k>2.5)h=vec3(.85,.55,.22);if(k>3.5)h=vec3(.25,.55,.85);if(k>4.5)h=vec3(.5,.32,.92);if(k>5.5)h=vec3(.2,.08,.36);if(k>6.5)h=vec3(.95,.42,.28);if(k>7.5)h=vec3(1.,.48,.2);if(k>8.5)h=vec3(.4,.3,.75);if(k>9.5)h=vec3(.1,.5,.42);if(k>10.5)h=vec3(.42,.08,.14);if(k>11.5)h=vec3(.1,.72,.78);if(k>12.5)h=vec3(.45,.24,.12);if(k>13.5)h=vec3(1.,.42,.38);if(k>14.5)h=vec3(.3,.26,.72);return h;}
+float bxTop(float k){float t=.2;if(k>.5)t=.62;if(k>1.5)t=.6;if(k>2.5)t=.36;if(k>3.5)t=.34;if(k>4.5)t=.24;if(k>5.5)t=.2;if(k>6.5)t=.34;if(k>7.5)t=.34;if(k>8.5)t=.32;if(k>9.5)t=.26;if(k>10.5)t=.34;if(k>11.5)t=.26;if(k>12.5)t=.34;if(k>13.5)t=.5;if(k>14.5)t=.26;if(k>15.5)t=.36;if(k>16.5)t=.34;if(k>17.5)t=.46;return t;}
+vec3 bxHz(float k){vec3 h=vec3(1.,.55,.25);if(k>.5)h=vec3(.42,.2,.62);if(k>1.5)h=vec3(.26,.75,.62);if(k>2.5)h=vec3(.85,.55,.22);if(k>3.5)h=vec3(.25,.55,.85);if(k>4.5)h=vec3(.5,.32,.92);if(k>5.5)h=vec3(.2,.08,.36);if(k>6.5)h=vec3(.95,.42,.28);if(k>7.5)h=vec3(1.,.48,.2);if(k>8.5)h=vec3(.4,.3,.75);if(k>9.5)h=vec3(.1,.5,.42);if(k>10.5)h=vec3(.42,.08,.14);if(k>11.5)h=vec3(.1,.72,.78);if(k>12.5)h=vec3(.45,.24,.12);if(k>13.5)h=vec3(1.,.42,.38);if(k>14.5)h=vec3(.3,.26,.72);if(k>15.5)h=vec3(1.,.3,.42);if(k>16.5)h=vec3(.9,.3,.12);if(k>17.5)h=vec3(.44,.24,.76);if(k>18.5)h=vec3(.16,.55,.53);if(k>19.5)h=vec3(.92,.44,.19);if(k>20.5)h=vec3(.19,.66,.88);return h;}
 struct BxP{vec3 skyT,skyH,gnd,ba,bb,a1,a2;float cl,str;};
 BxP bxPal(float k,float vr){
   BxP P;P.skyH=vr<.5?bxHz(k):BXVS[int(k)*2+int(vr)-1];
@@ -90,12 +90,22 @@ BxP bxPal(float k,float vr){
   if(k>12.5){P.gnd=vec3(.34,.17,.09);P.ba=vec3(.52,.15,.16);P.a1=vec3(1.,.74,.32);}
   if(k>13.5){P.gnd=vec3(.98,.96,1.);P.ba=vec3(.5,.42,.36);P.a1=vec3(.3,.9,.5);}
   if(k>14.5){P.gnd=vec3(.88,.92,1.);P.ba=vec3(.1,.3,.2);P.a1=vec3(1.,.72,.32);}
+  if(k>15.5){P.gnd=vec3(.5,.2,.1);P.ba=vec3(.16,.5,.22);P.a1=vec3(1.,.18,.55);}
+  if(k>16.5){P.gnd=vec3(.32,.05,.1);P.ba=vec3(.85,.25,.18);P.a1=vec3(.15,.8,1.);}
   // second tone: the surface rotated toward the sky's colour; the far accent complements the first; deep overhead sky
-  P.a2=vec3(0.);P.bb=mix(P.ba*vec3(.6,.75,1.3),P.a2,.25)*.75;P.a2=vec3(1.,.72,.25);if(k>.5)P.a2=vec3(1.,.2,.7);if(k>1.5)P.a2=vec3(1.,.8,.3);if(k>2.5)P.a2=vec3(.2,.9,.8);if(k>3.5)P.a2=vec3(.85,.45,1.);if(k>4.5)P.a2=vec3(1.,.82,.25);if(k>5.5)P.a2=vec3(.2,.85,1.);if(k>6.5)P.a2=vec3(1.,.6,.75);if(k>7.5)P.a2=vec3(.2,.8,.75);if(k>8.5)P.a2=vec3(1.,.85,.1);if(k>9.5)P.a2=vec3(1.,.8,.35);if(k>10.5)P.a2=vec3(1.,.75,.2);if(k>11.5)P.a2=vec3(.2,.95,.9);if(k>12.5)P.a2=vec3(.95,.82,.5);if(k>13.5)P.a2=vec3(1.,.9,.6);if(k>14.5)P.a2=vec3(.4,.8,1.);if(vr>1.5){vec3 sw=P.a1;P.a1=P.a2;P.a2=sw;}P.skyT=mix(P.skyH.bgr*.2+vec3(.03,.04,.14),P.skyH*.12,.4);
+  P.a2=vec3(0.);P.bb=mix(P.ba*vec3(.6,.75,1.3),P.a2,.25)*.75;P.a2=vec3(1.,.72,.25);if(k>.5)P.a2=vec3(1.,.2,.7);if(k>1.5)P.a2=vec3(1.,.8,.3);if(k>2.5)P.a2=vec3(.2,.9,.8);if(k>3.5)P.a2=vec3(.85,.45,1.);if(k>4.5)P.a2=vec3(1.,.82,.25);if(k>5.5)P.a2=vec3(.2,.85,1.);if(k>6.5)P.a2=vec3(1.,.6,.75);if(k>7.5)P.a2=vec3(.2,.8,.75);if(k>8.5)P.a2=vec3(1.,.85,.1);if(k>9.5)P.a2=vec3(1.,.8,.35);if(k>10.5)P.a2=vec3(1.,.75,.2);if(k>11.5)P.a2=vec3(.2,.95,.9);if(k>12.5)P.a2=vec3(.95,.82,.5);if(k>13.5)P.a2=vec3(1.,.9,.6);if(k>14.5)P.a2=vec3(.4,.8,1.);if(k>15.5)P.a2=vec3(1.,.82,.15);if(k>16.5)P.a2=vec3(1.,.8,.2);if(vr>1.5){vec3 sw=P.a1;P.a1=P.a2;P.a2=sw;}P.skyT=mix(P.skyH.bgr*.2+vec3(.03,.04,.14),P.skyH*.12,.4);
   P.cl=.9;P.str=.25;
-  if(k>.5){P.cl=.35;P.str=.8;}if(k>1.5){P.cl=.4;P.str=.6;}if(k>2.5){P.cl=.8;P.str=0.;}if(k>3.5){P.cl=.1;P.str=1.;}if(k>4.5){P.cl=1.;P.str=0.;}if(k>5.5){P.cl=0.;P.str=1.4;}if(k>6.5){P.cl=.5;P.str=.8;}if(k>7.5){P.cl=.3;P.str=0.;}if(k>8.5){P.cl=.2;P.str=.5;}if(k>9.5){P.cl=0.;P.str=.3;}if(k>10.5){P.cl=.5;P.str=.9;}if(k>11.5){P.cl=0.;P.str=0.;}if(k>12.5){P.cl=0.;P.str=.1;}if(k>13.5){P.cl=.7;P.str=0.;}if(k>14.5){P.cl=.3;P.str=.9;}
+  if(k>.5){P.cl=.35;P.str=.8;}if(k>1.5){P.cl=.4;P.str=.6;}if(k>2.5){P.cl=.8;P.str=0.;}if(k>3.5){P.cl=.1;P.str=1.;}if(k>4.5){P.cl=1.;P.str=0.;}if(k>5.5){P.cl=0.;P.str=1.4;}if(k>6.5){P.cl=.5;P.str=.8;}if(k>7.5){P.cl=.3;P.str=0.;}if(k>8.5){P.cl=.2;P.str=.5;}if(k>9.5){P.cl=0.;P.str=.3;}if(k>10.5){P.cl=.5;P.str=.9;}if(k>11.5){P.cl=0.;P.str=0.;}if(k>12.5){P.cl=0.;P.str=.1;}if(k>13.5){P.cl=.7;P.str=0.;}if(k>14.5){P.cl=.3;P.str=.9;}if(k>15.5){P.cl=0.;P.str=.9;}if(k>16.5){P.cl=0.;P.str=.7;}
   // v22 every horizon deeper and more saturated: no pale skies, no pale haze
   P.skyH=clamp(mix(vec3(dot(P.skyH,vec3(.3,.59,.11))),P.skyH,1.3),0.,1.)*.9;
+  if(k>17.5){
+    // Four new dioramas carry their own ground, sky and material colours through the doorway.
+    if(k<18.5){P.skyH=vec3(.44,.24,.76);P.ba=vec3(.43,.38,.64);P.bb=vec3(.68,.49,.62);P.gnd=vec3(.12,.18,.31);P.a1=vec3(.17,.95,.79);P.a2=vec3(1.,.63,.21);P.cl=.23;P.str=.92;}
+    else if(k<19.5){P.skyH=vec3(.16,.55,.53);P.ba=vec3(.09,.47,.32);P.bb=vec3(.55,.68,.30);P.gnd=vec3(.09,.29,.22);P.a1=vec3(.94,.40,.62);P.a2=vec3(.56,1.,.65);P.cl=.70;P.str=.18;}
+    else if(k<20.5){P.skyH=vec3(.92,.44,.19);P.ba=vec3(.72,.37,.10);P.bb=vec3(.24,.27,.33);P.gnd=vec3(.25,.18,.25);P.a1=vec3(.12,.81,.69);P.a2=vec3(1.,.73,.22);P.cl=.42;P.str=.15;}
+    else{P.skyH=vec3(.19,.66,.88);P.ba=vec3(.98,.24,.27);P.bb=vec3(.16,.61,.75);P.gnd=vec3(.14,.35,.47);P.a1=vec3(.98,.50,.65);P.a2=vec3(1.,.86,.35);P.cl=.94;P.str=.16;}
+    P.skyT=P.skyH*.18+vec3(.027,.015,.085);
+  }
   return P;
 }
 // a frieze of ornament along a band: t 0 zigzag, 1 lozenges, 2 beads, 3 a key pattern, 4 scallops. uv.x runs along (one motif
@@ -112,8 +122,8 @@ float bxFz(vec2 uv,float t,float w){
 #if HD>=1
 // the landmark of each world, standing twice behind the box (the left one smaller), a stepped lathe in the world's own material:
 // (R, height, tiers, taper). Square in plan where it is built, round where it grows.
-const vec4 BXHR[16]=vec4[16](vec4(0.),vec4(.11,.92,7.,-.78),vec4(0.),vec4(0.),vec4(.12,.9,34.,.96),vec4(.2,.4,4.,.62),vec4(.06,.68,3.,.45),vec4(.14,.68,8.45,-.62),vec4(.3,.48,13.,-.99),vec4(.18,.56,3.,-.001),vec4(.14,.38,7.,-.4),vec4(.34,.46,30.,.9),vec4(.12,.58,6.,.55),vec4(.12,.74,6.,.42),vec4(0.),vec4(.18,.88,9.5,.97));
-const float BXHM[16]=float[16](0.,3.,0.,0.,5.,18.,18.,18.,18.,18.,18.,12.,18.,18.,0.,16.1);
+const vec4 BXHR[22]=vec4[22](vec4(0.),vec4(.11,.92,7.,-.78),vec4(0.),vec4(0.),vec4(.12,.9,34.,.96),vec4(.2,.4,4.,.62),vec4(.06,.68,3.,.45),vec4(.14,.68,8.45,-.62),vec4(.3,.48,13.,-.99),vec4(.18,.56,3.,-.001),vec4(.14,.38,7.,-.4),vec4(.34,.46,30.,.9),vec4(.12,.58,6.,.55),vec4(.12,.74,6.,.42),vec4(0.),vec4(.18,.88,9.5,.97),vec4(.2,.42,3.,-.42),vec4(.12,.72,6.,-.25),vec4(.085,.64,5.,-.64),vec4(.075,.40,4.,.75),vec4(.13,.64,3.,-.60),vec4(.11,.56,4.,.72));
+const float BXHM[22]=float[22](0.,3.,0.,0.,5.,18.,18.,18.,18.,18.,18.,12.,18.,18.,0.,16.1,18.,18.,1.,5.,4.2,7.2);
 float bxHero(vec3 p,float k,float g,out vec3 q,out vec3 h){
   vec4 b=BXHR[int(k)];
   float sg=p.x<0.?-1.:1.,sc=sg<0.?.76:1.,R=b.x*sc,Hh=b.y*sc*(.62+.56*g),N=floor(b.z),w=abs(b.w),hy=Hh/N;
@@ -141,13 +151,18 @@ vec3 bxDW;float bxDA,bxDP;
 vec3 bxFm(float f){return f<.5?vec3(14.,0.,0.):(f<1.5?vec3(0.,0.,11.):(f<2.5?vec3(0.,11.,0.):(f<3.5?vec3(0.,8.,8.):vec3(7.,6.,-6.))));}
 // the structures of a lot. m: 1 masonry, 2 roof tiles, 3 facade, 4 brass, 5 crystal, 6 organic, 7 candy, 8 stickers;
 // the fraction says .1 round (use the angle for texture), .2 spotted cap, .3 foliage, .4 lit lantern.
+bool bxDoorAisle(vec2 center,float footprint){
+  // The swept dive and its sightline lie at x 0..0.121, z -0.94..0.101.
+  // Leave a shoulder wider than the maximum relief, normal offset and roof trim.
+  return center.x+footprint>-.035&&center.x-footprint<.156&&center.y-footprint<.144;
+}
 float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh,out vec3 hc,out float fv){
   vec2 id=floor(p.xz/cs),cc=(id+.5)*cs;
   hc=vec3(h21(id+sd),h21(id.yx*1.37+sd+3.1),h21(id*2.31+sd+7.7));
   m=1.;lq=vec3(0.);lh=vec3(1.);fv=0.;bxL=1e3;
   vec3 av=bxAve(cc);
   float emp=max(max(step(abs(av.x),.03+.14*av.z+cs*.5)*step(-.5,av.y)*step(av.y,1.4),step(length(cc-BXC.xz),BXB*1.9+cs*.5)),max(step(1.-cs*.5,max(abs(cc.x),abs(cc.y))),step(hc.z,.12)));
-  if(emp>.5)return 1e3;
+  if(emp>.5||(k>17.5&&bxDoorAisle(cc,.64*cs)))return 1e3;
   float bpo=bxBand(av),lf=1.+bxDA*sin(dot(vec3(length(cc-BXC.xz),cc),bxDW)+bxDP+sd),g=(.56+.72*BXBASS)*(1.+.3*bpo)*lf,par=mod(id.x+id.y,2.),hx=hc.x*hc.x,d=1e3,a;
   vec3 q=p-vec3(cc.x,BXG+bxLift(cc,sd,par)+BXEXP*((k>1.5&&k<2.5)||(k>9.5&&k<14.5)?.085:.03)*hc.y+BXBLD*BXBLD*.18*hc.y,cc.y),e;
   hc.z=bpo;
@@ -240,13 +255,16 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     float tp=fract(hc.x*5.);
     if(tp<.5){
       float h=(.08+.12*hc.y)*g,R=.03+.018*hc.x;
-      float st=bxCyl(q,.006,h);vec3 c=q-vec3(0.,h+R*.85,0.);float he=length(c)-R;
+      float st=bxCyl(q,.006,h*.5);vec3 c=q-vec3(0.,h+R*.85,0.);float he=(length(c*vec3(1.,1.,1.54))-R)/1.54;
       d=st;m=7.1;lq=q;lh=vec3(.006);
       if(he<d){d=he;m=7.2;lq=c/R;lh=vec3(R);}
     }else if(tp<.8){
       float R=.04+.03*hc.y;q.y-=R*.4;d=max(length(q*vec3(1.,1.1,1.))-R,-q.y-R*.4);m=7.2;lq=q/R;lh=vec3(R);
     }else{
-      d=bxCyl(q,.016,.12*g+.03*hc.y);m=7.1;lq=q;lh=vec3(.016);fv=q.y;
+      float h=.15*g+.03*hc.y,r=.021;
+      d=bxCyl(q,.010,h*.5);vec2 bend=q.xy-vec2(r,h);
+      float crook=max(length(vec2(length(bend)-r,q.z))-.010,-bend.y);
+      d=min(d,crook);m=7.1;lq=q;lh=vec3(.012);fv=q.y;
     }
   }else if(k<6.5){
     // moon base: domes, ringed tanks, thin antenna masts
@@ -269,7 +287,8 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
       float ed=max(abs(c.x),abs(c.z)),fl=wd*.45*smoothstep(wd*.3,wd*1.45,ed);
       float roof=max(ed*.55+c.y*.8-.5*T-wd*.7+fl*.6,max(-c.y-.02*T,ed-wd*1.5));
       if(roof<d){d=roof;m=2.;lq=c;lh=vec3(wd,T*.5,wd);}
-      vec3 l=vec3(abs(c.x)-wd*1.42,c.y+T*.46,abs(c.z)-wd*1.42);float la=length(l)-.0042;if(la<d){d=la;m=9.4;lq=c;lh=vec3(.0042);}
+      vec3 l=vec3(abs(c.x)-wd*1.42,c.y+T*.46,abs(c.z)-wd*1.42);float la=(length(l*vec3(1.,.72,1.))-.0053);if(la<d){d=la;m=9.4;lq=l;lh=vec3(.0053);}
+      float strand=max(length(l.xz)-.00135,abs(l.y-.008)-.008);if(strand<d){d=strand;m=4.2;lq=l;lh=vec3(.00135);}
     }
   }else if(k<8.5){
     // desert: stepped pyramids and gilded obelisks
@@ -277,15 +296,28 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
       float h=(.09+.12*hc.x)*g,w=h*1.05;
       float nS=7.,ts=floor(clamp(q.y/h,0.,.999)*nS),hS=h/nS,l0=max(abs(q.x),abs(q.z));
       d=min(max(l0-w*(1.-ts/nS),abs(q.y-(ts+.5)*hS)-hS*.5),max(l0-w*(1.-max(ts-1.,0.)/nS),abs(q.y-(ts-.5)*hS)-hS*.5));m=1.;lq=q;lh=vec3(w,h,w);fv=q.y;
+    }else if(hc.y<.82){
+      // v25 saguaros whose arms dance: raised on one kick, dropped on the next, rows in turn
+      float h=(.1+.1*hx)*g,r=.0105+.004*hc.x,up=.5+.5*cos(bxDP+par*3.14159+hc.x*2.);
+      vec3 t=q;t.xz=bxR2(t.xz,hc.x*6.28);
+      d=bxSeg(t,vec3(0.,h,0.),r);
+#if HD>=1
+      vec3 a=vec3(abs(t.x),t.y-h*.42,t.z);vec2 el=vec2(.03,mix(-.008,.012,up));
+      float e0=min(bxSeg(a,vec3(el,0.),r*.78),bxSeg(a-vec3(el,0.),vec3(0.,mix(-.024,.042,up),0.),r*.74));
+      d=min(d,e0);
+#else
+      d=min(d,bxSeg(vec3(abs(t.x)-.026,t.y-h*.42,t.z),vec3(0.,mix(-.02,.04,up),0.),r*.78));
+#endif
+      m=6.7;lq=t;lh=vec3(r,h,r);fv=t.y;
     }else{
       float h=(.14+.15*hx)*g,w=.016+.01*hc.x;
       d=bxBox(q-vec3(0.,h*.5,0.),vec3(w,h*.5,w));m=1.;lq=q;lh=vec3(w,h*.5,w);fv=q.y;
     }
   }else if(k<9.5){
     // Rubik towers: stacks of stickered cubes, a turn every second beat
-    float w=cs*.34,t=BXTW*(step(.5,par)*2.-1.),tl=clamp(floor(q.y/(w*2.)),0.,floor(hx*3.+g*1.2));
-    vec3 c=vec3(q.x,q.y-(tl+.5)*w*2.,q.z);c.xz=bxR2(c.xz,t*.5);
-    d=bxBox(c,vec3(w-.0015))-.0015;m=8.;lq=c;lh=vec3(w);fv=tl;
+    float w=cs*.34,t=BXTW*(step(.5,par)*2.-1.),tl=clamp(floor(q.y/(w*2.)),0.,floor(hx*3.+hc.y*1.3+.45));
+    vec3 c=vec3(q.x,q.y-(tl+.5)*w*2.,q.z);c.xz=bxR2(c.xz,t*.5*(1.-2.*mod(tl,2.)));
+    d=bxBox(c,vec3(w-.004,w-.005,w-.004))-.0028;m=8.;lq=c;lh=vec3(w);fv=tl;
   }else if(k<10.5){
     // the circuit board: chips on silver legs, can capacitors, wound coils and bar-graph LEDs on the green plain
     float tp=fract(hc.x*5.);
@@ -314,7 +346,9 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     // a field of basalt columns standing in lava, turned at random, a few rising far above the rest
     float r=cs*(.42+.07*hc.y),h=(.05+.2*hx+step(.93,hc.y)*.14)*g;
     a=hc.x*6.28;q.xz=bxR2(q.xz,a);
-    d=max(max(abs(q.x)*.866+abs(q.z)*.5,abs(q.z))-r,q.y-h);m=12.;lq=q;lh=vec3(r,h,r);fv=q.y;
+    float rim=max(abs(q.x)*.866+abs(q.z)*.5,abs(q.z));
+    float lip=.006*smoothstep(h-.024,h-.009,q.y);
+    d=max(rim-r-lip,q.y-h);m=12.;lq=q;lh=vec3(r,h,r);fv=q.y;
   }else if(k<12.5){
     // the reef: brain-coral boulders, clusters of tube sponges, branching fans, and a pair of fish circling each lot
     float tp=fract(hc.x*5.);
@@ -388,7 +422,7 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
 #endif
        if(e0<d){d=e0;m=15.4;lq=q;lh=vec3(.04);fv=q.y;}
      }}
-  }else{
+  }else if(k<15.5){
     // the snow forest: three-tiered pines with snow on every bough, log cabins with a lit window and a chimney
 #if HD<1
     if(true){
@@ -405,6 +439,88 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
       vec3 ch=q-vec3(e.x*.55,e.y*2.4,e.z*.3);float cd=bxBox(ch,vec3(.0075,.024,.0075));if(cd<d){d=cd;m=16.2;lq=ch;lh=vec3(.0075,.024,.0075);fv=q.y;}
 #endif
     }
+  }else if(k<16.5){
+    // v25 the cactus fiesta: cactuses built of green cubes, arms raised, a flower on top, JUMP on the kick: the rows of one
+    // colour of the checkerboard on one kick, the others on the next, the wave running out from the box; they stretch in
+    // the air and squash as they land, and the arms flap up and down with the dance
+    float dl=length(cc-BXC.xz),jt=((par>.5?uP4.z:BXRB)-.1*dl-.04*hc.x)/.42,jp=jt>0.&&jt<1.?4.*jt*(1.-jt):0.;
+    float sq=jt>1.&&jt<1.32?1.-.24*sin((jt-1.)/.32*3.14159):1.+.14*jp;
+    float s=.015+.004*hc.y,nT=2.+min(floor(hc.y*2.99+.8*g),3.),H=nT*2.*s,up=.5+.5*cos(bxDP+par*3.14159+hc.x*2.);
+    q.y-=jp*(.045+.04*hc.x)*min(uDose,1.2);q.xz=bxR2(q.xz,floor(hc.x*4.)*1.5708+(hc.y-.5)*.6);q.y/=sq;
+    d=bxBox(q-vec3(0.,H*.5,0.),vec3(s,H*.5,s));m=6.5;lq=q;lh=vec3(s);fv=q.y;
+    // the arms: a cube out from the trunk, then a column of cubes up (one arm or a pair)
+    float yA=2.*s*(1.+floor(hc.x*1.99))+s,aH=s*(1.2+2.6*up);vec3 a=vec3(hc.y>.4?abs(q.x):q.x,q.y-yA,q.z);
+    float e0=min(bxBox(a-vec3(2.*s,0.,0.),vec3(s,s*.85,s*.85)),bxBox(a-vec3(3.*s,aH*.5+s*.4,0.),vec3(s*.85,aH*.5+s*.4,s*.85)));
+    if(e0<d){d=e0;m=6.5;lq=a-vec3(3.*s,0.,0.);lh=vec3(s);fv=q.y;}
+    vec3 f=q-vec3(0.,H+s*.55,0.);float petals=5.+floor(hc.x*3.),fa=atan(f.z,f.x+1.e-9),rad=length(f.xz);
+    float pet=s*(.64+.18*cos(fa*petals+hc.y));
+    e0=max((rad-pet)*.64,abs(f.y-.16*rad)-s*.29)-.0012;
+    if(e0<d){d=e0;m=6.6;lq=f;lh=vec3(s);}
+    d*=min(sq,1.);
+  }else if(k<17.5){
+    // v25 the jack-in-the-box yard: toy boxes on a harlequin floor; on its kick every box flings its lid open and a head on
+    // a coiled spring shoots out, wobbles and sinks back in (checkerboard rows on alternate kicks, a wave from the box)
+    float dl=length(cc-BXC.xz),ja=(par>.5?uP4.z:BXRB)-.08*dl-.05*hc.x,E=ja>0.?(1.-exp(-ja*26.))*exp(-ja*1.9)*(1.+.35*sin(ja*24.)*exp(-ja*5.)):0.;
+    float b=.028+.008*hc.x,ext=E*(.07+.06*hc.y)*min(uDose,1.2),hy=1.15*b+ext*1.3;
+    q.xz=bxR2(q.xz,floor(hc.y*4.)*1.5708+(hc.x-.5)*.5);
+    vec3 bq=q-vec3(0.,b,0.);d=bxBox(bq,vec3(b))-.0015;m=8.1;lq=bq;lh=vec3(b);fv=q.y;
+    float e0;
+#if HD>=1
+    vec3 lp=q-vec3(0.,2.*b,-b);lp.yz=bxR2(lp.yz,min(E*4.,1.)*2.);lp-=vec3(0.,.003,b);
+    e0=bxBox(lp,vec3(b,.003,b));if(e0<d){d=e0;m=8.1;lq=lp;lh=vec3(b,.003,b);}
+    vec3 sp=q-vec3(0.,b*.3,0.);float yc=clamp(sp.y,0.,max(hy-b*.3-.012,0.)),cy=sp.y-yc+mod(yc+.004,.008)-.004;
+    e0=length(vec2(length(sp.xz)-.009,cy))-.0022;if(e0<d){d=e0;m=4.2;lq=sp;lh=vec3(.009);}
+#else
+    e0=max(length(q.xz)-.007,abs(q.y-hy*.5)-hy*.5);if(e0<d){d=e0;m=4.2;lq=q;lh=vec3(.007);}
+#endif
+    vec3 hd=q-vec3(0.,hy,0.);e0=length(hd)-.019;if(e0<d){d=e0;m=8.2;lq=hd;lh=vec3(.019);}
+  }else if(k<18.5){
+    // Moon court: octagonal observatories and arched galleries behind the keep.
+    vec2 local=bxToC(vec3(cc.x,0.,cc.y)).xz;
+    if(length(local)<.43)return 1e3;
+    float h=(.11+.16*hc.x)*g,r=cs*.27;vec2 az=abs(q.xz);
+    d=max(max(max(az.x,az.y),.7071*(az.x+az.y))-r,abs(q.y-h*.5)-h*.5);
+    m=1.;lq=q;lh=vec3(r,h,r);fv=q.y;
+    vec3 cap=q-vec3(0.,h,0.);
+    float d2=max(length(cap)-r*1.18,-cap.y);if(d2<d){d=d2;m=5.2;lq=cap;lh=vec3(r);}
+    vec3 post=vec3(abs(q.x)-cs*.37,q.y-h*.27,q.z);
+    d2=bxBox(post,vec3(cs*.040,h*.27,cs*.09));
+    float ar=max(abs(length(vec2(abs(q.x)-cs*.17,q.y-h*.54))-cs*.20)-.006,max(abs(q.z)-cs*.09,h*.54-q.y));
+    d2=min(d2,ar);if(d2<d){d=d2;m=1.;lq=q;lh=vec3(cs*.44,h,cs*.09);fv=q.y;}
+  }else if(k<19.5){
+    // Winter garden: arched glasshouses, with living rib vaults and trunks under the glass.
+    float rad=cs*(.25+.065*hc.x),h=(.06+.09*hc.y)*g;
+    vec3 t=q-vec3(0.,h,0.);
+    float arch=length(t.xy)-rad;
+    float dome=max(max(abs(arch)-.0035,-t.y),abs(t.z)-cs*.39);
+    float rib=abs(mod(t.z+.018,.036)-.018);
+    d=max(dome,min(rib-.0028,abs(t.x)-.003));
+    m=4.2;lq=t;lh=vec3(rad,h,cs*.39);fv=q.y;
+    float post=max(max(abs(abs(q.x)-rad)-.0045,abs(q.y-h*.5)-h*.5),abs(q.z)-cs*.39);
+    if(post<d){d=post;m=5.;lq=q;lh=vec3(rad,h,rad);fv=q.y;}
+    vec3 l=q-vec3(0.,h*.55,0.);float leaf=(length(l*vec3(1.1,.78,1.))-rad*.48)*.85;
+    if(leaf<d){d=leaf;m=6.3;lq=l;lh=vec3(rad*.5);fv=q.y;}
+  }else if(k<20.5){
+    // Bellfoundry: a swinging flared bell suspended between two bronze piers.
+    float ht=(.11+.13*hc.x)*(.75+.25*g),r=cs*.25;
+    vec3 f=vec3(abs(q.x)-cs*.32,q.y-ht*.5,q.z);
+    float gantry=bxBox(f,vec3(.006,ht*.5,.009));vec3 beam=q-vec3(0.,ht,0.);
+    d=min(gantry,bxBox(beam,vec3(cs*.37,.007,.013)));m=4.3;lq=q;lh=vec3(r,ht,r);fv=q.y;
+    vec3 bell=beam;bell.xy=bxR2(bell.xy,.17*sin(BXTW*.36+hc.y*TAU)*(.4+.6*BXBASS));bell.y+=ht*.36;
+    float v=clamp(.5-bell.y/(ht*.58),0.,1.),rad=r*(.39+.61*v*v);
+    float shell=max(abs(length(bell.xz)-rad)-.004,abs(bell.y)-ht*.29)*.78;
+    if(shell<d){d=shell;m=4.1;lq=bell;lh=vec3(r,ht,r);fv=q.y;}
+    vec3 ball=bell+vec3(0.,.28*ht,0.);float d2=length(ball)-r*.21;
+    if(d2<d){d=d2;m=9.4;lq=ball;lh=vec3(r*.21);}
+  }else{
+    // High harbour: striped airships and their little gondolas above the quay.
+    float ht=(.08+.13*hc.x)*g,r=cs*(.19+.03*hc.y);
+    vec3 t=q-vec3(0.,ht,0.);t.xz=bxR2(t.xz,(hc.y-.5)*.68);
+    float hull=(length(t*vec3(1.,1.13,.58))-r);d=hull/1.13;m=7.2;lq=t/max(r,.001);lh=vec3(r);fv=q.y;
+    vec3 boat=t+vec3(0.,r*1.55,0.);float d2=bxBox(boat,vec3(r*.36,r*.18,r*.65))-.002;
+    if(d2<d){d=d2;m=14.1;lq=boat;lh=vec3(r);fv=q.y;}
+    vec3 rig=vec3(abs(t.x)-r*.31,t.y+r*1.10,abs(t.z)-r*.43);
+    d2=bxBox(rig,vec3(.0018,r*.40,.0018));if(d2<d){d=d2;m=4.2;lq=rig;lh=vec3(r);}
   }
   return d;
 }
@@ -414,14 +530,14 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
 float bxProps(vec3 x,float k,float sd,float cs,float fp,out float pm,out vec3 plq,out vec3 plh){
   // each world's own small things: 0 bushes and gumdrops, 1 cones (tents, shards, little firs), 2 crates, 3 lamps on posts,
   // 4 mushrooms; the sky islands have none (they would stand on the clouds)
-  float dp=1e3,cc=cs/3.,kind=k<.5?1.:(k<1.5?3.:(k<2.5?4.:(k<3.5?2.:(k<4.5?1.:(k<5.5?0.:(k<6.5?3.:(k<7.5?3.:(k<8.5?2.:(k<10.5?2.:(k<11.5?1.:(k<12.5?0.:(k<13.5?2.:(k<14.5?9.:1.)))))))))))));
+  float dp=1e3,cc=cs/3.,kind=k<.5?1.:(k<1.5?3.:(k<2.5?4.:(k<3.5?2.:(k<4.5?1.:(k<5.5?0.:(k<6.5?3.:(k<7.5?3.:(k<8.5?2.:(k<10.5?2.:(k<11.5?1.:(k<12.5?0.:(k<13.5?2.:(k<14.5?9.:(k<15.5?1.:(k<16.5?0.:2.)))))))))))))));
   pm=17.;plq=vec3(0.);plh=vec3(1.);
   if(kind>8.)return dp;
   for(int l=BX0;l<min(1+HD,4);l++){
     if(cc<fp*2.5)break;
     vec2 id=floor(x.xz/cc),c=(id+.5)*cc;float h=h21(id+sd+float(l)*3.1);
     vec3 av2=bxAve(c);
-    if(h<.45&&abs(av2.x)>.03+.14*av2.z+cc&&length(c-BXC.xz)>BXB*1.9){
+    if(h<.45&&abs(av2.x)>.03+.14*av2.z+cc&&length(c-BXC.xz)>BXB*1.9&&(k<17.5||!bxDoorAisle(c,.65*cc))){
       float gr=smoothstep(1.,3.5,cc/(fp*2.5)),sz=cc*(.2+.5*h)*gr,d2;
       vec3 q=x-vec3(c.x+(h21(id.yx+sd)-.5)*cc*.4,BXG,c.y+(h21(id+sd+5.)-.5)*cc*.4);
       if(kind<.5)d2=length(q-vec3(0.,sz*.35,0.))-sz*.65;
@@ -476,7 +592,7 @@ float bxShell(vec3 p,float deep,float u,out vec3 q){
 }
 // the castle round the box: a square curtain wall with merlons, twelve round towers with conical roofs, four tall turrets
 // on the keep, and the gate where the avenue passes through
-float bxCastle(vec3 p,float g,out float m,out vec3 lq,out vec3 lh,out float fv){
+float bxCastle(vec3 p,float g,float moon,out float m,out vec3 lq,out vec3 lh,out float fv){
   vec3 c=bxToC(p);vec2 af=abs(c.xz);if(af.x<af.y)af=af.yx;
   float y=p.y-BXG;
   float top=.105*g+.014*smoothstep(.45,.6,abs(fract(af.y*20.)-.5)*2.);
@@ -485,8 +601,12 @@ float bxCastle(vec3 p,float g,out float m,out vec3 lq,out vec3 lh,out float fv){
   // open there, wider than the path's sway, and the gatehouse towers flank that gap instead of standing in it
   dW=max(dW,-max(abs(c.x+.17)-.085,c.z+.41));
   m=1.;lq=vec3(af.y,y,af.x-.46);lh=vec3(.46,top,.016);fv=y;
-  vec2 tc=vec2(.46,af.y<.175?.05:(af.y<.38?.3:.46));vec3 t=vec3(af.x-tc.x,y,af.y-tc.y);
-  float rT=.04,hT=(.16+.05*step(.38,af.y))*g;
+  // Keep both mooncourt gate towers outside the swept camera path through the south
+  // entrance. Other tower rows retain the offset observatory arrangement.
+  float gate=step(c.z,-.30)*step(abs(c.x),.39);
+  float inner=mix(.11,.020,gate),outer=mix(.23,.348,gate);
+  vec2 tc=vec2(.46,af.y<.175?mix(.05,inner,moon):(af.y<.38?mix(.3,outer,moon):.46));vec3 t=vec3(af.x-tc.x,y,af.y-tc.y);
+  float rT=.04+.009*moon,hT=(.16+.05*step(.38,af.y)+moon*(.018+.035*step(af.y,.18)))*g;
   float dT=bxCyl(t,rT,hT);
   if(dT<dW){dW=dT;m=1.1;lq=t;lh=vec3(rT,hT,rT);fv=y;}
   float rf=bxCone(t-vec3(0.,hT*2.,0.),rT*1.32,.11*g);
@@ -516,6 +636,21 @@ vec3 bxSky(BxP P,vec3 rd,float pxa,float sd,float k){
     float cov=smoothstep(.46,.74,cn)*P.cl*smoothstep(.0,.1,y);
     c=mix(c,mix(P.skyT*1.3+P.skyH*.2,mix(P.skyH,P.a2,.3)*1.1,smoothstep(.55,.85,cn)*(.6+.4*max(L.y,0.))),cov*.9);
   }
+  if(k>15.5&&k<17.5){
+    if(k<16.5){
+      // v25 a huge sun on the horizon behind the cactus fiesta, banded in heat stripes that thin toward its foot and step
+      // down on the beat
+      vec3 sp=normalize(vec3(.42,.13,.9));float dsn=length(rd-sp),Rs=.3,yy=(rd.y-sp.y)/Rs;
+      float cut=step(fract(yy*7.+.5-uBeat*.25),clamp(-yy*.6+.05,0.,.9));
+      vec3 scl=mix(vec3(1.,.15,.42),vec3(1.,.78,.1),smoothstep(-.9,.9,yy));
+      c=mix(c,scl*(.85+.4*mel2*uDose),smoothstep(Rs+pxa,Rs-pxa,dsn)*(1.-cut)*step(-.02,y));
+    }else{
+      // v25 the big top: the jack yard sits under a circus tent, deep red and teal panels running up to the crown
+      float sa=fract(ayr*3.8197),sw=clamp(.5-(abs(sa-.5)-.25)/(pxa*3.8197/max(sqrt(max(1.-y*y,0.)),.05)+1e-4),0.,1.);
+      sw=mix(sw,.5,smoothstep(.75,.97,y));
+      c=mix(c,mix(vec3(.5,.04,.1),vec3(.03,.28,.34),sw)*(.55+.45*smoothstep(.05,.7,y)),smoothstep(.04,.2,y));
+    }
+  }
   // motes over the whole sky: stars twinkling with the highs, or rising lanterns (pagoda), embers (lava) and spores (toadstools)
   if(P.str>.01){
     float ris=k>6.5&&k<7.5?.016:(k>10.5&&k<11.5?.04:(k>1.5&&k<2.5?.01:0.));
@@ -525,13 +660,21 @@ vec3 bxSky(BxP P,vec3 rd,float pxa,float sd,float k){
   }
   // v22 the far plain under the horizon, and on it more boxes than can be counted, rank behind rank to the edge of the world,
   // each with one small lit window; the near rank lifts with the spectrum round the horizon
-  {float hz=exp(-abs(y)*22.);vec3 fg=mix(P.gnd*.5+P.bb*.25,P.skyH*.7,hz);c=mix(c,fg,step(y,0.));
-   for(int r=0;r<2;r++){float fr=1.-float(r),nA=fr<.5?70.:150.,a=ayr*nA*.15915+fr*.5,ci=floor(a),cf=fract(a)-.5,hh=h11(ci*1.37+fr*7.1+sd);
+  {float hz=exp(-abs(y)*22.);vec3 fg=mix(P.gnd*.5+P.bb*.25,P.skyH*.7,hz);c=mix(c,fg,1.-smoothstep(-pxa,pxa,y));
+   if(abs(k-6.)>.5)for(int r=0;r<2;r++){float fr=1.-float(r),nA=fr<.5?70.:150.,a=ayr*nA*.15915+fr*.5,ci=floor(a),cf=fract(a)-.5,hh=h11(ci*1.37+fr*7.1+sd);
     float wd=.3+.14*hh,top=(fr<.5?.05:.022)*(.35+1.3*hh*hh)*(1.+(1.-fr)*1.4*bxSpec(abs(cos(ayr)))*uDose)-.004*fr,cw=pxa*nA*.15915;
-    float bx=clamp(.5-(max(abs(cf)-wd,y-top))/(cw+pxa),0.,1.)*step(-.02,y);
+    // v25 crisp edges: across in the box's own units, up in pixels (one shared width blurred every rank top into a smear of
+    // dark streaks over the skyline), an ink line along each top, and rows of small windows that fill with the box's band
+    float bx=clamp(.5-max((abs(cf)-wd)/(cw+1e-4),(y-top)/pxa),0.,1.)*step(-.02,y);
     vec3 bcl=mix(P.ba,P.bb,hh)*(.32+.22*fr)+P.skyH*.12*fr;
-    float dor=clamp(.5-max(abs(cf)-wd*.22,abs(y-top*.6)-top*.06)/(cw+pxa),0.,1.)*step(.3,hh);
-    c=mix(c,bcl,bx);c+=mix(P.a1,P.a2,step(.5,hh))*bx*dor*(.15+.8*bxSpec(hh)*uDose+1.2*BXHF*uDose*step(.6,fract(hh*7.)))*(1.-.5*fr);}}
+    float ink2=clamp(1.-max(abs(y-top)/(pxa*1.2),(abs(cf)-wd)/(cw+1e-4)),0.,1.)*step(-.02,y);
+    vec2 wg=vec2(cf/(wd*.5),(top-y)/max(top*.16,pxa*3.));float wsz=max(cw/(wd*.5),pxa/max(top*.16,pxa*3.));
+    float win=bxPulse(wg.x+.5,.45,wsz)*bxPulse(wg.y,.45,wsz)*step(abs(wg.x),1.)*step(.6,wg.y)*step(wg.y,5.6)*(1.-smoothstep(.3,.6,wsz));
+    float lw=step(.45,h21(floor(wg)+ci+hh*31.))*clamp(bxSpec(hh)*1.6*uDose+.25-floor(wg.y)*.12,0.,1.);
+    float dor=clamp(.5-max((abs(cf)-wd*.22)/(cw+1e-4),(abs(y-top*.6)-top*.06)/pxa),0.,1.)*step(.3,hh);
+    c=mix(c,bcl,bx);c=mix(c,vec3(.01),ink2*.8*(1.-fr*.3));
+    vec3 wc2=mix(P.a1,P.a2,step(.5,hh));
+    c+=wc2*bx*(dor*(.15+.8*bxSpec(hh)*uDose+1.2*BXHF*uDose*step(.6,fract(hh*7.)))+win*lw*(.25+.6*BXKK*uDose))*(1.-.5*fr);}}
   // world features: the ringed planet over the moon base, the aurora over the crystal valley
   if(k>5.5&&k<6.5){
     vec3 pp=normalize(vec3(-.6,.34,.72));float dp=length(rd-pp),Rp=.26;
@@ -574,7 +717,7 @@ vec3 bxSky(BxP P,vec3 rd,float pxa,float sd,float k){
     float bw2=step(.08,fract(ayr*120.+.3*floor(y*11.)));c=mix(mix(vec3(.2,.1,.05),mix(vec3(.5,.14,.12),vec3(.75,.55,.2),fract(floor(ayr*120.)*.37+floor(y*11.)*.71)),.8)*(.45+.55*bw2),vec3(.12,.06,.03),smoothstep(.1,.0,sh3)+smoothstep(.04,.0,min(col2,1.-col2)));
     c*=.7+.5*smoothstep(-.2,.8,y);
   }
-  if((k>3.5&&k<4.5)||k>14.5){
+  if((k>3.5&&k<4.5)||(k>14.5&&k<15.5)){
     float au=sin(ayr*7.+uTime*.2);
     float cur=exp(-max(y-.22-.08*au,0.)*7.)*smoothstep(.02,.25,y)*smoothstep(.75,.3,y);
     // the snow forest's aurora is green and violet, never the pale accents
@@ -627,7 +770,7 @@ void realm(){
       if(step(lev,BXLMAX-.5)*step(bxM3(abs(q)),BXB)>.5){
         if(lev<.5)t0=tc;
         float fa=1.-exp(-(tc-seg)*.16);
-        acc+=T*fa*(.55+.4*cos(mod(floor(st),BXWORLDS)*1.7+vec3(.4,2.,3.6)));T*=1.-fa;
+        acc+=T*fa*bxHz(mod(floor(st),BXWORLDS))*.62;T*=1.-fa;
         p=q*BXK;rd=bxRot(rd);tc*=BXK;seg=tc;lev+=1.;
         st=uP3.x+(uP3.y-uP3.x)*step(.5,lev)+(uP3.z-uP3.y)*step(1.5,lev)+(uP3.w-uP3.z)*step(2.5,lev)+(uP4.x-uP3.w)*step(3.5,lev);dPrev=1e9;
         if(p.y<BXG){vec3 ap=abs(p);hit=1.;m=10.;hp=p;n=mix(vec3(0.,0.,sign(p.z)),vec3(sign(p.x),0.,0.),step(ap.z,ap.x));ph=9.;break;}
@@ -646,7 +789,7 @@ void realm(){
     float dm,rr;vec3 a1,a2,a3;
     float d=x.y-BXG;dm=0.;a1=vec3(0.);a2=vec3(1.);a3=vec3(0.);rr=0.;
     {float mL,fv2;vec3 lq2,lh2,hc2;float db=bxLot(x,k,sd,cs,mL,lq2,lh2,hc2,fv2);if(db<d){d=db;dm=mL;a1=lq2;a2=lh2;a3=hc2;rr=fv2;}
-     if(k<.5){float mC;float dc=bxCastle(x,ySc/1.3,mC,lq2,lh2,fv2);if(dc<d){d=dc;dm=mC;a1=lq2;a2=lh2;a3=vec3(.4,.5,.3);rr=fv2;}}
+     if(k<.5||abs(k-18.)<.5){float mC;float dc=bxCastle(x,ySc/1.3,step(17.5,k),mC,lq2,lh2,fv2);if(dc<d){d=dc;dm=mC;a1=lq2;a2=lh2;a3=vec3(.4,.5,.3);rr=fv2;}}
 
 #if HD>=1
      else{float dh=bxHero(x,k,(ySc/1.742-.56)/.72*1.,lq2,lh2);if(dh<d){d=dh;dm=BXHM[int(k)];a1=lq2;a2=lh2;a3=vec3(.6,.5,.45);rr=lq2.y;}}
@@ -683,6 +826,10 @@ void realm(){
           float entry=max(tn.x,max(tn.y,tn.z)),leave=min(tx2.x,min(tx2.y,tx2.z));
           if(entry>0.&&leave>entry)s=min(s,entry+1e-6);
         }
+        // Stop exactly at this world's outer wall. Starting the fallback from a
+        // point beyond the floor makes distant ground project backward over the sky.
+        vec3 toWall=(sign(rd+vec3(1.e-10))*1.0015-p)/(sign(rd+vec3(1.e-10))*max(abs(rd),vec3(1.e-8)));
+        s=min(s,max(.00001,min(toWall.x,min(toWall.y,toWall.z))+.000002));
         p+=rd*s;tc+=s;
       }
     } else if(ph<1.5){n+=e4*d;kk+=1.;if(kk>3.5){n=normalize(n);ph=2.;kk=0.;
@@ -708,7 +855,8 @@ void realm(){
     // compile 10x slower; keep the walk's body world-independent.
     vec3 rs=(step(0.,rd)*2.-1.)*max(abs(rd),vec3(1e-5)),iv=1./rs;
     float tg=rd.y<0.?(BXG-p.y)*iv.y:1e3,t=0.,tb=-1.;
-    for(int j=BX0;j<12;j++){
+    int outskirts=abs(k-6.)<.5?0:12;
+    for(int j=BX0;j<outskirts;j++){
       vec2 id=floor((p.xz+rd.xz*(t+2e-4))/BXOC),cc=(id+.5)*BXOC;
       float tn=min(((id.x+step(0.,rd.x))*BXOC-p.x)*iv.x,((id.y+step(0.,rd.z))*BXOC-p.z)*iv.z),rr=max(abs(cc.x),abs(cc.y));
       vec3 av=bxAve(cc);
@@ -726,7 +874,7 @@ void realm(){
       t=tn;if(t>tg)break;
     }
     if(tb>=0.){hit=1.;m=9.;tO=tb;isO=1.;oTop=step(1.5,hc.z);hc.z-=2.*oTop;}
-    else if(tg<7.){hit=1.;m=0.;tO=tg;n=vec3(0.,1.,0.);hc=vec3(0.);}
+    else if(tg>=0.&&tc-seg+tg<7.){hit=1.;m=0.;tO=tg;n=vec3(0.,1.,0.);hc=vec3(0.);}
     p+=rd*tO;tc+=tO;sh=1.;
   }
   float vr=mod(floor(mod(sd,3.))+uSection-step(uSecAge*2.4,hit>.5?length(p.xz-BXC.xz):5.+4.*rd.y),3.);BxP P=bxPal(k,vr);vec3 L=bxSun(k,sd);
@@ -742,7 +890,7 @@ void realm(){
     float bp=hc.z,blv=bxSpec(bp),bar=.1+1.1*blv*uDose+.45*voc*uDose+.5*BXEXP*uDose;
     // the special box wears its world's architecture
     float isP=step(8.5,m)*step(m,9.3),isPo=step(9.3,m);vec4 fzq=vec4(0.,9.,0.,1.);vec3 fzc=vec3(0.);float fzE=0.;
-    if(isP>.5){float wm=1.;if(k>.5)wm=3.;if(k>1.5)wm=6.;if(k>2.5)wm=4.;if(k>3.5)wm=5.;if(k>4.5)wm=7.;if(k>5.5)wm=4.;if(k>6.5)wm=1.;if(k>7.5)wm=1.;if(k>8.5)wm=8.;if(k>9.5){wm=11.;mf=1.;if(isO>.5){wm=3.;mf=0.;}}if(k>10.5){wm=12.;mf=0.;}if(k>11.5){wm=13.;mf=2.;if(isO>.5){wm=1.;mf=0.;}}if(k>12.5){wm=14.;mf=1.;}if(k>13.5){wm=15.;mf=1.;}if(k>14.5){wm=16.;mf=2.;}matT=wm;if(isO<.5)hc=vec3(.6,.5,.45);}
+    if(isP>.5){float wm=1.;if(k>.5)wm=3.;if(k>1.5)wm=6.;if(k>2.5)wm=4.;if(k>3.5)wm=5.;if(k>4.5)wm=7.;if(k>5.5)wm=4.;if(k>6.5)wm=1.;if(k>7.5)wm=1.;if(k>8.5)wm=8.;if(k>9.5){wm=11.;mf=1.;if(isO>.5){wm=3.;mf=0.;}}if(k>10.5){wm=12.;mf=0.;}if(k>11.5){wm=13.;mf=2.;if(isO>.5){wm=1.;mf=0.;}}if(k>12.5){wm=14.;mf=1.;}if(k>13.5){wm=15.;mf=1.;}if(k>14.5){wm=16.;mf=2.;}if(k>15.5){wm=6.;mf=5.;}if(k>16.5){wm=8.;mf=1.;}if(k>17.5){wm=k<18.5?1.:(k<19.5?5.:(k<20.5?4.:7.));mf=k<19.5?0.:1.;}matT=wm;if(isO<.5)hc=vec3(.6,.5,.45);}
     float fu=mix(lq.x,lq.z,xf),fv=mix(lq.y,lq.z,topF);
     if(mf>.5&&mf<1.5){fu=atan(lq.z,lq.x)*lh.x;fv=lq.y;}
     if(m<.5){
@@ -776,7 +924,10 @@ void realm(){
         alb=mix(alb,alb*(.55+.6*cbp)*(.85+.3*h21(floor(cb)+sd)),onP);
       }else if(k<1.5){
         em+=P.a1*(1.-pa)*(.03+.3*BXB1.y*uDose);
-        vec2 cL=g/cs,fL=fract(cL)-.5;float road=step(.4,max(abs(fL.x),abs(fL.y)));
+        vec2 cL=g/cs,fL=fract(cL)-.5;
+        float stopLine=bxPulse(abs(fL.y)*12.,.41,fpg/cs*12.)*step(.36,abs(fL.x))*step(abs(fL.x),.46)*step(abs(fL.y),.26);
+        alb=mix(alb,vec3(.92,.82,.65),stopLine*.58);
+        float road=step(.4,max(abs(fL.x),abs(fL.y)));
         float tr3=smoothstep(.09,.0,abs(fract(cL.y*3.-uTime*.5*sign(fL.x))-.5))*step(.42,abs(fL.x))+smoothstep(.09,.0,abs(fract(cL.x*3.+uTime*.5*sign(fL.y))-.5))*step(.42,abs(fL.y));
         em+=mix(vec3(1.,.85,.5),vec3(1.,.18,.2),step(0.,fL.x*fL.y))*tr3*road*(1.-smoothstep(.1,.4,fpg/cs*6.))*(.35+.9*hi*uDose);
         float dsh=step(.5,fract(av.y*30.-.8*uBeat));em+=mix(P.a2,P.a1,step(0.,av.x))*onP*dsh*(.25+.9*BXKK*uDose)*smoothstep(W*.2,W*.05,abs(abs(av.x)-W*.5));
@@ -826,7 +977,9 @@ void realm(){
       }else if(k>10.5&&k<11.5){
         // the lava sea: dark crust breaking into bright flows that surge with the bass
         float fl3=smoothstep(.72,1.15,n1+.55*n2);
-        alb=mix(vec3(.05,.04,.05),vec3(.015),fl3);
+        float seam=exp(-abs(n1+.55*n2-.77)*25.)*(1.-smoothstep(.01,.085,fpg));
+        alb=mix(vec3(.085,.049,.07),vec3(.020,.010,.018),fl3);
+        em+=vec3(1.,.29,.025)*seam*(.35+.72*BXB1.y);
         em+=mix(vec3(1.,.13,.02),vec3(1.,.72,.2),fl3*fl3)*(.14+fl3*(.75+.8*BXB1.x*uDose+.55*BXKK*uDose));gl=.05;
       }else if(k>11.5&&k<12.5){
         // the sand: rippled, with caustic light crawling over it
@@ -841,13 +994,29 @@ void realm(){
         // the cloud sea: heaped billows, sunlit tops, blue hollows
         float c1=n1+.5*n2;
         alb=mix(vec3(.16,.1,.4),vec3(.95,.48,.45),smoothstep(.55,1.25,c1));alb=mix(alb,vec3(.95,.72,.4),smoothstep(1.15,1.4,c1)*.5);alb*=.84+.36*n2;em+=vec3(1.,.55,.3)*.08*smoothstep(.9,1.35,c1)+vec3(.6,.3,1.)*smoothstep(.62,.5,c1)*(.04+.5*mel*uDose);
-      }else if(k>14.5){
+      }else if(k>14.5&&k<15.5){
         // snow: blue-shadowed drifts with sparkle on the hats
         float sg=h21(floor(g*140.)+sd);alb=mix(vec3(.42,.56,.9),vec3(.82,.9,1.),.5+.5*vN);
         em+=vec3(.9,.95,1.)*step(.82,sg)*smoothstep(.3,.1,length(fract(g*140.)-.5))*(1.-smoothstep(.1,.5,fpg*140.))*(.2+2.4*hi*uDose+BXHF*uDose*.7);
+      }else if(k<17.5){
+        // v25 the two new floors share one tiling: the fiesta's terracotta tiles painted with cobalt flowers round gold hearts that
+        // light with the mids; the jack yard's harlequin diamonds in deep red and teal, the gold seams flashing on the kick
+        float jk=step(16.5,k),sz2=mix(.06,.075,jk);vec2 tg=mix(g,vec2(g.x+g.y,g.x-g.y),jk)/sz2,tf=fract(tg)-.5;
+        float tw=fpg/sz2*(1.+.42*jk),th=h21(floor(tg)+sd),fo=(1.-smoothstep(.15,.45,tw))*(1.-jk),tile=bxPulse(tg.x,.92,tw)*bxPulse(tg.y,.92,tw),r=length(tf);
+        float pet=clamp(.5-(r-.27-.09*cos(atan(tf.y,tf.x)*8.))/(tw*1.5+1e-4),0.,1.)*fo*tile,hrt=clamp(.5-(r-.075)/(tw*1.5+1e-4),0.,1.)*fo*tile;
+        vec3 tc=mix(vec3(.5,.2,.1)*(.8+.35*th),mix(vec3(.42,.04,.09),vec3(.03,.24,.3),mod(floor(tg.x)+floor(tg.y),2.))*(.8+.4*vN),jk);
+        alb=mix(mix(vec3(.04,.02,.03),vec3(.85,.62,.2),jk),tc,tile);alb=mix(alb,mix(vec3(.05,.12,.55),vec3(.5,.06,.3),step(.7,th)),pet);alb=mix(alb,vec3(1.,.72,.15),hrt);
+        em+=vec3(1.,.6,.15)*(hrt*(.05+1.2*mel*uDose+.8*BXKK*uDose*step(.5,th))+jk*(1.-tile)*(.03+.9*BXKK*uDose+.6*hi*uDose));
+      }else{
+        vec2 tile=g/.068;float tw=fpg/.068;tile.x+=mod(floor(tile.y),2.)*.5;
+        float grout=bxPulse(tile.x,.94,tw)*bxPulse(tile.y,.91,tw);
+        float value=h21(floor(tile)+sd),cobble=smoothstep(.1,.75,value);
+        alb=mix(P.gnd*.40,mix(P.gnd*.83,P.bb,.26*cobble),grout);
+        float trim=bxPulse((abs(av.x)-W)/.018,.25,fpg/.018)*(1.-smoothstep(.003,.025,abs(abs(av.x)-W)));
+        alb=mix(alb,P.a2,trim*.74);em+=P.a1*trim*(.07+.42*BXB2.x);
       }
       // v22 beyond the plate the floor is laid in great slabs, one under each far tower
-      {vec2 oc=p.xz/BXOC;float og=step(1.,max(abs(p.x),abs(p.z)));
+      {vec2 oc=p.xz/BXOC;float og=step(1.,max(abs(p.x),abs(p.z)))*step(.5,abs(k-6.));
        alb*=mix(1.,(.35+.45*bxPulse(oc.x,.93,fpg/BXOC)*bxPulse(oc.y,.93,fpg/BXOC))*(.65+.35*mod(floor(oc.x)+floor(oc.y),2.)),og);em*=1.-.6*og;}
       // the kick's rings run out across every floor, the avenue's chase lights tick on hats, door spill
       float rr2=length(p.xz-BXC.xz)-BXB*1.4;vec2 rg=vec2(uP4.z,BXRB);
@@ -894,14 +1063,18 @@ void realm(){
       alb=mix(P.ba,P.bb,hc.y)*(.75+.5*hc.x)*(1.-.5*pier);
       float wc=mix(1.,step(ch,.5),smoothstep(.5,.2,fpg/.0095));
       vec3 wl=mix(P.a2,P.a1,bp);wl=mix(vec3(1.,.85,.55),wl,.35+.5*step(.5,fract(hc.x*5.)));
-      em+=wl*cov*side*(1.-topF)*(.17+lit*wc*(.9+.45*BXKK*uDose)*(1.-.4*calm)+step(.62,ch)*(1.1*BXHF+.8*BXEXP)*uDose);
+      // Nov 22 (livelier city): each window keeps its own colour (warm, the accent or the second accent) and a third of them
+      // burn all night, so the towers read as lived in between the band's sweeps
+      wl=mix(wl,mix(P.a1,P.a2,step(.5,fract(ch*7.))),step(.6,fract(ch*3.1))*step(.5,k)*step(k,1.5));
+      em+=wl*cov*side*(1.-topF)*(.17+.3*step(.66,ch)*step(.5,k)*step(k,1.5)+lit*wc*(.9+.45*BXKK*uDose)*(1.-.4*calm)+step(.62,ch)*(1.1*BXHF+.8*BXEXP)*uDose);
       alb=mix(alb,vec3(.02,.03,.06),cov*side);
       gl=.3*cov*side;
       // the crown: a neon band at the top of each tower, on the highs
-#if HD>=1
       float crown=smoothstep(.0,.006,lh.y-abs(lq.y)-.0)*smoothstep(.018,.0,lh.y-lq.y);
       em+=mix(P.a1,P.a2,hc.x)*crown*side*(.6+1.8*hi*uDose+BXHF*uDose);
-#endif
+      // a neon tube up the middle of half the faces, dashes that climb one step on every beat
+      float tube=clamp(1.-(abs(fu)-.0016)/(fpg+1e-4),0.,1.)*step(.5,fract(hc.y*3.7+xf*.5))*side*(1.-smoothstep(.003,.009,fpg))*step(.5,k)*step(k,1.5);
+      em+=mix(P.a2,P.a1,hc.x)*tube*(.25+(.8+2.*BXKK*uDose)*step(.45,fract(fv/.024-uBeat-floor(uP4.w/3.14159)*.5)));
     } else if(matT<4.5){
       // ---- brass: machined rings, rivets, a dark groove in every gear, teal glow on the highs
       vec3 bc=mix(P.ba,P.ba*vec3(.82,.55,.42),step(.55,hc.y));bc=mix(bc,vec3(.55,.58,.62),step(1.5,mf)*step(mf,2.5));if(mf>2.5)bc=vec3(.26,.2,.16)*(.8+.5*hc.y);
@@ -957,7 +1130,7 @@ void realm(){
         alb=mix(top2,mix(vec3(.08,.03,.12),gc2*.35,gill),under);
         em+=gc2*under*gill*(.12+1.7*blv*uDose+.7*BXKK*uDose+.7*BXEXP*uDose);
         em+=mix(c0,vec3(1.),.45)*(1.-under)*smoothstep(.72,1.,rn)*(.05+1.3*hi*uDose+1.2*BXHF*uDose+.6*BXEXP*uDose);em+=c0*(1.-under)*BXEXP*uDose*.7;
-      }else if(mf>3.5){
+      }else if(mf>3.5&&mf<4.5){
         // a sporeling: a soft body with one big dark eye and a lit pupil that widens on the highs
         vec3 u=normalize(lq);float ey=dot(u,normalize(vec3(sin(lh.x),.18,cos(lh.x))));
         alb=mix(vec3(.82,.42,.6),vec3(.98,.8,.5),.5+.5*u.y);
@@ -965,6 +1138,23 @@ void realm(){
         alb=mix(alb,vec3(.02,.02,.05),smoothstep(.88,.92,ey));
 #endif
         em+=mix(P.a1,vec3(1.),.4)*smoothstep(.945-.03*hi*uDose,.975,ey)*(.7+2.*hi*uDose+BXKK*uDose);
+      }else if(mf>4.5){
+        // v25 cactus: deep ribbed green, rows of spine tufts that glint on the hats, inked seams between the cubes it is built
+        // of; the flower on top opens its colour with the mids and flashes on the kick
+        float sz=max(lh.x,.004),fq=fpg/sz;
+        if(mf>5.5&&mf<6.5){
+          vec2 fu2=lq.xz/sz;float pe=.5+.5*cos(atan(fu2.y,fu2.x)*5.+hc.x*6.);vec3 fc=mix(vec3(1.,.12,.5),vec3(1.,.55,.08),step(.5,fract(hc.x*3.1)));
+          alb=mix(fc*.55,fc,pe*smoothstep(.9,.3,fq))*(.8+.3*topF);alb=mix(alb,vec3(1.,.85,.2),smoothstep(.35,.15,length(fu2))*topF);
+          em+=fc*(.08+1.1*mel*uDose+.9*BXKK*uDose)*(.5+.5*pe);
+        }else{
+          float ang=atan(lq.z,lq.x),ru=mf>6.5?ang*12.:fu/sz*3.14159*1.5,rib=mix(.5+.5*cos(ru),.5,smoothstep(.25,.7,fq*(mf>6.5?2.:.6)));
+          vec3 cg=mix(vec3(.04,.3,.1),vec3(.3,.85,.2),rib)*(.85+.3*hc.x);
+          // the skin glows from within along its ribs (so a cactus against the sun is never a black cut-out), brighter with its band
+          em+=vec3(.12,.7,.2)*rib*(.07+.55*blv*uDose+.3*BXKK*uDose);
+          float sv=mf>6.5?fv/.008:fv/sz*1.5,sp=step(.55,rib)*smoothstep(.32,.12,abs(fract(sv)-.5))*(1.-smoothstep(.2,.5,fq*(mf>6.5?.8:.3)));
+          alb=mix(cg,vec3(.95,.9,.6),sp*.6);em+=vec3(1.,.95,.6)*sp*(.03+1.1*BXHF*uDose+.7*hi*uDose);
+          if(mf<5.5)inkL=max(inkL,max(clamp(1.-abs(fract(fv/(2.*sz)+.5)-.5)*2.*sz/(.0012+fpg),0.,1.)*side*.65,clamp(1.-max(sz-abs(lq.x),sz-abs(lq.z))/(.0012+fpg),0.,1.))*.7);
+        }
       }else if(mf>2.5&&mf<3.5){
         // foliage: clumped leaves, blossoms in the pagoda world, lit by the highs
         float cl=mix(vnoise(lq.xz*90.+lq.y*70.),.5,smoothstep(.15,.6,fpg*90.));
@@ -978,23 +1168,53 @@ void realm(){
       // ---- candy: glossy peppermint swirls and spirals
       vec3 c2=mix(P.ba,P.bb,step(.5,fract(hc.x*3.)));
       if(mf>1.5){
-        float ang=atan(lq.z,lq.x),s=fract(ang*3./TAU+length(lq.xz)*3.);
-        alb=mix(c2,P.a2,smoothstep(.45,.5,abs(s-.5)*2.));
+        float ang=atan(lq.y,lq.x+1.e-9),radius=length(lq.xy);
+        float spiral=.5+.5*cos(ang*(3.+floor(hc.x*3.))+radius*11.-BXTW*(step(.5,hc.y)*2.-1.));
+        float aa=clamp(fpg/max(lh.x,.006)*4.,.02,.46);
+        vec3 sugar=mix(vec3(1.,.72,.78),P.a2,.27);
+        alb=mix(c2,sugar,smoothstep(.46-aa,.46+aa,spiral));
       }else{
-        alb=mix(c2,P.a2,smoothstep(.0,.08,sin((fu+fv)/.0065)));
+        alb=mix(c2,P.a2,smoothstep(.0,.08,sin((fu+fv)/.0065-BXTW*2.)));
         fzq=vec4(fu/.012,(fract(fv/.06)-.5)/.14,2.,fpg/.0084);fzc=P.a1;fzE=.05+1.2*blv*uDose;
       }
       gl=.25;em+=c2*blv*uDose*.35;
+      // sugar crystals catch the hats (only while they are bigger than a pixel)
+      float sg=h21(floor(lq.xz*9.)+floor(lq.y*9.)*7.31+hc.x*13.);
+      em+=vec3(1.,.92,.95)*step(.9,sg)*(1.-smoothstep(.15,.5,fpg/max(lh.x,.004)*9.))*(.15+2.2*BXHF*uDose+.6*hi*uDose)*step(1.5,mf);
     } else if(matT<8.5){
       // ---- stickers: six colours on black, lit by the band
       vec3 uq=lq/max(lh,vec3(1e-4)),au=abs(uq);
       vec2 fc2=mix(mix(uq.xy,uq.zy,step(au.z,au.x)),uq.xz,step(max(au.x,au.z),au.y));
+      if(mf>1.5){
+        // v25 a jack's head: a glossy ball in a deep colour, two black eyes that glint on the hats, a grin, red cheeks
+        vec3 u=normalize(lq),hh=clamp(abs(fract(hc.x*3.7+vec3(0.,.67,.33))*6.-3.)-1.,0.,1.);
+        alb=hh*.75+.04;em+=hh*(.04+.5*BXKK*uDose);gl=.5;
+#if HD>=1
+        float ey=length(vec2(abs(u.x)-.36,u.y-.22))*step(0.,u.z),gr=abs(length(vec2(u.x,u.y+.02))-.42)*step(0.,u.z)*step(u.y,-.08),ch2=length(vec2(abs(u.x)-.55,u.y+.1))*step(0.,u.z);
+        alb=mix(alb,vec3(.75,.05,.12),smoothstep(.2,.12,ch2));alb=mix(alb,vec3(.02),max(smoothstep(.16,.12,ey),smoothstep(.07,.04,gr)));
+        em+=vec3(1.)*smoothstep(.06,.02,length(vec2(abs(u.x)-.33,u.y-.26)))*step(0.,u.z)*(.2+1.6*BXHF*uDose+hi*uDose);
+#endif
+      }else if(mf>.5){
+        // v25 a toy box: every face its own deep colour, a gold border, a star that lights with the box's band
+        uq=(lq-vec3(0.,isO*lh.y,0.))/max(lh,vec3(1e-4));au=abs(uq);fc2=mix(mix(uq.xy,uq.zy,step(au.z,au.x)),uq.xz,step(max(au.x,au.z),au.y));
+        float fid=step(au.z,au.x)+2.*step(max(au.x,au.z),au.y);
+        vec3 tc=clamp(abs(fract(hc.x*5.3+fid*.29+vec3(0.,.67,.33))*6.-3.)-1.,0.,1.),tc2=1.-tc;
+        float fw=fpg/max(lh.x,1e-3)*1.4,bd=max(abs(fc2.x),abs(fc2.y)),an=atan(fc2.y,fc2.x),st3=length(fc2)-.5*(.6+.4*cos(5.*an+1.5708));
+        float star=clamp(.5-st3/(fw+1e-4),0.,1.)*(1.-smoothstep(.3,.7,fw)),bo=clamp(1.-abs(bd-.84)/(.07+fw),0.,1.);
+        alb=mix(mix(tc*.62+.03,tc2*.85+.05,star),vec3(.9,.66,.18),bo);
+        em+=tc2*star*(.06+1.4*blv*uDose+.6*BXKK*uDose)+vec3(1.,.75,.25)*bo*(.03+.9*hi*uDose+.9*BXHF*uDose);
+        inkL=max(inkL,max(clamp(1.-abs(bd-.75)/(.02+fw),0.,1.)*.6,clamp(1.-(1.-bd)/(.05+fw),0.,1.)*.8));
+      }else{
       vec2 g2=(fc2*.5+.5)*3.,cf=fract(g2)-.5;float fw2=fpg/lh.x*1.5;
       float cov=bxPulse(g2.x,.86,fw2)*bxPulse(g2.y,.86,fw2);
       float ch=h21(floor(g2)+hc.xy*31.),k6=floor(ch*6.);
-      vec3 sc6=clamp(abs(fract(k6/6.+vec3(0.,.67,.33))*6.-3.)-1.,0.,1.)*.95+.05;
+      // Nov 22 (a solid cube world): once the stickers shrink toward a pixel each face settles into one colour of its own,
+      // so the far towers read as solid cubes instead of a confetti of random cells
+      float fsf=smoothstep(.22,.6,fw2),k6f=floor(h21(hc.xy*31.+step(au.z,au.x)*3.7+step(max(au.x,au.z),au.y)*7.9)*6.);
+      vec3 sc6=clamp(abs(fract(mix(k6,k6f,fsf)/6.+vec3(0.,.67,.33))*6.-3.)-1.,0.,1.)*.95+.05;
       alb=mix(vec3(.02),sc6*(1.+.25*(.5-max(abs(cf.x),abs(cf.y)))),cov);
       em+=sc6*cov*(.08+.9*blv*uDose);
+      }
     } else if(matT<9.5){
       // a lit lantern: warm, swelling with the mids
       alb=P.a1*.4;em+=P.a1*(1.+2.2*mel*uDose+1.2*BXKK*uDose);
@@ -1037,7 +1257,10 @@ void realm(){
         alb=mix(vec3(.13,.1,.11),vec3(.34,.27,.26),ls);
         float hot=exp(-fv*16.);vec3 lava=mix(vec3(1.,.2,.04),vec3(1.,.72,.2),cr3);
         em+=lava*(cr3*topF*(.35+2.4*mel*uDose+1.2*BXKK*uDose)+(hot*.9+.1)*side*(.16+1.6*BXB1.x*uDose));
-        float jn=abs(fract(fv/.036+hc.x*5.)-.5),jc=(1.-smoothstep(.0,.05+fpg/.036,jn))*side*(1.-smoothstep(.2,.6,fpg/.036));alb=mix(alb,alb*.35,jc);em+=lava*jc*(.3+1.8*mel*uDose+1.1*BXKK*uDose+2.5*BXEXP*uDose+1.2*BXHF*uDose);em+=lava*cr3*topF*2.*BXEXP*uDose;
+        float jn=abs(fract(fv/.036+hc.x*5.)-.5),jc=(1.-smoothstep(.0,.05+fpg/.036,jn))*side*(1.-smoothstep(.2,.6,fpg/.036)),jg=step(.62,h21(vec2(floor(fv/.036+hc.x*5.),hc.y*17.)));alb=mix(alb,alb*.35,jc);em+=lava*jc*jg*(.3+1.8*mel*uDose+1.1*BXKK*uDose+2.5*BXEXP*uDose+1.2*BXHF*uDose);em+=lava*cr3*topF*2.*BXEXP*uDose;
+        // Nov 22 (lava platforms): each top is a platform, a dark crust ringed by a molten lip that flares with the kick
+        float hx2=max(abs(lq.x)*.866+abs(lq.z)*.5,abs(lq.z)),lip2=clamp(1.-(lh.x-hx2-.003)/(.004+fpg),0.,1.)*topF;
+        alb=mix(alb,vec3(.07,.05,.06),topF*.6);em+=mix(vec3(1.,.35,.06),vec3(1.,.8,.3),lip2)*lip2*(.5+1.6*BXKK*uDose+.9*BXB1.x*uDose);
         if(lh.z>1.5)em+=vec3(1.,.5,.1)*smoothstep(.72,1.,fv/lh.y)*(.9+1.8*BXB1.x*uDose+BXKK*uDose);
       }else if(matT<13.5){
         // ---- reef: maze-ridged brain coral, ringed tube sponges, lacy fans, striped fish
@@ -1141,6 +1364,36 @@ void realm(){
       em+=Nh*clamp(1.-abs(dre-.02)/(.022+fpq),0.,1.)*step(b-.08,aq.z)*(.9+2.2*BXB2.y*uDose+1.6*BXKK*uDose)*(1.-.5*calm);
       alb=mix(alb,Nh*.7,inner);em+=Nh*inner*.3*BXUNF*step(lev,.5);
     }
+    // Detail grows inside the material: offset courses in paving and stone, folded
+    // metal plates on boxes and machinery, and smaller fasteners and brushed cuts.
+    // A line fades away before it falls below the ray footprint.
+    if(uDetail>.51&&(m<.5||isP>.5||matT<4.5||abs(matT-8.)<.5||abs(matT-11.5)<1.||abs(matT-14.)<.5)){
+      bool paving=m<.5,stone=paving||matT<2.5;
+      vec2 uv=paving?p.xz:(topF>.5?lq.xz:(xf>.5?lq.zy:lq.xy));
+      float pitch=paving?.105:(isP>.5?.093:clamp(1.08*max(lh.x,lh.z),.037,.16));
+      vec2 grid=uv/vec2(pitch,pitch*(stone?.61:.82));
+      if(stone)grid.x+=.5*mod(floor(grid.y),2.);
+      float w=fpg/pitch*(stone?1.63:1.22),vis=1.-smoothstep(.13,.39,w);
+      vec2 tile=fract(grid)-.5;
+      float inset=max(abs(tile.x)-.420,abs(tile.y)-.390);
+      float gain=smoothstep(.51,1.55,uDetail)*vis;
+      float groove=1.-smoothstep(.015,.038+w,abs(inset));
+      float lip=1.-smoothstep(.009,.022+w,abs(inset+.042));
+      float tooth=gain*groove*.54;
+      alb=mix(alb,alb*.44+P.gnd*.06,tooth);em*=1.-tooth*.81;
+      alb+=mix(P.ba,P.a2,.39)*gain*lip*.18;
+      float fine=smoothstep(1.3,3.15,uDetail)*(1.-smoothstep(.075,.24,w));
+      if(fine>0.){
+        vec2 bolt=abs(tile)-vec2(.33,.30);
+        float pin=1.-smoothstep(.027,.043+w,length(bolt));
+        vec3 metal=mix(P.bb,P.a2,.51);
+        alb=mix(alb,metal*(.75+.25*step(bolt.y,0.)),pin*fine*.71);
+        em+=metal*pin*fine*(.08+.25*BXB2.z*uDose);
+        float grain=bxPulse((tile.x+tile.y)*8.,.24,w*8.);
+        float brush=smoothstep(2.,5.,uDetail)*(1.-smoothstep(.024,.075,w));
+        alb*=1.-.13*grain*brush*(1.-smoothstep(-.12,-.03,inset));
+      }
+    }
     // the castle, the night city, the lava field and the library sat too dark in their shaded parts
     alb*=k<.5?1.22:(k<1.5?1.55:((k>10.5&&k<11.5)||(k>12.5&&k<13.5)?1.22:1.));
     if(k<.5&&m>.5)em+=vec3(1.,.72,.4)*(1.-vdn)*(1.-vdn)*2.4*hi*uDose;
@@ -1169,11 +1422,16 @@ void realm(){
 #else
     col=mix(col,P.skyH*.9,gl*(.12+.6*(1.-vdn)*(1.-vdn)));
 #endif
+    float lip=pow(1.-clamp(vdn,0.,1.),3.)*gl;
+    col=mix(col,mix(col,P.a2,.34),lip*(.23+.32*BXB2.y));
     // ink, glinting with the highs
     col=mix(col,mix(alb*.1+vec3(.012),mix(P.a2,vec3(1.),.4)*1.3,clamp((.6*BXB2.z+.6*BXB2.w+.5*BXEXP)*uDose*(.25+1.5*smoothstep(.75,1.,fract(dot(p,vec3(7.,11.,5.))-uTime*.9)))-.08,0.,.85)),clamp(inkL,0.,1.)*.9);
   }
   vec3 sk=bxSky(P,rd,pxa,sd,k);
-  col=mix(col,sk,max(step(hit,.5),step(m,.5)*smoothstep(3.,7.,tO)));
+  // (Nov 22: the open ground melts into the far plain by its distance from the eye, not from the point where the ray left the
+  // world's walls: measured from there, the plain beyond each wall faded at a different depth and the walls showed on the
+  // horizon as a block cut into the ground)
+  col=mix(col,sk,max(step(hit,.5),step(m,.5)*step(1e-4,tO)*smoothstep(3.,7.,tseg)));
   // depth haze in the world's own colour; the far city takes the voice's colour
   col=mix(col,mix(P.skyH,P.a1,clamp(voc*uDose*.7-.1,0.,.4))*(1.-.35*step(1e-4,tO)),min(1.-exp(-tseg*.16),mix(1.,.42,step(1e-4,tO)))*hit);
   acc+=T*col;

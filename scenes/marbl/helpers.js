@@ -2,81 +2,121 @@
 // Op kinds: site (concentric ink drop rings), comb (tine rake / single stylus), wave (sine/triangle comb),
 // vort (swirl), flood (a giant multi-ring drop that becomes a fresh bath and lets older ops be pruned),
 // multi (many-ringed drop), spr (sprinkled brushful / gold or silver leaf), rad (radial stylus: petals, wings).
-const marblCAP = 28;
-// ---- the camera (v21): one physical camera, every value on an exact critically damped spring (stable at any dt).
-// Watching, it hangs straight over the live print. Now and then it goes for a walk in the gallery: it leans forward,
-// travels over the rows of prints in step with the beat (pushing in on the bass, easing off on quiet bars), turns its
-// head at uneven moments, and comes down on a print further on (the live bath's twin), or it only leans out over the
-// wall, looks around and comes back. How long, how far, how low and which way are drawn fresh every time.
-function marblSpr(s, tgt, w, dt) { const d = s.x - tgt, e = Math.exp(-w * dt), u = (s.v + w * d) * dt; s.x = tgt + (d + u) * e; s.v = (s.v - w * u) * e; if (Math.abs(s.x - tgt) < 1e-7 && Math.abs(s.v) < 1e-7) { s.x = tgt; s.v = 0; } }
+const marblCAP = 27;   // (v23: 27 ops; the 28th word carries the camera's fine bits and the spheres)
+// ---- the camera (v25, 26 Nov; the owner: never back off to an endless field of tiny prints, only a slight tilt, pan across the
+// prints and over the big globes). One physical camera, every value on a critically damped spring (stable at any dt).
+// It never retreats: its height stays at most a quarter above the framing, its tilt stays slight (under about 19 degrees,
+// no horizon ever comes into view) and its head turns only a little. Watching (mode 0) it hangs over the live print; most
+// of the time it is out panning (mode 1), one leg on a downbeat every bar or two, then it settles (mode 2). Kinds:
+//  0 the aisle: glides forward over K rows of prints, weaving from side to side over the prints and the globes beside them,
+//    and comes down on the live print's twin K rows on (the gallery is endless; the row count carries on from there);
+//  1 the globe row: the same glide, but along one of the two rows of globes, passing low over one globe after another;
+//  2 the wall: drifts sideways from print to print along the wall (and a row up or down), holding a bar or two over each,
+//    then glides home.
+// force (tests): 1 aisle, 2 globe row, 3 wall
+function marblSpr(s, tgt, w, dt) {
+  if (!Number.isFinite(tgt)) tgt = 0;
+  if (!Number.isFinite(s.x)) s.x = tgt;
+  if (!Number.isFinite(s.v)) s.v = 0;
+  const d = s.x - tgt, e = Math.exp(-Math.max(0, w * dt)), u = (s.v + w * d) * dt;
+  s.x = tgt + (d + u) * e; s.v = (s.v - w * u) * e;
+  if (Math.abs(s.x - tgt) < 1e-7 && Math.abs(s.v) < 1e-7) { s.x = tgt; s.v = 0; }
+}
+// the engine's zoom as the shader uses it: smooth, the same as the plain zoom from about .6 up, but it never backs off past
+// what .27 would show (the camera stays within a few prints of the paper at the widest zoom)
+function marblZE(u) { return Math.sqrt(u * u + 0.05); }
 function marblCamNew(s) {
   const r = marblRng([s[2], s[0], s[3], s[1]]), sp = () => ({ x: 0, v: 0 });
-  return { r, mode: 0, w: 0, minW: 10 + 14 * r(), maxW: 55 + 40 * r(), th: sp(), ya: sp(), px: sp(), py: sp(), z: { x: 1, v: 0 }, sl: sp(), slT: 0, slD: r() < 0.5 ? -1 : 1,
-    yT: 0, O: 0, dup: 0, ep: 0, pd: 0, P: null, t: 0, b: 0, wi: 0, tp: false, tr: null, n: 0 };
+  return { r, mode: 0, w: 0, minW: 3 + 2 * r(), maxW: 5 + 3 * r(), th: sp(), ya: sp(), px: sp(), py: sp(), z: { x: 1, v: 0 }, sl: sp(),
+    yT: 0, O: 0, dup: 0, ep: 0, pd: 0, P: null, t: 0, b: 0, lb: 0, bc: 0, wi: 0, tp: false, tr: null, n: 0, lv: 0.4 };
 }
 function marblCamPlan(cm, force) {
-  const r = cm.r, flight = force ? force === 1 : r() < 0.84, P = { flight, sg: r() < 0.5 ? -1 : 1, wp: [] };
-  if (flight) { P.th = 0.78 + 0.18 * r(); P.z = 0.3 + 0.26 * r(); P.st = 0.2 + 0.22 * r(); P.K = Math.max(8, Math.min(12, 2 * Math.round((32 + 40 * r()) * P.st / 3.78))); P.len = P.K * 1.89; }
-  else { P.th = 0.6 + 0.26 * r(); P.z = 0.42 + 0.24 * r(); P.back = 0.4 + 0.8 * r(); P.len = 22 + 24 * r(); P.K = 0; }
-  P.wT = 0.34 + 0.16 * r(); P.dx = 0.06 + 0.07 * r();   // how briskly it leans in; the sideways drift of a lean (prints a beat)
-  // head turns and side drift at uneven moments (fractions of the way); mostly the head swings back the other way
-  let f = 0.1 + 0.2 * r(), s = P.sg; const n = (flight ? 2 : 1) + Math.floor(r() * 2);
-  for (let i = 0; i < n; i++) {
-    const lo = r() < 0.4 ? 0.12 + 0.2 * r() : (r() - 0.5) * 0.14;   // (now and then it comes down low over the prints, then rises again)
-    P.wp.push({ f, ya: s * (0.07 + 0.2 * r()), x: s * (0.3 + 1.1 * r()) * (flight ? 1 : 0.5), th: (r() - 0.5) * 0.2 - 0.25 * Math.max(lo, 0), z: lo }); f += 0.17 + 0.25 * r(); s = r() < 0.75 ? -s : s; }
+  const r = cm.r, sg = r() < 0.5 ? -1 : 1, u = r();
+  const kind = force ? Math.min(2, force - 1) : (u < 0.38 ? 0 : (u < 0.7 ? 1 : 2));
+  const P = { kind, sg, flight: kind < 2, th: 0.13 + 0.13 * r(), z: 0.86 + 0.12 * r(), wp: [], K: 0, len: 0 };
+  if (P.flight) {
+    P.K = r() < 0.6 ? 8 : 10; P.len = P.K * 1.89;
+    P.st = P.len / (40 + 20 * r());               // rows per beat: 40 to 60 beats for the whole glide
+    // the weave: sideways targets, one per leg (over the prints, over or beside the globes at x = +-1.75 .. 3.05)
+    let s = sg;
+    for (let i = 0; i < 10; i++) {
+      const x = kind === 0 ? s * (i % 2 ? 0.3 + 0.9 * r() : 1.5 + 1.1 * r()) : sg * (1.9 + 0.8 * r()) + (i % 2 ? -1 : 1) * 0.35 * r();
+      P.wp.push({ x, th: (r() - 0.5) * 0.1, ya: (r() - 0.5) * 0.16, bars: 1 + Math.floor(r() * 2) });
+      if (kind === 0) s = r() < 0.7 ? -s : s;
+    }
+  } else {
+    // the wall: from print to print (a print is 2.97 wide, a row 1.89 high), each held a bar or two
+    let x = 0, y = 0;
+    const n = 3 + Math.floor(r() * 3);
+    for (let i = 0; i < n; i++) {
+      if (i > 0 && r() < 0.3) y = y ? 0 : (r() < 0.5 ? -1.89 : 1.89); else x += sg * 2.97;
+      if (Math.abs(x) > 9) x -= sg * 2.97 * 2;
+      P.wp.push({ x: x + (r() - 0.5) * 0.5, y: y + (r() - 0.5) * 0.3, th: (r() - 0.5) * 0.1, ya: (r() - 0.5) * 0.14, bars: 1 + Math.floor(r() * 2) });
+    }
+  }
   return P;
 }
-// zE: the engine's zoom times the realm's .86; db: beats travelled this frame; sm: Motion smoothness; busy: nothing may start now
+// zE: the shader's zoom times .86; db: beats travelled this frame; sm: Motion smoothness; busy: nothing may start now
 function marblCam(c, F, dt, db, zE, sm, busy) {
-  const cm = c.cam, drop = (F.drop || 0) > 0.5 && (cm.pd || 0) <= 0.5, kw = 1 / (0.55 + 0.6 * sm), zW = c.bdT > 12 ? 0.55 : 1;
-  let thT = 0, yaT = 0, xT = 0, zT = zW, w = [0.5, 0.7, 0.6, 0.5, 0.55];   // spring rates: pitch, yaw, x, y, height
+  const cm = c.cam, drop = (F.drop || 0) > 0.5 && (cm.pd || 0) <= 0.5;
+  const kw = 1 / (0.55 + 0.6 * sm), zW = c.bdT > 12 ? 0.9 : 1;
+  const lvl = F.levelS ?? F.level ?? 0.35;
+  cm.lv = (cm.lv ?? 0.4) + (lvl - (cm.lv ?? 0.4)) * (1 - Math.exp(-dt * 0.6));
+  let thT = 0, yaT = 0, xT = 0, zT = zW;
+  const w = [0.8, 0.8, 0.75, 1.3, 0.8];   // spring rates: pitch, yaw, x, y, height
   if (cm.mode === 0) {
     cm.w += dt;
-    const want = c.camReq || c.xcam || (cm.w > cm.maxW && F.onBar);
+    const want = c.camReq || c.xcam || (cm.w > cm.maxW && (F.onBar || F.onSceneBar || cm.w > cm.maxW + 4)) || (F.onSection && cm.w > cm.minW && cm.r() < 0.6);
     if (want && (c.xcam || (cm.w > cm.minW && !busy))) {
-      cm.P = marblCamPlan(cm, c.xcam || 0); cm.mode = 1; cm.t = 0; cm.b = 0; cm.wi = 0; cm.tp = false; cm.n++;
-      cm.dup = cm.P.flight ? cm.P.K : 0; cm.yT = cm.py.x; cm.xD = 0;
+      cm.P = marblCamPlan(cm, c.xcam || 0); cm.mode = 1; cm.t = 0; cm.b = 0; cm.lb = 0; cm.bc = 0; cm.wi = 0; cm.tp = false; cm.n++;
+      cm.dup = cm.P.flight ? cm.P.K : 0; cm.yT = cm.py.x;
     }
     c.camReq = 0; c.xcam = 0;
   }
   if (cm.mode === 1) {
     const P = cm.P; cm.t += dt; cm.b += db;
-    const ramp = Math.min(1, cm.t / 5), rs = ramp * ramp * (3 - 2 * ramp), H = 1 / Math.max(zE * cm.z.x, 0.02), sn = Math.sin(cm.th.x), cs = Math.cos(cm.th.x);
-    let prog;
+    // legs change on a downbeat (or after a few seconds without one)
+    const leg = P.wp[Math.min(cm.wi, P.wp.length - 1)];
+    if (((F.onBar || F.onSceneBar) && cm.t - cm.lb > 1) || cm.t - cm.lb > 8) {
+      cm.bc++;
+      if (cm.bc >= leg.bars || cm.t - cm.lb > 8) { cm.bc = 0; cm.lb = cm.t; cm.wi++; }
+    }
+    const q = P.wp[Math.min(Math.max(cm.wi - 1, 0), P.wp.length - 1)], on = cm.wi > 0;
+    const quiet = F.silent || lvl < 0.12 ? 1 : 0;
+    thT = Math.min(0.34, P.th + (on ? q.th : 0) + 0.03 * Math.min(1, c.sw));
+    yaT = on ? q.ya : 0;
+    zT = Math.max(0.8, Math.min(1, P.z * (1 + 0.05 * Math.min(1, c.sw) + 0.1 * (cm.lv - 0.4) - 0.04 * quiet)));
     if (P.flight) {
-      cm.yT += P.st * db * rs;
-      // the live print has passed out of the bottom of the frame: from here its twin, K rows on, is the live print
-      if (!cm.tp && cm.th.x > 0.5 && cm.py.x + H * (sn - 0.5 * cs) / (cs + 0.5 * sn) - 1.3 > 1.1 || (!cm.tp && cm.yT > P.len - 3)) {
-        cm.tp = true; cm.py.x -= P.len; cm.yT -= P.len; cm.O = (cm.O + P.K) % 64; cm.dup = 0; }
-      prog = (cm.yT + (cm.tp ? P.len : 0)) / P.len;
-      // near the end: come down on the print ahead (the spring must be able to stop in the distance that is left)
-      if (cm.tp && -cm.py.x < Math.max(1.7, 1.5 * cm.py.v / (0.5 * kw))) cm.mode = 2;
-    } else { prog = cm.b / P.len; if (cm.b > P.len) cm.mode = 2; }
-    while (cm.wi < P.wp.length && prog >= P.wp[cm.wi].f) cm.wi++;
-    const q = cm.wi > 0 ? P.wp[cm.wi - 1] : { ya: 0.03 * P.sg, x: 0, th: 0, z: 0 };
-    const quiet = F.silent || (F.level || 0) < 0.12 ? 1 : 0;
-    thT = Math.min(1, P.th + q.th + 0.04 * Math.min(1, c.sw)); yaT = q.ya; xT = q.x;
-    cm.lv = (cm.lv ?? 0.4) + ((F.level || 0) - (cm.lv ?? 0.4)) * (1 - Math.exp(-dt / 2.5));   // (loudness over a couple of bars: it pushes in as the music fills out and eases back as it thins)
-    zT = Math.min(0.85, (P.z + q.z) * (1 + 0.16 * Math.min(1, c.sw) + 0.3 * (cm.lv - 0.4) - 0.07 * quiet));
-    if (!P.flight) { cm.yT = -P.back * rs; cm.xD = Math.max(-2.6, Math.min(2.6, (cm.xD || 0) + P.sg * P.dx * db * rs)); xT += cm.xD; }   // (leaning out, it drifts slowly along the wall)
-    w = [P.wT, 0.5, 0.4, 1.6, 0.45];
+      // forward, a little faster when the bass is up; never faster than a third of a screen a second
+      const H = 1 / Math.max(zE * cm.z.x, 0.05), ramp = Math.min(1, cm.t / 4), rs = ramp * ramp * (3 - 2 * ramp);
+      const end = cm.tp ? Math.min(1, Math.max(0.35, -cm.yT / 2.5)) : 1;
+      const v = Math.min(P.st * (0.85 + 0.35 * Math.min(1, c.sw)) * db, 0.33 * H * dt) * rs * end;
+      cm.yT = Math.min(cm.tp ? 0 : 1e9, cm.yT + v);
+      // the live print has left the bottom of the frame: from here its twin, K rows on, is the live print
+      const bot = cm.py.x - H * Math.tan(0.4636 - cm.th.x) - 0.2 * H;
+      if (!cm.tp && (bot > 1.2 || cm.yT > P.len - 3)) { cm.tp = true; cm.py.x -= P.len; cm.yT -= P.len; cm.O = (cm.O + P.K) % 64; cm.dup = 0; }
+      xT = on ? q.x : 0;
+      if (cm.tp && cm.yT > -3) xT *= Math.max(0, -cm.yT / 3);   // (lining up with the print ahead)
+      if (cm.tp && cm.yT > -0.05) cm.mode = 2;
+    } else {
+      xT = on ? q.x : 0; cm.yT = on ? q.y : 0;
+      if (cm.wi > P.wp.length) cm.mode = 2;
+    }
   }
   if (cm.mode === 2) {      // coming back: everything eases to the watching pose; the walk is over once it has all but settled
-    cm.yT = 0;
-    if (Math.abs(cm.th.x) < 0.02 && Math.abs(cm.py.x) < 0.02 && Math.abs(cm.z.x - zW) < 0.02) { cm.mode = 0; cm.w = 0; cm.minW = 32 + 40 * cm.r(); cm.maxW = 80 + 50 * cm.r(); }
+    cm.yT = 0; xT = 0;
+    if (Math.abs(cm.th.x) < 0.02 && Math.abs(cm.py.x) < 0.03 && Math.abs(cm.px.x) < 0.03 && Math.abs(cm.z.x - zW) < 0.02) { cm.mode = 0; cm.w = 0; cm.minW = 4 + 4 * cm.r(); cm.maxW = 8 + 8 * cm.r(); }
   }
-  marblSpr(cm.th, thT, w[0] * kw, dt); marblSpr(cm.ya, yaT, w[1] * kw, dt); marblSpr(cm.px, xT, w[2] * kw, dt);
-  marblSpr(cm.py, cm.yT, w[3] * kw, dt); marblSpr(cm.z, zT, w[4] * kw, dt);
-  // the wall dances: while the camera is out, the odd rows slide a whole print along the wall on every snare of a build,
-  // on some bar lines, and two the other way on a drop (a punchy spring: each step lands on its beat and stops)
-  if (cm.mode > 0 || cm.z.x < 0.8) {
-    let st = 0;
-    if (drop) { cm.slD = -cm.slD; st = 2; } else if (F.onHit && c.bE > 0.3) st = 1; else if (F.onBar && cm.r() < 0.18) st = 1;
-    if (st && c.tr - (cm.slB ?? -9) > 0.45) { cm.slB = c.tr; if (cm.slT + cm.slD * st > 15 || cm.slT + cm.slD * st < 0) cm.slD = -cm.slD; cm.slT += cm.slD * st; }
-  }
-  marblSpr(cm.sl, cm.slT, 9 * kw, dt);
-  // a drop re-pours the whole gallery (the front runs out with the engine's own drop envelope, the same value the shader sees)
-  if (drop) cm.ep = (cm.ep + 1) & 3; cm.pd = F.drop || 0;
+  marblSpr(cm.th, thT, w[0] * kw, dt);
+  marblSpr(cm.ya, yaT, w[1] * kw, dt);
+  marblSpr(cm.px, xT, w[2] * kw, dt);
+  marblSpr(cm.py, cm.yT, w[3] * kw, dt);
+  marblSpr(cm.z, zT, w[4] * kw, dt);
+  cm.sl.x = 0; cm.sl.v = 0;   // (the rows no longer slide)
+  // a drop or a strong impact re-pours the gallery (the front runs out with the engine's own drop envelope)
+  const imp = F.onImpact && (F.impactStrength || 0) > 0.72;
+  if (drop || imp) cm.ep = (cm.ep + 1) & 3;
+  cm.pd = F.drop || 0;
 }
 function marblRng(s) {
   let a = (Math.floor(s[0] * 1e9) ^ Math.floor(s[1] * 7e8) ^ Math.floor(s[2] * 3e8) ^ Math.floor(s[3] * 5e8)) >>> 0;
@@ -419,16 +459,16 @@ function marblDanceStop(c) {
   const d = c.dn; if (!d) return; c.dn = null;
   if (!d.op.done) { d.op.amp = Math.round(d.op.a0 * d.op.val); d.op.done = true; } d.op.rock = false; d.op.dance = false;
 }
-// one frame of the dance. ev: kick, hit and hat onsets this frame
+// one frame of the dance. ev: kick, hit and hat onsets this frame (silky springs for house & fast DnB)
 function marblDance(c, F, dt, kw, ev) {
   const d = c.dn, o = d.op;
   if (o.done || c.ops[0] !== o) { marblDanceStop(c); return; }
-  let w = 12;
-  if (d.k === 1) { if (ev.kick) { d.dir = -d.dir; d.tgt = d.dir; } w = 15; }
-  else if (d.k === 2) { if (ev.hit) { if (Math.abs(d.tgt + d.dir * 0.24) > 1) d.dir = -d.dir; d.tgt += d.dir * 0.24; } if (ev.bar && c.cam.r() < 0.3) d.dir = -d.dir; w = 10; }
-  else if (d.k === 3) { if (ev.kick) d.env = 1; d.env *= Math.exp(-dt * 3.2); d.tgt = 0.3 + 0.7 * d.env; w = 18; }
-  else if (d.k === 4) { d.tgt = 0.12 + 0.88 * Math.min(1, c.sw * 1.2); w = 9; }
-  else { if (ev.hat) { d.dir = -d.dir; d.tgt = d.dir * (0.55 + 0.45 * Math.min(1, F.hat || 0)); } w = 22; }
+  let w = 9.5;
+  if (d.k === 1) { if (ev.kick) { d.dir = -d.dir; d.tgt = d.dir * 0.85; } w = 11; }
+  else if (d.k === 2) { if (ev.hit) { if (Math.abs(d.tgt + d.dir * 0.22) > 0.92) d.dir = -d.dir; d.tgt += d.dir * 0.22; } if (ev.bar && c.cam.r() < 0.3) d.dir = -d.dir; w = 8.5; }
+  else if (d.k === 3) { if (ev.kick) d.env = 1; d.env *= Math.exp(-dt * 2.8); d.tgt = 0.28 + 0.68 * d.env; w = 13; }
+  else if (d.k === 4) { d.tgt = 0.12 + 0.82 * Math.min(1, c.sw * 1.15); w = 7.5; }
+  else { if (ev.hat) { d.dir = -d.dir; d.tgt = d.dir * (0.48 + 0.42 * Math.min(1, F.hat || 0)); } w = 15; }
   marblSpr(d.s, d.tgt, w * kw, dt); o.val = Math.max(-1, Math.min(1, d.s.x));
 }
 function marblFlood(c, R, drop, want, from) {

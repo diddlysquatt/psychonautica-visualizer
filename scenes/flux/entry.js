@@ -36,15 +36,23 @@
     c.bdS+=(bd-c.bdS)*ex(1);
     lp2(c,'sw','swV',soft(cl1(F.bass)*0.75+cl1(F.sub)*0.5),7,2.6);
     if(c.xdAt&&V.trav>=c.xdAt){c.xdAt=0;c.xd=1;}
-    if(F.onDrop||c.xd){c.xd=0;fluxDrop(c);}
+    // v25: the contours carry the beat (shader: THE DANCE); the song's structure moves the print on its own cues, a new section or an
+    // impact, instead of an 8-bar clock (the old clock swapped composition, fold, palette and a surprise flight every few bars)
+    if(c.lc===undefined){c.lc=0;c.lp=0;}
+    const imp=F.onImpact?Math.min(1,Math.max(0,F.impactStrength||0)):0;
+    if(F.onDrop||c.xd||imp>=0.8){c.xd=0;fluxDrop(c);}
+    else if(imp>=0.45){c.r2=c.r1;c.r1={i:7,age:0,a:1+0.5*imp};if(rand()<0.5)fluxNewCfg(c,2,true);}   // a strong arrival: a ring bursts through the contours, the sources may split or merge
+    const pal=()=>{let p=c.pal;while(p===c.pal)p=Math.floor(rand()*fluxPALS.length);c.pal=p;c.palT=fluxPalLab(p);c.palRate=2.6;c.lp=c.bars;if(rand()<0.4)c.foil=Math.floor(rand()*4);};
+    if(F.onSection&&c.bars-c.lc>=6){c.lc=c.bars;c.ev=null;fluxNewComp(c,c.bdS>0.5?2:0);if(rand()<0.4)fluxNewDom(c,0.5);if(c.bars-c.lp>=12)pal();}
     if((F.onBar || F.onSceneBar)){
       c.bars++;
-      if(c.bars%8===0){fluxNewCfg(c,8,false);fluxNewDom(c,0.5);}
-      if(c.bars%16===12){let p=c.pal;while(p===c.pal)p=Math.floor(rand()*fluxPALS.length);c.pal=p;c.palT=fluxPalLab(p);c.palRate=2.6;if(rand()<0.4)c.foil=Math.floor(rand()*4);}
+      if(c.bars%8===0)fluxNewCfg(c,8,false);   // the sources glide, split or merge: the lines themselves re-form
+      if(c.bars%16===0&&rand()<0.5)fluxNewDom(c,0.3);
+      if(c.bars-c.lp>=32)pal();
       if(c.ev&&c.bars>=c.ev.end){c.comp=c.ev.back;c.cmRate=0.7;c.ev=null;}
-      if(c.bars%8===4){c.ev=null;fluxNewComp(c,c.bdS>0.5?2:0);fluxNewDom(c,0.6);}
-      // rare surprises between phrase changes: a quick flight out over the atlas, or a loupe passing over a source
-      else if(!c.ev&&c.bars%8===0&&(rand()<0.55||c.bars<16)){const back=c.comp,fly=rand()<0.5;
+      if(c.bars-c.lc>=32||(!c.ev&&(c.comp===6||c.comp===7)&&c.bars-c.lc>=8&&c.bdS<0.5)){c.lc=c.bars;c.ev=null;fluxNewComp(c,c.bdS>0.5?2:0);}   // music with no section cues still travels; the far atlas never holds past 8 bars outside a breakdown
+      // rare surprises between sections: a quick flight out over the atlas, or a loupe passing over a source
+      else if(!c.ev&&c.bars%16===8&&c.bars>=16&&rand()<0.3){const back=c.comp,fly=rand()<0.5;
         c.comp=fly?(rand()<0.5?6:7):(rand()<0.5?8:9);c.cmRate=fly?0.9:1.2;fluxFocus(c);if(fluxISH[c.comp]>=0)c.iShT=fluxISH[c.comp];
         c.ev={back,end:c.bars+(fly?2:3)};}
       else if(fluxCOMP[c.comp][4]>0.5&&(c.ev||c.bars%4===2))fluxFocus(c);   // the loupe hops to another source
@@ -111,7 +119,7 @@
     const mo=c.mo*c.mo*(3-2*c.mo);
     const q=(x,n)=>Math.round(Math.min(1,Math.max(0,x))*n), cz=c.cmS[0]*c.cmS[0]*(3-2*c.cmS[0]), ca=c.cmS[3]*c.cmS[3]*(3-2*c.cmS[3]);
     const ia=c.iAm*c.iAm*(3-2*c.iAm);
-    const code=c.fam+4*c.st+16*c.M+256*(c.P===16?1:0)+512*c.vort+1024*c.iSh+2048*c.iSty+4096*c.foil+16384*q(ia,255)+4194304*c.dm;
+    const code=c.fam+4*c.st+16*(c.M%16)+256*(c.P===16?1:0)+512*c.vort+1024*c.iSh+2048*c.iSty+4096*c.foil+16384*q(ia,255)+4194304*c.dm;
     const rq=g=>Math.round(Math.min(3.99,Math.max(0,g[0]))*4096)+16384*q(g[1]/2.5,1023);
     const M=[];
     for(let i=0;i<6;i++){

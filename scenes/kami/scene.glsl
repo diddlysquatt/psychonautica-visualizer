@@ -1,8 +1,9 @@
 const R_KAMI = `
 const float KPL[168]=float[168](16737070.,16754015.,16774113.,16629152.,16773848.,2827368.,16398624.,1778010.,2326125.,16737568.,14170657.,16508099.,1645646.,4444073.,5755569.,1535841.,16511196.,12574158.,16773848.,2698094.,11241713.,8473566.,13283578.,13215226.,9989355.,16773860.,3022191.,16746283.,16607130.,16756681.,16774135.,16299468.,16773848.,3415636.,16134506.,2299987.,8337815.,16757028.,15559708.,16773322.,1839942.,16738473.,2080460.,1335681.,16774886.,12314088.,16773848.,2175077.,16746677.,3751595.,9938941.,10204927.,6387439.,16773622.,1776996.,16761143.,16757785.,16769131.,16777203.,16636311.,16773848.,3940445.,16732974.,540057.,2518247.,16732961.,15348506.,16771275.,533601.,16765476.,16738464.,13841274.,16774120.,16761814.,16773848.,5118306.,2806271.,637050.,9696454.,13828072.,7789999.,16777200.,609599.,16746012.,230281.,3389609.,15794168.,10018000.,16773848.,470845.,16737617.,2886978.,7415412.,16746029.,14700579.,16770492.,1771822.,3205306.,15773498.,11560977.,16775139.,16177057.,16773848.,3941662.,9525238.,13580654.,16684472.,16760792.,15492249.,16773617.,5181233.,3071446.,5487615.,12708351.,16773848.,13427711.,16773848.,2371443.,16738473.,16733819.,16751280.,16767285.,16555798.,16774865.,7474498.,6965247.,10914047.,14141183.,16774399.,14864895.,16773848.,3874955.,16756263.,3136946.,10549729.,15728632.,9824975.,16773848.,545354.,16733819.,16075807.,16748110.,16773338.,16429703.,16773848.,4068914.,16765220.,1261877.,2457174.,16750363.,15097373.,16771264.,796448.,16732974.,16367932.,13732123.,16774879.,15651740.,16773848.,5122331.,3515239.,6236021.,10969792.,14394871.,10774231.,16773076.,2886714.,16746029.);
 
-const vec4 KMS[68]=vec4[68](vec4(8424602.,9217247.,9211148.,262400.),vec4(6584880.,7080197.,8421377.,459008.),vec4(6195800.,8132770.,5932052.,131584.),vec4(5146786.,8813726.,8421376.,8.),vec4(5146786.,8813164.,8421376.,8.),vec4(9733840.,11413528.,9995545.,66048.),vec4(14004788.,2654336.,9995546.,328192.),vec4(14333660.,11400879.,9995544.,459776.),vec4(13744398.,950400.,9995546.,459776.),vec4(6327442.,9195236.,8031492.,196608.),vec4(9604174.,14977742.,8031492.,196608.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(10779824.,4988428.,10779657.,262400.),vec4(5799482.,5382668.,5799441.,262400.),vec4(3447724.,4511360.,5410326.,131072.),vec4(1746504.,3462784.,5410358.,524800.),vec4(8161224.,5801088.,8421378.,0.),vec4(10780760.,5275776.,8421378.,66048.),vec4(5667920.,3965056.,5931022.,196608.),vec4(5667888.,5512204.,5931021.,196608.),vec4(11041996.,5381132.,11041797.,196608.),vec4(11443902.,10793680.,11179032.,393478.),vec4(12362448.,10537428.,11179032.,393222.),vec4(12691148.,10864838.,11179032.,590336.),vec4(11053804.,9222264.,11179032.,327700.),vec4(12357618.,9222258.,11179064.,459276.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(11707038.,14556180.,11704857.,393472.),vec4(10385578.,5645848.,10385417.,262400.),vec4(6718616.,8421504.,8421378.,131072.),vec4(9210000.,6326400.,8421378.,0.),vec4(10912324.,4751488.,8421378.,66048.),vec4(6451242.,6435360.,6451213.,262400.),vec4(4297260.,2916480.,8421378.,524800.),vec4(10648250.,5776920.,10648069.,196608.),vec4(12622436.,4749184.,11704858.,328192.),vec4(12363442.,14949908.,11704857.,393728.),vec4(12365491.,14487049.,11704857.,590848.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(10010802.,8363728.,3379128.,197640.),vec4(13248169.,8399401.,2339423.,197898.),vec4(3830136.,12246194.,6902376.,197128.),vec4(16653675.,11782100.,3905792.,197392.),vec4(9082530.,10002136.,9869324.,262400.),vec4(6063638.,10360940.,5669396.,131328.),vec4(9070226.,5377032.,8421377.,459776.),vec4(8290512.,8160384.,8421378.,0.),vec4(10650208.,6324352.,8421378.,66048.),vec4(12361282.,4358272.,11572762.,328192.),vec4(13148873.,10082973.,11572760.,459776.),vec4(5936274.,9853156.,7902724.,196608.),vec4(9606744.,14979280.,7902724.,196608.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.));
+const vec4 KMS[68]=vec4[68](vec4(8424602.,9217247.,9211148.,262400.),vec4(6584880.,7080197.,8421377.,459008.),vec4(6195800.,8132770.,5932052.,131584.),vec4(5146786.,8813726.,8421376.,8.),vec4(5146786.,8813164.,8421376.,8.),vec4(9733840.,11413528.,9995545.,66048.),vec4(14004788.,2654336.,9995546.,328192.),vec4(14333660.,11400879.,9995544.,459776.),vec4(13744398.,950400.,9995546.,459776.),vec4(6327442.,9195236.,8031492.,196608.),vec4(9604174.,14977742.,8031492.,196608.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(10779824.,4988428.,10779657.,262400.),vec4(5799482.,5382668.,5799441.,262400.),vec4(3447724.,4511360.,5410326.,131072.),vec4(1746504.,3462784.,5410358.,524800.),vec4(8161224.,5801088.,8421378.,0.),vec4(10780760.,5275776.,8421378.,66048.),vec4(5667920.,3965056.,5931022.,196608.),vec4(5667888.,5512204.,5931021.,196608.),vec4(11041996.,5381132.,11041797.,196608.),vec4(11443902.,10793680.,11179032.,393478.),vec4(12362448.,10537428.,11179032.,393222.),vec4(12691148.,10864838.,11179032.,590336.),vec4(11053804.,9222264.,11179032.,327700.),vec4(12357618.,9222258.,11179064.,459276.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(11707038.,14556180.,11704857.,393472.),vec4(10385578.,5645848.,10385417.,262400.),vec4(6718616.,8421504.,8421378.,131072.),vec4(9210000.,6326400.,8421378.,0.),vec4(10912324.,4751488.,8421378.,66048.),vec4(6451242.,6435360.,6451213.,262400.),vec4(4297260.,2916480.,8421378.,524800.),vec4(10648250.,5776920.,10648069.,196608.),vec4(12622436.,4749184.,11704858.,328192.),vec4(12363442.,14949908.,11704857.,393728.),vec4(12365491.,14487049.,11704857.,590848.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(6983826.,9459936.,8425484.,262400.),vec4(6063644.,10100336.,5669908.,131328.),vec4(3835164.,9510264.,5669908.,524800.),vec4(8160184.,5800064.,8421378.,0.),vec4(10258260.,4748416.,8421378.,66560.),vec4(10390198.,10102816.,10783769.,66048.),vec4(12492608.,3440768.,10783770.,328192.),vec4(13279947.,10083740.,10783768.,459776.),vec4(6459286.,9389282.,8425476.,196608.),vec4(9867076.,14841574.,8425476.,196864.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.));
 
+// KMS: 16 part rows per animal (crane, fox, hare, dove); the dove rows were rebuilt on 26 Nov (before that the dove drew nothing)
 // KAMI 9: a papercraft procession. Origami cranes, foxes, hares and doves stream through diagonal paper bands
 // (each band a strip of coloured paper laid over the one above it, with a scalloped deckle edge that pulses with that
 // band's slice of the spectrum). Every animal is folded paper: angular parts split into fan facets, each lit by its
@@ -154,7 +155,7 @@ void realm(){
   // fill the frame while every animal stays big enough to read
   float W=mix(.27,.36,fract(vs*5.31))*pow(min(zm,1.),-.48)*pow(max(zm,1.),-.22);
   // bass: the whole sheet of paper rolls, a slow travelling swell whose height is the smoothed bass envelope
-  {float bph=uM1[1].x*TAU*.5,ba=.006+.026*uM1[2].y;p+=ba*vec2(sin(p0.y*3.1+bph),sin(p0.x*2.7-bph*.8))/zm;}
+  {float bph=uM1[1].x*TAU*.5,ba=.006+.055*uM1[2].y;p+=ba*vec2(sin(p0.y*3.1+bph),sin(p0.x*2.7-bph*.8))/zm;}
   vec3 rt=kmRoute(p,rid,vs,W,mt);
   float u=rt.x,v=rt.y,pxb=px*rt.z,spir=step(2.5,rid);
   float f2=step(.5,fract(vs*2.9)),Nc=mix(mix(3.,8.,step(3.5,rid)),0.,step(4.5,rid))+f2*mix(1.,2.,step(3.5,rid))*step(rid,4.5);
@@ -171,8 +172,8 @@ void realm(){
   float flo=dot(ohB,vec4(.70,.45,.24,.0)),fhi=dot(ohB,vec4(1.,.70,.45,.24));
   float uS=u*2.6,cS=floor(uS),xS=fract(uS)*2.-1.;
   float fq=mix(flo,fhi,abs(fract(cS/24.)*2.-1.)),sq0=spec(fq);
-  float sn=step(0.,swv)*exp(-max(swv,0.)*5.);
-  float bmp=(.03+.15*dot(ohB,envs)*(.6+.4*fract(cS*.618))+.05*sn)*sqrt(max(1.-xS*xS,0.));
+  float sn=step(0.,swv)*exp(-max(swv,0.)*2.6);
+  float bmp=(.03+(.15+.08*ohB.w)*dot(ohB,envs)*(.6+.4*fract(cS*.618))+.085*sn+.08*kick)*sqrt(max(1.-xS*xS,0.));
   float rimB=0.;
   if(fv<bmp){b-=1.;fv+=1.;rimB=1.;}
   float ty=mod(tsh-b,4.);
@@ -190,7 +191,7 @@ void realm(){
   // panels between soft creases), and zooming in shows a faint printed kanoko pattern
   float zd=smoothstep(.013,.005,pxl);
   {float pu=u*.5+.42*fv+.3*b,pf=fract(pu),pd=min(pf,1.-pf)/.5;float side=step(.5,fract(pu*.5));
-   col*=1.+.065*(side*2.-1.)*smoothstep(0.,.08,abs(pf-.5)*2.)-.09*kmA(abs(pf-.5)*2.-.006,pxl*3.)*side+.08*kmA(abs(pf-.5)*2.-.006,pxl*3.)*(1.-side);
+   col*=1.+(.065+.24*sn)*(side*2.-1.)*smoothstep(0.,.08,abs(pf-.5)*2.)+(1.+sn)*(.08-.17*side)*kmA(abs(pf-.5)*2.-.006,pxl*3.);
    vec2 kq=vec2(u*7.+.5*mod(floor(fv*7.),2.),fv*7.),kg=fract(kq)-.5;
    float hbW=fract(bH*.37+ty*.21+.11);
 #if HD>=1
@@ -237,7 +238,7 @@ void realm(){
   {float fu=u-pos*.3;
    for(int ly=0;ly<2;ly++){float fl=float(ly),cw=mix(.3,.22,fl),fc0=floor(fu/cw);float best=1e3;
      for(int k=-1;k<=1;k++){float ck=fc0+float(k);vec4 hk=kmH(vec2(mod(ck,perD),bH+fl*31.),3.);
-       vec2 cc=vec2((ck+.5+(hk.x-.5)*.5)*cw,mix(.1,.0,fl)+.05*hk.y);best=min(best,length(vec2(fu,fv)-cc)-mix(.085,.065,fl)-.035*hk.z-.05*envs.w);}
+       vec2 cc=vec2((ck+.5+(hk.x-.5)*.5)*cw,mix(.1,.0,fl)+.05*hk.y);best=min(best,length(vec2(fu,fv)-cc)-mix(.085,.065,fl)-.035*hk.z-.1*envs.w);}
      best=min(best,fv-mix(.08,.02,fl));
      vec3 fcl=mix(mix(bg,cLt,.2),mix(dc,cLt,.15),fl);
      col=mix(col,fcl,kmA(best,pxl*1.5)*isCl);
@@ -252,7 +253,7 @@ void realm(){
      vec3 pcl=mix(dc,cDk,.25+.4*step(.5,hk.w));
      col=mix(col,pcl,kmA(min(st,lf),pxl*1.4)*(1.-isCl));
      col=mix(col,mix(pcl,cLt,.35),kmA(max(abs(l.x)-.003,abs(l.y-ht*.55)-ht*.45),pxl*1.4)*(1.-isCl)*dlod*.7);
-     vec2 bl=l-vec2(0.,ht+.02);float rB=(.05+.05*envs.w)*(1.+.4*sn),pr=length(bl),pet=kmBloom(rot(tr*.2)*bl,rB);
+     vec2 bl=l-vec2(0.,ht+.02);float rB=(.05+.05*envs.w)*(1.+.55*sn),pr=length(bl),pet=kmBloom(rot(tr*.2)*bl,rB);
      float hb=step(.4,hk.z)*(1.-isCl);col=mix(col,cAc*(1.+.5*sn),kmA(pet,pxl*1.3)*hb);col=mix(col,cLt,kmA(pr-.013,pxl*1.3)*hb);
      col=mix(col,mix(cAc,cDk,.5),kmA(abs(pet+rB*.17)-.0017,pxl)*hb*zo);
      col=mix(col,cLt,kmA(length(kmF6(rot(tr*.2)*bl)-vec2(0.,rB*.46))-.0036,pxl)*hb*zo);
@@ -274,7 +275,7 @@ void realm(){
    float isL=step(.47,k)*step(k,.62);
    col=mix(col,mix(dc,cDk,.3*step(.5,fract(hd.w*7.))),kmA(lf,pxl*1.2)*isL*dlod);
    col=mix(col,mix(cLt,dc,.45),kmA(abs(lf+.011)-.0015,pxl)*isL*zo*.85);
-   float rF=.075*(1.+.4*sn),pr=length(l),pet=kmBloom(rot(tr*.15+hd.w*3.)*l,rF);
+   float rF=.075*(1.+.55*sn),pr=length(l),pet=kmBloom(rot(tr*.15+hd.w*3.)*l,rF);
    float isB=step(.62,k)*step(k,.8);
    col=mix(col,cAc*(1.+.5*sn),kmA(pet,pxl*1.2)*isB*dlod);
    col=mix(col,cLt,kmA(pr-.019,pxl*1.2)*isB*dlod);
@@ -305,11 +306,12 @@ void realm(){
    // stitches along the string (the hats light them)
    col=mix(col,vec3(1.7,1.6,1.4)*(.65+.9*uM2[1].y),kmA(max(abs(fv-ys)-.0015,abs(fract(ru/.02)-.5)*.02-.005),pxl)*zo);}
   // shadow of the front band's paper edge, and the front band's rim lit by its spectrum slice
-  col*=1.-.32*exp(-(fv-bmp)/.05)*step(fv,1.);
+  col*=1.-(.32+.33*envs.w)*exp(-(fv-bmp)/(.05+.025*envs.w))*step(fv,1.);
   col=mix(col,mix(cLt,vec3(1.7,1.55,1.3),.4+.4*envs.x)*(.9+.8*sq0+.6*envs.x),kmA(abs(fv-1.-bmp+.014)-.007-.004*envs.x,pxl*1.2)*rimB*min(1.,.25+.75*sq0+.6*envs.x));
   // snare fold wave: a crease of light sweeps along every band, the paper lifting ahead of it
   float uF=mix(-6.,6.,swv/1.2);
-  {float du=u-uF-.7*b;col*=1.+.42*step(0.,swv)*exp(-du*du*1.5);}
+  // (the lit face of the crease leads, its shaded face trails)
+  {float du=u-uF-.7*b,kb=kmA(du,pxb*2.);col*=1.+step(0.,swv)*mix(.52*exp(-du*du*.5),-.34*exp(min(du,0.)*4.),kb);}
   // mandala event: three thin scalloped paper garlands behind the wheeling animals; the scene stays visible between them
   {float mnd=uM2[2].y;if(mnd>0.){float md=max(mnd*.55,.03),rr=length(p)/md,an=atan(p.y,p.x);
     float rg=abs(fract(rr/.3)-.5)*.3-.0035-.006*cos(an*24.);
@@ -327,6 +329,7 @@ void realm(){
   int nX=0;
 #endif
   int nA=8+nX+int(min(uZoom,0.));
+  vec4 kmSw=vec4(.2*envs.x,0.,0.,.38*envs.w);
   for(int i=0;i<nA;i++){
     float fi=float(i)-2.-float(nX);
     float isSm=step(fi,-.5),isG=step(-.5,fi)*step(fi,1.5),isL=step(1.5,fi)*step(fi,2.5),isFr=step(2.5,fi)*step(fi,3.5),isH=step(3.5,fi)*step(fi,4.5),isI=step(4.5,fi);
@@ -342,9 +345,12 @@ void realm(){
     float uc=mix((c+(h.y-.5)*.04)*2.4,(gi-.5)*2.4+(h.y-.5)*mix(.1,.5,isF),isG)*(1.-isSm)+isSm*(c-off+(h.y-.5)*.3)*.8+posC;
     float cm=mod(cell,per),ph=dot(ohC,vec4(uM1[0].x,uM1[0].y,uM1[0].z,uM1[1].x))-(cm*.15+kk*.3*isG)*(1.-ohC.z);
     // hares: one bound per beat, all together, as high as the kick
-    float hop=uM2[0].x*ohC.z*max(sin(PI*fract(ph)),0.)*mix(1.,.55,isG+isSm);
-    float vc=mix(mix(mix(.46,.5,ohC.x),mix(.28,.73,kk)+.04*(h.w-.5),isG),mix(.2,.86,fi+2.)+.05*(h.w-.5),isSm)+hop+.04*ohC.x*sin(TAU*ph+1.6)+(.09*isL+.05*isG+.03*isSm)*kick*(1.-ohC.z)+.1*envC*ohC.x*(1.-isG-isSm);
-    float sc=mix(mix(.64*(1.+.1*step(.6,h.w)),mix(.29+.03*h.w,.18+.03*h.w,isF),isG),.115+.035*h.w,isSm)*(1.+.3*envC*ohC.w+.2*envC*ohC.x+.16*kick*isL);
+    // A bound begins and ends on the ground; the landing carries less
+    // height than the launch. Followers land a little behind their leader.
+    float foot=fract(ph-.13*isG*h.w),arc=sin(PI*foot);
+    float hop=uM2[0].x*ohC.z*arc*arc*(1.17-.34*foot)*mix(1.,.55,isG+isSm);
+    float vc=mix(mix(mix(.46,.5,ohC.x),mix(.28,.73,kk)+.04*(h.w-.5),isG),mix(.2,.86,fi+2.)+.05*(h.w-.5),isSm)+hop+.04*ohC.x*sin(TAU*ph+1.6)+(.13*(isL+isFr)+.1*isG+.07*isSm)*kick*(1.-ohC.z)+dot(ohC,vec4(.1*envs.x*(1.-isG-isSm),0.,0.,.14*envs.w));
+    float sc=mix(mix(.64*(1.+.1*step(.6,h.w)),mix(.29+.03*h.w,.18+.03*h.w,isF),isG),.115+.035*h.w,isSm)*(1.+dot(ohC,kmSw)+(.18*(isL+isFr)+.1*(isG+isSm))*kick);
 #if HD>=1
     if(fi<-2.5){vc=.13+.74*fract(-fi*.381+mod(bb,7.)*.19)+hop;sc*=.82-.05*(-fi-3.);}
 #endif
@@ -366,7 +372,7 @@ void realm(){
     if(dirS<0.&&isI<.5)q.x=-q.x;
     // snare fold wave (the animal folds shut along its vertical crease as the wave passes) and the turnaround event
     // (every animal flips over like a card); past 90 degrees the paper back shows
-    float fo=1.2*step(0.,swv)*smoothstep(2.6,0.,abs(uF+.7*bb-uc))*(1.-isH);
+    float fo=1.45*step(0.,swv)*smoothstep(3.2,0.,abs(uF+.7*bb-uc))*(1.-isH);
     float cf=cos((PI*uM2[2].x+fo)*(1.-isI));q.x=q.x/max(abs(cf),.06)*sign(cf+1e-4);
     // tiny animals (zoomed out) fade into flat colour instead of aliasing
     float lod=smoothstep(.13,.07,pq);
@@ -374,7 +380,7 @@ void realm(){
     vec4 ohT=kmOh(typ);int ity=int(typ);
     // gait amplitude follows each band's own range: cranes flap with the highs, foxes gallop with the mids, doves beat
     // with the bass (the hares' hop is above)
-    vec4 ga=(KGA*ohT)*sin(TAU*(ph*(KGF*ohT)+KGO*ohT))*dot(ohT,vec4(.18+1.35*envC,.3+1.05*envC,1.,.25+1.2*envC))*(1.-.5*isF);
+    vec4 ga=(KGA*ohT)*sin(TAU*(ph*(KGF*ohT)+KGO*ohT))*dot(ohT,vec4(.18+1.35*envC,.3+1.05*envC,1.,.25+1.35*envC))*(1.-.5*isF);
     vec2 ef=vec2(uM2[1].z*ohT.x*(1.-isI-isH),clamp(uM1[2].z*1.5-.5*fract(cm*.17+kk*.31),0.,1.)*(1.-isI));
     // fold event: the animal flips over like a card (showing the paper back); confetti: the crane is cut into
     // squares that tumble apart and fly back together
@@ -402,6 +408,8 @@ void realm(){
     // Printed washi paper: broad diagonal stripes and star-fold inlays remain readable on tiny animals.
     float paper=sin((tc.z+tc.w)*20.+typ*2.1),paperLod=1.-smoothstep(.025,.08,pq);
     fc=mix(fc,kmP(typ,4.)*.8,.18*paperLod*smoothstep(.25,.75,paper));
+    float fibre=.5+.5*cos((tc.z*.72-tc.w)*19.+tc.y*3.);
+    fc*=1.+paperLod*(fibre-.5)*(.08+.15*onB)*(1.-.6*bk);
     float lo=max(.016,pq*1.1);
     fc=mix(fc,mix(fc*.62,mix(KMINK,fc*.2,.42),smoothstep(.05,.02,pq)),kmA(-a.x-lo,pq));
     col=mix(col,fc,cov);
@@ -447,6 +455,15 @@ void realm(){
     // folded paper: per facet light, the crease between facets, a soft cast of the head fold, fibre grain
     {float wz=smoothstep(.0045*KW,.003*KW,pq)*(1.-smo)*(1.-tiny)*(1.-dark)*(step(.86,fk)+step(.6,fk)*step(fk,.62));
      if(wz>.003)f=mix(f,mix(f,mix(cS,cA,.5),.6),kmA(kmWag(rot(hs.w*6.28)*tP/.055,floor(hs.z*5.999),.04)*.055,pq)*wz);}
+    // Folded fan and river paper stocks alternate by individual animal.
+    float printMix=smoothstep(.44,2.15,uDetail)*smoothstep(.026,.009,pq)*(1.-smo);
+    if(printMix>.005 && (part<.5 || wing>.5)){
+      vec2 paper=tP*(3.2+floor(tH.x*3.));
+      float fanPhase=length(vec2(fract(paper.x)-.5,fract(paper.y)-.05))*3.;
+      float riverPhase=paper.y+.25*sin(TAU*paper.x+tH.z*4.);
+      float reed=abs(fract(mix(fanPhase,riverPhase,step(.52,tH.y))+.5)-.5);
+      f=mix(f,mix(f,cA,.66),printMix*(1.-smoothstep(.035,.035+pq*8.,reed))*.67);
+    }
     f*=mix(shd,1.,smo*.75)*(1.+.3*tOn);
     f*=mix(1.,.95+.1*step(0.,dot(o,vec2(.5,-.86))),step(4.5,part)*step(part,5.5));
     float lw=max(.005,pq*.75);f=mix(f,f*.7,kmA(crs-lw,pq)*.85*min(1.,.006/lw)*(1.-smo));
@@ -466,10 +483,14 @@ void realm(){
     // face: a glossy eye with a glint, cheek blush, nose and a small smile (fox, hare)
     vec4 ohF=kmOh(tTy);float onH=step(4.5,part)*step(part,7.5)*step(tFold,.05)*step(tI,8.);
     vec2 ep=vec2(dot(ohF,vec4(.86,.71,.72,.655)),dot(ohF,vec4(.52,.25,.31,.345))),np=vec2(dot(ohF,vec4(0.,1.07,.885,0.)),dot(ohF,vec4(0.,.12,.215,0.)));
+    // Eyes blink at independent intervals, as the head and body keep moving.
+    float winkPhase=fract(mt*(.108+.044*tH.y)+tH.x*5.+tId*.18);
+    float blink=1.-smoothstep(.003,.022,abs(winkPhase-.5));
     float er=dot(ohF,vec4(.038,.05,.05,.042));
+    vec2 eye=tP-ep;eye.y/=1.-.80*blink;
     col=mix(col,mix(col,vec3(1.,.45,.55),.55),kmA(length((tP-ep-vec2(-.035,-.1))/vec2(1.,.62))-.055,pq*1.5)*onH*(1.-ohF.x));
-    col=mix(col,KMINK,kmA(length(tP-ep)-er,pq)*onH);
-    col=mix(col,vec3(1.6),kmA(length(tP-ep-vec2(.015,.018))-er*.38,pq)*onH);
+    col=mix(col,KMINK,kmA(length(eye)-er,pq)*onH);
+    col=mix(col,vec3(1.6),kmA(length(eye-vec2(.015,.018))-er*.38,pq)*onH);
     float nf=ohF.y+ohF.z;
     col=mix(col,KMINK,kmA(length((tP-np)/vec2(1.,.8))-.028,pq)*onH*nf);
     vec2 sp=tP-np-vec2(-.06,-.05);float sm=max(abs(length(sp)-.05)-max(.006,pq*.5),sp.y);

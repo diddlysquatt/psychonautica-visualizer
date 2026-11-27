@@ -6,13 +6,15 @@ window.HyperVisualizer = {
   get playlist() { return scnExport(); }, set playlist(p) { scnImport(Object.assign({}, p, { format: 'hypervisualizer-playlist' })); },
   E, setAutoShow, setAutoManual, autoProfile, get autoManual() { return [...AUTO.manual]; }, // v10: effective settings and the Auto Show
   SHOW, showOf, autoFraming: (V) => realmZoom(V), get FOLD() { return FOLD; }, get AUTOZ() { return AUTOZ; }, // v21: framing and fold state for the tools
-  goRealm, triggerDrop, prepare: () => prepareVisualizer('full'), startDemo: () => { AU.init();startWhenReady(()=>{ hideSplash();AU.startDemo(); }); }, hideSplash, setPalette,
-  offline: OFFLINE,
+  goRealm, triggerDrop, prepare: () => prepareVisualizer('full'), enter: () => enterShow(), savedMusic: SAVED_MUSIC, hideSplash, setPalette,
+  offline: OFFLINE, studio: STUDIO,
   mobile: MOBILE, TOUCH, get gpuTest() { return { packed: PACKED, ...JSON.parse(JSON.stringify(GPU_TEST)) }; }, startVisual: () => { AU.init(); startWhenReady(() => { hideSplash(); AU.startVisual(); }); }, // MOBILE: test hooks
   get preparation() { const ready=REALMS.filter(R=>R.ready).length; return {requested:PREPARE.requested,error:PREPARE.error,mode:PREPARE.mode,compiled:PREPARE.compileIndex+PREPARE.timings.length,programs:PREPARE.queue.length+REALMS.length,done:PREPARE.displayDone&&realmsSettled(),index:ready,ready,failed:REALMS.filter(R=>R.failed).map(R=>R.key),total:REALMS.length,firstMs:PREPARE.firstMs,timings:PREPARE.timings.map(t=>({...t})),displayMs:PREPARE.displayMs,displayIndex:PREPARE.displayIndex,displayTimings:PREPARE.displayTimings.map(t=>({...t}))}; },
   // ready: the app can show a picture. allReady: every realm is prepared (it keeps preparing in the background).
   get allReady() { return glReady && realmsSettled(); },
   get audio() { return AU; }, get ready() { return glReady; }, get renderSize() { return [RW, RH, W, H]; },
+  get maxQ() { return { st: MXQ.st, log: MXQ.log, disp: MXQ.disp, timer: GT.on, hdNow: HD_NOW, scales: MAX_SCALES, budget: MXQ.budget, detailNow: Q.detailNow }; }, // ENGINE v26
+  get tierPending() { return retierPending() || RP.linkUp || RP.curUp; },
   get exposure() {
     if (!glReady || !gl || gl.isContextLost() || !RT.expo[0]) return null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, RT.expo[1 - RT.ei].fbo);
@@ -22,4 +24,5 @@ window.HyperVisualizer = {
     return Math.exp((HALF ? b[0] : b[0] / 255 + b[1] / 65025) * 6 - 4) - 0.02;
   }
 };
+if (studioWorker) initStudioWorker(); else initStudioUI();
 })();

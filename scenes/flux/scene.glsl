@@ -20,7 +20,8 @@ float fxWind(float i){float h=fract(sin(i*12.9898+uSeed.x*78.233)*43758.5);retur
 // source i: position, base weight, spectrum level and onset come from JS (uM1/uM2 rows: x, y,
 // weight*4096 + level*16 + onset). Hidden sources sit on their parent with zero weight, so a change of the source
 // count splits / merges them.
-vec2 fxU(float v,float d){float h=floor(v/d+.5/d);return vec2(v-h*d,h);}   // v: a non-negative integer (+-.4)
+// Round the packed integer before division. A half-unit bias can carry the last bit of a 24-bit word.
+vec2 fxU(float v,float d){float word=round(v),high=floor(word/d);return vec2(word-high*d,high);}
 vec4 fxS(float i){
   vec3 a=max(1.-abs(i-vec3(0,1,2)),0.),b=max(1.-abs(i-vec3(3,4,5)),0.),m=uM1*a+uM2*b;
   vec2 a1=fxU(m.z,16.),a2=fxU(a1.y,256.);
@@ -41,11 +42,12 @@ float fxTer(vec2 q,int oct){return fxFbm(q*mix(.46,.62,gFo.w)*(1.+1.4*gZm)+vec2(
 // atan2 (polynomial, ~1e-5 rad): much cheaper on D3D than the emulated atan
 float fxAt(float y,float x){vec2 a=abs(vec2(x,y));float t=min(a.x,a.y)/max(max(a.x,a.y),1e-9),s=t*t;
   float r=((-.0464965*s+.1593142)*s-.3276228)*s*t+t;r=mix(r,1.5707963-r,step(a.x,a.y));r=mix(r,3.1415927-r,step(x,0.));return r*sign(y+1e-20);}
-float gFA,gFC,gRip,gPsi,gFlt;
+float gFA,gFC,gRip,gPsi,gFlt,gDomE,gAng;
 // v19 the flow net: gPsi counts whole turns around the sources (integer windings, so it has no seam) and runs across the contours
 // v19 domain folds, applied after the warp: 0 inkblot mirror, 1 mirrored wallpaper of the whole system, 2 n-fold angle multiplication (z^n/r^(n-1)), 3 tectonic slip strips
 vec2 fxDom(vec2 q,float m,float n,float a){
-  if(m<.5)return vec2(mix(q.x,abs(q.x)-.12*a,a),q.y);
+  // v23: the inkblot is a mirror line that sweeps up from beyond the bottom edge (gDomE) to the centre: scale 1 everywhere, so it wipes in, never stretches
+  if(m<.5){float c=-gDomE*(1.-a);return vec2(q.x,c+abs(q.y-c)-.12*a);}
   if(m<1.5){vec2 s=vec2(1.5,1.14),g=abs(mod(q+s*.5,2.*s)-s)-s*.5;return mix(q,g,a);}
   if(m<2.5){vec2 z=q;float r=max(length(q),1e-4);for(int i=1;i<4;i++){if(float(i)>=n)break;z=vec2(z.x*q.x-z.y*q.y,z.x*q.y+z.y*q.x)/r;}return mix(q,z,a);}
   vec2 c=vec2(q.x*.94+q.y*.34,q.y*.94-q.x*.34)*1.25+vec2(.37,.11);
@@ -57,7 +59,7 @@ vec2 fxT(vec2 q,vec4 s,float i){
   vec2 d=q-s.xy;float r2=dot(d,d);
   float rb=.12+.05*fract(i*.618+uSeed.y),r=sqrt(r2);
   r+=gRip*sin(30.*r-gWph+i*1.7)*exp(-r*1.4)*fluxSmooth(0.,.08,r);  // pressure waves leave each source
-  float ang=fxAt(d.y,d.x+1e-7);gPsi+=step(.001,abs(s.z))*sign(s.z)*ang/TAU;
+  float ang=fxAt(d.y,d.x+1e-7);gAng=ang;gPsi+=step(.001,abs(s.z))*sign(s.z)*ang/TAU;
   return vec2(mix(-gFA*s.z*log((r*r+gFC)/(1.+r*r*.5)),s.z*rb*rb/(r2+rb*rb),gFo.y),gVort*fxWind(i)*gP/TAU*ang);
 }
 // v20b: small pressure systems for the inner map, one per cell of a grid (compact, so cells never seam): a high or a low with its own reach; gSyH: the hash of the system here
@@ -241,7 +243,8 @@ void realm(){
   float swirl=(k1.x/4095.-.5)*10.,zs=k1.y/4095.*2.-1.,zm=max(zs,0.),za=max(-zs,0.);
   gSw=k2.x/4095.*2.;float warp=k2.y/4095.*2.;
   vec2 c1=fxU(uP3.x,4.),c2=fxU(c1.y,4.),c3=fxU(c2.y,16.),c4=fxU(c3.y,2.),c5=fxU(c4.y,2.),c6=fxU(c5.y,2.),c7=fxU(c6.y,2.),c8=fxU(c7.y,4.);
-  gFam=c1.x;float st=c2.x,M=c3.x;gP=8.+8.*c4.x;gVort=c5.x;
+  // Four bits encode 7..16 lobes, with zero reserved for sixteen.
+  gFam=c1.x;float st=c2.x,M=c3.x<.5?16.:c3.x;gP=8.+8.*c4.x;gVort=c5.x;
   vec2 c9=fxU(c8.y,256.);
   float iShape=c6.x,iSty=c7.x,foil=c8.x,iam=c9.x/255.,dmM=c9.y;
   // composition (eased per phrase in JS): zm = macro zoom onto the focus, za = atlas pull-back,
@@ -268,13 +271,24 @@ void realm(){
   fS.y=fS.y*(1.-.5*tk)/max(1.+tk*fS.y,.05);fS.x*=1.-tk*(fS.y+.5);
   // the loupe: a lens over the focus that magnifies it (frame: metal bezel or a paper ring)
   float iR=.19*(.72+.28*min(uZoom,2.5))*iam;
-  vec2 iL=p0-fS;
+  vec2 screenHalf=vec2(.5*uRes.x/uRes.y,.5);
+  vec2 travelRoom=max(screenHalf-vec2(iR+.018),vec2(.004));
+  vec2 trackFocus=clamp(fS,-travelRoom,travelRoom);
+  float labPhase=uTime*.17+uSeed.z*TAU;
+  vec2 trackReach=min(vec2(.31,.23),travelRoom);
+  vec2 stage=clamp(trackFocus*.72+trackReach*vec2(sin(labPhase),sin(1.47*labPhase+.3)),-travelRoom,travelRoom);
+  float frontR=iR*(.57+.08*uSeed.y),frontMag=1.72+.23*gSw;
+  vec2 frontL=p0-stage;
+  float frontD=length(frontL)-frontR,frontOn=step(frontD,0.)*step(.002,iam);
+  p0=mix(p0,stage+frontL/frontMag,frontOn);
+  vec2 iL=p0-trackFocus;
   float iD=length(iL)-iR,iMg=2.5+.5*gSw;
   float inI=step(iD,0.)*step(.002,iam);
   // the paper tilt: the sheet leans back, so the map recedes towards a far horizon at the top
   float ps=1./(1.-tk*(p0.y+.5));
-  vec2 p=mix(p0*ps*A+off,fF+iL*A/iMg,inI);
-  float px=max(A*ps/uRes.y/mix(1.,iMg,inI),1e-6);
+  vec2 rearCentre=trackFocus*A/(1.-tk*(trackFocus.y+.5))+off;
+  vec2 p=mix(p0*ps*A+off,rearCentre+iL*A/iMg,inI);
+  float px=max(A*ps/(uRes.y*mix(1.,iMg,inI)*mix(1.,frontMag,frontOn)),1e-6);
   gK*=(1.+inI*(.62*iMg-1.))*(1.+.2*zm);
   st=mix(st,mix(2.,3.*fo.x,max(1.-abs(st-2.),0.)),inI*iSty);   // the inset prints in a contrasting style
   vec4 so=max(1.-abs(st-vec4(0,1,2,3)),0.);       // style one-hot
@@ -289,7 +303,28 @@ void realm(){
    q+=(warp*.05+.028*fo.y)*vec2(sin(q.y*1.9*wf+gFt*1.3+(.6+fo.y)*sin(q.x*2.3*wf-gFt*1.7)),sin(q.x*1.5*wf-gFt*1.1+1.+(.6+fo.y)*sin(q.y*2.1*wf+gFt*1.9)));}
   q=rot(swirl*exp(-dot(q,q)*1.6))*q;
   gFlt=1.;
+  gDomE=A*(.5*length(uRes)/uRes.y+.06)+length(off)+.12;   // v23: farther than any frame corner from the map origin (rotation-proof), plus warp
   if(dmA>.002)q=fxDom(q,dmM,dmN,dmA);
+  // v25 THE DANCE (1/2): the music's own envelopes (the smoothed per-source levels sa / sb and onsets na / nb from JS), three clocks and the waves.
+  // x kick: a quarter lobe forward on every beat (an eased surge that never quite stops); y snare: half a lobe backward on beats 2 and 4; z hats: the hat clock.
+  // Each source's waves run round its own rings, weighted by nearness (a smooth partition: nothing seams), fading where a lobe would be under ~10 px.
+  // The kick lobes (with a share of the snare) also push the map itself out and in around every source: the whole ring family swells into
+  // a few lobes that step round on the beat, sized in pixels so it reads at every zoom; the per-line layers (2/2, below) ride on top of that.
+  float dKE,dLE,dSE,dHE,dG;vec3 dS=vec3(0.),dN=vec3(2.+floor(uSeed.x*2.99),5.+floor(fract(uSeed.y*7.)*2.99),11.+floor(fract(uSeed.z*5.)*4.99));vec4 dSa;
+  {vec3 za=vec3(uM1[0].z,uM1[1].z,uM1[2].z),zb=vec3(uM2[0].z,uM2[1].z,uM2[2].z);   // (the same unpack as the band block below)
+   vec3 ra=floor(za/16.+.03),rb=floor(zb/16.+.03),na=(za-16.*ra)/15.,nb=(zb-16.*rb)/15.,sa=(ra-256.*floor(ra/256.+.002))/255.,sb=(rb-256.*floor(rb/256.+.002))/255.;
+   dG=(.55+.45*uEnergy)*(1.+.7*uImpact)*clamp(.7+.3*uDose,.7,1.3);dSa=vec4(sa.xyz,sb.y);
+   dKE=clamp(na.x*1.6,0.,1.);dLE=clamp(na.y*1.5,0.,1.);dSE=clamp(max(na.z,nb.x)*1.6,0.,1.);dHE=clamp(max(nb.y,nb.z)*1.4,0.,1.);
+   vec3 dPh;{float b4=uBar*4.,f4=fract(b4),b2=uBar*2.+.5,f2=fract(b2);
+    dPh=vec3(TAU*(floor(b4)+.25*f4+.75*(1.-pow(1.-f4,3.)))/4.,-TAU*(floor(b2)+.25*f2+.75*(1.-pow(1.-f2,3.)))/2.,TAU*2.*fract(uP4.x/4096.));}
+   float dPx=px*uRes.y/1080.,aq=dPx*dG*(6.+9.*sa.x+46.*dKE+18.*dSE);
+   vec2 dq=vec2(0.);float dW=0.;
+   for(int i=0;i<7;i++){if(i>nL)break;float fi=float(i);   // the six sources, then (i = 6) the map centre with a fixed weight: the far rings
+     vec3 m=uM1*max(1.-abs(fi-vec3(0,1,2)),0.)+uM2*max(1.-abs(fi-vec3(3,4,5)),0.);   // position and weight only (fxS without the rest); zero at i = 6
+     vec2 d=q-m.xy;float r=length(d)+1e-6,wi=fi>5.5?1.1:clamp(floor(m.z/4096.+.01)*.00147,0.,1.)/(r*r+.03);
+     vec3 sw=clamp((TAU*r/(dN*dPx)-10.)/16.,0.,1.)*sin(dN*fxAt(d.y,d.x+1e-7)-dPh+(fi*1.37+uSeed.y*6.)*vec3(1.,1.7,2.3));
+     dS+=wi*sw;dq+=wi*d/r*(sw.x+.35*sw.y)*fluxSmooth(1.5*aq,5.*aq,r);dW+=wi;}
+   dS/=dW;q+=dq/dW*aq;}
   // the landscape under everything (terrain family, the atlas, the overprinted map)
   {int oc=int(clamp(5.+.5*log2(max(uDetail,1.)),3.,6.));
    gZm=zm;gTg=mix(.4,.5,fo.w);
@@ -327,6 +362,20 @@ void realm(){
     vec2 rr=mix(gRg.xy,gRg.zw,kf);float d=length(q-mix(gR1,gR2,kf))-rr.x,x=d/(.07+.07*rr.x),ex=exp(-x*x);
     gRb+=rr.y*ex;gRgl+=rr.y*ex*(1.-.3*kf);}
   float u=fxFin(tA,q),fP=gF;
+  // v25 THE DANCE (2/2): the contours are the instrument. Every 4th line belongs to one layer (a smooth partition of unity between lines):
+  // L0 swells on the kick into a few big lobes, L1 pairs up with L0 into doublets on the low mids (the spacing breathes), L2 pinches on the snare,
+  // L3 ripples with the hats (and trembles on a build). Amplitudes are band units (fine bands move less), softly limited, and the whole
+  // displacement is scaled so it never tilts a line past ~40 degrees or folds a band (no caustics), and fades where bands crowd below a few px.
+  float u0=u;
+  {float g=dG,A0=g*(.08+.12*dSa.x+.34*dKE),A2=g*(.06+.08*dSa.z+.4*dSE),A3=g*(.04+.06*dSa.w+.18*dHE+.1*uTension);
+   vec4 v=vec4(A0*dS.x,-g*(.03+.07*dSa.y+.16*dLE)+.5*A0*dS.x,A2*dS.y,A3*dS.z);
+   v*=inversesqrt(1.+v*v*8.65);   // soft limit near .34 band
+   float th=1.5707963*u0,cs=cos(th),sn=sin(th);vec4 ly=vec4(max(cs,0.),max(sn,0.),max(-cs,0.),max(-sn,0.));ly*=ly;
+   float D=dot(ly,v);
+   float dx0=dFdx(u0),dy0=dFdy(u0);dx0-=gP*floor(dx0/gP+.5);dy0-=gP*floor(dy0/gP+.5);
+   float w0=max(length(vec2(dx0,dy0)),1e-5),gD=length(vec2(dFdx(D),dFdy(D)));
+   D*=min(1.,.8*w0/max(gD,1e-6))*(1.-fluxSmooth(.16,.34,w0))*min(1.,150.*uRes.y/1080.*w0/max(abs(D),.05));
+   u+=D;}
   // gradient in band units per pixel (wrapped: vortex branch cuts jump by whole ramp periods)
   float dx=dFdx(u),dy=dFdy(u);
   dx-=gP*floor(dx/gP+.5);dy-=gP*floor(dy/gP+.5);
@@ -447,7 +496,7 @@ void realm(){
     float Smu=clamp(.5/w,2.*rs,24.*rs)*(.7+.75*gSw+.5*bE)*px,occ=0.;
     int nS=int(clamp(14.*uDetail,4.,float(FX_SHM)));
     for(int k=FX0;k<FX_SHM;k++){if(k>=nS)break;
-      float th=(float(k)+.5)/float(nS)*3.2,du=fxEv(q+L*th*Smu,3)-u;du-=gVort*gP*floor(du/gP+.5);
+      float th=(float(k)+.5)/float(nS)*3.2,du=fxEv(q+L*th*Smu,3)-u0;du-=gVort*gP*floor(du/gP+.5);
       float hh=floor(u+du)-b;
       if(hh>0.)occ=max(occ,clamp((hh-th)*1.6,0.,1.)*(1.-.12*th));
     }
@@ -455,7 +504,7 @@ void realm(){
     int nA=int(clamp(9.*uDetail,6.,float(FX_AOM)));float aoS=0.;
     for(int k=FX0;k<FX_AOM;k++){if(k>=nA)break;
       float a=TAU*(float(k)+.5)/float(nA)+.7,rr=Smu*(.5+1.3*fract(float(k)*.618));
-      float du=fxEv(q+vec2(cos(a),sin(a))*rr,3)-u;du-=gVort*gP*floor(du/gP+.5);
+      float du=fxEv(q+vec2(cos(a),sin(a))*rr,3)-u0;du-=gVort*gP*floor(du/gP+.5);
       aoS+=clamp(floor(u+du)-b,0.,2.)*.5;
     }
     aoV=aoS/float(nA)*(1.-lod);
@@ -495,14 +544,14 @@ void realm(){
    vec3 fa=mix(acc*(1.-.1*nf),met+vec3(1.,.97,.9)*spec*(.65+2.2*gB2.x),step(.5,foil));
 #if HD>=1
    if(ast>.01&&foil>.5){   // the foil mirrors the sheet: a real read of the map one band to the side, in its own ink, across the sheen
-     float mu=fxEv(q+reflect(vec2(cos(hph*TAU),sin(hph*TAU)),gn)*min(.6/w*px,.1),4);
+     float mu=fxEv(q+reflect(vec2(cos(hph*TAU),sin(hph*TAU)),gn)*min(.6/w*px,.1),4)+u-u0;
      vec3 mc=fxSrgb(fxRamp(floor(mu+.5)+co,st*(1.-so.y)));
      fa=mix(fa,mc*(.65+1.2*sh)+vec3(1.,.97,.9)*spec*.5,.45);}
 #endif
 #if HD>=2
    if(ast>.01){   // true dispersion: the foil re-reads the field at three offsets, one per channel, so its rainbow is the map's own contour geometry
      vec3 dsp=vec3(0.);float sp2=.55*px/w;
-     for(int k=FX0;k<3;k++){float kk=float(k)-1.;dsp[k]=.5+.5*cos(fxEv(q+gn*kk*sp2,4)*TAU*.5+hph*TAU);}
+     for(int k=FX0;k<3;k++){float kk=float(k)-1.;dsp[k]=.5+.5*cos((fxEv(q+gn*kk*sp2,4)+u-u0)*TAU*.5+hph*TAU);}
      fa=mix(fa,fa*(.85+.75*dsp)+dsp*(.12+spec*.9),step(.5,foil)*.85);
    }
 #endif
@@ -551,13 +600,13 @@ void realm(){
     }
   }
   // v19 the chase: each beat steps a lit ring of bands one contour further out
-  {float cz=mod(b+chs,8.),bf=1.-fract(uBeat);col*=1.+(.22+.55*gO1.x)*bf*bf*step(cz,.5)*(1.-lod)*step(gVort,.5);}
+  {float cz=mod(b+chs,8.),bf=1.-fract(uBeat);col*=1.+(.08+.2*gO1.x)*bf*bf*step(cz,.5)*(1.-lod)*step(gVort,.5);}
   // v13: hats and the air band: alternate contour bands brighten with the smoothed onset light of the two top sources
   // (their bands' onsets and the hats feed it), a shimmer across the whole map instead of a fine hairline only.
   // (Levels are auto-ranged near 1 all through a song, so only the onset light carries the rhythm.)
   float hiS=clamp((max(uB2.z,uB2.w)-.2)/.75,0.,1.);
   {float hz=clamp(1.7*max(gO2.z,gO2.w)-.1+1.2*uHat+.55*hiS,0.,1.);
-   col*=1.+.5*hz*(.5+.5*cos(3.14159*u))*(1.-.4*lod);}   // a soft swell across every other band (no new hard edges to shimmer)
+   col*=1.+.22*hz*(.5+.5*cos(3.14159*u))*(1.-.4*lod);}   // a soft swell across every other band (no new hard edges to shimmer)
   // ink line plate, slightly misregistered
   float lw=max(1.,uRes.y/760.);
   vec2 mis=vec2(.8,-.55)*max(1.,uRes.y/540.)*(1.-nf);
@@ -568,7 +617,10 @@ void realm(){
   float u1=ul/s1,n1=floor(u1+.5),el=u1-n1;
   float E=n1*s1;
   float dlp=abs(el)*s1/w;
-  float line=clamp(lw*.5-dlp+.5,0.,1.)*(1.-ldf*step(.25,fract(n1*.5)))*clamp(6.6-lv*1.66,0.,1.);
+  // v25 ink bleed: each line's ink swells with its own layer's envelope (kick, low mids, snare, hats), with a short dark feather into the paper
+  float bl=dot(vec4(dKE,dLE,dSE,dHE),max(1.-abs(mod(E+.5,4.)-.5-vec4(0,1,2,3)),0.))*(1.-lod)*clamp(.7+.3*uDose,.7,1.3);
+  col=mix(col,col*.5+ink*.35,bl*.4*exp(-dlp/(2.6*lw))*(1.-nf)*(1.-ldf*step(.25,fract(n1*.5)))*clamp(6.6-lv*1.66,0.,1.));
+  float line=clamp(lw*.5*(1.+1.3*bl)-dlp+.5,0.,1.)*(1.-ldf*step(.25,fract(n1*.5)))*clamp(6.6-lv*1.66,0.,1.);
   vec3 lcE=rA;
   // each source's own rings light up on its band's onsets; distant systems pulse with theirs
   float gOnB=fxBand(gO1,gO2,gGb),gLvB=fxBand(gB1,gB2,gGb);
@@ -581,11 +633,11 @@ void realm(){
   // 1-2 a graticule that subdivides with scale (odd lines fade as you pull back), 3 nested hairlines inside the
   // bands (the highs light them, their onsets flash them)
   {float gtw=max(length(vec2(dFdx(gT),dFdy(gT))),1e-6),K2=gK*2.4;
-   float oA=min(max(ovp,inI)*(.75+.6*gB1.w+1.6*gO1.w)+.3*gWt,1.)*(1.-fo.w)*(.55+.15*nf);
-   float gv=clamp(.6*A-.9+.8*za+inI,0.,1.)*.36+.55*fluxSmooth(1.1,2.3,uZoom);   // v13: zoomed in, the survey grid (subdividing with scale) surfaces: fine detail and a clear sense of the zoom
+   float oA=min(max(ovp,inI)*(.58+.37*gB1.w+.74*gO1.w)+.3*gWt,1.)*(1.-fo.w)*(.55+.15*nf);
+   float gv=(clamp(.6*A-.9+.8*za+inI,0.,1.)*.13+.11*fluxSmooth(1.1,2.3,uZoom))*(.28+.72*smoothstep(.1,.72,abs(sin(u*.59))));   // v13: zoomed in, the survey grid (subdividing with scale) surfaces: fine detail and a clear sense of the zoom
    float lg=log2(A*.9),gs=exp2(floor(lg))*.25,gfr=fract(lg);
    float hz2=clamp(1.7*max(gO2.z,gO2.w)-.1+1.5*uHat,0.,1.),hTop=max(max(gB2.z,gB2.w),clamp((max(uB2.z,uB2.w)-.2)/.75,0.,1.)),hA=clamp(.2+max(gB2.z,hTop)*1.25+.3*gB2.w+.3*bE+1.2*gO2.z+1.5*uHat+.6*inI,0.,2.2)*.5*(1.-line);   // v18: the 12-to-a-band engraving at every detail setting; each level fades on its own footprint
-   vec4 LV=vec4(gT*K2,p/gs,u*12.+4.*hph),LW=vec4(gtw*K2,px/gs,px/gs,w*12.),LA=vec4(oA,gv,gv,hA),LO=vec4(0.,gfr,gfr,0.);
+   vec4 LV=vec4(gT*K2,p/gs,u*12.+4.*hph),LW=vec4(gtw*K2,px/gs,px/gs,w*12.),LA=vec4(oA,gv,gv,hA*(.22+.78*smoothstep(.48,2.45,uDetail))),LO=vec4(0.,gfr,gfr,0.);
    vec4 LD=vec4(.75*max(1.,rs)-.5,.6*lw,.6*lw,.2),LF=vec4(.25,9.,9.,.105);
    vec3 gc=mix(ink*1.2+lite*.12,lite*.55,nf);
    mat4x3 LC=mat4x3(mix(gC2*.5,lite*.9,nf)*(1.+.8*gO1.w),gc,gc,mix(lite*1.3+.05,acc*1.5+.05,.55*hz2));
@@ -644,9 +696,9 @@ void realm(){
     col=mix(col,acc*1.15,coast);
   }
   // the kick ring: a thin bright crest rides on the bulge
-  col=col*(1.+.45*min(rg,1.2))+acc*.07*min(rg,1.2);   // a soft swell of light rides out on the kick wave
+  col=col*(1.+.22*min(rg,1.2))+acc*.035*min(rg,1.2);   // a soft swell of light rides out on the kick wave
   col+=acc*isA0*gO1.w*.3*(1.-lod);
-  col=mix(col,acc*1.5+lite*.35,clamp(uHit*.95,0.,.9)*ast);col*=1.+(.36+.9*gStr)*uHit*step(.5,fract(b*.5))*(1.-.45*lod);
+  col=mix(col,acc*1.5+lite*.35,clamp(uHit*.45,0.,.45)*ast);col*=1.+(.1+.3*gStr)*uHit*step(.5,fract(b*.5))*(1.-.45*lod);
   {float qb=fract(b*.25);col*=1.+(.2*max(uO2.x,uO2.y)*step(qb,.125)+.24*max(uO1.z,uO1.w)*step(.5,qb)*step(qb,.625))*(1.-lod);}   // v19 the snare stamps every index band in accent ink
   // distant systems: a small light at each centre (a scale cue in the atlas)
   col=mix(col,acc*(1.2+3.*gOnB)+lite*.3,clamp((max(1.6*px,.006)-gGd)/px+.5,0.,1.)*gWt*step(.001,gGh));
@@ -671,7 +723,7 @@ void realm(){
   // inset frame: the loupe's graduated metal bezel, or the sheet's paper border with a graduated neatline;
   // both cast a shadow on the map, and the sheet's region is marked on the map with leader lines
   if(iam>.002){
-    float ipx=1./uRes.y,bw=.13*iR,t=clamp((iD+bw)/max(bw,1e-6),-1.,2.);   // t: 0 inner .. 1 outer edge of the frame (bounded: see met)
+    float ipx=1./(uRes.y*mix(1.,frontMag,frontOn)),bw=.105*iR,t=clamp((iD+bw)/max(bw,1e-6),-1.,2.);   // t: 0 inner .. 1 outer edge of the frame (bounded: see met)
     col*=1.-.6*clamp(1.-(iD-.006)/.034,0.,1.)*step(0.,iD);   // shadow on the map
     float met=clamp(.5+.5*dot(iL,L)/max(iR,1e-4),0.,1.);
     vec3 fc2=mix(mix(gC1*.4+.03,lite*1.1+.1,met)*(.65+2.*t*(1.-t))+vec3(1.,.95,.9)*s8f(met)*(1.+2.*gO2.y),mix(acc,lite,.6),iShape);
@@ -698,11 +750,16 @@ void realm(){
   float relief=.64+.55*max(dot(reliefN,normalize(vec3(-.55,.65,.8))),0.);
   float terrace=.5+.5*sin(fP*2.4-clk*.12);
   col=col*relief+acc*.12*pow(terrace,6.)*(.4+.6*gB1.w);
+  float idx=fP*.20, pen=max(fwidth(idx),.001);
+  float indexInk=(1.-smoothstep(pen*.55,pen*1.9,abs(fract(idx+.5)-.5)))*(1.-smoothstep(.065,.18,pen));
+  float front=pow(.5+.5*cos(fP*.68-clk*1.6+q.x*.8),5.);
+  col=mix(col,col*.68,indexInk*.54);
+  col+=acc*indexInk*front*(.10+.41*gB1.y+.21*gB1.w);
   // v20 weather stations: a chart's wind barbs, one per occupied cell, riding the map. The barb lies along the field at its own centre (three field reads), its feathers count
   // the level of the slice of the spectrum it was given, and its ring lights on that slice's onsets. Cells live on a doubling grid, so zooming thins and refills them smoothly.
   {float lgS=log2(A*.9),gsS=exp2(floor(lgS))*.125,gfS=fract(lgS);vec2 giS=floor(q/gsS);
    float hS=h21(giS+vec2(11.3,5.1)+uSeed.xy*37.),evS=step(mod(giS.x,2.),.5)*step(mod(giS.y,2.),.5);
-   float shS=step(hS,.5)*mix(1.-gfS,1.,evS)*(1.-.92*lod)*min(1.,.25+uZoom*2.);
+   float shS=step(hS,.23)*mix(1.-gfS,1.,evS)*(1.-.92*lod)*min(1.,.25+uZoom*2.);
    if(shS>.01){
      vec2 cS=(giS+.5+(vec2(fract(hS*17.3),fract(hS*29.1))-.5)*.32)*gsS,qX=dFdx(q),qY=dFdy(q),d0=q-cS;
      float det=qX.x*qY.y-qX.y*qY.x;
@@ -743,15 +800,29 @@ void realm(){
    if(spk>.02){
      float cs=.042*uRes.y,beat2=floor(uBeat*2.),bf2=1.-fract(uBeat*2.);vec2 gc2=p/(A*.042),gi=floor(gc2),gf=gc2-gi;
      float hs=h21(gi+vec2(3.1,7.7)),hs2=fract(hs*47.3+beat2*.37);
-     if(hs2<.04+.44*spk){
+     if(hs2<.003+.064*spk*spk){
        float hs3=fract(hs*91.7+beat2*.71);vec2 jt=(vec2(fract(hs*17.3),fract(hs*29.1))-.5)*.34,dv=(gf-.5-jt)*cs;
-       float R0=min((2.5+11.*spk*(.35+.65*hs3))*rs*(.7+.5*bf2*bf2),cs*.4);
+       float R0=min((1.4+5.8*spk*(.35+.65*hs3))*rs*(.7+.5*bf2*bf2),cs*.4);
        float sdS=sqrt(abs(dv.x))+sqrt(abs(dv.y))-sqrt(R0);
        float sC=clamp(.5-sdS*sqrt(R0)*1.7,0.,1.),coreS=clamp(R0*.32-length(dv)+.5,0.,1.);
        vec3 sc0=mix(mix(acc*1.6,lite*1.5,step(.5,fract(hs*5.))),vec3(1.,.97,.9),.45);
        col=mix(col,sc0*(1.1+1.3*spk),sC*(.55+.45*bf2));col=mix(col,vec3(1.3,1.25,1.15),coreS);
      }
    }}
+  if(iam>.002 && abs(frontD)<frontR*.18+2./uRes.y){
+    float pt=1./uRes.y,wall=max(frontR*.094,1.25*pt);
+    float rad=length(frontL),angle=fxAt(frontL.y,frontL.x);
+    float face=smoothstep(-pt,pt,frontD+wall)*(1.-smoothstep(-pt,pt,frontD));
+    float graduations=abs(fract(angle/TAU*20.+.5)-.5)*TAU*frontR/20.;
+    float normalLight=.5+.5*dot(frontL/max(rad,pt),vec2(-.62,.78));
+    vec3 brass=mix(ink*.55,acc*.55+lite*.72,normalLight);
+    brass*=1.-.68*(1.-smoothstep(pt*.3,pt*1.5,graduations))*smoothstep(-wall,-wall*.6,frontD);
+    col*=1.-.34*(1.-smoothstep(0.,max(pt,frontR*.12),frontD))*step(0.,frontD);
+    col=mix(col,brass,face);
+  }
+  // The print gets its contrast from coloured ink in the middle tones.
+  float inkLum=dot(col,vec3(.24,.67,.09));
+  col=max(vec3(0.),mix(vec3(inkLum),col,1.24))*(1.04+.08*exp(-2.*inkLum));
   // A singular contour must never poison exposure/feedback and turn the entire realm black.
   if(any(isnan(col))||any(isinf(col)))col=fxSrgb(mix(gC1,gC3,.5+.5*sin(p0.x*3.+clk*.12)));
   fragColor=vec4(clamp(col,vec3(0.),vec3(12.)),0.);

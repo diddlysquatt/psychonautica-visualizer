@@ -20,7 +20,7 @@ const R_CATHEDRAL = `
 #define ELNR (24+22*HD)
 #define ELLAMP (3+2*min(HD-1,2)+2*max(HD-3,0))
 #endif
-float gFt,gT,gD2,gLv,gKd,gSc,gSh,gSig,gVt,gVast,gWk,gBt,gBr;
+float gKG,gSG,gHG,gFt,gT,gLodWidth,gD2,gLv,gKd,gSc,gSh,gSig,gVt,gVast,gWk,gBt,gBr;
 // D3D compile cost: the HLSL compiler expands every de() call site inline (cost grows faster than linearly) and
 // unrolls constant-trip loops. Loops start at ELF0, a zero it cannot fold (uTime>=0), and the distance queries
 // are gathered into four de() sites: march, surface taps, light visibility and reflection (the former bounce pass is gone).
@@ -29,35 +29,46 @@ float gFt,gT,gD2,gLv,gKd,gSc,gSh,gSig,gVt,gVast,gWk,gBt,gBr;
 // Curated jewel palettes for the architecture (the elves keep the global palette): deep stone, luminous accent
 // (seams, lamps), glass (shafts, jewels, the beat ring) and gold (ribs, bezels, engraved medallions).
 // uP2.x = palA*8 + palB + crossfade; uHue only turns them a little.
-vec3 gStoneC,gAccC,gGlassC,gGoldC;
+vec3 gStoneC,gAccC,gGlassC,gGoldC,gSA,gAA,gGA,gOA,gSB,gAB,gGB,gOB;
 vec3 elfHueRot(vec3 c,float a){vec3 k=vec3(.57735);float co=cos(a);return max(c*co+cross(k,c)*sin(a)+k*dot(k,c)*(1.-co),0.);}
+// the palette crossfade at one point: mm 0 = the old palette, 1 = the new one
+void elfPalMix(float mm){gStoneC=mix(gSA,gSB,mm);gAccC=mix(gAA,gAB,mm);gGlassC=mix(gGA,gGB,mm);gGoldC=mix(gOA,gOB,mm);}
 void elfPalette(){
   float code=floor(uP2.x),m=smoothstep(0.,1.,fract(uP2.x)),ha=.3*sin(TAU*uHue);
-  // v14: the crossfade is accumulated unrotated and the two palettes are hue-rotated once at the end (the
-  // rotation is linear, so this is the same colour for 1/4 of the rotate expressions -> fewer fxc instructions)
-  vec3 SC=vec3(0.),AC=SC,GC=SC,OC=SC;
   for(int j=ELF0;j<2;j++){
-    float id=j==0?floor(code/8.):mod(code,8.),w=j==0?1.-m:m;
+    float id=mix(floor(code/8.),mod(code,8.),float(j));
     vec3 s,a,g,o;
-    if(id<.5){s=vec3(.30,.07,.48);a=vec3(1.,.10,.50);g=vec3(.10,.85,1.);o=vec3(1.,.62,.18);}        // amethyst, magenta, cyan
-    else if(id<1.5){s=vec3(.04,.12,.44);a=vec3(.12,.78,1.);g=vec3(1.,.50,.08);o=vec3(1.,.80,.36);}  // sapphire, ice, amber
-    else if(id<2.5){s=vec3(.03,.34,.22);a=vec3(.30,1.,.35);g=vec3(1.,.10,.32);o=vec3(1.,.72,.24);}  // emerald, lime, ruby
-    else if(id<3.5){s=vec3(.02,.24,.32);a=vec3(1.,.72,.06);g=vec3(1.,.18,.55);o=vec3(1.,.82,.45);}  // teal, gold, rose
-    else if(id<4.5){s=vec3(.15,.06,.44);a=vec3(.62,1.,.12);g=vec3(.70,.30,1.);o=vec3(1.,.56,.14);}  // indigo, lime, violet
-    else{s=vec3(.36,.02,.20);a=vec3(1.,.42,.02);g=vec3(.10,.70,1.);o=vec3(1.,.80,.30);}             // wine, orange, turquoise
-    SC+=w*s;AC+=w*a;GC+=w*g;OC+=w*o;
+    // (pass 25 Nov) eight stained-glass sets, one per section of the song. Each stone has a rich tone of its own that the glass answers
+    // (the stone's hue is always opposite the accent, which draws the seams, so no section is one hue), the accent and the glass are two jewels, the gold is warm metal.
+    // No neon lime, no hot pink flood, no grey-violet.
+    if(id<.5){s=vec3(.05,.13,.17);a=vec3(1.,.32,.10);g=vec3(.16,.44,1.);o=vec3(1.,.70,.30);}         // teal-slate stone, sapphire glass, vermilion
+    else if(id<1.5){s=vec3(.03,.12,.21);a=vec3(1.,.56,.10);g=vec3(.08,.82,.52);o=vec3(1.,.80,.42);}   // deep sea-blue stone, emerald glass, amber
+    else if(id<2.5){s=vec3(.17,.14,.06);a=vec3(.14,.78,.86);g=vec3(.95,.16,.26);o=vec3(1.,.66,.28);}   // olive bronze, ruby glass, teal
+    else if(id<3.5){s=vec3(.04,.15,.17);a=vec3(.20,.86,1.);g=vec3(.92,.12,.30);o=vec3(1.,.84,.52);}   // deep teal stone, ruby glass, ice seams, gold
+    else if(id<4.5){s=vec3(.05,.15,.09);a=vec3(1.,.62,.14);g=vec3(.24,.68,1.);o=vec3(1.,.78,.40);}    // forest stone, ice glass, amber
+    else if(id<5.5){s=vec3(.03,.07,.22);a=vec3(1.,.44,.10);g=vec3(.10,.74,.90);o=vec3(1.,.80,.34);}   // navy stone, turquoise glass, flame
+    else if(id<6.5){s=vec3(.22,.10,.05);a=vec3(.22,.92,.56);g=vec3(.18,.44,1.);o=vec3(1.,.74,.32);}   // sienna stone, sapphire glass, emerald
+    else{s=vec3(.03,.15,.12);a=vec3(1.,.30,.10);g=vec3(.50,.36,1.);o=vec3(1.,.86,.56);}               // deep jade stone, flame seams, amethyst glass
+    s=mix(vec3(dot(s,vec3(.3,.5,.2))),s,.72);
+    s=elfHueRot(s,ha);a=elfHueRot(a,ha);g=elfHueRot(g,ha);o=elfHueRot(o,ha);
+    if(j==0){gSA=s;gAA=a;gGA=g;gOA=o;}else{gSB=s;gAB=a;gGB=g;gOB=o;}
   }
-  gStoneC=elfHueRot(SC,ha);gAccC=elfHueRot(AC,ha);gGlassC=elfHueRot(GC,ha);gGoldC=elfHueRot(OC,ha);
+  elfPalMix(m);
 }
 // the recursive vault colours its levels in turn: accent, glass, gold, and a blend (the cycle steps every 8 beats)
-vec3 elfLvC(float l){float c=mod(floor(l+.5)+floor(gBt/8.),4.);return c<.5?gAccC:(c<1.5?gGlassC:(c<2.5?gGoldC:mix(gAccC,gGlassC,.5)*1.15));}
+vec3 elfLvC(float l){
+  float c=mod(floor(l+.5)+floor(gBt/8.),4.);
+  vec3 low=mix(gAccC,gGlassC,step(.5,c));
+  vec3 high=mix(gGoldC,(gAccC+gGlassC)*.575,step(2.5,c));
+  return mix(low,high,step(1.5,c));
+}
 float archIn(vec2 q,float w,float f){float h=abs(q.x);return min(2.*w-length(vec2(h+w,max(q.y,0.))),q.y+f);}
 float octIn(vec2 q){q=abs(q);return .2713-max(max(q.x,q.y),(q.x+q.y)*.70711);}
-float ribD(float x,float r0){x=abs(x)-r0;return x<-.06?1.:abs(mod(x+.1775,.355)-.1775);}
-float de(vec3 p){
+float ribD(float x,float r0){x=abs(x)-r0;return mix(1.,abs(mod(x+.1775,.355)-.1775),step(-.06,x));}
+float de(vec3 p,bool material){
   float d=-1.,d2=-1.,s=1./243.;
   float m=max(abs(p.x),max(abs(p.y),abs(p.z)));
-  float foot=max(gT,gSig*.02)*gFt,lodk=max(.75,2.2/sqrt(clamp(uDetail,.5,16.)))*clamp(uRes.y/680.,1.,1.6);
+  float opening=gLodWidth/max(gT,gSig*.02);
   // bridges and spiral stairs of the great levels (solid added back into the carved space)
   float bd=1e9,be=0.,bl=0.,bs=1.;
   gSh=0.;
@@ -65,24 +76,34 @@ float de(vec3 p){
     if(m*s>.47){ // coarser levels are solid near the origin, so they are skipped there
       vec3 v=mod(p*s,2.)-1.;
       // the hole width (.6/s) against the pixel footprint: holes open smoothly once they span a couple of pixels
-      float fd=clamp(.6/(s*foot*lodk)-1.,0.,1.);
+      float fd=clamp(opening/s-1.,0.,1.);
       // a point well outside both the nave (|x| < .297) and aisle (|z| < .245) footprints of this level has none of
       // its space, shafts or bridges nearby: the level is skipped (about 40 % of all level evaluations)
-      if(min(abs(v.x)-.297,abs(v.z)-.245)<.06){
-      float a=archIn(v.xy,.297,.3779),b=archIn(v.zy,.2452,.3396),c=octIn(v.xz);
+      vec2 av=abs(v.xz);
+      if(min(av.x-.297,av.y-.245)<.06){
+      const vec2 widths=vec2(.297,.2452);
+      float height=max(v.y,0.);
+      vec2 side=av+widths;
+      vec2 arches=min(2.*widths-sqrt(side*side+height*height),v.y+vec2(.3779,.3396));
+      float a=arches.x,b=arches.y,c=octIn(v.xz);
       // transverse ribs: arch-shaped bands standing proud of the vaults, flanking every crossing
       a=min(a,max(max(a-.045,ribD(v.z,.29)-.028),-.3-v.y));
       b=min(b,max(max(b-.04,ribD(v.x,.33)-.024),-.27-v.y));
       float c0=c;
       c=min(c,max(c-.035,ribD(v.y,.36)-.022));
       float sh=(1.-fd)*.32;
-      float hi=max(a,max(b,c)),mi=max(min(a,b),min(max(a,b),c));
-      hi=(hi-sh)/s;mi=(mi-sh)/s;
-      gSh=max(gSh,smoothstep(0.,.1,c-sh)*fd);
-      float li=float(i)-5.;
+      float hi=(max(a,max(b,c))-sh)/s;
+      if(material)gSh=max(gSh,smoothstep(0.,.1,c-sh)*fd);
       // d2 = runner-up among this level and coarser ones only, so creases outline real edges, not the
       // ever-present finer pores
-      if(hi>d){d2=max(d2,max(d,mi));d=hi;gLv=li;gSc=s;gKd=a>b&&a>c?0.:(b>c?1.:2.);}
+      if(hi>d){
+        if(material){
+          float mi=(max(min(a,b),min(max(a,b),c))-sh)/s;
+          d2=max(d2,max(d,mi));gLv=float(i)-5.;gSc=s;
+          gKd=step(a,max(b,c))*(1.+step(b,c));
+        }
+        d=hi;
+      }
       if(s<.05){
         // the great levels (27x and coarser): a cross of bridges spans every shaft well at floor height
 #if HD>=2
@@ -95,40 +116,43 @@ float de(vec3 p){
         float dk=max(max(arm,slab),-c0);
 #endif
         float bb=dk/s;
-        if(bb<bd){bd=bb;be=abs(arm-slab)/s;bl=li;bs=s;}
+        if(bb<bd){bd=bb;if(material){be=abs(arm-slab)/s;bl=float(i)-5.;bs=s;}}
       }
       }
       if(fd<1.)break;
     }
     s*=3.;
   }
-  gD2=d2;
-  gBr=0.;if(bd<d){d=bd;gD2=bd-be;gLv=bl;gSc=bs;gKd=2.;gBr=1.;}
-  return d;
+  if(material){
+    float bridge=float(bd<d);
+    gD2=mix(d2,bd-be,bridge);gLv=mix(gLv,bl,bridge);gSc=mix(gSc,bs,bridge);
+    gKd=mix(gKd,2.,bridge);gBr=bridge;
+  }
+  return min(d,bd);
 }
 // tetrahedron offsets k.xyy, k.yyx, k.yxy, k.xxx (k = (1,-1)) of the former nor()
 vec3 elfTetra(int i){return vec3(float(((i+3)>>1)&1),float((i>>1)&1),float(i&1))*2.-1.;}
 // Material hierarchy follows actual bay/arch coordinates at the camera's adjacent scales.
 // Fine cells remain resolved geometry, with quieter diffuse pigment and rougher highlights.
+float gRibL;   // (v25) the hairline mouldings along both edges of every transverse rib (elfStone writes it; K = the pixel footprint)
 vec3 elfStone(vec3 p,float lev,float lr0,float K,out float fine,out float trim,out float inner){
-  fine=smoothstep(.5,3.5,lev+lr0);trim=0.;inner=0.;
+  fine=smoothstep(.5,3.5,lev+lr0);trim=0.;inner=0.;gRibL=0.;
   float coarse=floor(-lr0),phase=fract(-lr0),blend=smoothstep(0.,1.,phase);
   for(int j=ELF0;j<2;j++){
-    float l=coarse+float(j),w=j==0?1.-blend:blend,scale=pow(3.,l);
+    float l=coarse+float(j),w=mix(1.-blend,blend,float(j)),scale=pow(3.,l);
     vec3 v=mod(p*scale,2.)-1.;
     float a=archIn(v.xy,.297,.3779),b=archIn(v.zy,.2452,.3396),c=octIn(v.xz);
     float hi=max(a,max(b,c)),shell=1.-smoothstep(.03,.22,abs(hi));
     // depth inside the great walls: the niches and windows cut into them are lit from within
     inner+=w*smoothstep(.10,.38,-hi);
-    float rib=a>b?ribD(v.z,.29):ribD(v.x,.33);
+    float rib=ribD(mix(v.x,v.z,float(a>b)),mix(.33,.29,float(a>b)));
     float raised=1.-smoothstep(.02,.06,rib);
     trim+=w*shell*raised;
+    {float pl=K*scale,rl=mix(rib,ribD(v.y,.36),float(c>max(a,b)));gRibL+=w*smoothstep(.2,.08,abs(hi))*smoothstep(pl*1.5,pl*.3,abs(rl-.045))*smoothstep(.03,.01,pl);}
   }
-  // deep jewel-toned stone; finer cells recede so the great vaults read first; the transverse ribs are gilded
-  // a polished, nearly neutral stone with a tint of the palette's stone colour: the coloured lights keep their
-  // colour on it; the deep stone hue itself comes from the ambient fill
-  vec3 stone=gStoneC*(.44-.22*fine);
-  return mix(stone,gGoldC*.025,.75*trim*(1.-.7*fine));
+  // Deep enamel in the stone family, with a warmer material for the raised ribs.
+  vec3 stone=gStoneC*(.24-.12*fine);
+  return mix(stone,gGoldC*.095,trim*(1.-.7*fine));
 }
 vec3 elfP(int k){return k==0?uP3.xyz:k==1?uP4.xyz:k==2?uP5.xyz:k==3?uM2[0]:k==4?uM2[1]:uM2[2];}
 // the residents' characters are cast in JS (three bits each in uP2.z): every room keeps the resident it always had
@@ -160,8 +184,8 @@ float sdSeg(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;return length(pa-ba*clamp(d
 vec3 gemFacet(vec2 q,float r,float k,float px,out float edge){
   // a brilliant-cut jewel: 8 sectors x 3 rings, each facet lit by a slowly wheeling light
   float an=atan(q.y,q.x),lq=length(q),l=lq/r;
-  float N=8.,ring=l<.34?0.:(l<.62?1.:2.);
-  float off=ring==1.?.5:0.;
+  float N=8.,ring=step(.34,l)+step(.62,l);
+  float off=.5*float(ring==1.);
   float sec=floor(an/TAU*N+.5+off)-off,ac=sec/N*TAU;
   float da=abs(fract(an/TAU*N+.5+off)-.5)*TAU/N*lq;
   float dr=min(abs(l-.34),abs(l-.62))*r;
@@ -173,26 +197,27 @@ vec3 gemFacet(vec2 q,float r,float k,float px,out float edge){
   return pal(k*.23+sec*.061+ring*.29+uP2.y)*b;
 }
 float rune(vec2 g,float h,float px);
-vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out vec2 eyeq,out float eyem){
+vec4 elfDraw(vec2 q,float k,float px,float face,float greet,float bow,vec2 par,vec3 Ld,out vec2 eyeq,out float eyem){
   float hk=h11(k*7.13+1.7),kb3=mod(floor(k+.5),3.);
-  q*=kb3<.5?vec2(1.):(kb3<1.5?vec2(.88,1.12):vec2(1.1,.9));   // three builds: round, squat and wide, tall and narrow
+  q*=vec2(1.)+vec2(-.12,.12)*float(kb3==1.)+vec2(.1,-.1)*float(kb3==2.);
   q*=vec2(1.+.06*uKick,1.-.08*uKick);                              // the kick squashes the whole figure for an instant
   float det=smoothstep(.07,.03,px);   // small on screen: drop the fine jewellery instead of letting it fizz
   float cf=cos(face);
   q.x=(q.x-sin(face)*.12)/max(abs(cf),.35);           // turning: the figure narrows and its features slide
-  float bob=sin(uTime*3.+k*2.)*.04;q.y-=bob;
+  float bob=sin(uTime*3.+k*2.)*.025-.05*exp(-5.*uBeat)-.055*bow;q.y-=bob;
   vec3 col=vec3(0.);
   float ax=abs(q.x);
   // halo: two counter-turning star polygons and a wheel of jewels, spinning with the hats
   vec2 hq=q-vec2(0.,.3)+par*.34;float hr=length(hq),ha=atan(hq.y,hq.x);   // the halo floats behind the body
   float N=5.+2.*floor(hk*4.);
-  float spin=(uTime*(.4+.5*hk)+uMT*uBuild*.6)*(hk>.5?1.:-1.)+uMT*.031;
+  float spinSign=2.*float(hk>.5)-1.;
+  float spin=(uTime*(.4+.5*hk)+uMT*uBuild*.6)*spinSign+uMT*.031;
   // the two star polygons share one sdStar() expansion
   float s1=0.,s2=0.;
   for(int si=ELF0;si<2;si++){
-    bool a=si==0;
-    float sd=sdStar(a?rot(spin)*hq:rot(-spin*1.3+.3)*hq,a?1.22+.08*uHat:.98,a?N:N*2.,a?2.3:3.2);
-    if(a)s1=sd;else s2=sd;
+    float b=float(si);
+    float sd=sdStar(rot(mix(spin,-spin*1.3+.3,b))*hq,mix(1.22+.08*uHat,.98,b),N*(1.+b),mix(2.3,3.2,b));
+    s1+=sd*(1.-b);s2+=sd*b;
   }
   float halo=smoothstep(px*1.6,0.,abs(s1))+smoothstep(px*1.6,0.,abs(s2))*.55;
   float da=TAU/(N*2.),dai=floor((ha+spin*.7)/da+.5);
@@ -207,16 +232,19 @@ vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out
   float ir=length(iq);
   vec3 c50=vec3(0.),c00=c50,c25=c50,c60=c50,c40=c50,c15=c50,c30=c50,cDot=c50,cBec=c50,cBell=c50,cIris=c50;
   for(int pi=ELF0;pi<11;pi++){
-    float off=pi==0?.5:(pi==1?0.:(pi==2?.25:(pi==3?.6:(pi==4?.4:(pi==5?.15:.3)))));
-    float fk=k+off;
-    float arg=pi<7?fk*.23+.07+uP2.y:(pi==7?k*.23+dai*.09+.3:(pi==8?k*.23+bsec*.125:(pi==9?k*.23+.9:k*.23+.45+ir*2.)));
-    vec3 c=pal(arg);
+    float i=float(pi);
+    vec4 lo=vec4(equal(vec4(i),vec4(0.,1.,2.,3.))),hi=vec4(equal(vec4(i),vec4(4.,5.,6.,7.)));
+    vec4 extra=vec4(equal(vec4(i),vec4(7.,8.,9.,10.)));
+    float off=dot(lo,vec4(.5,0.,.25,.6))+dot(hi,vec4(.4,.15,.3,0.));
+    float arg=(off*.23+.07+uP2.y)*float(pi<7)+dot(extra,vec4(dai*.09+.3,bsec*.125,.9,.45+ir*2.));
+    vec3 c=pal(k*.23+arg);
+    // (pass 25 Nov) masked sums instead of an eleven-way if/else chain: same colours, far less work for the D3D compiler
     if(pi==0)c50=c;else if(pi==1)c00=c;else if(pi==2)c25=c;else if(pi==3)c60=c;else if(pi==4)c40=c;else if(pi==5)c15=c;
     else if(pi==6)c30=c;else if(pi==7)cDot=c;else if(pi==8)cBec=c;else if(pi==9)cBell=c;else cIris=c;
   }
   col+=c50*halo*(.45+.9*uHat+.6*uKick);
   col+=cDot*(smoothstep(.045+px,.045-px,dot1)*2.2+exp(-dot1*30.)*.5);
-  col+=c00*exp(-hr*2.4)*.22;
+  col+=c00*exp(-hr*2.4)*(.24+.16*bow);
   // arms: two waving tendrils with glowing hands
   // greeting: both arms wave overhead, swinging with the beat
   float wv=mix(sin(uTime*4.+k)*.5+uMid*.6,.9+.6*cos(uBeat*TAU),greet);
@@ -225,11 +253,14 @@ vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out
   // in the workshop the elves are at work: both arms swing up through the beat and strike down on the kick, the hands
   // flashing at the strike (a greeting elf stops work to wave)
   float work=gWk*(1.-greet),lift=work*(1.15*smoothstep(0.,.8,uBeat)*(1.-smoothstep(.86,1.,uBeat))-.3),swg=(.25+.35*wv)*(1.-work);
+  // (v25) dancing: on every beat one arm flicks up (left and right in turn, each elf on its own count), the other drops a little
+  float dnc=(1.-work)*(1.-greet)*exp(-3.5*uBeat)*mix(-.15,.6,float(step(0.,q.x)==mod(floor(gBt)+k,2.)));
+  lift+=dnc;
   float ay=.05+tx*swg*sin(tx*3.+uTime*2.+k)+tx*tx*(.4*uHit+lift);
   float arm=abs(q.y-ay)-mix(.045,.012,tx);
-  float armM=step(.45,ax)*step(ax,1.2);
+  float armM=smoothstep(.35,.43,ax)*step(ax,1.2);
   vec2 hand=vec2(1.2,.05+swg*sin(3.+uTime*2.+k)+.4*uHit+lift);
-  col+=c25*smoothstep(px*1.5,0.,arm)*armM*1.4;
+  float armCover=smoothstep(px*1.5,0.,arm)*armM;
   float hd=length(aq-hand);
   col+=c60*(smoothstep(.07+px,.07-px,hd)*3.+exp(-hd*14.)*.8*(1.+3.*work*(1.-smoothstep(0.,.25,uBeat))));
   // spinning-top point below
@@ -239,12 +270,12 @@ vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out
   float bd=length(q)-.55;
   float bM=smoothstep(px,-px,bd);
   // body and head gems share one gemFacet() expansion
-  vec2 hq2=q-vec2(0.,.8)+par*.09;
+  vec2 hq2=q-vec2(.10*sin(face),.8-.18*bow)+par*.09;
   float e1=0.,e2=0.;vec3 g1=vec3(0.),g2=vec3(0.);
   for(int gi=ELF0;gi<2;gi++){
-    bool a=gi==0;float eg;
-    vec3 gg=gemFacet(a?q:hq2.yx,a?.55:.27,a?k:k+3.,px,eg);
-    if(a){g1=gg;e1=eg;}else{g2=gg;e2=eg;}
+    float b=float(gi),eg;
+    vec3 gg=gemFacet(mix(q,hq2.yx,b),mix(.55,.27,b),k+3.*b,px,eg);
+    g1+=gg*(1.-b);e1+=eg*(1.-b);g2+=gg*b;e2+=eg*b;
   }
   // a wheel of small eyes on the outer facets, all looking the same way
   vec2 bc=.42*vec2(cos(bac),sin(bac)),bq=q-bc;
@@ -258,14 +289,15 @@ vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out
   float hdd=length(hq2)-.27;
   float hM=smoothstep(px,-px,hdd);
   // cap: two curling horns with bells
-  vec2 cq=vec2(ax,q.y)-vec2(.12,.98);
+  vec2 crown=vec2(abs(hq2.x),hq2.y);
+  vec2 cq=crown-vec2(.12,.18);
   float th=clamp(cq.y/.55,0.,1.);
   vec2 hc=vec2(.32*th*th+.1*sin(th*5.+uTime*2.)*th,th*.55);
   float horn=length(cq-hc)-mix(.09,.015,th);
   horn=max(horn,-cq.y-.05);
   float cM=smoothstep(px,-px,horn)*step(-.05,cq.y);
-  vec2 bell=vec2(.12,.98)+vec2(.32+.1*sin(5.+uTime*2.),.55);
-  float bl=length(vec2(ax,q.y)-bell);
+  vec2 bell=vec2(.12,.18)+vec2(.32+.1*sin(5.+uTime*2.),.55);
+  float bl=length(crown-bell);
   col+=cBell*(smoothstep(.06+px,.06-px,bl)*2.5+exp(-bl*16.)*.6)*(1.+2.*uHat);
   float cover=max(max(bM,hM),max(cM,tipM));
   // a thin ink outline round the silhouette (about 1.5 render pixels) keeps the figure crisp against bright stone and
@@ -275,8 +307,11 @@ vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out
   // (v20c) volume: both gems are balls under one light (lit side, deep shade, a hard glint), the head drops a shadow on the body's crown, the horns
   // are round in section, the tip has a lit and a dark flank
   {vec3 nb=vec3(q/.55,0.),nh=vec3(hq2/.27,0.);nb.z=sqrt(max(1.-dot(nb.xy,nb.xy),0.));nh.z=sqrt(max(1.-dot(nh.xy,nh.xy),0.));
-   g1=(g1*(.42+.9*max(dot(nb,Ld),0.))+c60*.3*max(dot(nb,vec3(-Ld.xy,.2)),0.))*(1.-.5*smoothstep(.5,.24,length(q-vec2(0.,.66))))+vec3(1.,.97,.9)*pow(max(reflect(-Ld,nb).z,0.),26.)*.9*det;
-   g2=g2*(.42+.9*max(dot(nh,Ld),0.))+c60*.3*max(dot(nh,vec3(-Ld.xy,.2)),0.)+vec3(1.,.97,.9)*pow(max(reflect(-Ld,nh).z,0.),26.)*.8*det;}
+   vec3 glint=mix(gGoldC,gGlassC,.39)+vec3(.48);
+   g1=(g1*(.23+1.05*max(dot(nb,Ld),0.))+c60*.32*max(dot(nb,vec3(-Ld.xy,.2)),0.))
+      *(1.-.65*smoothstep(.37,.13,length(hq2+vec2(0.,.27))))+glint*pow(max(reflect(-Ld,nb).z,0.),29.)*1.2*det;
+   g2=g2*(.25+1.15*max(dot(nh,Ld),0.))+c60*.32*max(dot(nh,vec3(-Ld.xy,.2)),0.)
+      +glint*pow(max(reflect(-Ld,nh).z,0.),23.)*det;}
   vec3 body=g1*bM+c40*(.45+.75*smoothstep(0.,-.05,horn))*cM*(1.-bM)+c15*tipM*(1.-bM)*(.4+.6*clamp(-q.y-.45,0.,1.))*(.5+.8*smoothstep(-.07,.07,q.x*sign(Ld.x+1e-4)));
   body=mix(body,g2,hM);
   body+=vec3(1.,.95,.9)*(e1*bM+e2*hM)*.5*det;
@@ -295,10 +330,14 @@ vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out
   eyeC+=vec3(2.)*smoothstep(.022+px,.022-px,length(iq-vec2(.03,.03)));
   col=mix(col,eyeC,eM);
   eyeq=iq/.11;eyem=eM*smoothstep(.115+px,.115-px,ir)*smoothstep(.02,.05,ir);
-  vec2 sq=vec2(ax,q.y)-vec2(.1,.82);
+  vec2 sq=crown-vec2(.1,.02);
   float se=length(sq*vec2(1.,1.6))-.055*(1.-blink);
   float sir=length(sq-gz*.03);
   col=mix(col,mix(vec3(2.),vec3(0.),smoothstep(.03,.02,sir)),smoothstep(px,-px,se));
+  // The shaded tendrils cross the foreground, over the body and behind their glinting hands.
+  float armShade=.55+.75*smoothstep(-.028,.028,q.y-ay);
+  col=mix(col,c25*armShade+c60*.16,armCover);
+  cover=max(cover,armCover);
   // a ring of glyphs orbits a greeting elf like a comet trail; a snare throws it outward and lights it up.
   // The glyphs change on every beat (the elf is speaking).
   float gAmt=clamp(greet*.85+.8*uHit*uHit,0.,1.)*smoothstep(.06,.025,px);
@@ -306,7 +345,7 @@ vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out
     float gsp=spin*.5,cell=TAU/10.,ai=floor((atan(q.y,q.x)-gsp)/cell+.5),ac=ai*cell+gsp;
     vec2 gl=q-vec2(cos(ac),sin(ac))*(1.3+.28*uHit);
     gl=vec2(dot(gl,vec2(-sin(ac),cos(ac))),dot(gl,vec2(cos(ac),sin(ac))));
-    float tail=pow(fract(ai/10.-uTime*.35*(hk>.5?1.:-1.)),2.);
+    float tail=pow(fract(ai/10.-uTime*.35*spinSign),2.);
     float gm=rune(gl/.12,ai+floor(uBar*4.)*7.+k*13.,px/.12*1.5)*step(max(abs(gl.x),abs(gl.y)),.13);
     col+=mix(cDot,c60,tail)*gm*(.25+1.6*tail)*gAmt*1.6;
   }
@@ -318,20 +357,23 @@ vec4 elfDraw(vec2 q,float k,float px,float face,float greet,vec2 par,vec3 Ld,out
 // v14: the plane data it already computes (depth, radius, billboard coords) is passed out in pk[] so the
 // compositing loop does not have to evaluate elfPos/elfR/depth/q a second time.
 int elfLayerOrder(vec3 ro,vec3 rd,vec3 ww,vec3 uu,vec3 vv,float surfaceT,out int ids[6],out vec4 pk[6]){
-  float depths[6];int count=0;
+  int count=0;
+  float invRay=1./max(dot(rd,ww),1e-4);
   for(int i=ELF0;i<6;i++){
     if(elfFade(i)<.002)continue;
-    vec3 E=elfPos(i);float R=elfR(i),depth=dot(E-ro,ww)/dot(rd,ww);
+    vec3 E=elfPos(i),EP=E-ro;
+    float depth=dot(EP,ww)*invRay;
     if(depth<=0.||depth>=surfaceT)continue;
+    float R=elfR(i)*(1.+.14*smoothstep(510.,46.,dot(EP,EP)));
     vec3 X=ro+rd*depth-E;vec2 q=vec2(dot(X,uu),dot(X,vv))/R;
     if(dot(q,q)>=3.)continue;
     int slot=count;
     for(int j=ELF0;j<6;j++){
       if(slot<=0)break;
-      if(depth<=depths[slot-1])break;
-      depths[slot]=depths[slot-1];ids[slot]=ids[slot-1];pk[slot]=pk[slot-1];slot--;
+      if(depth<=pk[slot-1].x)break;
+      ids[slot]=ids[slot-1];pk[slot]=pk[slot-1];slot--;
     }
-    depths[slot]=depth;ids[slot]=i;pk[slot]=vec4(depth,R,q);count++;
+    ids[slot]=i;pk[slot]=vec4(depth,R,q);count++;
   }
   return count;
 }
@@ -341,12 +383,58 @@ float rune(vec2 g,float h,float px){
   for(int i=ELF0;i<6;i++){
     float fi=float(i);
     if(h11(h*7.31+fi*3.17)>.5){
-      vec2 a=i==0?vec2(0.,.6):i==1?vec2(0.,0.):i==2?vec2(0.,-.6):i==3?vec2(.6,-.6):i==4?vec2(0.,-.6):vec2(0.,.6);
-      vec2 b=i==0?vec2(.6,.6):i==1?vec2(.6,0.):i==2?vec2(.6,-.6):i==3?vec2(.6,.6):i==4?vec2(0.,.6):vec2(.6,-.6);
+      float vert=float(i==3),diag=float(i==5);
+      float ay=.6*(float(i==0)+2.*diag-step(2.,fi));
+      float by=.6*(float(i==0)+vert+float(i==4)-float(i==2)-diag);
+      vec2 a=vec2(.6*vert,ay),b=vec2(.6*float(i!=4),by);
       d=min(d,sdSeg(g,a,b));
     }
   }
-  return smoothstep(.09+px,.09-px,d);
+  return smoothstep(.055+px,.055-px,d);   // (pass 25 Nov) finer strokes: engraved, not painted
+}
+float elfLine(float d,float width,float px){
+  return (1.-smoothstep(max(0.,width-px),width+px,abs(d)))*min(1.,width/max(px,1e-6));
+}
+// The bay's own coordinates carry all three orders of inlay.
+vec4 elfInlay(vec2 q,float px,vec3 style,float flatFace,float rib,out vec3 frieze){
+  float u=(q.x+1.)*.5*(2.+floor(style.x*3.));
+  vec2 arch=vec2(abs(fract(u)-.5)*.78,(q.y+.27)*1.47);
+  vec2 top=vec2(arch.x,max(arch.y,0.));
+  float kind=floor(style.y*4.);
+  float pointed=length(top+vec2(.29,0.))-.58;
+  float roundHead=length(top)-.29;
+  float trefoil=min(length(top-vec2(0.,.12))-.184,length(top-vec2(.113,.037))-.182);
+  float ogee=length(vec2(top.x+.29+.10*top.y,top.y*.84))-.58;
+  float profile=mix(mix(pointed,ogee,step(.5,kind)),mix(trefoil,roundHead,step(2.5,kind)),step(1.5,kind));
+  profile=max(profile,-arch.y-.097);
+  float tracery=max(elfLine(profile,.009,px),.60*elfLine(profile+.030,.006,px));
+  float glaze=(1.-smoothstep(-.045,-.010,profile))*step(.58,style.z);
+  vec2 lead=abs(fract(vec2(u*4.+q.y*3.,u*4.-q.y*3.))-.5);
+  float cameo=elfLine(max(lead.x,lead.y)-.47,.014,px*7.)*glaze;
+  // Interlocking eight-sided tiles on the floors and vault webs.
+  vec2 tile=abs(fract((q+1.)*(1.5+.5*step(.5,style.x)))-.5)*2.;
+  float diamond=(tile.x+tile.y)*.70711;
+  float oct=max(max(tile.x,tile.y),diamond);
+  float girih=max(elfLine(oct-.64,.016,px*3.),.70*elfLine(diamond-.48-.12*style.y,.012,px*3.));
+  // Crossed ribbons in the cornice and on the piers.
+  float rail=mix(q.y+.168,fract(q.y*4.+style.z)-.5,rib*.76);
+  vec2 braid=abs(fract(vec2(u*3.+rail*5.,u*3.-rail*5.))-.5);
+  float weave=elfLine(mix(braid.x,braid.y,step(.5,fract(u*6.))),.077,px*9.);
+  weave*=1.-smoothstep(.030,.073,abs(rail));
+  vec2 joint=vec2(abs(fract(u)-.5)*.78,abs(q.y+.16+flatFace*.26));
+  float boss=elfLine(length(joint-vec2(.052,.047))-.060,.008,px)*mix(.42,1.,rib);
+  float row=1.-smoothstep(.023,.032,abs(q.y+.17));
+  frieze=vec3((fract(u*5.)-.5)*2.,(q.y+.17)*43.,row*(1.-flatFace));
+  float fine=0.;
+#if HD>=1
+  // Beaded leads and a finer engraved lace inside the big profiles.
+  vec2 dd=abs(fract(vec2(u*15.+q.y*20.,u*15.-q.y*20.))-.5);
+  float lace=elfLine(max(dd.x,dd.y)-.38,.027,px*29.);
+  float pip=1.-smoothstep(.11,.18,length(dd));
+  fine=max(lace*.66,pip)*max(glaze,.56)*smoothstep(.025,.004,px*inversesqrt(clamp(uDetail,1.,16.)));
+  fine*=1.-smoothstep(.006,.023,px);
+#endif
+  return vec4(mix(tracery,girih,flatFace),max(max(weave,boss),cameo),glaze*(1.-flatFace),fine);
 }
 // emission of the glowing seams at a surface point (de() must have just been called there)
 // lv, d2, sc: de()'s gLv, gD2, gSc at that point
@@ -356,14 +444,14 @@ vec3 seamGlowP(float d,float t,float lr0,float K,float lv,float d2,float sc){
   // the soft halo only on near stone: on far walls nearly coplanar faces of two levels would flood with it
   // v14 clarity: a crisper core and a weaker, tighter halo. The old wide halo was the bright veil that crossed the
   // walls between the actual creases, so the architecture reads more clearly at the same seam brightness.
-  float seam=(smoothstep(foot*1.26,0.,e2)+.26*exp(-e2/(foot*2.1))*(1.-smoothstep(1.,2.5,lv+lr0))*exp(-t/gSig*.25)*(1.-gVast))*smoothstep(8.,44.,wpx);
+  float seam=(smoothstep(foot*1.22,0.,e2)+.22*exp(-e2/(foot*1.95))*(1.-smoothstep(1.,2.5,lv+lr0))*exp(-t/gSig*.28)*(1.-gVast))*smoothstep(8.,40.,wpx)*(.5+.5*exp(-t/(gSig*(10.+24.*gVast))));   // (pass 25 Nov) far seams keep half their line: crisp, not a veil
   // each level of the fractal sings its own band of the spectrum: the great arches the bass, the fine tracery the highs
   float sp=spec(clamp((lr+1.)/6.,0.,1.));
   float wv=t/gSig-1.2-uBeat*9.;float wave=exp(-wv*wv*10.)*(1.-.6*uBeat)*smoothstep(0.,.12,uBeat);   // a pulse of light runs down the nave on every beat
   // v12: hats and the air band sparkle the fine tracery (it otherwise sits dim behind the great arches)
   // v14: the tracery responds to hats/air from one level coarser and about 45 % harder, so the highest sounds draw
   // bright line work over the fine cells instead of a barely visible shimmer
-  float hierarchy=mix(1.,.07+1.15*uHat+.9*max(uB2.z+uB2.w-.6,0.),smoothstep(.35,2.8,lr));   // v13: hats/air brighter on the tracery
+  float hierarchy=mix(1.,.07+3.*max(uHat,gHG)+.9*max(uB2.z+uB2.w-.6,0.),smoothstep(.35,2.8,lr));   // v13: hats/air brighter on the tracery
   hierarchy=mix(hierarchy,max(hierarchy,.55),gVt); // the recursive vault: every level of the recursion is drawn
   // the great arches are drawn in the accent colour, the fine tracery shifts toward the glass colour
   vec3 scol=mix(gAccC,gGlassC,mix(.65*smoothstep(.5,2.5,lr),step(.5,fract(lr*.5+.01)),gVt));
@@ -376,7 +464,7 @@ vec3 seamGlowP(float d,float t,float lr0,float K,float lv,float d2,float sc){
   // own level (light only; geometry never moves with the audio)
   float lA=1.-smoothstep(.3,1.3,lr),lM=smoothstep(.2,1.,lr)*(1.-smoothstep(1.8,2.8,lr));
   return scol*seam*hierarchy*(1.06+2.5*sp*sp*uDose+2.*wave*(.15+uKick)+1.2*on*uDose+3.*min(uDrop,1.)+.75*uBuild
-    +3.7*uKick*lA+5.*uHit*lM+2.*max(uB1.z+uB1.w-.7,0.)*(1.-lA));
+    +(3.7*uKick+3.*uBass*uDose)*lA+(5.*uHit+3.*uMid*uDose)*lM+2.*max(uB1.z+uB1.w-.7,0.)*(1.-lA));
 }
 // v14: the analytic in-scattered elf glow (a per-ray atan integral over all six residents) is gone. It was a dim
 // additive veil (5 % of a palette colour) that the engine's bloom already provides around the bright figures; A/B
@@ -393,47 +481,49 @@ void realm(){
   vec3 ww=uM1[2]/ks,vv=uM1[1]/ks,uu=cross(ww,vv);
   vec3 TH=uM1[0];
   float thc=floor(TH.x),thm=smoothstep(0.,1.,fract(TH.x)),thA=floor(thc/8.),thB=mod(thc,8.);
-  float wCr=(abs(thA-1.)<.5?1.-thm:0.)+(abs(thB-1.)<.5?thm:0.);   // crystal grotto
-  float wWk=(abs(thA-2.)<.5?1.-thm:0.)+(abs(thB-2.)<.5?thm:0.);   // elf workshop
-  float wGd=(abs(thA-3.)<.5?1.-thm:0.)+(abs(thB-3.)<.5?thm:0.);   // garden of light
-  float wVt=(abs(thA-4.)<.5?1.-thm:0.)+(abs(thB-4.)<.5?thm:0.);   // recursive vault
+  vec4 themes=mix(vec4(equal(vec4(thA),vec4(1.,2.,3.,4.))),vec4(equal(vec4(thB),vec4(1.,2.,3.,4.))),thm);
+  float wCr=themes.x,wWk=themes.y,wGd=themes.z,wVt=themes.w;
   gVt=wVt;
   float quiet=smoothstep(.3,.8,fract(TH.y)),vast=clamp(floor(TH.y)/255.,0.,1.)*(1.-.8*wVt),beats=TH.z;gVast=vast;gWk=wWk;gBt=beats;
   vec2 lp=p+uLook*vec2(.5,.35);
-  float fl=clamp(uP1.w,.5,1.6); // eased in JS: narrows through a build, opens on the drop and when zoomed out
+  // p1.w = lens + 4 * (kick glow + 64 snare glow + 4096 hat glow), 6 bits each (the after-glow of the hits, eased in JS)
+  float pk1=floor(uP1.w/4.),fl=clamp(uP1.w-4.*pk1,.5,1.6); // eased in JS: narrows through a build, opens on the drop and when zoomed out
+  gKG=mod(pk1,64.)/63.;gSG=mod(floor(pk1/64.),64.)/63.;gHG=floor(pk1/4096.)/63.;
   vec3 rd=normalize(lp.x*uu+lp.y*vv+fl*ww);
   gFt=1.25/(uRes.y*max(uZoom,1.)*fl);
+  float beam=mod(uP2.w,4.),paint=floor(uP2.w/4.)/255.;
   // the camera's own scale, in levels; in the great halls (and zoomed out) the light hierarchy shifts one level coarser,
   // so the hall's own architecture carries the light and the thousands of small cells on its far walls recede
   float lr0=log(sig)/log(3.)+1.1*vast;
   float det=clamp(uDetail,.5,16.),zoW=clamp((1.-uZoom)/.6,0.,1.);
+  gLodWidth=.6/(gFt*max(.75,2.2/sqrt(det))*clamp(uRes.y/680.,1.,1.6));
   // in the great halls (and zoomed out) the view reaches much further through thinner haze
   float tmax=(16.+min(det,8.))*sig*(1.+3.*vast),t=.005*sig,d=1.,vol=0.;
   bool surface=false;
   float steps=min(90.*det*(1.+.4*vast),1536.);
   float K=0.;
-  // the great halls fill with luminous coloured haze, layer behind layer: light from above, deep colour below
-  // (the light that fills them is the stone's own hue, so the stone keeps its colour instead of greying under a
-  // complementary light; the glass and accent colours ride in the beams, domes and lines)
+  // Receding bays retain their enamel colour in the shadows. Glass carries the light down the shafts.
   vec3 stoneH=gStoneC/max(max(gStoneC.r,gStoneC.g),max(gStoneC.b,1e-3));
-  vec3 hazeV=stoneH*mix(.04,.14,smoothstep(-.6,.8,rd.y))+gGlassC*.015;
-  vec3 fogc=mix(gStoneC*.012+stoneH*.022*quiet,hazeV,vast);
+  vec3 hazeV=stoneH*mix(.008,.024,smoothstep(-.6,.8,rd.y))+gGlassC*.004;
+  vec3 fogc=mix(gStoneC*.012+stoneH*.008*quiet,hazeV,vast);
   // the recursive vault: the depths blaze with light and the nested arches stand against it in silhouette
-  fogc=mix(fogc,elfHueRot(gGlassC,gBt*TAU/64.)*.11,wVt);
+  fogc=mix(fogc,elfHueRot(gGlassC,gBt*TAU/64.)*.07,wVt);
   vec3 col=fogc;
   vec3 skyC=gGlassC; // glass colour, shared by the lantern, oculi, bezels and shafts
   vec3 pos=vec3(0.),nn=vec3(0.),nw=vec3(0.),stone=vec3(0.),sg=vec3(0.),an=vec3(0.);
   vec2 suv=vec2(0.),jq=vec2(0.);
   float br=0.,lv=0.,shv=0.,lvS=0.,d2S=0.,sc=1.,kd=0.,ab=0.,lr=0.,foot=0.,oc=0.,ocW=0.,hs=0.,fineStone=0.,specHierarchy=1.,head=0.,crease=0.;
-  float mqL=0.,mqC=0.,dA=0.,sAm=0.,tAm=0.,rsI=0.,gAm=0.,diL=0.,diP=0.;vec3 mqT=vec3(0.),rsC=vec3(0.);
+  float mqO=0.,mqL=0.,mqC=0.,dA=0.,sAm=0.,tAm=0.,rsI=0.,gAm=0.,diL=0.,diP=0.;vec3 mqT=vec3(0.),rsC=vec3(0.);
   float pxs=0.,jr=0.,jrad=.13,jw=0.,jh=0.,rf=0.,jflat=0.,innerS=0.,trimS=0.;
   vec3 lantern=vec3(0.),lampDir=vec3(0.),bay=vec3(0.),nave=vec3(0.);float lampDist=1.,lampDif=0.;
+  vec3 bayStyle=vec3(0.);
+  float bayHash=0.;
 #if HD>=1
   float shA[ELLAMP];for(int li0=ELF0;li0<ELLAMP;li0++)shA[li0]=1.;float shRes=1.,rflHit=0.,rTH=0.,rLvH=0.,rD2H=0.,rDH=0.,rBrH=0.;vec3 rDirH=vec3(0.),rPosH=vec3(0.),rnH=vec3(0.,1.,0.);
 #endif
   for(int i=ELF0;i<1536;i++){
     if(float(i)>steps)break;
-    gT=t;d=de(ro+rd*t);
+    gT=t;d=de(ro+rd*t,true);
     float st=d*.85;
     vol+=gSh*min(st,.2*sig)/sig;
     if(d<gFt*t*max(.16,.35/sqrt(det))){surface=true;break;}
@@ -445,14 +535,16 @@ void realm(){
   if(!surface){
 #if HD>=1
     // (v20b) beyond the last arch the night is a far wall of leaded quarries in deep jewel glass, never a black hole
-    vec2 e=vec2(atan(rd.z,rd.x),atan(rd.y,length(rd.xz)))*28./PI,ab2=vec2(e.x+e.y,e.x-e.y),qf=abs(fract(ab2)-.5);
+    vec2 e=vec2(atan(rd.z,rd.x+1e-7),atan(rd.y,max(length(rd.xz),1e-6)))*28./PI,ab2=vec2(e.x+e.y,e.x-e.y),qf=abs(fract(ab2)-.5);
     float qh=h21(floor(ab2)+floor(uP2.x)),ql=.5-max(qf.x,qf.y),qp=28.*gFt*1.5;
-    vec3 qc=qh<.4?stoneH:(qh<.6?gGlassC:(qh<.8?gAccC:gGoldC));
+    vec3 qc=mix(mix(stoneH,gGlassC,step(.4,qh)),mix(gAccC,gGoldC,step(.8,qh)),step(.6,qh));
     col=mix(fogc,qc*qc*(.07+.1*qh+.5*spec(fract(qh*7.3))*uDose*step(.6,qh))*smoothstep(.03,.03+qp,ql),(1.-vast)*(1.-wVt));
 #else
     col=mix(fogc,stoneH*stoneH*.1,(1.-vast)*(1.-wVt));
 #endif
   }
+  // (pass 25 Nov) a new palette sweeps down the nave: the stone near the camera turns first, the far end last
+  {float pm=smoothstep(0.,1.,fract(uP2.x));if(pm>0.)elfPalMix(smoothstep(0.,1.,pm*2.6-1.6*clamp(t/(sig*(8.+16.*vast)),0.,1.)));}
   if(surface){
     // the march's last de() call was at this very point (gT=t), so its globals describe the surface
     pos=ro+rd*t;
@@ -478,10 +570,10 @@ void realm(){
       }
       else if(phase==3){q=rOr+rDirH*rTH;gT=t+rTH;}
       else{q=rPosH+elfTetra(ti)*gFt*(t+rTH)*1.5;}
-      float dj=de(q);
+      float dj=de(q,true);
       if(phase==0){
         int m=j-4*(j/4);
-        if(m==0)nTap.x=dj;else if(m==1)nTap.y=dj;else if(m==2)nTap.z=dj;else nTap.w=dj;
+        nTap=mix(nTap,vec4(dj),vec4(equal(vec4(float(m)),vec4(0.,1.,2.,3.))));
         if(m==3){vec3 nj=normalize(nE.xyy*nTap.x+nE.yyx*nTap.y+nE.yxy*nTap.z+nE.xxx*nTap.w+1e-9);if(j==3)nn=nj;else nw=nj;}
         if(j==7)phase=1;
       }else if(phase==1){
@@ -500,7 +592,7 @@ void realm(){
         if(dj<eR&&rIt>0){rflHit=1.;rPosH=q;rLvH=gLv;rD2H=gD2;rDH=dj;rBrH=gBr;phase=4;}
         else{rTH+=dj*.85;rIt++;if(rTH>tmax||rIt>=ELNR)phase=5;}
       }else{
-        if(ti==0)rTapW.x=dj;else if(ti==1)rTapW.y=dj;else if(ti==2)rTapW.z=dj;else rTapW.w=dj;
+        rTapW=mix(rTapW,vec4(dj),vec4(equal(vec4(float(ti)),vec4(0.,1.,2.,3.))));
         ti++;
         if(ti==4){rnH=normalize(nE.xyy*rTapW.x+nE.yyx*rTapW.y+nE.yxy*rTapW.z+nE.xxx*rTapW.w+1e-9);phase=5;}
       }
@@ -510,8 +602,8 @@ void realm(){
       vec3 tp=vec3(0.),q;float h=0.,w=0.;
       if(j<8){tp=elfTetra(j-4*(j/4));q=pos+tp*(j<4?ftn*.5:ftn*3.);}
       else{int k=j-7;if(float(k)>min(12.,3.+det))break;h=hs*float(k)*.2;w=1./float(k);q=pos+nn*h;}
-      float dj=de(q);
-      if(j<8){int m=j-4*(j/4);if(m==0)nTap.x=dj;else if(m==1)nTap.y=dj;else if(m==2)nTap.z=dj;else nTap.w=dj;if(m==3){vec3 nj=normalize(nE.xyy*nTap.x+nE.yyx*nTap.y+nE.yxy*nTap.z+nE.xxx*nTap.w+1e-9);if(j==3)nn=nj;else nw=nj;}}
+      float dj=de(q,false);
+      if(j<8){int m=j-4*(j/4);nTap=mix(nTap,vec4(dj),vec4(equal(vec4(float(m)),vec4(0.,1.,2.,3.))));if(m==3){vec3 nj=normalize(nE.xyy*nTap.x+nE.yyx*nTap.y+nE.yxy*nTap.z+nE.xxx*nTap.w+1e-9);if(j==3)nn=nj;else nw=nj;}}
       else{oc+=clamp(1.-dj/h,0.,1.)*w;ocW+=w;}
     }
 #endif
@@ -521,17 +613,20 @@ void realm(){
     oc=clamp(1.-oc/max(ocW,1e-6),0.,1.);
     // a physical lantern stays within the camera path's proven clearance; it is thrown forward down the path
     lantern=ro+(uu*.03+vv*.04)*sig;
-    stone=elfStone(pos,lv,lr0,uP2.x,fineStone,trimS,innerS);trimS*=1.-.7*fineStone;
+    stone=elfStone(pos,lv,lr0,foot,fineStone,trimS,innerS);trimS*=1.-.7*fineStone;
     specHierarchy=mix(1.,.45,fineStone);
     head=max(dot(nn,-rd),0.);
     vec3 toLantern=lantern-pos;lampDist=max(length(toLantern),foot);lampDir=toLantern/lampDist;
     lampDif=max(dot(nn,lampDir),0.);
     // self-similar bay lamps hang in real scene coordinates at the scale of the level that made the surface
-    bay=(floor(pos*sc*.5)*2.+1.)/sc;
-    nave=kd<.5?vec3(0.,0.,1.):vec3(1.,0.,0.);
+    vec3 roomId=floor(pos*sc*.5);
+    bay=(roomId*2.+1.)/sc;
+    bayHash=h11(dot(roomId,vec3(1.71,9.37,4.13))+ab*1.7);
+    bayStyle=fract(bayHash*vec3(3.7,11.1,27.3));
+    nave=vec3(step(.5,kd),0.,1.-step(.5,kd));
     an=abs(nn);
     vec3 q3=pos*sc*3.;
-    suv=an.x>an.y&&an.x>an.z?q3.yz:(an.y>an.z?q3.xz:q3.xy);
+    suv=mix(mix(q3.xy,q3.xz,float(an.y>an.z)),q3.yz,float(an.x>max(an.y,an.z)));
     pxs=foot*sc*3./max(abs(dot(nn,rd)),.25);
     jq=mod(suv+1.,2.)-1.;jr=length(jq);
     jflat=smoothstep(.96,.995,max(an.x,max(an.y,an.z)));
@@ -539,18 +634,29 @@ void realm(){
     jh=h21(floor((suv+1.)*.5)+ab*7.);
     jw*=step(.4,jh)*(1.-br);
     // polished obsidian floors mirror the seams and the elves' light
-    rf=smoothstep(.8,.97,nn.y)*(.3+.6*pow(max(1.-head,0.),4.))*(1.-jw);
-    // (v20) marquetry: every flat cell of the explorer's own masonry is an inlaid panel. An eight-point star of lighter stone frames the jewel node,
-    // a gilt hairline runs round it, the panel joints are cut grooves and the corners hold small tesserae that play the presence band and the hats.
-    { float lk=clamp(log(.03/max(pxs,1e-5))*.91024,0.,5.),m0=floor(lk),mf=smoothstep(.15,.85,lk-m0),mq=jflat*(1.-smoothstep(1.4,2.3,lr))*(1.-.6*fineStone)*(1.-br);
+    rf=smoothstep(.8,.97,nn.y)*(.3+.6*pow(max(1.-head,0.),4.))*(1.-jw)*(1.-br);   // (pass 25 Nov) the bridges' glass is not polished floor: no mirror wash over it
+    // Marquetry: the existing star has a gilt outline, an inset strand and a small four-petal rosette.
+    // Enamel shows between the strands, and the joints and corner tesserae still mark the panel.
+    { // (pass 25 Nov) every section re-tiles the marquetry: the new palette brings its own panel size (one of three)
+      float lk=clamp(log(.03*(1.+.75*mod(mod(floor(uP2.x),8.),3.))/max(pxs,1e-5))*.91024,0.,5.),m0=floor(lk),mf=smoothstep(.15,.85,lk-m0),mq=jflat*(1.-smoothstep(1.4,2.3,lr))*(1.-.6*fineStone)*(1.-br);
       float sA=0.,gA=0.,tA=0.;
+      float baseScale=pow(3.,m0),openPhase=clamp(uBeat*1.8-fract(t/sig*.35)*.8,0.,1.);
       for(int j=ELF0;j<2;j++){
-        float k=pow(3.,m0+float(j)),px=pxs*k,fz=smoothstep(.09,.04,px)*(j==0?1.-mf:mf)*mq;
+        float k=baseScale*(1.+2.*float(j)),px=pxs*k,fz=smoothstep(.09,.04,px)*mix(1.-mf,mf,float(j))*mq;
         vec2 qk=suv*k+1.,q=mod(qk,2.)-1.,ja=abs(q);float r=length(q),th=h21(floor(qk*.5)+ab*7.+k);
         float s8=min(max(ja.x,ja.y),(ja.x+ja.y)*.70711)-.46,cd=(2.-ja.x-ja.y)*.70711-.15,gv=1.-max(ja.x,ja.y);
-        float sIn=smoothstep(px,-px,s8)*smoothstep(.2-px,.2+px,r);
-        sA+=fz*sIn;gA+=fz*smoothstep(.035+px,.012,gv);tA+=fz*(th-.5);
-        mqL+=fz*max(smoothstep(.02+px,.006,abs(s8)),.8*smoothstep(.014+px,.004,abs(r-.2)));
+        vec2 petal=ja-vec2(.059,.047);
+        // Keep the petal ring in squared distance. Its width is converted at the ring radius.
+        float rosette=abs(dot(petal,petal)-.003844)*8.064516;
+        vec2 lines=smoothstep(vec2(.020)+px,vec2(.006),
+          vec2(min(abs(s8+.074),rosette),min(abs(s8),1.36*abs(r-.2))));
+        sA+=fz*lines.x;
+        gA+=fz*smoothstep(.035+px,.012,gv);tA+=fz*(th-.5);
+        mqL+=fz*max(lines.y,.62*lines.x);
+        // (v25) the rose opens: a ring runs out from the hub (r .2) to the star's points (r .46) through the beat; panels farther down the
+        // nave open later
+        float sIn=smoothstep(px,-px,max(s8,.2-r));
+        mqO+=fz*sIn*smoothstep(.012+px,.002,abs(r-.2-.3*openPhase))*(1.-openPhase);
         float cm=fz*smoothstep(px,-px,cd);mqC+=cm;
         mqT+=cm*mix(gAccC,gGlassC,step(.5,fract(th*7.7)))*(1.+1.5*uHat*step(.45,fract(th*3.3))+1.1*uB2.y*uDose+.7*uO2.y);
 #if HD>=1
@@ -581,8 +687,8 @@ void realm(){
             diL+=dg*smoothstep(.44-px*5.,.48,max(df.x,df.y));diP+=dg*smoothstep(.13+px*4.,.07,length(df)); } }
 #endif
       }
-      // the star is the lighter stone, alternate panels are a shade apart, the joints are cut grooves
-      stone=mix(stone,stone*2.+gGlassC*.014,sA);sAm=sA;tAm=tA;gAm=max(min(gA,1.),min(rsI,1.));
+      // The inset strands take the lighter stone. The joints keep their carved shadow.
+      stone=mix(stone,stone*2.+gGlassC*.021,sA);sAm=sA;tAm=tA;gAm=max(min(gA,1.),min(rsI,1.));
       stone*=(1.+.5*tA)*(1.-.55*min(gA,1.))*(1.-.7*min(rsI,1.));
 #if HD>=1
       stone*=1.-.45*min(dA,1.);
@@ -591,29 +697,29 @@ void realm(){
     // (light visibility at extreme detail was dropped: its de() expansion paid for the bridges of the great halls)
   }
   if(surface){
-    // A low indirect fill keeps the huge vaults readable between music transients.
-    // crystal grotto: the stone turns to dark glass of the palette's glass colour
-    stone=mix(stone,gGlassC*.06+stone*.3,wCr);
-    col=stone*(.13+.13*max(nn.y,0.)+.25*head*exp(-t/sig*.7)*smoothstep(.1*sig,.7*sig,t))*(.25+.75*oc);
-    col+=stoneH*(.026+.07*pow(1.-head,2.))*(.35+.65*oc);
+    float floorFace=smoothstep(.5,.9,nn.y),vaultFace=smoothstep(.15,.7,-nn.y);
+    // Enamel in shadow. Floors carry less diffuse colour than walls, and ribs catch more of the lamps.
+    stone=mix(stone,gGlassC*.035+stone*.48,wCr);
+    stone*=mix(1.-.37*floorFace-.17*vaultFace,1.25,trimS);
+    col=stone*(.21+.12*quiet)*(.25+.75*oc);
     // workshop: warm forge light pools on the floors; garden: a soft glow of moss light
-    col+=(gGoldC*.07*wWk+mix(gAccC,gGlassC,.5)*.09*wGd)*smoothstep(.3,1.,nn.y)*oc+mix(gGlassC,gAccC,.3)*.035*wGd*oc;
+    col+=(gGoldC*.028*wWk+mix(gAccC,gGlassC,.5)*.034*wGd)*floorFace*oc;
     // the great halls are lit from above: glass-coloured skylight down the shafts falls on the upward faces and
     // a dim accent bounce on the walls, so the colossal spaces read as volumes and not as a black void
-    col+=vast*mix(stoneH,gGlassC,.15)*(.07*smoothstep(-.2,1.,nn.y)+.03)*(.35+.65*oc)*(.6+.4*uB1.x);
+    col+=vast*gGlassC*(.009+.028*floorFace*shv)*(.35+.65*oc)*(.6+.4*uB1.x);
     if(vast>.02){
       // the vaults overhead glow like gilded domes, a mosaic of tiles breathing with the sub
       float dn=smoothstep(-.15,-.75,nn.y),tl=min(abs(fract(suv.x*.5)-.5),abs(fract(suv.y*.5)-.5));
       float tile=mix(1.,.45+.55*smoothstep(pxs*.5,pxs*1.5,tl-.02),smoothstep(.25,.08,pxs));
-      col+=vast*gAccC*dn*tile*(.12+.22*uB1.x+.3*uO1.x)*(.35+.65*oc);
+      col+=vast*mix(gGoldC,gGlassC,.3)*dn*tile*(.020+.13*uB1.x+.18*uO1.x)*(.35+.65*oc);
       // the deep openings of the colossal walls are lit galleries: thousands of small warm lights
-      col+=vast*gAccC*innerS*smoothstep(.5,.12,oc)*(.3+.6*uB1.z+.5*uO1.z);
+      col+=vast*gAccC*innerS*smoothstep(.5,.12,oc)*(.11+.59*uB1.z+.5*uO1.z);
     }
     // the elf workshop is lit by warm forge light
-    vec3 lampColour=mix(mix(vec3(1.),skyC,.12),mix(gGoldC,vec3(1.),.2),.85*wWk);
+    vec3 lampColour=mix(mix(vec3(1.),skyC,.35),mix(gGoldC,vec3(1.),.2),.85*wWk);
     // the lantern follows the level and the sub; it dims through a build so the lines carry the tension
     // v12: the snare flares the lantern down the path
-    float lampEnergy=(.30+.14*quiet*(1.-vast)+1.05*uLevel+1.1*uSub*uSub*uDose+.35*uB1.x+1.05*uHit)*(1.-.4*uBuild);
+    float lampEnergy=(.30+.14*quiet*(1.-vast)+1.05*uLevel+2.3*uSub*uSub*uDose+.7*uB1.x+.6*uBass*uDose+1.35*uHit+1.4*uKick)*(1.-.4*uBuild);
     // the lantern throws its light down the path: walls brushing past the camera stay dim, the corridor ahead glows
     float lampAtt=(.2+.8*smoothstep(.2*sig,1.2*sig,lampDist))/(1.+lampDist*lampDist/(sig*sig*2.))*(.2+.8*smoothstep(.3,.85,dot(-lampDir,ww)));
 #if HD>=1
@@ -623,16 +729,18 @@ void realm(){
     float lampSpec=pow(max(dot(rfl,lampDir),0.),28.);
     // gilded trim is metal: little diffuse, a broad gold sheen
     float metal=trimS*(1.-fineStone);
-    col+=lampColour*lampEnergy*lampAtt*(stone*lampDif*1.3+lampSpec*.10*specHierarchy+gGoldC*gGoldC*metal*(pow(max(dot(rfl,lampDir),0.),8.)*.6+.22*pow(1.-head,3.))); 
+    col+=lampColour*lampEnergy/(1.+.3*lampEnergy)*lampAtt*1.15*(stone*lampDif*1.9+lampSpec*.10*specHierarchy+gGoldC*gGoldC*metal*(pow(max(dot(rfl,lampDir),0.),8.)*.6+.22*pow(1.-head,3.)));
     // lit windows: the recesses deep inside the great walls glow in the glass colour, breathing with the mids
     float winGlow=innerS*smoothstep(.6,1.3,lr)*(1.-smoothstep(1.7,2.3,lr))*smoothstep(.8,.35,oc);
-    col+=mix(gGlassC,gAccC,.25)*winGlow*(.12+.6*uB1.w*uDose+.3*uHigh+1.5*max(uB1.z+uB1.w-.7,0.));
+    col+=mix(gGlassC,gAccC,.25)*winGlow*(.12+.3*uHigh);
     // daylight falling down the oculi pools on the floors beneath them
-    col+=skyC*.25*smoothstep(0.,1.,nn.y)*shv*oc*(.3+uP2.w)*(1.-.8*smoothstep(-1.5,-2.5,lv));
+    col+=skyC*.25*smoothstep(0.,1.,nn.y)*shv*oc*(.3+beam)*(1.-.8*smoothstep(-1.5,-2.5,lv));
     // the elves light the stone
     for(int i=ELF0;i<6;i++){
-      vec3 E=elfPos(i),L=E-pos;float ld=max(length(L),1e-6),es=elfR(i)*10.;
-      float att=elfFade(i)/(1.+ld*ld/(es*es*.05));
+      vec3 E=elfPos(i),L=E-pos;float ld2=dot(L,L);
+      if(ld2>576.)continue;
+      float ld=sqrt(max(ld2,1e-12)),es=elfR(i)*10.;
+      float att=elfFade(i)*smoothstep(576.,324.,ld2)/(1.+ld2/(es*es*.05));
       float dif=max(dot(nn,L/ld),0.);
       float spc=pow(max(dot(rfl,L/ld),0.),40.);
       {float eh=dot(L,nn),el=length(L-nn*eh),eR=es*.1;col*=1.-.6*elfFade(i)*smoothstep(eR*1.25,eR*.3,el)*smoothstep(eR*6.,eR*.7,eh)*step(0.,eh);}
@@ -649,7 +757,7 @@ void realm(){
 #endif
       vec3 source=bay+(vec3(0.,.38,0.)+nave*li*2.)/sc;
       vec3 toL=source-pos;float ld=max(length(toL),1e-6);vec3 L=toL/ld;
-      float att=1./(1.+ld*ld*sc*sc*4.);
+      float att=1./(1.+ld*ld*sc*sc*8.);
 #if HD>=1
       att*=mix(.22,1.,shA[lamp]);
 #endif
@@ -658,123 +766,177 @@ void realm(){
       // only some bays are lit (a hash per lamp), so the vaults fall into pools of light and deep shadow;
       // the low-mids swell the pools
       float lh=h11(dot(floor(source*sc+.5),vec3(1.71,9.37,4.13))+ab*3.1);
-      float energy=(.14+.14*quiet*(1.-vast)+.6*uLevel+1.6*band*band*uDose+.3*uB1.z+.35*min(uDrop,1.)+.9*uKick)*(1.-.7*fineStone)*(.1+.9*smoothstep(.35,.55,lh));
-      vec3 lc=lamp==1?gGlassC:gAccC;
+      float energy=(.14+.14*quiet*(1.-vast)+.6*uLevel+1.6*band*band*uDose+.3*uB1.z+.35*min(uDrop,1.)+.9*uKick)*(1.-.7*fineStone)*smoothstep(.22,.53,lh);
+      energy*=1./(1.+.4*energy);vec3 lc=mix(mix(gAccC,gGlassC,step(.5,1.-abs(float(lamp)-1.))),gGoldC,.45+.35*step(.62,lh));   // (pass 25 Nov) warm lamps: two jewel lights no longer sum to a violet cast on the stone
       float glossy=pow(max(dot(rfl,L),0.),32.);
-      col+=lc*att*energy*(stoneN*dif*2.6+glossy*.22*specHierarchy)+gGoldC*gGoldC*mix(lc,vec3(1.),.5)*att*energy*metal*sqrt(glossy)*1.4;
+      col+=lc*att*energy*(stoneN*dif*4.2+glossy*.22*specHierarchy)+gGoldC*gGoldC*mix(lc,vec3(1.),.5)*att*energy*metal*sqrt(glossy)*1.4;
       // crystal grotto: the stone is dark glass, every lamp leaves a sharp glassy highlight
       col+=wCr*lc*att*energy*pow(max(dot(rfl,L),0.),12.)*.8;
     }
     // a thin ring of glass-coloured light runs down the nave on every beat (the bass sets its strength)
     float rv=t/sig-1.2-uBeat*9.,ringL=exp(-rv*rv*90.)*(1.-.7*uBeat)*smoothstep(0.,.12,uBeat);
     col+=mix(gGlassC,vec3(1.),.15)*ringL*(.03+.2*uKick+.15*uB1.y+.12*min(uDrop,1.))*(.3+.7*head)*(1.-.6*fineStone);
-    // (v20b) NO DARK STONE. The temple is painted: floors, walls and vaults each carry a deep jewel colour of their own, alternate marquetry
-    // panels a second one, the ribs are striped in gold. It is laid in where the lamps leave the stone dark and held back where they already
-    // light it, so the quiet passages glow like a night cathedral lit from within and the blazing halls keep their look. Creases, joints and
-    // leads stay black: the ink between the colours.
-    { float lumA=max(col.r,max(col.g,col.b)),need=(1.-mix(.94,.82,quiet)*smoothstep(.03,mix(.26,.45,quiet),lumA))*(1.-.6*vast)*max(quiet,.2),need2=(1.-.7*smoothstep(.05,.45,lumA))*(1.-.6*vast);
-      vec3 jw3=mix(stoneH,gAccC,.12),jf=mix(stoneH,gGlassC,.6),jv=mix(stoneH,gAccC,.55);
-      vec3 fc=mix(mix(jw3,jf,smoothstep(.5,.9,nn.y)),jv,smoothstep(-.15,-.7,nn.y));
-      // every bay of every level is a chapel of its own colour (the change of colour lies under the rib between two bays)
-      float hb=h11(dot(floor(pos*sc*.5),vec3(1.71,9.37,4.13))+ab*1.7);
-      fc=mix(fc,hb<.6?mix(gGlassC,stoneH,.08):(hb<.8?mix(gAccC,stoneH,.08):mix(gGoldC,stoneH,.06)),step(.4,hb)*.92*smoothstep(4.,12.,2./(sc*foot)));
-      fc=mix(fc,mix(gGlassC,gAccC,smoothstep(.5,.9,nn.y)),clamp(tAm*5.,0.,1.)*.5);
-      float shd=.5+.5*dot(nn,vec3(.42,.74,.52)),ink=(.3+.7*oc)*(1.-.85*gAm);
-      #if HD>=1
-      ink*=(1.-.5*min(diL,1.))*(1.+.55*min(diP,1.));
+    // Existing marquetry takes more colour in quiet passages. Its joints and leads keep their depth.
+    {
+      float hb=bayHash;
+      float bayRead=smoothstep(4.,12.,2./(sc*foot)),shade=(.48+.52*oc)*(1.-.77*gAm);
+      vec3 panel=mix(stoneH,mix(gGlassC,gAccC,step(0.,tAm)),.13+.22*abs(tAm));
+      float value=(.013+.014*hb)*(1.-.45*floorFace-.2*vaultFace)*(1.-.65*vast);
+      vec4 band=vec4(uB1.x,max(uB1.z,uB1.w),uB1.y,max(uB2.x,uB2.y));
+      vec4 strike=vec4(1.2*uKick,.6*uO1.z,1.3*uKick,1.1*uHat);
+      vec4 bins=vec4(1.,step(.4,hb),step(.6,hb),step(.8,hb));
+      bins.xyz-=bins.yzw;
+      float pulse=.4*min(dot(band,bins)*uDose,1.)+min(dot(strike,bins)+2.2*uHit*step(.5,fract(hb*13.)),1.6);
+#if HD>=1
+      shade*=(1.-.5*min(diL,1.))*(1.+.55*min(diP,1.));
 #endif
-      float pbS=hb<.4?uB1.x:(hb<.6?max(uB1.z,uB1.w):(hb<.8?uB1.y:max(uB2.x,uB2.y)));
-      float pb=.4*min(pbS*uDose,1.)+min((hb<.4?1.2*uKick:(hb<.6?.6*uO1.z:(hb<.8?1.3*uKick:1.1*uHat)))+2.2*uHit*step(.5,fract(hb*13.)),1.6);
-      // deep jewel, whatever the hue: the bright families (gold, lime, ice, rose) are laid in darker so every chapel weighs the same
-      fc*=(.15+.85*fc)*pow(min(1.,.26/max(dot(fc,vec3(.2126,.7152,.0722)),.05)),.75);
-      col+=fc*ink*((.17+.24*shd)*need*(1.+.6*wCr)*(1.+.9*uKick+.8*uHit)+(.13+.12*shd)*pb*need2*quiet*smoothstep(4.,12.,2./(sc*foot)))*(1.-.5*wVt);
-      // painted ribs: gold and accent stripes
-      col+=mix(gGoldC,gAccC,step(.5,fract(dot(pos,vec3(1.))*sc*13.5)))*trimS*(.16+.3*uHat)*need*(.3+.7*oc);
-      // the roses and the stars burn by themselves
-      col+=(rsC*.3*need+mix(gAccC,gGlassC,step(0.,tAm))*sAm*.1*need)*(.25+.75*oc)*(1.-wGd*.6); }
+      col+=panel*shade*bayRead*(value*(.72+quiet)+sAm*(.025+.029*quiet+.075*pulse))*(1.-.5*wVt);
+      col+=mix(gGoldC,gAccC,step(.5,fract(dot(pos,vec3(1.))*sc*13.5)))*trimS*(.037+.3*uHat)*(.3+.7*oc);
+      // The bass rolls down the nave through lit panels, and the kick picks out the landing of that wave.
+      // Leave the glazed joints between panels in shadow through the pulse.
+      float litPanel=bayRead*shade*(.25+.75*max(sAm,trimS))*(.35+.65*head);
+      vec3 bounce=mix(gGlassC,gAccC,step(.5,hb));
+      col+=bounce*litPanel*(.29*quiet*pulse+.14*uSub*uBass+.25*uKick*(.3+.7*ringL)+.10*uHit);
+    }
     col*=1.-.25*wCr;
-    // the bridges of the great wells: decks of dark polished stone with two rails of light and a dashed centre line;
-    // on every beat a pulse runs out along the arms from the crossing
+    // Roll off diffuse light by its strongest channel so red and blue stone cannot overpower the inlays.
+    float shoulder=.23+.10*uKick+.06*uHit;
+    col*=shoulder/(shoulder+max(col.r,max(col.g,col.b)));
+    // (pass 25 Nov) THE WINDOWS FLARE WITH THE MIDS: the lit recesses deep in the great walls open in their glass colour with the mids,
+    // and on the snare every other bay's windows flash. Added after the roll-off so the music's light is not squeezed flat.
+    col+=mix(gGlassC,gAccC,.3*step(.5,fract(bayHash*3.1)))*winGlow*(1.1*uMid*uDose+.6*uB1.w*uDose+.9*max(uB1.z+uB1.w-.7,0.)+1.1*uHit*step(.5,fract(bayHash*7.3)));
+    // In quiet passages the painted bays carry the light. Their joints keep a dark glaze.
+    float hush=quiet*paint;
+    float glazeBay=bayHash;
+    vec3 glaze=mix(mix(stoneH,gAccC,.35),mix(gGlassC,gGoldC,.23),.25+.55*glazeBay);
+    col+=glaze*hush*(.12+.10*glazeBay+.10*sAm)*(.58+.42*oc)*(1.-.57*gAm)
+      *(.77+.23*head)*(1.-.30*floorFace-.18*vaultFace);
+    col+=rsC*.24*(.25+.75*oc)*(1.-wGd*.6);
+    float presence=max(uB2.x+uB2.y-.24,0.);
+    col+=skyC*(jw*.29+innerS*shv*.17+min(mqC,1.)*.41+.18*winGlow+.26*max(sAm,mqL))*presence;
+    float grazing=pow(1.-abs(dot(nn,rd)),2.);
+    float recess=clamp(.7-.58*oc,0.,.65);
+    // The ground follows the real stone relief: light on lamp-facing planes and the arrises,
+    // with occlusion holding the niches, floor joints and the underside of the vault in shadow.
+    float exposed=oc*(.48+.52*oc)*(1.-.68*floorFace-.29*vaultFace)*(1.-.56*hush);
+    float arris=crease*(.5+.5*grazing);
+    col+=(stoneH*(.044+.039*lampDif*lampAtt+.055*arris)+skyC*arris*(.045*presence+.055*uHit))*exposed;
+    col*=1.-.25*recess;
+    col+=mix(gStoneC,gGlassC,.38)*grazing*(.011+.18*uB1.w+.055*uB1.z)*(1.-recess)*(1.-.37*wGd*vast);
+#if HD>=1
+    // Chisel hatching crosses the pale side of each stone along its length.
+    float cutPhase=dot(pos,vec3(1.6,.55,1.2))*sc*18.;
+    float chisel=smoothstep(.52,.93,cos(cutPhase+1.2*sin(pos.y*sc*5.)));
+    col*=1.-chisel*.21*(1.-recess)*smoothstep(.5,2.5,uDetail)*(1.-smoothstep(.012,.09,sc*foot))*(1.-br);
+#endif
+    // (pass 25 Nov) THE BRIDGES (the owner's "plus signs"). A cross of bridges spans every great shaft; from above it is a plus. Their carving
+    // used to be drawn at one fixed size, a chain of hairlines one deck-width apart, so a near bridge was a big plain plate of stone with thin
+    // edging next to the fine ornament everywhere else. Now the deck, the underside and the sides are paved with leaded stained glass that is
+    // self-similar like the temple: every panel holds a jewel figure (quatrefoil, star or lozenge) in deep enamel with black leads and a gold
+    // bead, and the ground round the figure is paved again with panels a third the size, down to a few pixels. Whatever the distance or zoom,
+    // the panels on screen are 8 to 90 pixels across, like the marquetry round them. Music: the beat's pulse runs out along the arms lighting
+    // the enamel, the bass glows in the big panels, the hats strike the beads, the snare flashes alternate figures.
     if(br>.5){
-      // (v20c) THE BRIDGES are jewelled reliquaries now. Top and underside: three panels an arm between gilt kerbs set with a chain of small
-      // stones. Panel one is pierced (a gilt collar round the hole), panel two holds an eight-point star with a cabochon in relief, corner tesserae
-      // in every panel. The crossing carries a boss: an eight-petalled rosette, an eye stone that fires on the kick and eight studs that play the
-      // spectrum. The sides are a frieze of faceted lozenges between gilt fillets. The beat's pulse runs out along the arms through all of it.
-      // Glass stars above, accent stars below, so the underside is as worked as the deck. Inlay takes the light of the stone it is set in.
       vec3 bv=mod(pos*sc,2.)-1.;float bpx=foot*sc/max(abs(dot(nn,rd)),.2);
-      float cl=min(abs(bv.x),abs(bv.z)),ra=max(abs(bv.x),abs(bv.z)),rr=length(bv.xz),yb=bv.y+.355;
-      float fT=smoothstep(.45,.75,nn.y),fU=smoothstep(.45,.75,-nn.y),fS=clamp(1.-fT-fU,0.,1.);
-      float pi3=floor(ra*11.),pf=fract(ra*11.)-.5,odd=step(abs(pi3-1.),.5)*step(fS,.5),ppx=bpx/.03;
-      float run=exp(-7.*fract(ra*2.5-uBeat)),bnd=spec(fract(pi3*.137)*.8+.1),bL=clamp(dot(col,vec3(.2126,.7152,.0722))*5.,0.,1.),bLt=.3+.7*bL;
-      vec3 gnd=mix(stoneH*(.25+.75*stoneH),gGlassC*gGlassC,.3*fU)*(.05+.2*bL)+col*.3,bc=gnd;
-      vec2 q=vec2(mix(cl/.03,yb/.0235,step(.5,fS)),pf*2.),ja=abs(q);float r=length(q);
-      float s8=min(max(ja.x,ja.y),(ja.x+ja.y)*.70711)-.6,bed=smoothstep(1.+ppx,1.-ppx,ja.x);
-      {vec2 dq=vec2(q.x+q.y,q.x-q.y)*2.5,df=abs(fract(dq)-.5);float fd=smoothstep(.09,.035,ppx)*bed;
-       bc=mix(bc,bc*.4,smoothstep(.43-ppx*2.5,.48,max(df.x,df.y))*fd);
-#if HD>=1
-       bc=mix(bc,gGoldC*(.2+.6*bLt+.9*uHat*step(.5,fract(floor(dq.x)*.37+floor(dq.y)*.61))),smoothstep(.13+ppx*2.5,.06,length(df))*fd*.85);
-#endif
-       bc=mix(bc,gGoldC*(.15+.6*bLt),smoothstep(.035+ppx,.01,abs(ja.x-.88))*bed*.8);
-#if HD>=1
-       float a16=abs(fract(atan(q.y,q.x)*8./PI)-.5)*2.,dr=abs(r-.78)-.1*(1.-a16);
-       bc=mix(bc,mix(gAccC,gGoldC,step(.5,fract(floor(atan(q.y,q.x)*8./PI)*.5)))*(.25+.5*bL+1.1*run*(.2+uKick)),smoothstep(ppx,-ppx,dr)*odd*bed);
-       bc=mix(bc,vec3(0.),smoothstep(ppx*2.,0.,abs(dr)-.012)*odd*bed*.9);
-#endif
+      float ra=max(abs(bv.x),abs(bv.z)),yb=bv.y+.355,isX=step(ra,.04);
+      float fU=smoothstep(.45,.75,-nn.y),fS=clamp(1.-smoothstep(.45,.75,nn.y)-fU,0.,1.),isS=step(.5,fS);
+      float bL=dot(col,vec3(.2126,.7152,.0722)),lit=.35+3.2*bL;
+      float run=exp(-6.*fract(ra*2.5-uBeat))*smoothstep(0.,.1,uBeat);
+      // face coordinates: across the arm (0 .. width) and along it; the crossing square is paved in its own grid
+      float acr=mix(mix(bv.z,bv.x,step(abs(bv.x),abs(bv.z))),yb,isS),hw=mix(.04,.022,isS);
+      vec2 fc=mix(vec2(acr+hw,ra),bv.xz+.04,isX*(1.-isS));
+      vec3 bc=col*.72+gStoneC*.03+mix(gGlassC,gAccC,.5)*.022,ground=bc;float cover=1.,pAcc=0.;
+      float P=.08;
+      for(int o=ELF0;o<4;o++){
+        float pq=bpx/P,vis=smoothstep(.2,.09,pq)*cover;
+        if(vis<.004)break;
+        vec2 g=fc/P,id=floor(g),q=fract(g)-.5,aq=abs(q);
+        float h=h21(id+float(o)*17.31+floor(ab*3.)*5.),kind=floor(h*3.);
+        float sq=max(aq.x,aq.y),dm=(aq.x+aq.y)*.70711;
+        // the figure: a quatrefoil, an eight-point star or a lozenge
+        vec2 pf=vec2(max(aq.x,aq.y),min(aq.x,aq.y));
+        float qfl=min(length(pf-vec2(.17,0.))-.15,sq-.13);
+        float st8=min(max(sq,dm*1.08)-.30,max(sq*1.25,dm)-.30);
+        float fig=mix(mix(qfl,st8,step(.5,kind)),(aq.x+aq.y)-.38,step(1.5,kind));
+        float lw2=.035+.6*pq,inF=smoothstep(pq,-pq,fig);
+        float lead=max(1.-smoothstep(lw2-pq,lw2+pq,abs(fig)),1.-smoothstep(lw2-pq,lw2+pq,.5-sq));
+        // enamel: deep at the leads, glowing toward the heart of the figure (stained glass seen against light)
+        float hc=fract(h*7.13+float(o)*.37);
+        vec3 en=mix(mix(gGlassC,gAccC,step(.34,hc)),mix(gGoldC,gGlassC,.35),step(.67,hc));
+        float heart=1.-smoothstep(0.,.42,length(q));
+        float onRun=run*(.35+uKick);
+        vec3 glass=en*(lit*(.05+.12*heart)+.10+.12*heart+.26*heart*(onRun+.45*uB1.x*uDose*step(float(o),.5)+.9*uHit*step(.6,fract(h*5.3))));
+        float bead=1.-smoothstep(.075-pq,.075+pq,length(q));
+        vec3 beadC=gGoldC*(.06+.5*bL+1.6*uHat*step(.5,fract(h*11.7)));
+        vec3 here=mix(mix(ground,glass,inF),vec3(.004,.003,.006),lead*.92*smoothstep(.14,.05,pq));
+        here=mix(here,beadC,bead*inF);
+        bc=mix(bc,here,vis);
+        pAcc+=vis;
+        // the next, three-times finer course paves only the ground outside this figure and its leads
+        cover*=(1.-inF)*(1.-lead);
+        ground=bc;P/=3.;
       }
-      bc=mix(bc,mix(gGlassC,gAccC,fU)*(.16+.3*bL+.55*run*(.3+uKick)+.6*bnd*bnd*uDose),smoothstep(ppx,-ppx,s8)*bed*(1.-odd));
-      bc=mix(bc,gGoldC*(.2+.7*bLt),smoothstep(.05+ppx,.015,abs(s8))*bed*.85*(1.-odd));
-      float dome=sqrt(max(1.-r*r/.09,0.));
-      bc=mix(bc,vec3(0.),smoothstep(ppx*2.,0.,abs(r-.3)-.03)*(1.-odd)*bed);
-      bc=mix(bc,mix(gGoldC,gAccC,fU)*(.25+.75*dome)*(.3+.5*bL+1.6*bnd*bnd*uDose+1.2*run*(.2+uKick))+vec3(.5)*smoothstep(.1,0.,length(q-vec2(-.1,.12)))*bLt,smoothstep(.3+ppx,.3-ppx,r)*(1.-odd));
-      bc=mix(bc,gGoldC*(.25+.8*bLt+.8*run*uKick),smoothstep(ppx*1.5,0.,abs(length(vec2(cl,pf/11.))/.03-.56)-.07)*odd*bed);
-#if HD<2
-      bc=mix(bc,vec3(0.),smoothstep(ppx,-ppx,length(vec2(cl,pf/11.))/.03-.44)*odd*bed);   // High and Native: the piercing is painted (it is cut for real from Cinema up)
-#endif
-      {vec2 tq=ja-vec2(.78,.8);bc=mix(bc,mix(gAccC,gGlassC,odd)*(.2+.5*bL+1.5*uHat*odd+.9*uB2.y*uDose),smoothstep(ppx,-ppx,abs(tq.x)+abs(tq.y)-.13)*bed);}
-      bc=mix(bc,gGoldC*(.12+.5*bLt),smoothstep(.9-ppx,.96,abs(pf)*2.)*bed*.9);
-      {float ki=floor(ra*33.),kpx=bpx/.005,kerb=smoothstep(1.-ppx,1.+ppx,ja.x);vec2 kq=vec2((cl-.035)/.005,(fract(ra*33.)-.5)*6.);float kr=length(kq);
-       bc=mix(bc,gGoldC*gGoldC*(.06+.3*bLt)*(1.-.55*step(.5,fract(ra*66.+cl*100.))*smoothstep(.5,.2,kpx)),kerb);
-       bc=mix(bc,mix(gAccC,gGlassC,step(.5,fract(ki*.5)))*(.35+.65*sqrt(max(1.-kr*kr/.64,0.)))*(.3+.5*bL+1.5*exp(-7.*fract(ki/33.*2.5-uBeat))*(.3+uKick)+1.2*uHat*step(.5,fract(ki*.31))),
-          smoothstep(.8+kpx,.8-kpx,kr)*smoothstep(.5,.2,kpx)*kerb);}
-      {float bz=smoothstep(.066+bpx,.066-bpx,rr),ba=atan(bv.z,bv.x),pet=.03+.022*abs(cos(4.*ba)),bi=floor(ba/TAU*8.+.5),er=rr/.016,ep=bpx/.016;
-       vec3 bo=gGoldC*gGoldC*(.08+.3*bLt);
-       bo=mix(bo,mix(gAccC,gGlassC,fU)*(.2+.4*bL+.8*uKick),smoothstep(bpx,-bpx,rr-pet));
-       bo=mix(bo,vec3(0.),smoothstep(bpx*2.,0.,abs(rr-pet)-.0015));
-#if HD>=1
-       float sb=spec(fract(bi/8.+.06)*.84+.08);
-       bo=mix(bo,gGlassC*(.3+.5*bL+2.5*sb*sb*uDose),smoothstep(.006+bpx,.006-bpx,length(vec2(rr-.056,(fract(ba/TAU*8.+.5)-.5)*TAU/8.*rr))));
-#endif
-       bo=mix(bo,vec3(0.),smoothstep(ep*2.,0.,abs(er-1.)-.12));
-       bo=mix(bo,mix(gGoldC,vec3(1.),.3)*(.3+.7*sqrt(max(1.-er*er,0.)))*(.4+.4*bL+2.2*uKick+.8*uB1.x),smoothstep(1.+ep,1.-ep,er));
-       bc=mix(bc,bo,bz*(1.-fS));}
-      col=mix(col*.6+gnd*.5,bc,smoothstep(.02,.006,bpx));   // far away the inlay melts into its mean
+      // far away (panels under a few pixels) the deck keeps the mean tone of its glass instead of a flat plate
+      bc=mix(col*.5+mix(gGlassC,gAccC,.5)*(.06+.05*lit),bc,min(pAcc,1.));
+      // gilt kerbs along both edges of the deck and along the top and foot of the sides
+      float kerb=mix(.04-abs(acr),.022-abs(yb),isS),kw=bpx*1.2;
+      bc=mix(bc,gGoldC*(.06+.6*bL+.25*run*uKick),(1.-smoothstep(kw*.5,kw*1.5,abs(kerb-.003)))*(1.-isX*(1.-isS)));
+      col=bc;
     }
   }
   // (the floor's reflection march was retired in v8: its de() expansion paid for the light of the great halls; the
   // polished floors keep a glossy sheen of the haze and the lamps' highlights)
   if(surface)sg=seamGlowP(d,t,lr0,K,lvS,d2S,sc)*crease;
+  sg=mix(sg,gGoldC*dot(sg,vec3(.2126,.7152,.0722))*.9,.75*br)*(1.-.45*br);   // (v25) bridges: gilt, quieter edges
   if(surface){
     // workshop: the great seams are conduits, energy runs along them in dashes that tick with the beat
     vec3 cw=pos/sig;float dash=step(.45,fract(dot(cw,nave)*.8+cw.y*.37-beats*.25-.25*smoothstep(0.,.3,uBeat)));
     sg*=mix(1.,.25+1.5*dash,wWk*(1.-smoothstep(.5,2.,lr)));
     col+=sg; // intrinsic seam emission is independent of ambient occlusion
+    // (v25) THE ARCHES LIGHT IN PROCESSION. Hairline mouldings run along both edges of every transverse rib. They count the bar: on the first
+    // beat the mouldings of the first arches ahead of the explorer light, on the second the next ones, and so on down the nave; the kick sets
+    // how hard. The snare lights every other rib's mouldings, a different half on every bar. Lines only: the broad stone of the ribs stays deep.
+    { float rT=t/sig*1.1*clamp(uZoom,.3,1.),rStep=step(abs(floor(rT)-floor(uBar*4.)-1.),.5)*exp(-2.6*uBeat);
+      float rPar=step(.5,fract(floor(dot(pos,nave)*sc/.355+.5)*.5+floor(gBt*.25)*.5)),rm=gRibL*(1.-.6*fineStone)*smoothstep(-1.5,-.3,lr)*(1.-wVt);
+      col+=mix(gGoldC,gAccC,rPar)*rm*(.12+1.2*uB1.x*uDose+1.*uBass*uDose+rStep*(.6+2.6*uKick)+1.1*uHit*rPar)*(.4+.6*oc); }
+    col+=mix(gGlassC,gAccC,step(0.,tAm))*min(mqO,1.)*(.25+2.6*uKick+.8*uO1.x)*(.3+.7*oc)*(1.-wGd*.6);
     // v14: one polar angle of the inlay coordinates serves the garden flowers, the seal runes and the cog teeth
     float jAng=atan(jq.y,jq.x);
     float medR=.64,medT=mix(.7,.4,wWk);
     // engraved gold seals on some jewel nodes of the flat walls and floors (in the workshop: turning cogs, more of them)
-    float sealSel=jflat*step(medT,fract(jh*5.31))*smoothstep(.11,.04,pxs);
+    float sealSel=jflat*step(medT,fract(jh*5.31))*smoothstep(.11,.04,pxs)*(1.-br);
     float medM=smoothstep(medR+pxs,medR-pxs,jr)*sealSel;
     float lumC=dot(col,vec3(.2126,.7152,.0722));
     // (v20) the marquetry's gilt hairlines are ink in the gilding's colour (never added light); the corner tesserae are small lights for the highs
     col=mix(col,gGoldC*(.05+.55*lumC+.2*oc),mqL*.55*(1.-wGd*.6));
     col=mix(col,mqT/max(mqC,1e-3)*(.07+.5*lumC),min(mqC,1.)*.8);
-    col+=(mix(gAccC,gGlassC,step(0.,tAm))*sAm*(.7*uKick+.2*uB1.x*uDose)+gGoldC*min(mqL,1.)*(.45*uHit+(.55*uHat+.5*max(uB2.z+uB2.w-.5,0.))*step(0.,tAm)))*(.3+.7*oc)*(1.-wGd*.6);
+    // (v25) the stars no longer flood with the kick: their outlines light in turn as the beat's pulse runs down the nave, the fill only tints
+    float mqW=t/sig-1.2-uBeat*9.,mqCh=exp(-mqW*mqW*3.)*smoothstep(0.,.12,uBeat)*(1.-.5*uBeat);
+    col+=(mix(gAccC,gGlassC,step(0.,tAm))*(sAm*(.1*uKick+.05*uB1.x*uDose)+min(mqL,1.)*mqCh*(.5+1.3*uKick))+gGoldC*min(mqL,1.)*(1.98*uHit+5.*max(uHat,gHG)+.5*max(uB2.z+uB2.w-.5,0.)*step(0.,tAm)+.9*uMid*uDose*step(tAm,0.)))*(.3+.7*oc)*(1.-wGd*.6);
+    vec3 frieze=vec3(0.);
+    float workPx=pxs/3.;
+    if(workPx<.125&&lr<2.4&&br<.5){
+      vec2 course=mod(suv/3.+1.,2.)-1.;
+      float flatFace=step(max(an.x,an.z),an.y);
+      vec4 ornament=elfInlay(course,workPx,bayStyle,flatFace,trimS,frieze);
+      float inkRead=smoothstep(.11,.034,workPx)*smoothstep(2.4,1.1,lr)*(1.-.62*gAm);
+      float faceShade=.43+.57*oc;
+      vec3 inlay=mix(gGoldC,gAccC,.69*step(.50,bayStyle.x));
+      vec3 glass=mix(gGlassC,gGoldC,.45*step(.77,bayStyle.z));
+      float lead=ornament.x*inkRead;
+      float band=ornament.y*inkRead*smoothstep(.050,.012,workPx);
+      col=mix(col,col*.56,ornament.z*inkRead*.27);
+      col+=faceShade*(inlay*lead*(.075+.41*uB1.x*uDose+mqCh*(.23+.8*uKick))
+        +glass*band*(.145+1.2*uHat+.33*uB2.y*uDose+.32*uHit));
+      col+=glass*ornament.w*inkRead*(.050+.6*uHat+.24*uB2.w)*faceShade;
+      frieze.z*=inkRead*smoothstep(.033,.009,workPx);
+    }
     // jewel inlays on the nodes that stay solid at every finer level: cabochons with a gold bezel
     vec3 jc=mix(gGlassC,gAccC,step(.5,fract(jh*3.7)));
     float core=smoothstep(jrad+pxs,jrad-pxs,jr);
     float dome=sqrt(max(1.-jr*jr/(jrad*jrad),0.));
     vec2 hl=jq-vec2(-.035,.04);
-    float jbr=(.15+.85*dome)*(.25+1.6*spec(.15+jh*.75)*uDose+1.2*uHat*step(.6,jh)+.8*uB2.w)+2.5*smoothstep(.035,.0,length(hl));
+    float jbr=(.15+.85*dome)*(.25+1.6*spec(.15+jh*.75)*uDose+1.2*uHat*step(.6,jh)+.8*uB2.w+1.6*uKick*step(.5,fract(jh*2.+floor(gBt)*.5)))+2.5*smoothstep(.035,.0,length(hl));
     vec3 bez=gGoldC*.3*(.3+.7*head);
     col=mix(col,JWK*mix(bez,jc*jbr*1.5,core),jw*(1.-wGd));
     // garden of light: the nodes bloom into five-petalled flowers that open with the mids, joined by swaying vines
@@ -807,7 +969,7 @@ void realm(){
       float stem=smoothstep(vpx*1.2,vpx*.2,abs(lx)-.007)*(1.-lm)*hang*smoothstep(.07,.03,vpx);
       col=mix(col,leafC,lm*fol);
       col+=mix(gGlassC,gGoldC,.35)*stem*fol*(.2+.5*uB1.w+1.4*dropL*(.4+uO1.w));
-      col+=gGlassC*.05*(.5+1.2*uB1.w)*(1.-nearF)*wGd*(1.-pet)*wallF*(.4+.6*oc);
+      col+=gGlassC*.014*(.5+1.2*uB1.w)*(1.-nearF)*wGd*(1.-pet)*wallF*(.4+.6*oc);
     }
     // crystal grotto: facet glints that twinkle with the high band, and finer cells glowing like geodes
     // v14: the glints now exist on the stone of every theme (sparser and weaker outside the grotto), so the high band
@@ -815,10 +977,10 @@ void realm(){
     {
       vec2 gq=suv*2.,gi=floor(gq);float gh=h21(gi+ab*3.);
       vec2 gf=fract(gq)-.5;float star=min(abs(gf.x)+abs(gf.y)*6.,abs(gf.y)+abs(gf.x)*6.);
-      float gp=pxs*2.,gsh=smoothstep(.14+gp,.16-gp,star)*smoothstep(.3,.06,gp);
-      float airW=.11+.85*uHat+.7*max(uB2.z+uB2.w-.9,0.);
+      float gp=pxs*2.,gsh=smoothstep(.14+gp,.16-gp,star)*smoothstep(.3,.06,gp)*(1.-br);
+      float airW=.11+1.05*uHat+.85*max(uB2.z+uB2.w-.9,0.);
       col+=mix(gGlassC,vec3(1.),.4)*(smoothstep(.6,1.,gh)*gsh*(.6+3.*uB2.z*uDose+2.5*uO2.z+3.*uHat)*wCr
-        +smoothstep(.82,1.,gh)*gsh*airW*(1.-wCr))*(.4+.6*head);
+        +smoothstep(.82,1.,gh)*gsh*airW*(1.-wCr)+smoothstep(.06,.2,gh)*gsh*(4.*max(uHat,gHG)+1.5*uO2.z)*(1.-wCr))*(.4+.6*head);
       col+=gGlassC*(.06*fineStone+.12*innerS*smoothstep(.5,1.5,lr))*(.4+uB2.y)*wCr*oc;
     }
     vec2 rg=vec2(0.);float rh=0.,rpx=1.,rAmt=0.,rj=0.,rMode=0.;
@@ -835,22 +997,30 @@ void realm(){
         rg=vec2(fq2.x,mod(fq2.y+1.,tile)-tile*.5)/(tile*.5)*1.15;rh=rj+ab*16.;rpx=2.4/tw;rAmt=smoothstep(3.,8.,tw);rMode=2.;
       }
     }
+    if(rMode==0.&&frieze.z>.001){
+      rg=frieze.xy;rh=floor(suv.x*17.)+floor(bayHash*23.);rpx=max(.040,workPx*32.);rAmt=frieze.z;rMode=3.;
+    }
     // seals and rune strips belong to the explorer's own scale: on the colossal walls they would be giant shards
     rAmt*=smoothstep(-1.2,-.4,lr);
+    // (pass 25 Nov) and near a wall they would be big flat gold glyphs: a glyph more than about 45 pixels across gives way to the
+    // marquetry and inlay, which are chosen by pixel size and keep the wall's ornament at the scale of everything round it
+    float rFz=smoothstep(.035,.065,rpx);rAmt*=rFz;
     if(rMode>0.&&rAmt>0.){
       float rn=rune(rg,rh,rpx)*rAmt;
       if(rMode<1.5){
-        float fil=max(rn*step(abs(rg.y),1.),smoothstep(pxs*1.5,0.,abs(jr-medR+.035)-.012)*medM);
-        col+=FILK*gGoldC*fil*(.04+1.1*lumC+1.1*uHit*uHit+.6*uB2.x*wWk);
-      }else{
+        float fil=max(rn*step(abs(rg.y),1.),smoothstep(pxs*1.5,0.,abs(jr-medR+.035)-.005)*medM*rFz);
+        col+=FILK*gGoldC*fil*(.04+.8*lumC+1.1*uHit*uHit+.6*uB2.x*wWk);
+      }else if(rMode<2.5){
         float band=spec((rj+.5)/16.);
         col+=mix(gAccC,gGlassC,rj/15.)*rn*(.1+2.8*band*band*band*uDose);
+      }else{
+        col+=gGoldC*rn*(.095+.45*uHit+.50*uHat)*(.35+.65*oc);
       }
     }
     if(wWk>.01){
       // workshop cogs round the seals: sixteen trapezoid teeth with sloped flanks and rounded roots, drawn as a
       // one-pixel gold outline over a polished body with a rim track and rivets; they tick round with the beat
-      float cogM=smoothstep(medR+.14+pxs,medR+.14-pxs,jr)*sealSel*smoothstep(-1.2,-.4,lr);
+      float cogM=smoothstep(medR+.14+pxs,medR+.14-pxs,jr)*sealSel*smoothstep(-1.2,-.4,lr)*smoothstep(.006,.012,pxs);
       float can=jAng,ca=can+(beats+smoothstep(0.,.35,uBeat))*PI/8.*(fract(jh*9.1)>.5?1.:-1.);
       float fa=fract(ca/TAU*16.),tr=min(fa-.1,.9-fa)/.22,tp=clamp(tr,0.,1.);
       float kk=step(0.,tr)*step(tr,1.)*.065/.22*16./(TAU*max(jr,.1)),gd=(jr-medR-.05-.065*tp)/sqrt(1.+kk*kk);
@@ -878,7 +1048,7 @@ void realm(){
 #if HD>=1
     // v19: the mirror ray's landing point, shaded in light: its stone, its lantern pool and its seams, in the palette's own colours (never white)
     {
-      float fres=pow(1.-head,4.),rw=max(rf,(.05+.55*fres)*(1.-.75*fineStone)*(1.-jw));
+      float fres=pow(1.-head,4.),rw=max(rf,(.05+.55*fres)*(1.-.75*fineStone)*(1.-jw)*(1.-.85*br));
       if(rflHit>.5){
         float rt=t+rTH,rft=gFt*rt,rlr=rLvH+lr0,rhd=max(dot(rnH,-rDirH),0.);
         vec3 toL=ro+(uu*.03+vv*.04)*sig-rPosH;float ldL=max(length(toL),1e-6);
@@ -893,13 +1063,39 @@ void realm(){
       }
     }
 #endif
-    col+=(fogc+mix(gGlassC,gAccC,.3)*.04)*rf*oc;
+    col+=(fogc+mix(gGlassC,gAccC,.3)*.018)*rf*oc;
     // aerial perspective: in the great halls distant walls fall back into luminous haze, layer behind layer
     // the recursive vault: dark stone, every surface rimmed in the hue of its level of the recursion
     // and a wave of light washes over one level after the next, inward, every two beats
+    // (pass 25 Nov, round 2) THE BUILDING PLAYS THE MUSIC. Each part of the music has its own job across the whole frame, on the
+    // architecture's own panels (the jewel lattice of the face), on all of its light (stone, seams, gilt, inlay), the ink between stays dark:
+    //  kick  - every panel pops a step brighter, alternate panels taking the accent on alternate beats;
+    //  bass  - the floors and the stained glass swell from within (glass light pooling on the floors, the walls' glaze deepening);
+    //  mids  - the vaults and the upper walls glow in the accent colour, the lit recesses open;
+    //  snare - every other bay flashes in its glass colour (the sparks along the tracery are in the seams and the gilt);
+    //  hats  - (further down) the glitter of jewel glints all over the stone.
+    {
+      float floorFace=smoothstep(.5,.9,nn.y),vaultFace=smoothstep(.15,.7,-nn.y);
+      vec2 pc=floor(suv*.5);float ph2=h21(pc+ab*3.1),alt=abs(step(.5,ph2)-mod(floor(gBt),2.));
+      float lum=dot(col,vec3(.2126,.7152,.0722)),lit2=(.35+.65*oc)*(1.-.5*wVt);
+      float glassP=step(.45,ph2),snb=step(.4,fract(bayHash*5.7+ph2*.3));
+      // kick: the panels of this beat's half pop (a step of their own light, in the accent and gold), the other half next beat
+      float kG=max(uKick,gKG),sG=max(uHit,gSG),kp=kG*alt;
+      col*=1.+1.85*kp-.32*kG*(1.-alt)+1.45*sG*snb-.28*sG*(1.-snb);col+=(mix(gAccC,gGoldC,.4*glassP)*(.035+.35*lum)*kp)*lit2;
+      // the stained glass of the walls glows from within all the time, two jewels a wall (no section is dull stone with small marks)
+      col+=mix(gGlassC,gAccC,step(.8,ph2))*(.035+.16*lum)*glassP*(1.-floorFace)*(.5+.5*oc)*(1.-.5*wVt);
+      // bass and sub: the glass panels and the floors swell from within
+      col+=(mix(gGlassC,gStoneC,.3)*(.012+.25*lum)*glassP*(1.-floorFace)+mix(gGlassC,gGoldC,.25)*floorFace*.04)*(.6*uSub+.5*uBass+.5*uO1.x)*uDose*lit2;
+      // mids: the vaults glow in the accent colour
+      col+=gAccC*vaultFace*.045*(uMid+.6*uO1.z)*uDose*lit2;
+      // snare: every other bay flashes in its glass colour
+      col+=mix(gGlassC,gAccC,step(.5,fract(bayHash*11.3)))*(.04+.3*lum)*(sG+.5*uO1.w)*snb*lit2;
+      // the music's light never washes the stone out: a soft knee on the brightest light only
+      {float lm=max(col.r,max(col.g,col.b));col*=1./(1.+.5*max(lm-.6,0.));}
+    }
     vec3 lvc=elfLvC(lv);float lvPulse=exp(-3.*fract(gBt*.5-lr*.5));
-    col=col*(1.-.6*wVt)+wVt*lvc*(pow(1.-head,3.)*.45+lvPulse*(.08+.18*uB1.y+.22*uO1.y)*(.3+.7*head))*(.4+.6*oc);
-    col=mix(col*1.7,fogc,1.-exp(-t/sig*mix(.09/(1.+3.5*vast),mix(.05,.02,vast),quiet)));
+    col=col*(1.-.5*wVt)+wVt*lvc*(pow(1.-head,3.)*.26+lvPulse*(.04+.18*uB1.y+.22*uO1.y)*(.3+.7*head))*(.4+.6*oc);
+    col=mix(col*1.7,fogc,1.-exp(-t/sig*mix(.068/(1.+3.8*vast),mix(.042,.018,vast),quiet)));
 #ifdef DBGV
     col=DBGV;
 #endif
@@ -957,29 +1153,31 @@ void realm(){
     vec2 ax=(floor(ro.xz*s*.5)*2.+1.)/s,o=ro.xz-ax,dd=rd.xz;
     float R=.26/s,qa=dot(dd,dd),qb=dot(o,dd),qc=dot(o,o)-R*R,disc=qb*qb-qa*qc,t0=0.,t1=-1.;
     if(disc>0.&&qa>1e-6){float sq=sqrt(disc);t0=max((-qb-sq)/qa,0.);t1=min((-qb+sq)/qa,t);}
-    for(int j=ELF0;j<17;j++){
-      bool sf=j==16;
+    const int paneSamples=8+8*min(HD,1);
+    for(int j=ELF0;j<paneSamples+1;j++){
+      bool sf=j==paneSamples;
       if(sf&&!surface||!sf&&t1<=t0)continue;
-      vec3 P=sf?pos:ro+rd*mix(t0,t1,(float(j)+.5)/16.);
+      vec3 P=sf?pos:ro+rd*mix(t0,t1,(float(j)+.5)/float(paneSamples));
       vec2 v=mod(P.xz*s,2.)-1.;float r=length(v)/.2713;
       float sf16=atan(v.y,v.x)/TAU*16.,si=floor(sf16),fy=P.y*s*.5;
       float lit=step(.36,h11(si*1.7+floor(fy)*5.3+hl*11.));
       float wedge=smoothstep(sf?.31:.34,sf?.25:.12,abs(fract(sf16)-.5));
       float band=spec(fract(si/16.)*.84+.08);
       float ci=mod(si+hl,4.);
-      vec3 bc=ci<.5?gAccC:(ci<1.5?gGlassC:(ci<2.5?gAccC*vec3(1.,.8,.8)+gGoldC*.2:gGlassC*vec3(.8,1.,1.)));
-      vec3 e=bc*lit*wedge*(.35+1.4*band*band*uDose)*(1.+1.8*exp(-9.*fract(fy+uBeat)))*(.45+.55*min(r,1.))*(sf?1./(1.+4.*max(r-1.,0.)*max(r-1.,0.)):step(r,1.)*(t1-t0)*s/16.);
+      vec3 bc=mix(gAccC,gGlassC,mod(ci,2.));
+      bc=mix(bc,bc*mix(vec3(1.,.8,.8),vec3(.8,1.,1.),mod(ci,2.)),step(1.5,ci))+gGoldC*.2*float(ci==2.);
+      vec3 e=bc*lit*wedge*(.35+1.4*band*band*uDose)*(1.+1.8*exp(-9.*fract(fy+uBeat))+.45*uMid+.4*uBass)*(.45+.55*min(r,1.))*(sf?1./(1.+4.*max(r-1.,0.)*max(r-1.,0.)):step(r,1.)*(t1-t0)*s/float(paneSamples));
       if(sf)pool=e;else beams+=e;
     }
-    col+=vast*(beams*3.4*(1.-.6*zoW)+pool*(.02+.32*stone)*(.4+.6*oc));
+    col+=vast*(beams*(1.7-.65*wGd)*(1.-.6*zoW)+pool*(.012+.42*stone)*(.4+.6*oc));
   }
   // light pouring down the shafts, scattered by the incense in the air
-  col+=skyC*(1.-exp(-vol*.05*(.4+uP2.w+.6*uBass+.4*uB1.x)))*(.5+.8*max(rd.y,0.))*1.1*(1.-.55*zoW);
+  col+=skyC*(1.-exp(-vol*(.020-.006*wGd)*(.25+beam+1.1*uBass+.75*uB1.x+.5*uMid)))*(.4+.8*max(rd.y,0.))*(1.-.55*zoW);
   // v12: motes of light hang in the incense (two shells round the camera, cells fixed in the world, so they drift
   // past with parallax): the hats strike them, the air band keeps them twinkling. Light only, dark in silence.
   // v14: the air band (the top two bands) now lifts them as hard as the hats do and the core is a little broader, so
   // the highest sounds are visible as drifting sparks rather than a faint shimmer
-  {float hz=1.35*uHat+.95*max(uB2.z+uB2.w-.8,0.);
+  {float hz=2.*uHat+.95*max(uB2.z+uB2.w-.8,0.);
 #if HD>=1
    if(hz>.01)for(int m=ELF0;m<2+2*HD;m++){
 #else
@@ -998,42 +1196,57 @@ void realm(){
 #endif
   // the engine brightens the whole frame on a drop (and a little through a build); the stone takes that back so
   // the drop reads as blazing coloured lines on dark stone instead of a washed-out flash
-  col*=1./(1.+2.2*uDrop*uDrop+.3*uBuild);
+  col*=1./(1.+1.10*uDrop*uDrop+.3*uBuild);
   // jewel tones: the many coloured lights of the brighter halls would otherwise mix toward pastel on the stone
   // (pastel tones are lifted most, colours that are already pure hardly at all)
   {float pm=min(col.r,min(col.g,col.b)),px2=max(col.r,max(col.g,col.b)),pk=.62*smoothstep(.3,.75,pm/max(px2,1e-4))*smoothstep(.12,.5,px2);
    col=(col-pm*pk)*(px2/max(px2-pm*pk,1e-4));}
   float cmx=max(col.r,max(col.g,col.b)),csat=(cmx-min(col.r,min(col.g,col.b)))/max(cmx,1e-4);
-  col=max(mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,mix(2.62,1.48,csat)),0.)*1.1;
+  col=max(mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,mix(1.55,1.2,csat)),0.)*1.1;   // (pass 25 Nov) the stone keeps its quiet ground; the jewels keep their fire
 #if HD>=1
   // supersampled multi-hue tracery averages toward grey and lifts the blacks: the higher tiers keep the saturation and the darks of High
   col=max(mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.+.03*float(HD)),0.);
   {float vm=max(col.r,max(col.g,col.b));col*=smoothstep(.004,.03+.006*float(HD),vm);}
 #endif
   // the elves themselves, composited by depth rather than character identity
-  float win=0.;vec2 wq=vec2(0.);int layerIds[6];vec4 layerPk[6];
-  int layerCount=elfLayerOrder(ro,rd,ww,uu,vv,t,layerIds,layerPk);
+  float win=0.;vec2 wq=vec2(0.);
+  // (pass 25 Nov) far-to-near without arrays: each layer takes the farthest resident nearer than the last one drawn (a selection
+  // over six planes; no indexed arrays, which cost the D3D compiler dearly)
+  float lastD=1e9;
   for(int layer=ELF0;layer<6;layer++){
-    if(layer>=layerCount)break;
-    int i=layerIds[layer],k=i-6*(i/6);
+    int i=-1;vec4 pkl=vec4(-1.);
+    {float invRay=1./max(dot(rd,ww),1e-4);
+     for(int c=ELF0;c<6;c++){
+       if(elfFade(c)<.002)continue;
+       vec3 E=elfPos(c),EP=E-ro;float depth=dot(EP,ww)*invRay;
+       if(depth<=0.||depth>=t||depth>=lastD||depth<=pkl.x)continue;
+       float R=elfR(c)*(1.+.14*smoothstep(510.,46.,dot(EP,EP)));
+       vec3 X=ro+rd*depth-E;vec2 qq=vec2(dot(X,uu),dot(X,vv))/R;
+       if(dot(qq,qq)>=3.)continue;
+       i=c;pkl=vec4(depth,R,qq);
+     }}
+    if(i<0)break;
+    lastD=pkl.x;
+    int k=i;
     float fk=elfCharacter(i);
-    // v14: depth, billboard radius and billboard coords come straight out of the sort (they were already computed
-    // there, and its filters guarantee 0 < tE < t and dot(q,q) < 3)
-    vec4 pkl=layerPk[layer];
     float tE=pkl.x,R=pkl.y;vec2 q=pkl.zw;
     float px=tE*gFt/R;
     float greet=elfGreet(i);
-    float face=sin(uMT*.5+fk*2.4)*1.1*(1.-smoothstep(0.,.35,uHit))*(1.-greet);
     vec2 eq;float em;
     // (v20c) each elf has a way of flying: every other beat it darts to a new spot beside its place (fast out, then it hangs there), and now and
     // then it tumbles once right round through a beat. Greeting elves hold still.
-    vec3 EP=elfPos(i)-ro;vec2 par=clamp(vec2(dot(EP,uu),dot(EP,vv))/max(dot(EP,ww),1e-5),-.7,.7);
+    vec3 E=elfPos(i),EP=E-ro;
+    float dist2=dot(EP,EP);
+    float notice=smoothstep(170.,12.,dist2),bow=smoothstep(23.,3.1,dist2);
+    float face=sin(uMT*.5+fk*2.4)*1.1*(1.-smoothstep(0.,.35,uHit))*(1.-max(greet,.94*notice));
+    vec2 par=clamp(vec2(dot(EP,uu),dot(EP,vv))/max(dot(EP,ww),1e-5),-.7,.7);
     float bh=h11(fk*3.7+float(i)*1.3),bn=gBt*.5+bh,bf=fract(bn),bi0=floor(bn);
     q-=mix(vec2(h11(bi0*1.7+fk*9.1),h11(bi0*2.3+fk*4.7)),vec2(h11(bi0*1.7+1.7+fk*9.1),h11(bi0*2.3+2.3+fk*4.7)),1.-pow(1.-bf,4.))*.4*(1.-greet)-.2*(1.-greet);
-    float tumA=TAU*smoothstep(0.,.75,fract(gBt))*step(.82,h11(floor(gBt)*5.3+fk*2.9))*(1.-greet)*(bh>.5?1.:-1.);
+    float tumA=TAU*smoothstep(0.,.75,fract(gBt))*step(.82,h11(floor(gBt)*5.3+fk*2.9))*(1.-max(greet,.98*notice))*(2.*step(.5,bh)-1.);
     q=rot(tumA)*q;
-    vec3 Lw=vec3(.3,.9,.25),Ld=normalize(vec3(rot(tumA)*vec2(dot(Lw,uu),dot(Lw,vv)),max(-dot(Lw,ww),.3)));
-    vec4 e=elfDraw(q,fk,px,face,greet,par,Ld,eq,em);
+    vec3 Lw=floor(E/18.)*2.+vec3(1.,1.38,1.)-E/9.;
+    vec3 Ld=normalize(vec3(rot(tumA)*vec2(dot(Lw,uu),dot(Lw,vv)),max(-dot(Lw,ww),.34)));
+    vec4 e=elfDraw(q,fk,px,face,greet,bow,par,Ld,eq,em);
     float residentFade=elfFade(i);e.rgb*=residentFade;e.a*=residentFade;em*=residentFade;
     float fog=exp(-tE/sig*.08);
     col=mix(col,e.rgb*fog,e.a)+e.rgb*(1.-e.a)*fog;

@@ -47,7 +47,7 @@ Technical (must pass):
 - [ ] The pull request touches only `scenes/<key>/`.
 - [ ] The code is readable enough to review, and does nothing but draw: no network requests, no storage, no
       DOM access, no `eval`, no timers, nothing outside the scene contract.
-- [ ] Follows the hard rules in [docs/SCENE-CONTRACT.md](docs/SCENE-CONTRACT.md) section 13.
+- [ ] Follows the hard rules in [docs/SCENE-CONTRACT.md](docs/SCENE-CONTRACT.md) section 14.
 - [ ] Base tier is light: compiles in reasonable time on Windows, runs on a phone.
 
 Artistic (the reason a scene is in the collection; see [docs/ART-DIRECTION.md](docs/ART-DIRECTION.md)):

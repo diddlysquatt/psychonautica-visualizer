@@ -9,7 +9,7 @@ function knottContrastPal(cur) {
   // two random candidates, keep the one whose hue character is furthest from the current palette
   let best = -1, bd = -1;
   for (let i = 0; i < 2; i++) {
-    const k = (cur + 1 + Math.floor(rand() * 5)) % 6, d = Math.abs(Math.atan2(Math.sin(knottHueOf[k] - knottHueOf[cur]), Math.cos(knottHueOf[k] - knottHueOf[cur])));
+    const N = knottPals.length, k = (cur + 1 + Math.floor(rand() * (N - 1))) % N, d = Math.abs(Math.atan2(Math.sin(knottHueOf[k] - knottHueOf[cur]), Math.cos(knottHueOf[k] - knottHueOf[cur])));
     if (d > bd) { bd = d; best = k; }
   }
   return best;
@@ -29,11 +29,11 @@ function knottHueRot(c, a) {
 // KNOTT: state per visit. fam: 0 square thirds (quadtree), 1 triangle thirds (quadtree), 2 hex tubes.
 function knottInit(s) {
   const fam = Math.floor(s[0] * 3) % 3;
-  const pal = Math.floor(s[1] * 6) % 6;
+  const pal = Math.floor(s[1] * knottPals.length) % knottPals.length;
   // a visit opens on the plain neon tube look (the shader picks the band look from the phrase epoch, as kSty); later
   // phrases and drops bring the Celtic ribbon, rope and chain looks
   let ep0 = Math.floor(s[0] * 50);
-  for (let i = 0; i < 8 && ((ep0 * 0.618034 + s[2] * 3.7) % 1) >= 0.38; i++) ep0++;
+  for (let i = 0; i < 8 && ((ep0 * 0.618034 + s[2] * 3.7) % 1) >= 0.33; i++) ep0++;
   return {
     fam, famPrev: fam, pal, palB: pal, palMix: 0, map: s[2] < 0.5 ? 0 : 1,
     sweep: (s[3] * 7.31) % 1, ring: 0.1 + 0.25 * ((s[2] * 5.7) % 1), pin: 0.25 + 0.3 * ((s[3] * 3.3) % 1),
@@ -114,11 +114,20 @@ function knottFrame(V, F, dt) {
   c.lens += c.lensV * Math.min(dt, 0.05);
   c.ct += dt * S.speed * (0.04 + 0.08 * c.mid);
   // drops: odd drops switch the tiling family behind a radial wipe, even drops re-space the medallions
-  if (F.onDrop || c.forceDrop) { c.forceDrop = 0; knottDrop(c); }
+  // (drops fire only in some dance music, so a strong arrival of any kind lands the same re-tie: the band coming back
+  // in, a return from silence; never twice within two bars)
+  c.since = (c.since ?? 99) + dt;
+  const knottArrive = F.onDrop || (F.onImpact && (F.impactStrength || 0) >= 0.6);
+  if ((knottArrive && c.since > 8 * beatDur) || c.forceDrop) { c.forceDrop = 0; c.since = 0; knottDrop(c); }
+  // a new section of the song (any genre, with or without a beat) re-ties the knot: a new set of tile types wipes in
+  // from the centre and the giant knot turns one group, on the cue itself instead of waiting for the next phrase line
+  else if (F.onSection && c.since > 8 * beatDur && c.wipe >= 1) {
+    c.since = 0; c.famPrev = c.fam; c.epPrev = c.ep; c.ep++; c.wipe = 0; c.cMT += 0.25; c.secBar = (F.sceneBarIndex ?? F.barIndex);
+  }
   // phrases: every 8 bars a new set of tile types wipes in, every 16 a new palette fades in
   if ((F.onBar || F.onSceneBar) && (F.sceneBarIndex ?? F.barIndex) !== c.lastBar) {
     c.lastBar = (F.sceneBarIndex ?? F.barIndex);
-    if ((F.sceneBarIndex ?? F.barIndex) % 8 === 0 && c.wipe >= 1) {
+    if ((F.sceneBarIndex ?? F.barIndex) % 8 === 0 && c.wipe >= 1 && !((F.sceneBarIndex ?? F.barIndex) - (c.secBar ?? -99) < 4)) {
       c.famPrev = c.fam; c.epPrev = c.ep; c.ep++; c.wipe = 0;
       // some phrases zoom out to a dense field of small knots (density contrast), the next one returns
       c.tzT = c.tzT > 1 ? 1 : (rand() < 0.6 ? 1.8 : 1);

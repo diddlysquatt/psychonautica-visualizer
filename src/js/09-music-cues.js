@@ -597,7 +597,7 @@ function cueDeliver(audible) {
 
 const AU = {
   ctx: null, input: null, out: null, anaF: null, anaS: null, mode: 'none',
-  el: null, elSrc: null, stream: null, streamSrc: null, demo: null, list: [], idx: -1, rev: 0, hist: [], bag: null, cur: null, fails: 0, // v21 queue: rev counts edits, hist is the play history, bag the rest of a shuffled pass
+  el: null, elSrc: null, stream: null, streamSrc: null, list: [], idx: -1, rev: 0, hist: [], bag: null, cur: null, fails: 0, // v21 queue: rev counts edits, hist is the play history, bag the rest of a shuffled pass
  
   fS: null, fF: null, wv: null, prevF: null,
   logv: new Float32Array(NB), disp: new Float32Array(NB), gHi: 0.6, hi: new Float32Array(NB).fill(0.5), map: [],
@@ -615,7 +615,7 @@ const AU = {
     // MOBILE/iOS: Web Audio unlocks only by starting a sound inside a touch; a one-sample silent buffer does it
     try { const sb = ctx.createBufferSource(); sb.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); sb.connect(ctx.destination); sb.start(0); } catch (e) { /* not needed */ }
     this.input = ctx.createGain();
-    // what you hear from files and the demo runs LOOK seconds behind the analysis, so drops are seen coming
+    // what you hear from files runs LOOK seconds behind the analysis, so drops are seen coming
     this.out = ctx.createGain(); this.out.gain.value = S.volume;
     this.look = ctx.createDelay(1); this.look.delayTime.value = LOOK;
     this.captureMix = ctx.createGain(); // stable mic/shared-audio recording bus; never monitored to speakers
@@ -659,10 +659,9 @@ const AU = {
   stopAll() {
     if (this.el) { this.el.pause(); }
     if (this.bp) this.bp.stop();
-    if (this.demo) { this.demo.stop(); try { this.demo.output.disconnect(); } catch (e) { /* already */ } this.demo = null; }
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
     if (this.streamSrc) { try { this.streamSrc.disconnect(); } catch (e) { /* already */ } this.streamSrc = null; }
-    if (this.synthSaved) { [this.anaF, this.anaS] = this.synthSaved; this.synthSaved = null; } // MOBILE: silent demo off
+    if (this.synthSaved) { [this.anaF, this.anaS] = this.synthSaved; this.synthSaved = null; } // silent mode off
     this.mode = 'none';
   },
   resetAnalysis() {
@@ -674,23 +673,15 @@ const AU = {
     this.ose.fill(0); this.phist.fill(0); this.logv.fill(0); this.disp.fill(0); this.hi.fill(0.5); this.gHi = 0.6;
     if (this.prevF) this.prevF.fill(0);
     Object.assign(this.ev, { kick: -1, kickT: 0, hit: -1, hat: -1, kick2: -1 });
+    // The visual tiers share this eight-band history. Reset it at the same boundary as the beat detector.
+    specBytes.fill(0); BANDS.fast.fill(0); BANDS.slow.fill(0); BANDS.lv.fill(0); BANDS.on.fill(0); BANDS.hi.fill(.3);
+    smoothReset();
     CUE.reset(); // v22
     this.kickD = new Onset(90, 0.2); this.hitD = new Onset(90, 0.11); this.hatD = new Onset(60, 0.07);
     Object.values(this.band || {}).forEach((b) => { b.lo = 0.3; b.hi = 0.6; b.raw = b.env = 0; });
   },
-  startDemo() {
-    if (!this.init()) return;
-    this.stopAll(); this.resetAnalysis();
-    this.demo = createDemo(this.ctx);
-    this.demo.output.connect(this.input); this.demo.output.connect(this.out);
-    this.demo.start(); this.mode = 'demo';
-    updateTransport();
-    // MOBILE: if the browser keeps audio suspended (an embed or autoplay policy blocks it), the silent visual demo takes over
-    const ctx = this.ctx;
-    setTimeout(() => { if (this.mode === 'demo' && !OFF.on && ctx.state !== 'running') { this.startVisual(); toast('Sound is blocked here, so the silent visual demo is playing. Tap Demo to try sound again.'); } }, 1800);
-  },
-  // MOBILE: silent visual demo. Synthetic analysers replace the real ones (see makeSynthAnalyser), so the whole beat,
-  // tempo, build and drop pipeline runs with no sound at all, even when the AudioContext is not running.
+  // Silent mode: synthetic analysers replace the real ones (see makeSynthAnalyser), so the whole beat, tempo, build and
+  // drop pipeline runs with no sound at all, even when the AudioContext is not running.
   startVisual() {
     if (!this.init()) return;
     this.stopAll(); this.resetAnalysis();
@@ -701,7 +692,7 @@ const AU = {
   },
   // v21 music queue. Files are added in name order (folders keep their own order), never twice; adding while a track plays
   // only extends the queue. Object URLs exist for the playing track only, so thousands of files cost nothing.
-  addFiles(files) {
+  addFiles(files, opts) { // opts.keep === false: play for this visit only (the bundled song)
     const list = Array.from(files || []).filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name))
       .map((f) => ({ f, path: f.webkitRelativePath || f._path || f.name })).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
     if (!list.length) { toast('Those files are not audio. Drop MP3, WAV, OGG, M4A or FLAC files.'); return; }
@@ -710,8 +701,9 @@ const AU = {
     for (const { f, path } of list) { const id = path + '|' + f.size; if (!have.has(id)) { have.add(id); fresh.push({ id, name: f.name.replace(/\.[^.]+$/, ''), url: null, file: f }); } }
     const start = this.list.length, playing = this.mode === 'file' && this.pl && !this.pl.paused;
     this.list.push(...fresh); this.rev++; if (this.bag) this.bag.push(...fresh);
-    if (!fresh.length) { toast('Already in the queue'); return; }
-    if (playing) { toast(fresh.length + (fresh.length > 1 ? ' tracks added' : ' track added')); updateTransport(); }
+    if (!fresh.length) { toast(list.length > 1 ? 'Those songs are already in your list' : 'That song is already in your list'); return; }
+    if (!opts || opts.keep !== false) SAVED_MUSIC.keep(fresh);
+    if (playing) { toast(fresh.length + (fresh.length > 1 ? ' songs added' : ' song added')); updateTransport(); }
     else this.playIndex(S.plShuffle && fresh.length > 1 ? start + Math.floor(Math.random() * fresh.length) : start, true);
   },
   playIndex(i, announce) {
@@ -765,6 +757,7 @@ const AU = {
     const item = this.list[i]; if (!item) return;
     const wasCur = this.mode === 'file' && i === this.idx;
     this.list.splice(i, 1); this.rev++; this.hist = this.hist.filter((t) => t !== item); if (this.bag) this.bag = this.bag.filter((t) => t !== item);
+    SAVED_MUSIC.forget(item);
     if (i < this.idx) this.idx--;
     if (wasCur) {
       if (this.list.length) this.playIndex(this.idx >= this.list.length ? 0 : this.idx, true);
@@ -777,7 +770,16 @@ const AU = {
     if (this.mode === 'file') { this.stopAll(); this.mode = 'none'; }
     this.list.forEach((t) => { if (t.url) URL.revokeObjectURL(t.url); t.url = null; });
     this.list = []; this.idx = -1; this.rev++; this.hist = []; this.bag = null; this.cur = null;
+    SAVED_MUSIC.forgetAll();
     updateTransport();
+  },
+  // move one song to another place in the list (the playing song keeps playing); the new order is kept for next time
+  moveTrack(from, to) {
+    const n = this.list.length; if (from < 0 || from >= n) return;
+    to = clamp(to, 0, n - 1); if (to === from) return;
+    const cur = this.idx >= 0 ? this.list[this.idx] : null, [item] = this.list.splice(from, 1);
+    this.list.splice(to, 0, item); if (cur) this.idx = this.list.indexOf(cur);
+    this.rev++; SAVED_MUSIC.order(); updateTransport();
   },
   async startCapture(kind) {
     if (!this.init()) return false;
@@ -794,9 +796,12 @@ const AU = {
         stream = await md.getUserMedia({ audio: constraints, video: false });
       } else {
         if (!md || !md.getDisplayMedia) throw new Error('unsupported');
-        stream = await md.getDisplayMedia({ video: true, audio: constraints, systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'include' });
+        // Nov 21: ask for the whole screen first. Sharing a TAB makes Chrome pin a grey "sharing this tab" strip across the
+        // top of the visualizer that even fullscreen and the hide-interface button cannot remove; sharing the screen with
+        // system audio gives only a small floating bar that has its own Hide button. A tab can still be picked.
+        stream = await md.getDisplayMedia({ video: { displaySurface: 'monitor' }, audio: constraints, systemAudio: 'include', monitorTypeSurfaces: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude', preferCurrentTab: false });
         stream.getVideoTracks().forEach((t) => t.stop());
-        if (!stream.getAudioTracks().length) { stream.getTracks().forEach((t) => t.stop()); toast('No audio was shared. Pick a tab and switch on "Share tab audio" (or "Share system audio").'); return false; }
+        if (!stream.getAudioTracks().length) { stream.getTracks().forEach((t) => t.stop()); toast('No audio was shared. Pick "Entire screen" and switch on "Also share system audio" (on a Mac, pick a tab and "Share tab audio").'); return false; }
       }
       this.stopAll(); this.resetAnalysis();
       this.stream = stream;
@@ -808,13 +813,13 @@ const AU = {
       this.captureLabel = tr && tr.label ? tr.label : '';
       tr.addEventListener('ended', () => { if (this.mode === kind) { this.stopAll(); updateTransport(); toast(kind === 'mic' ? 'Microphone stopped.' : 'Audio sharing stopped.'); } });
       updateTransport();
-      toast(kind === 'mic' ? 'Listening through the microphone.' : 'Capturing shared audio. Play music in that tab.');
+      toast(kind === 'mic' ? 'Listening through the microphone.' : 'Listening to your computer audio. Click Hide on the small sharing bar to tuck it away.');
       return true;
     } catch (err) {
       const name = err && err.name;
-      if (name === 'EmbedError') toast('The microphone is blocked inside this embedded page. Use Demo, Silent or Files here, or open the page directly in Safari or Chrome for the mic.');
+      if (name === 'EmbedError') toast('The microphone is blocked inside this embedded page. Use Files or Silent here, or open the page directly in Safari or Chrome for the mic.');
       else if (name === 'InsecureError') toast('The microphone needs a secure (https) page.');
-      else if (MOBILE && kind === 'mic' && (name === 'NotAllowedError' || name === 'SecurityError')) toast('Microphone blocked: permission was refused or this embedded page cannot ask for it. Use Demo, Silent or Files instead.');
+      else if (MOBILE && kind === 'mic' && (name === 'NotAllowedError' || name === 'SecurityError')) toast('Microphone blocked: permission was refused or this embedded page cannot ask for it. Use Files or Silent instead.');
       else if (name === 'NotAllowedError' || name === 'SecurityError') toast(kind === 'mic' ? 'Microphone access was blocked. Allow it in the browser, or open this page directly instead of inside an embed.' : 'Screen and audio sharing was blocked here. Open this page directly in Chrome or Edge to capture tab audio.');
       else if (err && err.message === 'unsupported') toast(kind === 'mic' ? 'This browser cannot use the microphone here.' : 'This browser cannot capture tab audio. Use Chrome or Edge on desktop, or load files instead.');
       else if (name === 'NotFoundError') toast('No microphone was found.');
@@ -836,7 +841,7 @@ const AU = {
   latency() {
     // live captures are heard straight from their source; only our own output path needs compensating
     if (OFF.on) return LOOK;
-    if (!this.ctx || (this.mode !== 'file' && this.mode !== 'demo')) return 0;
+    if (!this.ctx || this.mode !== 'file') return 0;
     return clamp((this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0), 0, 0.6) + LOOK;
   },
   bassReturn() {

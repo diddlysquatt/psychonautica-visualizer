@@ -166,12 +166,13 @@ function palPair() {
 }
 function nextPalette(dur) { let i; do { i = Math.floor(rand() * PALETTES.length); } while (i === D.palTo && PALETTES.length > 1); setPalette(i, dur); }
 // v21: Automatic is always the fold director's plan for the visit (with the Auto Show on or off); a number holds that fold
-function effectiveSym(V) { if (E.symmetry === 'auto') return V.kal && V.kal.fold !== undefined ? V.kal.seq[V.kal.i] : V.sym; return Number(E.symmetry) || 0; }
+function effectiveSym(V) { if (E.symmetry === 'auto') return V.kal && V.kal.fold !== undefined ? V.kal.seq[V.kal.i] : V.sym; return Number(E.symmetry) === 1 ? 0 : Number(E.symmetry) || 0; }
 function triggerDrop(manual, stay) {
   if(manual){FA.drop = 1; FA.kick = 1;}
   addWave(0, 0, 0.75, 2.3); // a softer shock ring: the full-strength one washed whole frames out half a second after every drop
   D.hue += 0.18 + rand() * 0.3;
   if (E.palette === 'auto') nextPalette(manual ? 0.6 : 0.9);
+  if (OFF.directed) { if (!D.nxt && D.cur) autoKalAdvance(D.cur, 'drop'); return; }
   if (D.nxt && D.nxt.ri !== D.cur.ri) D.hurry = true; // already on the way to a new realm: land it on the drop
   else if ((manual && !stay) || (!stay && E.autopilot && realmChangeDue())) {
     if (D.nxt) { D.nxt = null; D.queue = null; D.hurry = false; } // a reseed was fading in: the drop overrides it
@@ -221,7 +222,7 @@ function directorUpdate(dt) {
   }
   D.timeIn += dt; D.realmTime += dt;
   if (F.onKick) DBG.kicks++;
-  if (F.onDrop) { dlog('drop', { bpm: +F.bpm.toFixed(1), pos: AU.demo ? +(AU.demo.position - AU.latency()).toFixed(3) : undefined, beat: +F.beat.toFixed(2) }); D.phraseBase = F.barIndex; triggerDrop(false); }
+  if (F.onDrop) { dlog('drop', { bpm: +F.bpm.toFixed(1), pos: AU.mode === 'file' && AU.pl ? +(AU.pl.currentTime - AU.latency()).toFixed(3) : undefined, beat: +F.beat.toFixed(2) }); D.phraseBase = F.barIndex; triggerDrop(false); }
   if (F.onBar) {
     D.barsIn++; D.realmBars++; D.barCount++;
     // each bar the kaleidoscope clicks round by half a segment and the colour takes a small step
@@ -243,7 +244,7 @@ function directorUpdate(dt) {
     else if(F.onBar&&D.barsIn>=8&&D.realmBars%8===0)mutate();
   }
   if (E.palette !== 'auto' && D.palTo !== Number(E.palette)) setPalette(Number(E.palette), 1.5);
-  if (!D.upcoming && !D.nxt && D.cur && REALMS.length > 1) { const ri = pickRealm(D.cur.ri); if (ri >= 0) D.upcoming = makeVisit(ri); }
+  if (!OFF.directed && !D.upcoming && !D.nxt && D.cur && REALMS.length > 1) { const ri = pickRealm(D.cur.ri); if (ri >= 0) D.upcoming = makeVisit(ri); }
   if (D.upcoming && D.cur && D.upcoming.ri === D.cur.ri) D.upcoming = null;
 }
 

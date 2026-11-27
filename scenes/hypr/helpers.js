@@ -90,10 +90,11 @@ const hyprMacroRho = (k, mo) => { const G = hyprGeom(...HYPR_MACROS[k]); return 
 // Wythoff point keyframes [s along the edge arc (0 midpoint .. 1 vertex), u pulled toward the centre]
 const HYPR_WY = [[0.93, 0], [0.62, 0], [0.32, 0], [0.06, 0], [0.5, 0.28], [0.4, 0.16], [0.8, 0.22], [0.2, 0.4], [0.55, 0.45]];
 // curated palettes: six class colours, metal accent, deep ground (crossfaded in JS, sent packed as 24-bit integers)
-const HYPR_PALS = [[0x0d33ff,0xff0a1f,0x05c74d,0x991aff,0xff8c08,0x0abff2,0xffb847,0x030209],[0xff0a80,0x00ccff,0x7314ff,0x80ff0d,0xff5900,0x1a40ff,0xbff2ff,0x040009],
-  [0xf2051a,0xff6b05,0xe60a9e,0x009e9e,0xffc71a,0x610d8c,0xffd999,0x080105],[0x00b4ff,0x0d33f2,0x8a2bff,0x00e09a,0xff1f8f,0x00739e,0x59c2ff,0x000309],
-  [0xff5900,0xffcc0d,0xff0a0a,0x8000bf,0xff2e80,0x009e8c,0xffe699,0x090003],[0xff00b3,0x6b00ff,0x73ff00,0x00bfad,0xffe000,0xff6600,0xffffe0,0x050008],
-  [0x009e8f,0x0d26f2,0xffad14,0x1ad126,0x731ad9,0xeb5214,0xffc759,0x000406],[0xff0f6e,0x00d977,0x6a1fff,0xff6a00,0x0a7dff,0xffd000,0xffa62b,0x0b030e]]
+// v28 (Nov 22 evening): the accent (7th entry) is a neon line colour now; it was a pale gold / ivory "metal" (the jewellery look)
+const HYPR_PALS = [[0x0d33ff,0xff0a1f,0x05c74d,0x991aff,0xff8c08,0x0abff2,0xff2bd6,0x030209],[0xff0a80,0x00ccff,0x7314ff,0x80ff0d,0xff5900,0x1a40ff,0x1effb4,0x040009],
+  [0xf2051a,0xff6b05,0xe60a9e,0x009e9e,0xffc71a,0x610d8c,0x00e1ff,0x080105],[0x00b4ff,0x0d33f2,0x8a2bff,0x00e09a,0xff1f8f,0x00739e,0xc4ff1a,0x000309],
+  [0xff5900,0xffcc0d,0xff0a0a,0x8000bf,0xff2e80,0x009e8c,0x00c8ff,0x090003],[0xff00b3,0x6b00ff,0x73ff00,0x00bfad,0xffe000,0xff6600,0x00e1ff,0x050008],
+  [0x009e8f,0x0d26f2,0xffad14,0x1ad126,0x731ad9,0xeb5214,0xff2e9a,0x000406],[0xff0f6e,0x00d977,0x6a1fff,0xff6a00,0x0a7dff,0xffd000,0x29f0ff,0x0b030e]]
   .map((p) => p.map((h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255]));
 function hyprPackPal(P) {
   const q = (c) => Math.round(clamp(c[0], 0, 255)) * 65536 + Math.round(clamp(c[1], 0, 255)) * 256 + Math.round(clamp(c[2], 0, 255));
@@ -145,16 +146,20 @@ function hyprMakeTiling(r, o) {
   if (model === 1 && G.inR > 0.95) model = 0;
   const macro = o.macro ?? Math.floor(r() * 8);
   const phi0 = model >= 2 ? (p % 2 ? Math.PI / 2 : 0) : r() * 6.283;
-  return { p, q, G, m: cc[0], R, H, ordR: hyprPerm.ord(R), motif, pal, model, macro, mosaic: o.mosaic ?? (r() < 0.7 ? 1 : 0), view: o.view ?? (model === 2 && r() < 0.5 ? 1 : (model < 2 && r() < 0.35 ? 2 : 0)), stone: o.stone ?? hyprStone(r(), -1), style: hyprPick(r, hyprStyles(G)),
+  return { p, q, G, m: cc[0], R, H, ordR: hyprPerm.ord(R), motif, pal, model, macro, mosaic: o.mosaic ?? (r() < 0.7 ? 1 : 0), view: o.view ?? (model === 2 && r() < 0.5 ? 1 : (model < 2 && r() < 0.35 ? 2 : 0)), stone: o.stone ?? hyprStone(r(), -1), style: hyprPick(r, hyprStyles(G)), dsg: o.dsg ?? Math.floor(r() * 32),
     Ys: hyprM.rot(phi0), Q: hyprPerm.id(cc[0]) };
 }
 // the same geometry and camera with a new look (phrase changes)
-// v20: what sits in the tiles. 0 faceted stones, 1 black opal, 2 star sapphire, 3 cloisonne enamel, 4 agate, 5 mixed by colour class
-// (faceted / enamel / star), 6 mixed (enamel / agate / opal). x is one random number; not = the kind to avoid
-const HYPR_STONES = [0.2, 0.09, 0.12, 0.17, 0.1, 0.19, 0.13];
+// v20: what sits in the tiles. 0 faceted stones, 1 black opal, 2 a neon fractal mandala, 3 a ring of mandalas, 4 agate, 5 mixed by
+// colour class (mandala / ring / faceted), 6 mixed (ring / mandala / agate). x is one random number; not = the kind to avoid
+// v27 (Nov 22): the neon mandalas replaced the star sapphire and the enamel, and the cut stones are rarer (less "bedazzled")
+// v28 (Nov 22 evening): no cut stones, opal or agate are dealt any more (the owner: no gems and diamonds); the mixed sets deal
+// mandalas and rings of mandalas by colour class (the stone code stays in the shader, unused)
+const HYPR_STONES = [0, 0, 0.34, 0.3, 0, 0.22, 0.14];
 function hyprStone(x, not) {
-  let k = 0, a = 0; for (; k < 6; k++) { a += HYPR_STONES[k]; if (x < a) break; }
-  return k === not ? (k + 1 + Math.floor(x * 97) % 6) % 7 : k;
+  const ok = [2, 3, 5, 6].filter((k) => k !== not), w = ok.map((k) => HYPR_STONES[k]), t = w.reduce((a, b) => a + b, 0);
+  let a = 0; for (let i = 0; i < ok.length; i++) { a += w[i] / t; if (x < a) return ok[i]; }
+  return ok[ok.length - 1];
 }
 function hyprRestyle(r, T) {
   const N = Object.assign({}, T);
@@ -163,6 +168,7 @@ function hyprRestyle(r, T) {
   if (r() < 0.6) N.pal = (T.pal + 1 + Math.floor(r() * 7)) % 8;
   N.style = hyprPick(r, hyprStyles(T.G));
   if (r() < 0.6) N.stone = hyprStone(r(), T.stone);
+  if (r() < 0.75) N.dsg = ((T.dsg || 0) + 1 + Math.floor(r() * 31)) % 32;
   if (T.model < 2 && !T.view && r() < 0.3) N.mosaic = 1 - T.mosaic;
   if (T.model < 2 && r() < 0.18) N.view = T.view ? 0 : 2;
   return N;
@@ -172,8 +178,10 @@ function hyprPack(T) {
   const R2 = hyprPerm.comp(Rc, Rc), R4 = hyprPerm.comp(R2, R2);
   T.pw = [hyprPerm.pack(R2), hyprPerm.pack(R4)];
   const MA = HYPR_MACROS[T.macro];
-  return [T.p + 16 * T.q + 256 * T.motif + 2048 * T.model + 8192 * MA[0] + 131072 * MA[1],
-    T.m + 16 * T.Q[0] + 256 * T.ordR + 4096 * T.style + 65536 * (T.mosaic ? 1 : 0) + 131072 * (T.view || 0) + 524288 * (T.stone || 0), hyprPerm.pack(Hc), hyprPerm.pack(Rc)];
+  // v28: the design seed (0..31) rides in the spare top bits: low 3 bits of it at 2^21 in x, high 2 bits at 2^22 in y (all under 2^24)
+  const ds = (T.dsg || 0) & 31;
+  return [T.p + 16 * T.q + 256 * T.motif + 2048 * T.model + 8192 * MA[0] + 131072 * MA[1] + 2097152 * (ds & 7),
+    T.m + 16 * T.Q[0] + 256 * T.ordR + 4096 * T.style + 65536 * (T.mosaic ? 1 : 0) + 131072 * (T.view || 0) + 524288 * (T.stone || 0) + 4194304 * (ds >> 3), hyprPerm.pack(Hc), hyprPerm.pack(Rc)];
 }
 // re-centre the camera on the central tile (a symmetry of the tiling: the picture is unchanged, colour classes relabel)
 function hyprRenorm(T) {
@@ -289,7 +297,8 @@ function hyprFrame(V, F, dt) {
   c.ringR += dt * bps * 3.2; c.ringA *= Math.exp(-dt * 1.6);
   c.midPh += dt * (0.15 + 0.8 * B[2] + 0.8 * B[3]) * sp; if (c.midPh > 1000) c.midPh -= 1000;
   c.la += dt * (0.12 + 0.5 * F.build - (c.breakdown ? 0.06 : 0)) * sp;
-  c.spin += dt * (0.05 + 0.4 * B[3]) * sp;
+  // v29d: the Julia flowers' dive phase (uM1[1].z): slow on its own, pushed by the eased sub/bass level, never backward
+  c.spin = (c.spin + dt * (0.12 + 1.1 * c.lb) * sp) % 1000;
   // the cathedral turns slowly, a little faster with the low mids and on every beat surge
   const mwT = c.mdir * (0.03 + 0.07 * B[2]) * (c.breakdown ? 0.6 : 1) * (0.7 + 0.3 * pulse) * sp;
   c.mw += (mwT - c.mw) * (1 - Math.exp(-dt * 1.2)); c.mth += c.mw * dt;
@@ -389,7 +398,5 @@ function hyprFrame(V, F, dt) {
   c.ha = (c.ha || 0) + (c.haT - (c.ha || 0)) * (1 - Math.exp(-dt / 0.06));
   V.m1 = new Float32Array([c.la, c.mth, kB, c.midPh, Math.exp(c.lz), c.spin, wyP, c.flipR + 64 * Math.round(Math.min(1, c.ha) * 100), rgP]);
   V.m2 = new Float32Array([pk.k[0], pk.k[1], pk.k[2], pk.k[3], pk.k[4], pk.k[5], pk.k[6], c.A.pw[0], c.A.pw[1]]);
-  // v14: the hat envelope (above) and two band levels go to the engine's own per-realm slot V.qa, which it uploads as
-  // uQa packed as full floats; the m1 pack still carries its rounded copy, so anything else that reads it is unchanged.
-  V.qa = [Math.min(1.2, c.ha), B[5], B[4], BO[5]];
+  // v27: the shader reads the hat envelope from its rounded copy in m1 (the engine never uploaded V.qa: uQa is its palette)
 }

@@ -194,8 +194,9 @@ function oamStep(c, k, dt, adv, opts) {
   const fwd = oamProbe(c.p, c.W, k, 6 * c.sc, N, 0).f / c.sc;
   c.block = Math.max(0, Math.min(1, (1.4 - fwd) / 0.9));
   // v11: rates follow a smoothed block (the raw probe flips frame to frame near cusps); a hard block still reacts fast
-  c.blockS = Number.isFinite(c.blockS) ? c.blockS + (c.block - c.blockS) * (1 - Math.exp(-dt * (c.block > c.blockS ? 6 : 1.5))) : c.block;
-  const bS = Math.max(c.blockS, c.block > 0.85 ? c.block : 0);
+  // v25: a hard block no longer bypasses the smoothing (that step in the turn gain was a small hitch in the view); it rises fast instead
+  c.blockS = Number.isFinite(c.blockS) ? c.blockS + (c.block - c.blockS) * (1 - Math.exp(-dt * (c.block > c.blockS ? (c.block > 0.85 ? 14 : 6) : 1.5))) : c.block;
+  const bS = c.blockS;
   if (opts.bias) aim = oN(oAdd(oAdd(aim, c.U, opts.bias[0]), c.V, opts.bias[1]));
   const ms = Math.max(0, Math.min(1, opts.ms ?? 0.75));
   c.aim = oN(c.aim.map((x, i) => x + (aim[i] - x) * (1 - Math.exp(-dt * (opts.aimr || 3) * (0.9 - 0.4 * ms) * (1 + 2 * bS)))));
@@ -235,7 +236,7 @@ function oamStep(c, k, dt, adv, opts) {
   }
   // keep the camera in the base cell (the map is periodic); shift the targets with it
   const pf = oFold(c.p), sh = [pf[0] - c.p[0], pf[1] - c.p[1], pf[2] - c.p[2]];
-  if (sh[0] || sh[1] || sh[2]) { const keepLampTarget = c.gapLampTargetId === c.X0; if (c.gapLampA) c.gapLampA = oAdd(c.gapLampA, sh, 1); if (c.gapLampB) c.gapLampB = oAdd(c.gapLampB, sh, 1); c.p = pf; if (c.offs.length) { const o = oAdd(c.offs[c.offs.length - 1], sh, 1); c.offs[c.offs.length - 1] = o; c.off = o; } else c.off0 = oAdd(c.off0 || [0, 0, 0], sh, 1); if (c.X) { c.X = oAdd(c.X, sh, 1); c.X0 = oAdd(c.X0, sh, 1); } if (keepLampTarget) c.gapLampTargetId = c.X0; if (c.cand) c.cand.X = oAdd(c.cand.X, sh, 1); }
+  if (sh[0] || sh[1] || sh[2]) { const keepLampTarget = c.gapLampTargetId === c.X0; if (c.gapLampA) c.gapLampA = oAdd(c.gapLampA, sh, 1); if (c.gapLampB) c.gapLampB = oAdd(c.gapLampB, sh, 1); c.p = pf; if (c.offs.length) { const o = oAdd(c.offs[c.offs.length - 1], sh, 1); c.offs[c.offs.length - 1] = o; c.off = o; } else c.off0 = oAdd(c.off0 || [0, 0, 0], sh, 1); if (c.X) { c.X = oAdd(c.X, sh, 1); c.X0 = oAdd(c.X0, sh, 1); } if (keepLampTarget) c.gapLampTargetId = c.X0; if (c.cand) c.cand.X = oAdd(c.cand.X, sh, 1); if (c.gazeP) c.gazeP = oAdd(c.gazeP, sh, 1); }
   c.d = d;
   const dl = (Math.log(Math.max(d, 1e-12)) - Math.log(c.sc)) * (1 - Math.exp(-dt * 2.5));
   const gfast = c.lost || c.d > 3 * c.sc ? (c.d > 8 * c.sc ? 1.1 : 0.45) : opts.grow || 0.05;
@@ -263,6 +264,7 @@ oamRebase=function(c,k,up){
   if(a){c.gapLampA=transport(a);if(!(up?c.gapLampA:a).every(x=>Math.abs(x)<1.-1e-9))c.gapLampAValid=false;}
   if(b){c.gapLampB=transport(b);if(!(up?c.gapLampB:b).every(x=>Math.abs(x)<1.-1e-9))c.gapLampBValid=false;}
   if(keep)c.gapLampTargetId=c.X0;
+  if(c.gazeP)c.gazeP=transport(c.gazeP);   // v25: the look's target rides the same exact map
 };
 function oamGapLights(c,dt){
   dt=Math.max(0,dt);if(!Number.isFinite(c.gapLampMix))c.gapLampMix=1;
@@ -313,33 +315,56 @@ function oamLook(c, cam, k, dt, t) {
 // Zoom out (and the realm's own wide shots): the eye backs away from the camera along the freest direction behind it.
 // Each frame the actual segment is probed, so the eye never ends up behind a sheet; the offset lives in the view basis in
 // local-scale units, so the self-similar rebases (reflections) cannot jump it. Returns the eye position.
+// v25 (pass 2026-11-25): the eye backs away along ONE fixed direction of the view (behind and a little above: the way the
+// camera came, which it has just flown through, so it is nearly always open), and never further than the open path. The old
+// eye picked the freest of eleven directions four times a second (the eye swung round the camera, most of all in the Auto
+// Show's zoom glides) and stood behind sheets with a near clip that cut them open: smeared cut sheets floated over the
+// picture. The far end of the wheel is now mostly a wider lens (see the shader), the pull only adds depth.
 function oamPull(c, cam, R, k, dt, wantA, wantZ) {
-  // v13: the route's own pull (wantA) eases; the wheel's pull (wantZ) follows PTR.zoom at once (the engine spring already
-  // smooths it), so the picture stops when the hand stops
-  const want = wantA + (wantZ || 0);
-  if (!c.pb) c.pb = { d: [0, -0.25, -1], L: 0 };
-  const P = c.pb, toW = (d) => oN([R.U[0] * d[0] + R.V[0] * d[1] + R.W[0] * d[2], R.U[1] * d[0] + R.V[1] * d[1] + R.W[1] * d[2], R.U[2] * d[0] + R.V[2] * d[1] + R.W[2] * d[2]]);
-  const L = Math.max(want, 0) * 1.35 * cam.sc;
-  // look for a freer way back every few frames (back, back-up, back-down, back-left, back-right)
-  P.t = (P.t || 0) + dt;
-  if (want > 0.5 && P.t > 0.25) {
-    P.t = 0; let best = null, bf = -1;
-    const C = [[0, -0.25, -1], [0, 0.55, -1], [0, -0.75, -1], [0.7, 0.1, -1], [-0.7, 0.1, -1], [0, 1, -0.35], [0, -1, -0.35], [1, 0, -0.35], [-1, 0, -0.35], [0.6, 0.6, -0.6], [-0.6, -0.6, -0.6]];
-    for (const d of C) { const f = oamProbe(cam.p, toW(d), k, L, 12, 0).f * (d[0] === 0 && d[1] === -0.25 ? 1.15 : 1); if (f > bf) { bf = f; best = d; } }
-    P.goal = best;
-  }
-  if (P.goal) { const e = 1 - Math.exp(-dt * 0.55); if (!P.d2) P.d2 = P.d.slice(); P.d2 = P.d2.map((x, i) => x + (P.goal[i] - x) * e); P.d = P.d.map((x, i) => x + (P.d2[i] - x) * e); }
-  const dir = toW(P.d), free = want > 0.05 ? oamProbe(cam.p, dir, k, L + 2 * cam.sc, 12, 0).f / cam.sc : 0;
-  // the eye may back away further than the free path: the march then starts on a sphere around the eye that just
-  // reaches the free part (a near clip), so the foam in between is cut away and the eye looks out over a carved hall
-  if (!Number.isFinite(P.La)) P.La = Number.isFinite(P.L) ? P.L : 0;
-  P.La += (wantA - P.La) * (1 - Math.exp(-dt * (wantA < P.La ? 3 : 0.9)));
-  P.L = Math.max(0, P.La + (wantZ || 0));
-  const clip = Math.max(0, P.L - Math.max(0.75 * free, 1.2));
-  P.clip = Number.isFinite(P.clip) ? P.clip + (clip - P.clip) * (1 - Math.exp(-dt * 14)) : clip;
-  P.clip = Math.min(P.clip, Math.max(0, P.L - 0.8));
+  const want = Math.max(0, wantA + (wantZ || 0));
+  if (!c.pb) c.pb = { L: 0, La: 0, free: 0, clip: 0 };
+  const P = c.pb, d = [0, 0.3, -1], dir = oN([R.U[0] * d[0] + R.V[0] * d[1] + R.W[0] * d[2], R.U[1] * d[0] + R.V[1] * d[1] + R.W[1] * d[2], R.U[2] * d[0] + R.V[2] * d[1] + R.W[2] * d[2]]);
+  // the open path behind (in local scales), smoothed: it shrinks quickly (a sheet sweeping in behind) and grows slowly
+  const fr = want > 0.02 ? oamProbe(cam.p, dir, k, (want + 2) * cam.sc, 12, 0).f / cam.sc : 0;
+  P.free = Number.isFinite(P.free) ? P.free + (fr - P.free) * (1 - Math.exp(-dt * (fr < P.free ? 9 : 1.2))) : fr;
+  const tgt = Math.min(want, Math.max(0, 0.8 * Math.min(P.free, fr + 0.4) - 0.25));
+  P.La = Number.isFinite(P.La) ? P.La + (tgt - P.La) * (1 - Math.exp(-dt * (tgt < P.La ? 6 : 1.4))) : tgt;
+  P.L = Math.max(0, P.La);
+  // a sheet that sweeps in behind faster than the eye can glide forward is cut away for those few frames only (a thin near clip)
+  P.clip = Math.max(0, P.L - 0.92 * fr);
   cam.pull = P.L;
   return oAdd(cam.p, dir, P.L * cam.sc);
+}
+// v25 "look at it": pick something worth looking at from the camera: a stretch of wall seen nearly face on (its rose windows
+// read whole there) at a comfortable distance, off to one side of the way ahead so the look is a visible turn. Returns the
+// point in the camera's own basis in local scales (that form survives the self-similar rebases unchanged), or null.
+function oamGazePick(cam, k, rnd) {
+  let best = null, bs = -1e9;
+  for (let i = 0; i < 30; i++) {
+    const ang = 0.35 + 0.75 * Math.sqrt(rnd()), a = rnd() * 6.2832, ca = Math.cos(ang), sa = Math.sin(ang);
+    const dir = oN([cam.W[0] * ca + (cam.U[0] * Math.cos(a) + cam.V[0] * Math.sin(a)) * sa, cam.W[1] * ca + (cam.U[1] * Math.cos(a) + cam.V[1] * Math.sin(a)) * sa, cam.W[2] * ca + (cam.U[2] * Math.cos(a) + cam.V[2] * Math.sin(a)) * sa]);
+    const pr = oamProbe(cam.p, dir, k, 16 * cam.sc, 12, 0);
+    if (!pr.hit) continue;
+    const f = pr.f / cam.sc; if (f < 2.4 || f > 12) continue;
+    const X = oAdd(cam.p, dir, pr.f), h = oamDE(X[0], X[1], X[2], k, 12), e = Math.max(h, cam.sc * 0.02);
+    const g = oN([oamDE(X[0] + e, X[1], X[2], k, 12) - oamDE(X[0] - e, X[1], X[2], k, 12), oamDE(X[0], X[1] + e, X[2], k, 12) - oamDE(X[0], X[1] - e, X[2], k, 12), oamDE(X[0], X[1], X[2] + e, k, 12) - oamDE(X[0], X[1], X[2] - e, k, 12)]);
+    const face = Math.abs(oDot(g, dir)), lf = Math.log(f / 5.5);
+    const s = 2.2 * face * face - 0.5 * lf * lf + 0.35 * Math.sin(ang) + 0.15 * rnd();
+    if (s > bs) { bs = s; best = [oDot(dir, cam.U) * f, oDot(dir, cam.V) * f, oDot(dir, cam.W) * f, face]; }
+  }
+  return best && best[3] > 0.45 ? best : null;
+}
+// v25: the zoom's lens, shared with the shader. Zoom 1 and in: a plain (rectilinear) lens, narrowing with the zoom. Below 1 it
+// widens toward a stereographic fisheye (about 210 degrees across at 0.15): the room of bubbles curves round the eye instead
+// of the eye being pushed back through the walls. Screen radius (screen-height units) of a ray at angle th off the view axis.
+function oamLensR(th, foc, zm) {
+  if (zm >= 1) return th < 1.5 ? Math.tan(th) * foc * zm : 1e3;
+  const zo = Math.min(1, (1 - zm) / 0.85), s = Math.pow(zm, -0.45), w0 = Math.min(1, zo * 1.4), w = w0 * w0 * (3 - 2 * w0);
+  const ang = (x) => (1 - w) * Math.atan(x) + w * 2 * Math.atan(0.5 * x);
+  if (th >= ang(60)) return 60 * foc / s;
+  let lo = 0, hi = 60;
+  for (let i = 0; i < 28; i++) { const m = 0.5 * (lo + hi); if (ang(m) < th) lo = m; else hi = m; }
+  return 0.5 * (lo + hi) * foc / s;
 }
 // The director: which way the journey goes (route), how the foam is lit (style), which species, and the rare events.
 // Routes: 0 DIVE (thread ever smaller windows), 1 CRUISE (windows of the same size: a chain of chambers), 2 RISE (head for
@@ -350,4 +375,3 @@ const OAM_ROUTES = [
   { shrink: 2.4, mmax: 6, grow: 0.45, speed: 0.75, roll: -0.04, pull: 7, explore: true },
   { shrink: 0.6, mmax: 1.5, grow: 0.05, speed: 1.0, roll: 0.08, pull: 1, noWin: true },
 ];
-const OAM_ZMAX = 6;

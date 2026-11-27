@@ -58,18 +58,27 @@ with the frames of a run with no input at all. Printed: the share of the picture
 peak. Under 0.5% means the scene does not visibly answer that input: a warning. Higher is not better by
 itself (a scene that redraws everything on every hat is strobing); what you want is each input clearly
 above zero and the inputs different from each other. Use it before and after a change: the numbers must not
-fall. Skipped with `--quick`.
+fall. Skipped with `--quick`. The synthetic inputs reach `F`, `BANDS` and the level, band and hit uniforms
+(`uSub .. uLevel`, `uB1 uB2 uO1 uO2`, `uKick uHit uHat`); they do NOT reach the spectrum texture, so what your
+scene draws from `spec()` alone reads as no response here. Drive at least part of each band from those
+uniforms or from `frame()`.
 
 **5. contact sheet.** `sheet.jpg`: the zoom ladder (0.15, far, home, close, 2.5 at the same moment), home
 in the first fold of your `show` row, then eight frames of the Auto Show tour from step 3 with their time
-and zoom. `thumb.jpg` is the home framing: use it as the scene's thumbnail.
+and zoom. The first tour frame (t 0.0 s) is the moment of arrival and is often black: ignore it (the black-frame
+test starts after two seconds). `thumb.jpg` is the home framing: use it as the scene's thumbnail.
+
+The check builds and runs the base tier only (`HD 0`, Resolution High). To see your `#if HD>=1` code, open
+`check-out/<key>/<key>.html`, press H, and set Resolution to Native (or Quality: Max on a desktop).
 
 ## What the tool cannot tell you
 
 - Whether the scene is good. Open the sheet and look, small and at full size, against `ART-DIRECTION.md`.
 - How it moves. Stills hide sway, jerks and strobing. Open `check-out/<key>/<key>.html`, play music, watch
   several minutes with the Auto Show on.
-- How it behaves with real music. The test track is short and simple. Try three genres of your own.
+- How it behaves with real music. The test track is short and simple. Try three genres of your own: drop
+  the files on the page (no music comes with the visualizer; without any it runs in silent mode on a built-in
+  beat).
 - Compile time on Windows, unless you ran it there with `--gl hardware`.
 - Speed. Watch the frame rate in the real page at 1080p (the menu shows the render size; press H for the
   controls). If the picture goes soft a few seconds into your scene, the engine has lowered the resolution

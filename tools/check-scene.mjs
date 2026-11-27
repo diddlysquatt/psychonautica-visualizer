@@ -194,6 +194,8 @@ try {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(String(e.stack || e.message).split('\n').slice(0, 3).join(' | ')));
+  // the page's web fonts are decoration: answer them here so the check also passes with no network (sandboxes, CI)
+  await page.route(/^https?:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
 
   head('2. load and compile');
   const t0 = Date.now();

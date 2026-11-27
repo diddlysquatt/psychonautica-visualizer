@@ -224,8 +224,6 @@ function flyStep(f, de, dt, speed, probe) {
 
 //@scene helpers spiro
 
-//@scene helpers velvet
-
 //@scene helpers optik
 
 //@scene helpers void9

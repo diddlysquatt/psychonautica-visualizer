@@ -13,8 +13,8 @@ Contents: [1 The three parts of a scene](#1-the-three-parts-of-a-scene) ·
 [4 The scene object](#4-the-scene-object) · [5 A visit: state and per-frame code](#5-a-visit-state-and-per-frame-code) ·
 [6 The music](#6-the-music) · [7 Zoom](#7-zoom) · [8 Kaleidoscope folds](#8-kaleidoscope-folds) ·
 [9 The Auto Show rows](#9-the-auto-show-rows) · [10 Quality tiers](#10-quality-tiers) ·
-[11 Transitions and the life of a visit](#11-transitions-and-the-life-of-a-visit) · [12 Phones](#12-phones) ·
-[13 Hard rules](#13-hard-rules)
+[11 Transitions and the life of a visit](#11-transitions-and-the-life-of-a-visit) ·
+[12 The viewer's settings](#12-the-viewers-settings) · [13 Phones](#13-phones) · [14 Hard rules](#14-hard-rules)
 
 ## 1. The three parts of a scene
 
@@ -25,7 +25,7 @@ A scene is a folder `scenes/<key>/`:
 | `scene.glsl` | JavaScript that declares the fragment shader as a template string: ``const R_<KEY> = `...`;`` |
 | `helpers.js` | Optional top-level JavaScript (functions, tables). Every top-level name starts with the key. |
 | `entry.js` | The scene object `{ key, name, src, fb, syms, init, frame, ... },` (it ends with a comma: it is one element of the engine's scene list). |
-| `scene.json` | `key`, `name`, `description`, `author`, `license`, and the scene's two Auto Show rows `show` and `auto` (section 9), written as JavaScript source text inside a JSON string. |
+| `scene.json` | `key`, `name`, `description`, `author`, `license`, `builtin` (`true` only for scenes that ship with the visualizer; `false` puts a "community" badge on its gallery card), and the scene's two Auto Show rows `show` and `auto` (section 9), written as JavaScript source text inside a JSON string. The build takes the rows from here; `name` and `description` should match `entry.js` (the build warns when the names differ). |
 | `README.md`, `thumb.jpg` | For people and the gallery. The engine never reads them. |
 
 `tools/build.py` (or `tools/build.mjs`) pastes the three code files into the engine between marker comments
@@ -63,7 +63,7 @@ The engine compiles `COMMON + your string + main`. `COMMON` (in `src/js/01-shade
 |---|---|
 | `fragColor.rgb` | Linear HDR colour. About 0.3 to 1.6 reads as a lit surface; above that it glows. |
 | `fragColor.a` | Window mask, 0..1. Write 0 unless you use windows (`fb.win`, section 4). |
-| `fragWin` | Window coordinates. Leave it alone unless you use windows (the engine pre-sets it). |
+| `fragWin` | Window coordinates. Leave it alone unless you use windows (the engine pre-sets it to `(.5,.5,0,0)`). Where `fragColor.a > 0` and `fb.win > 0`, `z` picks what the window shows: `0` = the whole last frame shrunk into it (`xy` = window-local position `* .5 + .5`, inside when within 0..1); `2` and up = full-frame feedback (`xy` = the point of the previous frame to show, in `scr()` units; `z - 2` = a hue turn; `w` = the fade of the copy; `scenes/ech0` is the worked example). `1` (the next scene) is reserved for a few built-in scenes. |
 
 ### Uniforms
 
@@ -164,8 +164,8 @@ Each time a scene comes up the engine makes a **visit** `V`:
 |---|---|
 | `V.c` | Your state: what `init(seed)` returned. Keep ALL mutable state here. |
 | `V.seed` | The four seeds. |
-| `V.trav` | Beats travelled. With a confident tempo it grows by exactly 1 per beat (surging on each beat), half speed in breakdowns, double after a drop; with no tempo it follows loudness. Starts at a random 0..8. Lock choreography to it. |
-| `V.mt` | Motion time (the uniform `uMT`). Starts at a random 0..60. |
+| `V.trav` | Beats travelled (already scaled by the Speed setting). With a confident tempo it grows by exactly 1 per beat (surging on each beat), half speed in breakdowns, double after a drop; with no tempo it follows loudness. Starts at a random 0..8. Lock choreography to it. |
+| `V.mt` | Motion time (the uniform `uMT`, already scaled by Speed). Starts at a random 0..60. |
 | `V.sym` | The fold drawn from `syms` for this visit. |
 | `V.p1 .. V.p5` | Write arrays of four finite numbers every frame. They arrive as `uP1 .. uP5`. |
 | `V.m1`, `V.m2` | Write a `Float32Array(9)` (column-major 3x3), or leave the identity. |
@@ -189,7 +189,8 @@ smoothing with time constant `tau` seconds, safe at `dt = 0`), `v3` (`add sc dot
 `rotMat3(ax, ay, az)` (a `Float32Array(9)`), `makeFlyer / flyStep / march` (an autonomous 3D fly-through over a
 JavaScript distance function), and read-only: `F` (audio), `BANDS` (`BANDS.lv[0..7]` = the eight band levels,
 `BANDS.on[0..7]` = their onset pulses), `S` (the person's settings: `S.dose` Energy 0..2, `S.speed` 0..2.5,
-`S.motionSmooth` 0..1), `PTR` (pointer). Read them; do not write engine state.
+`S.motionSmooth` 0..1; section 12), `specBytes` (the 256-byte log spectrum `spec()` reads, 0..255), `PTR`
+(pointer). Read them; do not write engine state.
 
 ## 6. The music
 
@@ -307,6 +308,11 @@ in a scene pack they are the `show` and `auto` objects.
 | `k.z` | Framing while folded, as a multiple of home (0.9 = 10% wider). |
 | `k.cyc` | `true`: a folded visit may glide on into a second fold. |
 | `k.ok(V, fold)` | Optional function: return false to keep that fold out right now. |
+| `k.a` | `1` marks a **kaleidoscope scene**: it folds soon after its first full look (12 to 18 s), always into `k.s[0]` first, moves to another good fold or back out, and returns; the camera keeps travelling while folded. Leave it out for the usual rare folds. |
+| `k.wide` | For folds 2 to 4 only: extra room at the wide end of the wheel, as a multiple of the framing (0.78 to 0.85 in the built-in scenes). Only for scenes you have looked at that wide. |
+| `k.dwell` | `[minSeconds, maxSeconds]`: on a rare-fold row, a single fold accent that opens back onto the scene on a musical cue after its minimum (or at its maximum in silence). |
+| `k.fw` | The widest effective zoom the scene may be folded at: no fold starts wider, and a folded camera move stops there. |
+| `noFar(V)` | Optional function: return true while the scene wants no far view (no far move starts, one under way turns home). |
 | `no` | Transition styles the Auto Show never uses with this scene, as indices into `portal 0, vortex 1, melt 2, shatter 3, leak 4, kaleido 5, mosh 6, cut 7, dissolve 8`. The dissolve takes their place. |
 | `hold(V)` | Optional function: return true while your scene is in the middle of something (a dive, a set piece) and the director should not start a zoom move or a fold change. `V.c` is your state. |
 
@@ -326,6 +332,7 @@ The standing rule for home: never too close for too long, always show the full s
 | `kal` | Folds, best first (0 = unfolded). Only used when the scene has no `show` row. |
 | `bars` | Scene length in bars when the person chose "bars" as the scene length (8 .. 64, default 32). |
 | `tr` | Transition styles this scene likes to arrive with, by name: `portal vortex melt leak kaleido dissolve`. |
+| `kalCycle`, `kalZoom` | Only for a scene with no `show` row: go through 2 to 4 folds in a visit; framing while folded. |
 | `fx` | Overrides of the shared effect levels while this scene is on: `{ trails, warp, bloom, chroma, flashes, colorSpeed }` (defaults for a flat scene: trails 0.48, warp 0.32, bloom 0.78, chroma 0.32, flashes 0.75, colorSpeed 0.7). Lower `bloom` if your scene washes out. |
 
 ## 10. Quality tiers
@@ -336,7 +343,8 @@ Two separate dials reach your shader.
 
 | Resolution setting | `HD` | resolution scale | `uDetail` at Detail 1x |
 |---|---|---|---|
-| Auto | 0 | adapts to the frame rate | 1 (lowered when the GPU is behind) |
+| Auto (the "Balanced" preset) | 0 | adapts to the frame rate | 1 (lowered when the GPU is behind) |
+| Max, adaptive native (the "Max" preset on a desktop) | 1 | 1, stepping down to 0.7; a scene too slow even then drops to `HD 0` | the Detail setting (1.5 with the preset) |
 | Low / Medium / High | 0 | 0.42 / 0.58 / 0.78 | 1 |
 | Native | 1 | 1 | 2 |
 | Cinema 1.5x | 2 | 1.5 (supersampled) | 3 |
@@ -356,6 +364,10 @@ GPU. So:
 early `break`, as `orn()` in `COMMON` does (`if (float(i) >= 8. + 4.*log2(max(uDetail, 1.))) break;`).
 The Detail slider (0.5x .. 16x) multiplies the table's value (capped at 16); Auto lowers it, but never below
 half, before it lowers the resolution further.
+
+What this means for the Detail slider: it only changes something in scenes that scale loops, layers or
+ornament by `uDetail`. A scene that ignores `uDetail` looks the same at every Detail setting; that is allowed,
+but scaling something visible with it is better.
 
 Budgets (Windows, where Chrome compiles through Direct3D 11, is the slow case; see `PITFALLS.md`): the first
 draw of the `HD 0` shader should take under about 8 s, `HD 1` under 20 s, `HD 5` under 45 s. Frame time at
@@ -382,7 +394,28 @@ draw of the `HD 0` shader should take under about 8 s, `HD 1` under 20 s, `HD 5`
 With a scene list and playlists (`PLAYLISTS.md`) a person decides which scenes play, in what order and for
 how long; the life of a single visit is the same.
 
-## 12. Phones
+## 12. The viewer's settings
+
+A person can change these (press H for the controls). What a scene must do so each one works:
+
+| Setting | Reaches the scene as | What the scene does |
+|---|---|---|
+| Energy | `S.dose` (0..2), `uDose`; already inside `uKick uHit uHat uNote` | Nothing more needed. Scale your own light pulses by `uDose` if they do not use those uniforms. |
+| Sensitivity | applied by the engine to all audio a scene hears (`F`, `BANDS`, `specBytes`, the audio uniforms) | Nothing. Do not rebuild onset detectors from the spectrum. |
+| Speed | `uTime`, `uMT`, `V.trav`, `V.mt` already run at it | Any clock you advance yourself with `dt` is multiplied by `S.speed` (0 freezes the picture). |
+| Smoothness | `F.smooth`, `uSmooth`, the `...S` twins (`F.bassS` ...) | Move things with the `...S` twins and ease by `F.smooth`; light may use the raw values. |
+| Flashes | already inside `uKick uHit uHat uNote` (not inside `F.kick`) | Drive flashes and whole-picture light from those uniforms, so turning Flashes down calms them. |
+| Palette, Color flow | `pal()` | Colour through `pal()` (or add `uHue` to your own palettes) so palette choice and colour drift apply. |
+| Saturation, Glow, Trails, Warp, Prism | the shared passes after your shader | Nothing; set your scene's share with `fb` and the `auto` row's `fx`. |
+| Kaleidoscope, zoom (wheel / pinch) | the compose pass; `uZoom` | Stay full and lit at every zoom (section 7) and list only folds that look good (section 9). |
+| Resolution, Detail | `HD`, `uDetail`, `uRes` | Section 10. |
+
+While the Auto Show is on it chooses Transition, Blend time, Trails, Warp, Glow, Prism, Flashes, Color flow,
+Palette, Kaleidoscope, Resolution and Detail for the scene on screen (from its `auto` row, section 9); a setting
+the person changes by hand is theirs until they give it back. Energy, Sensitivity, Speed, Smoothness and
+Saturation always stay the person's.
+
+## 13. Phones
 
 - Always `HD 0`, a capped pixel ratio (1.5) and a lower starting resolution: keep the base tier light.
 - Shaders compile slowly on phones, often on the page's own thread. Compile time is part of the cost.
@@ -392,7 +425,7 @@ how long; the life of a single visit is the same.
 - `highp` everywhere is assumed (the engine sets it). Avoid precision cliffs: keep coordinates small (wrap
   travel with a modulo in `frame()`, as the template does) so hours of running do not degrade the picture.
 
-## 13. Hard rules
+## 14. Hard rules
 
 1. The shader string contains no backtick and no `${` (not even in a comment): it lives inside a JavaScript
    template string.

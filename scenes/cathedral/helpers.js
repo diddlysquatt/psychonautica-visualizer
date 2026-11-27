@@ -222,12 +222,12 @@ function elfFinish2(c,what){
   if(what==='spiral'){
     const span=2+Math.floor(elfTourRand(c)*(colL>0?3:4)),up=c.node[1]+span<=ELF_BY[1]&&(c.node[1]-span<ELF_BY[0]||elfTourRand(c)<.55);
     const R=colL>0?.15*S:1.0;r=elfHelixSegs(c,up?span:-span,0,horiz(),R,S,[0,up?.55:-.55,0]);
-    if(r&&elfSegsClear(r.segs.concat([elfLead(r.node,r.din,r.tailEnd)]),.6)){for(const s of r.segs)s.kind='spiral';elfCommit(c,r.segs,r.node,r.din,r.tailEnd);c.legInfo='spiral '+S;return true;}
+    if(r&&elfSegsClear(r.segs.concat([elfLead(r.node,r.din,r.tailEnd)]),.6)){const C=elfTourNode(c.node);for(const s of r.segs){s.kind='spiral';s.axis=[C[0],C[2]];s.ay=(up?.45:-.45)*S;s.atW=S>=27?.4:0;}elfCommit(c,r.segs,r.node,r.din,r.tailEnd);c.legInfo='spiral '+S;return true;}
     return false;
   }
   if(what==='hall'&&crossL>=1){
     const R=.19*S;r=elfHelixSegs(c,0,.6+elfTourRand(c)*.8,horiz(),R,S,[0,.3,0]);
-    if(r&&elfSegsClear(r.segs.concat([elfLead(r.node,r.din,r.tailEnd)]),.8)){for(const s of r.segs)s.kind='hall';elfCommit(c,r.segs,r.node,r.din,r.tailEnd);c.legInfo='hall '+S;return true;}
+    if(r&&elfSegsClear(r.segs.concat([elfLead(r.node,r.din,r.tailEnd)]),.8)){const C=elfTourNode(c.node);for(const s of r.segs){s.kind='hall';s.at=[C[0],C[1]+.22*S,C[2]];s.atW=.55;}elfCommit(c,r.segs,r.node,r.din,r.tailEnd);c.legInfo='hall '+S;return true;}
     return false;
   }
   if(what==='bridge'&&crossL>=1){
@@ -235,7 +235,7 @@ function elfFinish2(c,what){
     const C=elfTourNode(c.node),d=c.din,yc=S*(2*Math.round((C[1]/S-1)/2)+1),deck=yc-.333*S+Math.max(2.2,.06*S);
     const back=Math.min(S*.45,Math.hypot(...elfTourAdd(C,c.tailEnd,-1))-.5),fwd=Math.max(ELF_R,S*.45);
     const a=elfTourAdd(C,d,-back),b=elfTourAdd(C,d,fwd),lo=k=>{const p=elfTourAdd(C,d,k);p[1]=deck;return p;};
-    const segs=[elfSegLine(c.tailEnd,a),elfSegBez([a,elfTourAdd(a,d,back*.35),lo(-back*.3),lo(0),lo(fwd*.3),elfTourAdd(b,d,-fwd*.35),b],{look:[0,-.35,0],kind:'bridge'})];
+    const segs=[elfSegLine(c.tailEnd,a),elfSegBez([a,elfTourAdd(a,d,back*.35),lo(-back*.3),lo(0),lo(fwd*.3),elfTourAdd(b,d,-fwd*.35),b],{look:[0,-.35,0],kind:'bridge',at:[C[0],deck-.04*S,C[2]],atW:.45})];
     const steps=Math.ceil((fwd+ELF_R+.3)/18),nb=elfTourAdd(c.node,d,steps);
     if(S<=81&&elfInB(nb)&&elfSegsClear(segs.concat([elfLead(nb,d,b)]),.7)){elfCommit(c,segs,nb,d,b);c.legInfo='bridge '+S;return true;}
     return false;
@@ -312,7 +312,7 @@ function elfTourAt(c,d){
 function elfTourLook(c){const s=c.segs[0];return s&&s.look?s.look:null;}
 function elfTourSig(c){const s=c.segs[0];if(!s||s.sig0===s.sig1)return s?s.sig0:9;return s.sig0*Math.pow(s.sig1/s.sig0,Math.max(0,Math.min(1,c.along/s.len)));}
 function elfTourInit(seed){
-  const pal0=Math.floor(seed[3]*6)%6;
+  const pal0=Math.floor(seed[3]*8)%8;
   const c={rng:((seed[0]*4294967295)^(seed[1]*2147483647)^0x6a09e667)>>>0,hue:seed[2],age:0,beam:.5,velocity:0,along:0,
     palA:pal0,palB:pal0,palM:0,palRate:1,palBeats:0,palN:Math.floor(seed[1]*7),boost:0,boostT:0,fl:.94,lt:null,lastDrop:0,look:0,lookWant:0,lookDir:null,bank:0,
     segs:[],visits:new Map(),generated:0,queue:null,lastLeg:'',legInfo:'',dives:0,bigPref:0,sig:9,pullL:0,vast:0,vastS:0,
@@ -360,6 +360,14 @@ function elfTourStep(c,dt,advance,turn){
   const lw=1-Math.exp(-dt*1.2);c.lookBias=c.lookBias.map((x,i)=>x+((lb?lb[i]:0)-x)*lw);
   target=elfTourNorm(elfTourAdd(target,c.lookBias));
   target=elfTourNorm(elfTourAdd(target,[0,-.06,0])); // v11: a touch downward, toward the floor and the residents
+  // (pass 25 Nov) held views: orbiting a dome, climbing a shaft or crossing a bridge, the camera keeps its eyes on the
+  // architecture it is circling (the crossing, the shaft's axis) instead of only the road ahead; eased in and out
+  {const s0=c.segs[0];let w=0;
+   if(s0&&(s0.at||s0.axis)){const P=s0.at?s0.at:[s0.axis[0],p[1]+s0.ay,s0.axis[1]],d=elfTourAdd(P,p,-1),l=Math.hypot(...d);
+     if(l>sig*.35){const dir=d.map(x=>x/l);c.atDir=c.atDir?elfTourNorm(c.atDir.map((x,i)=>x+(dir[i]-x)*(1-Math.exp(-dt*2.2)))):dir;
+       w=(s0.atW||.5)*Math.max(0,Math.min(1,(elfTourDot(dir,target)+.35)/.7));}}
+   c.atW=(c.atW||0)+(w-(c.atW||0))*(1-Math.exp(-dt*1.1));
+   if(c.atW>1e-3&&c.atDir)target=elfTourNorm(target.map((x,i)=>x*(1-c.atW)+c.atDir[i]*c.atW));}
   // gaze phrases: for part of each phrase the camera turns its head toward the nearest resident ahead
   const look=elfTourElfLook(c,p,target,dt);
   if(look>1e-3)target=elfTourNorm(target.map((x,i)=>x*(1-look)+c.lookDir[i]*look));
@@ -399,11 +407,16 @@ function elfTourPull(c,fr,zm,dt){
   if(want>.01){
     const clr=.9*sig/9;
     lam=elfClearFrac(fr.p,o,clr);
-    for(const k of [.7,1.5]){const pa=elfTourAt(c,k*sig);lam=Math.min(lam,elfClearFrac(pa,o,clr)+.15);}
+    // the route ahead is checked with the camera frame it will have there (the pull swings round with every turn)
+    for(const k of [.7,1.5,2.6,3.8]){const pa=elfTourAt(c,k*sig),fa=elfTourNorm(elfTourAdd(elfTourAt(c,(k+.5)*sig),pa,-1));
+      let ua=elfTourAdd([0,1,0],fa,-fa[1]);ua=Math.hypot(...ua)<.2?fr.u:elfTourNorm(ua);const ra=elfTourCross(fa,ua);
+      const oa=elfTourAdd(elfTourAdd(fa.map(x=>-x*pd[0]*want*sig),ua,pd[1]*want*sig),ra,pd[2]*want*sig);
+      lam=Math.min(lam,elfClearFrac(pa,oa,clr)+.06+.03*k,elfClearFrac(pa,o,clr)+.1+.04*k);}
   }
   const now=want>.01?elfClearFrac(fr.p,o,.75*sig/9):1;
   c.pullL+=(lam-c.pullL)*(1-Math.exp(-dt*1.6));
-  if(now<c.pullL)c.pullL=now<c.pullL-.35?now:c.pullL+(now-c.pullL)*(1-Math.exp(-dt*9)); // v11: ease to the stone, snap only on a real collision
+  if(now<c.pullL)c.pullL+=(now-c.pullL)*(1-Math.exp(-dt*(now<c.pullL-.35?16:9))); // ease to the stone, fast (never a snap) on a real collision
+  c.pullMiss=want*(1-(want>.01?c.pullL:1)); // how much of the zoom-out the stone refused (the lens makes up for it)
   return elfTourAdd(fr.p,o,want>.01?c.pullL:0);
 }
 function elfTourElfLook(c,p,path,dt){
@@ -623,4 +636,39 @@ function elfTourResidentPosition(c,e,kick){
   if(e.ev&&e.ev.orbit){const o=e.ev.orbit,an=o.a0+o.w*(c.age-o.t0);A=[o.C[0]+o.r*Math.cos(an),o.C[1],o.C[2]+o.r*Math.sin(an)];}
   else if(e.ev&&e.ev.walk)A=elfTourAdd(A,e.ev.walk,e.ws);
   return elfTourAdd(A,offset,ELF_TOUR_SCALE);
+}
+
+// The shader clips every billboard to sqrt(3) radii, including the limbs, halo and tumble.
+// Its largest radius is .07 * 9 * 1.04 * 1.18 * 1.14, including the close-pass enlargement.
+// The near rays start within .005 * 9 of the eye. 1.80 leaves more than .22 units.
+function cathedralYieldResident(c,e,cam,fr){
+  const home=elfTourResidentPosition(c,e,0);
+  const fromEye=elfTourAdd(home,cam,-1),distance=Math.hypot(...fromEye);
+  const clear=1.80,approach=4.0,feather=.24;
+  if(distance>=approach){
+    e.yieldDirection=null;
+    return home;
+  }
+  if(!e.yieldDirection){
+    // Choose a free side once, so the same side is used on the way in and on the way out.
+    let best=-Infinity;
+    for(const axis of [fr.r,fr.u]){
+      for(const side of [1,-1]){
+        const direction=axis.map(x=>x*side);
+        const reach=elfClearFrac(home,direction.map(x=>x*clear),.55);
+        const score=reach+.18*elfTourDot(fromEye,direction)/Math.max(distance,1e-6);
+        if(score>best){best=score;e.yieldDirection=direction;}
+      }
+    }
+  }
+  const t=Math.max(0,(distance-clear)/(approach-clear));
+  const drift=clear*(1-t*t*(3-2*t));
+  const candidate=elfTourAdd(fromEye,e.yieldDirection,drift);
+  const gap=Math.hypot(...candidate);
+  // Ease into the clearance sphere. The projection also covers a sudden zoom or a dive hop.
+  if(gap>=clear+feather)return elfTourAdd(cam,candidate);
+  const x=Math.max(0,(gap-clear+feather)/(2*feather));
+  const radius=clear+feather*x*x;
+  const direction=gap>1e-6?candidate.map(v=>v/gap):e.yieldDirection;
+  return elfTourAdd(cam,direction,radius);
 }

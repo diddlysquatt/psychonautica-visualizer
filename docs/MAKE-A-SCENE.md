@@ -11,10 +11,14 @@ repository root.
 ```
 python tools/new-scene.py aurora "AURORA" --author "your name" --description "curtains of light"
 node tools/build.mjs . dist/aurora.html --scenes aurora      # or: python tools/build.py . dist/aurora.html --scenes aurora
-# open dist/aurora.html in a browser (double click), press play, and look
+# open dist/aurora.html in a browser (double click), drop a music file on it, and look
 node tools/check-scene.mjs aurora                             # checks + check-out/aurora/sheet.jpg
 python tools/pack.py aurora                                   # dist/scenes/aurora.scene.js, the file you share
 ```
+
+No Python? `AGENTS.md` ("Commands") says how to copy the template by hand; everything else here runs
+with Node. A build with only your scene opens straight on it; with no music it runs in silent mode on a
+built-in beat.
 
 `new-scene.py` copies `scenes/_template/`: a small, complete, commented scene (an endless flower whose rings
 each listen to one frequency band). Build it and run the check once BEFORE changing anything, so you know
@@ -90,7 +94,9 @@ Work in small steps: change, rebuild the small file, look.
 - **State and motion** (`helpers.js`, called from `entry.js`): `init(seed)` returns the visit's state;
   `frame(V, F, dt)` advances it and writes `V.p1 .. V.p5`. Motion from the smoothed features (`F.bassS`,
   `F.midS` ...) through `ease()`; events (`F.onKick`, `F.onSection`, `F.onImpact`) start things. `V.trav`
-  counts beats travelled: lock steps and travel to it and they stay on the beat.
+  counts beats travelled: lock steps and travel to it and they stay on the beat. `V.trav`, `uTime` and `uMT`
+  already follow the Speed setting; a clock you advance yourself with `dt` must be multiplied by `S.speed`
+  (`SCENE-CONTRACT.md` section 12 lists what each setting asks of a scene).
 - **Rows** (`scene.json`): `show` and `auto`, see `SCENE-CONTRACT.md` section 9. Start with the template's
   rows and tune home / far / close by looking at the contact sheet.
 - **Higher tiers**: when the base scene is good, add finer ornament under `#if HD>=1`.
@@ -138,5 +144,6 @@ on and watch several minutes. Try `?cues=1` to see the music cues the engine fin
 - [ ] Base tier is light (first draw on Windows under about 8 s; runs on a phone with `?mobile=1`).
 - [ ] No backtick or `${` in the shader, no `Math.random()`, all state in `V.c`, every top-level name
       starts with the key.
+- [ ] Speed 0 freezes it, Flashes 0 calms it, Detail does something visible (or the scene simply ignores it).
 - [ ] `scene.json` has name, description, author, license; `README.md` says what it is, how it moves with
       the music, its framings and its known weak points, honestly.

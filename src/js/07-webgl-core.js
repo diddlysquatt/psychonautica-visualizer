@@ -12,6 +12,8 @@ function getExtensions() {
   HALF = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
   gl.getExtension('OES_texture_float_linear');
   PAR = gl.getExtension('KHR_parallel_shader_compile');
+  // ENGINE v26: the GPU time of a frame, for the desktop Max controller only (a phone never asks for it)
+  GT.ext = MOBILE ? null : gl.getExtension('EXT_disjoint_timer_query_webgl2'); GT.live = []; GT.free = []; GT.ms = [];
   MAXTEX = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096, 16384);
   vao = gl.createVertexArray();
   // MOBILE: some mobile drivers expose a colour-buffer extension yet refuse an RGBA16F framebuffer; probe one and fall
@@ -131,37 +133,37 @@ const COMMON_FLOAT = COMMON.replace('layout(location=1) out vec4 fragWin;', 'vec
 // v19 detail range. HD is a compile-time tier for the realm shaders: 0 for Auto, Low, Medium, High and every phone, 1 Native,
 // 2 Cinema, 3 Insane, 4 Extreme, 5 Offline. Code a realm gates with #if HD>=n costs lower tiers nothing, in compile time or GPU.
 // Runtime detail (uDetail) also rises with the resolution tier, so Native and above draw more, not just the same at more pixels.
-const HD_BY_QUALITY = { ultra: 1, cinema: 2, insane: 3, extreme: 4, offline: 5 };
+// ENGINE v26 (sharp): 'max' is the desktop Max preset: HD 1 detail at an adaptive render scale (see MAX_SCALES). A phone never
+// gets it (the Max preset there stays 'high', exactly as before; wantedHD() is 0 on a phone whatever the setting).
+const HD_BY_QUALITY = { max: 1, ultra: 1, cinema: 2, insane: 3, extreme: 4, offline: 5 };
 const DETAIL_BY_QUALITY = { ultra: 2, cinema: 3, insane: 4.5, extreme: 6.5, offline: 10 };
 function wantedHD() { return MOBILE ? 0 : (HD_BY_QUALITY[E.quality] || 0); }
 let HD_NOW = 0;
-const withHD = (src) => HD_NOW ? src.replace('\n', '\n#define HD ' + HD_NOW + '\n') : src;
-const realmSource = (R) => withHD(PACKED ? COMMON_PACKED + R.src + REALM_MAIN_PACKED : COMMON_FLOAT + R.src + REALM_MAIN);
-const HDS = { want: 0, t: 0, P: null, ri: -1, hd: 0 };
-function releaseRealmProgram(R) {
-  const k = programs.indexOf(R.P);
-  gl.deleteProgram(R.P.p); gl.deleteShader(R.P.fs); if (k >= 0) programs.splice(k, 1);
-  R.P = null; R.ready = false; R.failed = false;
+const realmSourceAt = (R, hd) => { const s = PACKED ? COMMON_PACKED + R.src + REALM_MAIN_PACKED : COMMON_FLOAT + R.src + REALM_MAIN; return hd ? s.replace('\n', '\n#define HD ' + hd + '\n') : s; };
+const realmSource = (R) => realmSourceAt(R, HD_NOW);
+const HDS = { want: 0, t: 0 };
+/* ENGINE v26 (sharp): a change of tier never takes a scene away. Until now every realm off screen was deleted on a tier change
+   and the autopilot could only wait on the scene on screen while the 29 others recompiled one by one (minutes at HD 1 on
+   D3D11). Now each ready realm keeps showing its current program while its program at the new tier links in the background
+   (one at a time, through the same link / settle / warm-draw pipeline as the first preparation, the scene on screen and the
+   next one first), and swaps in only once it has drawn once behind a fence: no frozen or black frame while HD 1 compiles.
+   realmTier(R): the tier this realm should have (HD_NOW, or lower when the Max controller gave up on HD 1 for it: R.hdCap).
+   A tier that fails to link for a realm is remembered (R.hdFail) and not retried; the realm keeps the tier it has. */
+function realmTier(R) { return R.hdCap == null || E.quality !== 'max' ? HD_NOW : Math.min(HD_NOW, R.hdCap); } // a Max cap never limits Native and above
+function needsRetier(R) { if (!R || !R.ready || !R.P || R.failed || R.gone || R.Pnext) return false; const t = realmTier(R); return (R.hd || 0) !== t && R.hdFail !== t; }
+function nextRetier(firstOnly) {
+  for (const V of [D.cur, D.upcoming, D.nxt, D.peek]) if (V && needsRetier(REALMS[V.ri])) return V.ri;
+  if (firstOnly) return -1;
+  for (let i = D.bag.length - 1; i >= 0; i--) if (needsRetier(REALMS[D.bag[i]])) return D.bag[i];
+  for (let i = 0; i < REALMS.length; i++) if (needsRetier(REALMS[i])) return i;
+  return -1;
 }
-// A change of tier recompiles: realms off screen go back through the normal background queue; the realm on screen keeps its
-// old program until the new one has linked, then swaps in place, so the picture never stops.
+function retierPending() { return REALMS.some(needsRetier); }
 function hdUpdate() {
   if (OFF.on || MOBILE) return;
   const want = wantedHD(), now = performance.now();
   if (want !== HDS.want) { HDS.want = want; HDS.t = now; }
-  if (want !== HD_NOW && now - HDS.t > 600) HD_NOW = want; // stepping through the menu does not start a compile per item
-  if (HDS.P) {
-    if (!programDone(HDS.P)) return;
-    const R = REALMS[HDS.ri], P = HDS.P, k = programs.indexOf(P); HDS.P = null;
-    if (finalizeProgram(P) && R.P && R.ready) { const old = R.P, i = programs.indexOf(old); gl.deleteProgram(old.p); gl.deleteShader(old.fs); if (i >= 0) programs.splice(i, 1); R.P = P; R.hd = HDS.hd; }
-    else { gl.deleteProgram(P.p); gl.deleteShader(P.fs); if (k >= 0) programs.splice(k, 1); R.hd = HDS.hd; } // keep the old picture; do not retry this tier
-    return;
-  }
-  const inUse = new Set([D.cur, D.nxt, D.upcoming, D.peek].filter(Boolean).map((V) => V.ri));
-  let changed = false;
-  REALMS.forEach((R, i) => { if (R.P && (R.ready || R.failed) && (R.hd || 0) !== HD_NOW && !inUse.has(i)) { releaseRealmProgram(R); changed = true; } });
-  if (changed) markRealmStates();
-  for (const i of inUse) { const R = REALMS[i]; if (R.P && R.ready && (R.hd || 0) !== HD_NOW) { HDS.P = makeProgram(R.key, realmSource(R)); HDS.ri = i; HDS.hd = HD_NOW; break; } }
+  if (want !== HD_NOW && now - HDS.t > 600) { HD_NOW = want; if (HD_NOW && E.quality === 'max') maxMemApply(); } // stepping through the menu does not start a compile per item
 }
 const FS_FEEDBACK_FLOAT = FS_FEEDBACK.replace('uniform highp usampler2D uA,uB,uN;', 'uniform highp sampler2D uA,uB,uN;')
   .split('highp usampler2D t').join('highp sampler2D t')
@@ -180,25 +182,30 @@ const PREPARE = { requested: false, error: '', mode: 'fast', queue: [], compileI
 //     one draw into a 2x2 packed target behind a fence.
 // A realm is selectable (R.ready) only after both. RP.want is a realm the person asked for: it jumps the queue and
 // opens once ready.
-const RP = { link: -1, settle: [], cur: -1, fence: null, target: null, want: null, first: 0 };
+const RP = { link: -1, linkUp: false, settle: [], cur: -1, curUp: false, fence: null, target: null, want: null, first: 0 };
+function dropProgram(P) { const k = programs.indexOf(P); gl.deleteProgram(P.p); gl.deleteShader(P.fs); if (k >= 0) programs.splice(k, 1); }
 function realmReady(ri) { const R = REALMS[ri]; return !!(R && R.ready); }
-function realmsSettled() { return REALMS.every((R) => R.ready || R.failed); }
+function preparationScenes() { return PREPARE.only ? PREPARE.only.map(i => REALMS[i]) : REALMS; }
+function realmsSettled() { return preparationScenes().every((R) => R.ready || R.failed); }
 function realmPrepBusy() { return RP.link >= 0 || RP.settle.length > 0 || RP.cur >= 0; }
 function buildPrograms() {
   programs.length = 0;
   Object.assign(PREPARE,{queue:[],compileIndex:0,finalized:false,displayDone:false,started:performance.now(),timings:[],displayStarted:0,displayFence:null,displayMs:0,displayIndex:0,displayTargets:null,displayStepStarted:0,displayTimings:[],firstMs:0});
   if (RP.fence) gl.deleteSync(RP.fence);
-  Object.assign(RP, { link: -1, settle: [], cur: -1, fence: null, target: null, want: null });
+  Object.assign(RP, { link: -1, linkUp: false, settle: [], cur: -1, curUp: false, fence: null, target: null, want: null });
   vsObj = compileShader(gl.VERTEX_SHADER, VS);
-  HDS.P = null; HD_NOW = wantedHD(); HDS.want = HD_NOW;
-  REALMS.forEach(R => { R.P = null; R.hd = 0; R.ready = false; R.failed = false; });
+  HD_NOW = wantedHD(); HDS.want = HD_NOW;
+  REALMS.forEach(R => { R.P = null; R.Pnext = null; R.P0 = null; R.hd = 0; R.hdFail = undefined; R.ready = false; R.failed = false; });
+  if (HD_NOW && E.quality === 'max') maxMemApply(); // ENGINE v26
   PG = {};
   for (const [key,name,src] of [['fb','feedback',PACKED?FS_FEEDBACK:FS_FEEDBACK_FLOAT],['down','bloomDown',FS_DOWN],['up','bloomUp',FS_UP],['easu','upscale',FS_EASU],['comp','composite',FS_COMPOSITE],['shadowComp','shadowComposite',FS_SHADOW_COMPOSITE],['expo','exposure',FS_EXPO]]) {
     PREPARE.queue.push({ name, src, assign:P=>{ PG[key]=P; } });
   }
 }
 function nextRealmToPrepare() {
+  const selected = PREPARE.only;
   const open = (i) => i >= 0 && i < REALMS.length && !REALMS[i].ready && !REALMS[i].failed && !REALMS[i].P;
+  if (selected) return selected.find(open) ?? -1;
   if (RP.want && open(RP.want.ri)) return RP.want.ri;
   if (open(RP.first)) return RP.first;
   for (const vi of SCN.verify) if (open(vi)) return vi; // ENGINE v24: a scene pack waiting for its compile check
@@ -254,9 +261,17 @@ function stepRealmPrepInner() {
     const ri = RP.cur, R = REALMS[ri], status = gl.clientWaitSync(RP.fence, 0, 0);
     if (status !== gl.TIMEOUT_EXPIRED) {
       gl.deleteSync(RP.fence); RP.fence = null; RP.cur = -1; progressed = true;
-      if (status === gl.WAIT_FAILED) R.failed = true; else R.ready = true;
-      PREPARE.timings.push({ key: R.key, ms: Math.round(performance.now() - R.prepT0), linkMs: Math.round(R.linkMs), at: Math.round(performance.now()) });
-      realmStateChanged(ri);
+      if (RP.curUp) { // ENGINE v26: a new tier for a ready realm: swap it in now that it has drawn once (or drop it and keep the old one)
+        RP.curUp = false; const Pn = R.Pnext; R.Pnext = null;
+        if (Pn && status !== gl.WAIT_FAILED && R.P) { if ((R.hd || 0) === 0 && !R.P0) R.P0 = R.P; else dropProgram(R.P); R.P = Pn; R.hd = R.nextHd; } // the warmed HD 0 program is kept: a way back that costs nothing
+        else if (Pn) { dropProgram(Pn); R.hdFail = R.nextHd; }
+        PREPARE.timings.push({ key: R.key, ms: Math.round(performance.now() - R.upT0), linkMs: Math.round(R.upLinkMs), at: Math.round(performance.now()), hd: R.hd || 0, retier: true });
+        markRealmStates();
+      } else {
+        if (status === gl.WAIT_FAILED) R.failed = true; else R.ready = true;
+        PREPARE.timings.push({ key: R.key, ms: Math.round(performance.now() - R.prepT0), linkMs: Math.round(R.linkMs), at: Math.round(performance.now()), hd: R.hd || 0 });
+        realmStateChanged(ri);
+      }
     }
   }
   // stage 2a: the next settled realm draws once (the person's choice first)
@@ -268,31 +283,65 @@ function stepRealmPrepInner() {
       // Exercise the actual packed scene pipeline once, without changing visits or seeded output. The shader sees a
       // 1280x720 frame (the draw covers its corner), so it runs its usual per-pixel work.
       if (!RP.target) RP.target = makeTarget(2, 2, gl.MIRRORED_REPEAT, true);
-      const savedRand = rand;
+      const savedRand = rand, old = R.P;
+      // ENGINE v26: a new tier draws with the realm's own live visit when it is on screen (its frame() is not run twice)
+      const live = item.up ? [D.cur, D.nxt, D.upcoming, D.peek].find((V) => V && V.R === R) : null;
       try {
+        if (item.up) { if (!R.Pnext) throw new Error('tier program missing'); R.P = R.Pnext; }
         rand = mulberry(0x51f15e7d + ri);
-        const V = makeVisit(ri), quiet = Object.assign({}, F, { onKick: false, onHit: false, onDrop: false, onBar: false });
-        V.R.frame(V, quiet, 0); gl.bindVertexArray(vao); renderRealm(V, RP.target, [1280, 720]);
-        RP.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); RP.cur = ri;
+        if (live) { gl.bindVertexArray(vao); renderRealm(live, RP.target, [1280, 720]); }
+        else {
+          const V = makeVisit(ri), quiet = Object.assign({}, F, { onKick: false, onHit: false, onDrop: false, onBar: false });
+          V.R.frame(V, quiet, 0); gl.bindVertexArray(vao); renderRealm(V, RP.target, [1280, 720]);
+        }
+        RP.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); RP.cur = ri; RP.curUp = !!item.up;
       } catch (error) {
-        console.error('[HyperVisualizer] realm "' + R.key + '" failed to start:', error);
-        R.startError = String(error && error.message || error); R.failed = true; realmStateChanged(ri); // ENGINE v24: startError
-      } finally { rand = savedRand; gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+        if (item.up) { console.warn('[HyperVisualizer] realm "' + R.key + '" HD ' + R.nextHd + ' warm-up failed; it keeps HD ' + (R.hd || 0) + ':', error); if (R.Pnext) dropProgram(R.Pnext); R.Pnext = null; R.hdFail = R.nextHd; }
+        else { console.error('[HyperVisualizer] realm "' + R.key + '" failed to start:', error);
+          R.startError = String(error && error.message || error); R.failed = true; realmStateChanged(ri); } // ENGINE v24: startError
+      } finally { rand = savedRand; if (item.up) R.P = old; gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     }
   }
   // stage 1: link
   if (RP.link >= 0) {
     const ri = RP.link, R = REALMS[ri];
-    if (programDone(R.P)) {
+    if (RP.linkUp) { // ENGINE v26: a ready realm's program at its new tier
+      if (!R.Pnext) { RP.link = -1; RP.linkUp = false; progressed = true; }
+      else if (programDone(R.Pnext)) {
+        RP.link = -1; RP.linkUp = false; progressed = true; R.upLinkMs = performance.now() - R.upT0;
+        if (!finalizeProgram(R.Pnext)) { dropProgram(R.Pnext); R.Pnext = null; R.hdFail = R.nextHd; }
+        else RP.settle.push({ ri, up: true, at: performance.now() + Math.min(3000, 300 + 0.25 * R.upLinkMs) });
+      }
+    } else if (programDone(R.P)) {
       RP.link = -1; progressed = true; R.linkMs = performance.now() - R.prepT0;
-      if (!finalizeProgram(R.P)) { R.failed = true; realmStateChanged(ri); }
+      if (!finalizeProgram(R.P)) {
+        // ENGINE v26: a realm that fails at HD 1 or above is tried once more at HD 0 before it is given up
+        if ((R.hd || 0) > 0) { dropProgram(R.P); R.P = null; R.hdFail = R.hd; R.hdCap = 0; R.hd = 0; }
+        else { R.failed = true; realmStateChanged(ri); }
+      }
       // the settle pause scales with the link time; before the app opens nothing is waiting on frames, so none
       else RP.settle.push({ ri, at: performance.now() + (glReady ? Math.min(3000, 300 + 0.25 * R.linkMs) : 0) });
     }
   }
+  // ENGINE v26: a realm whose tier is HD 0 again (the Max controller capped it, or the person left Max) and that kept its warmed
+  // HD 0 program swaps back at once, no compile
+  for (const R of REALMS) if (R.P0 && R.ready && !R.Pnext && (R.hd || 0) > 0 && realmTier(R) === 0) { dropProgram(R.P); R.P = R.P0; R.P0 = null; R.hd = 0; progressed = true; }
   if (RP.link < 0) {
-    const ri = nextRealmToPrepare();
-    if (ri >= 0) { mobileEvictRealm(); const R = REALMS[ri]; R.prepT0 = performance.now(); R.P = makeProgram(R.key, realmSource(R)); R.hd = HD_NOW; RP.link = ri; progressed = true; }
+    // ENGINE v26: the scene on screen (and the next one) at the wrong tier come first, then realms not prepared yet, then
+    // every other ready realm at the wrong tier
+    let up = nextRetier(true), ri = -1;
+    if (up < 0) { ri = nextRealmToPrepare(); if (ri < 0) up = nextRetier(false); }
+    if (ri >= 0) {
+      mobileEvictRealm(); const R = REALMS[ri];
+      // ENGINE v26: every realm is prepared at HD 0 first when the tier is higher (except for tools: mode 'full'), so the whole
+      // playlist is there within the usual time and a scene picked by hand shows within seconds; its HD 1 program follows in the
+      // background, and the HD 0 one is kept as the instant way back (R.P0)
+      const want = realmTier(R), tier = want > 0 && (PREPARE.mode !== 'full' || R.hdFail === want) ? 0 : want;
+      R.prepT0 = performance.now(); R.P = makeProgram(R.key, realmSourceAt(R, tier)); R.hd = tier; RP.link = ri; progressed = true;
+    } else if (up >= 0) {
+      const R = REALMS[up]; R.upT0 = performance.now(); R.nextHd = realmTier(R);
+      R.Pnext = makeProgram(R.key, realmSourceAt(R, R.nextHd)); RP.link = up; RP.linkUp = true; progressed = true;
+    }
   }
   if (!realmPrepBusy() && RP.target) { freeTarget(RP.target); RP.target = null; }
   return progressed;

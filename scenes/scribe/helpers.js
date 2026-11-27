@@ -16,7 +16,7 @@ const SCRIBE_LAY = [
 // palette (10); border 0 cable in pigment, 1 cable in gold, 2 vine
 function scribeForm(r, prev, what) {
   const f = prev ? Object.assign({}, prev) : { fam: Math.floor(r() * 5), lay: [0, 0, 1, 2, 3][Math.floor(r() * 5)], pal: Math.floor(r() * 10), bor: Math.floor(r() * 3), mode: Math.floor(r() * 3), deal: Math.floor(r() * 512), al: 1 + Math.floor(r() * 16777000) };
-  if (!prev) return f;
+  if (!prev) { f.plate=f.lay; return f; }
   const w = what || { fam: 1, lay: 0.5, pal: 0.6, bor: 0.4 };
   if (r() < w.fam) { f.fam = (f.fam + 1 + Math.floor(r() * 4)) % 5; f.al = 1 + Math.floor(r() * 16777000); }
   if (r() < w.lay) f.lay = (f.lay + 1 + Math.floor(r() * 3)) % 4;
@@ -26,7 +26,7 @@ function scribeForm(r, prev, what) {
   if (r() < (w.mode == null ? 0.7 : w.mode)) f.mode = (f.mode + 1 + Math.floor(r() * 2)) % 3;
   return f;
 }
-function scribePack(f) { return f.fam + 8 * f.lay + 64 * f.pal + 1024 * f.bor + 4096 * (f.mode || 0) + 16384 * (f.deal || 0); }
+function scribePack(f) { return f.fam + 8 * f.lay + 64 * f.pal + 1024 * f.bor + 4096 * (f.mode || 0) + 16384 * (f.deal & 63) + 1048576 * f.plate; }
 // the library: which places hold a great book (the shader's own hash), so the camera only travels to ordinary ones
 function scribeH(x) { x >>>= 0; x ^= x >>> 16; x = Math.imul(x, 0x7feb352d) >>> 0; x ^= x >>> 15; x = Math.imul(x, 0x846ca68b) >>> 0; x ^= x >>> 16; return x >>> 0; }
 function scribeBig(x, y) { const bx = Math.floor(x / 2), by = Math.floor(y / 2); if (bx === 0 && by === 0) return false; return scribeH(((bx + 4057) ^ scribeH((by + 4057 + 0x9e3779b9) >>> 0)) >>> 0) % 100 < 34; }
@@ -34,4 +34,13 @@ function scribeGo(r, cc) {
   for (let k = 0; k < 24; k++) { const dx = Math.floor(r() * 3) - 1, dy = Math.floor(r() * 3) - 1, x = cc[0] + dx, y = cc[1] + dy;
     if ((dx || dy) && Math.abs(x) <= 9 && Math.abs(y) <= 7 && !scribeBig(x, y)) return [x, y]; }
   return [0, 0];
+}
+
+function scribeDeck(r, first) {
+  const deck=Array.from({length:16},(_,index)=>index).filter(plate=>plate!==first);
+  for(let i=deck.length-1;i>0;i--){
+    const j=Math.floor(r()*(i+1));
+    [deck[i],deck[j]]=[deck[j],deck[i]];
+  }
+  return deck;
 }

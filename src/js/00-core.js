@@ -15,7 +15,7 @@ const fract = (x) => x - Math.floor(x);
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX', 'XXI', 'XXII', 'XXIII', 'XXIV'];
 let rand = Math.random; // swapped for a seeded generator in offline renders
 // wall clock in seconds, or the virtual clock of an offline (frame-by-frame) render
-const OFF = { on: false, clock: 0, tick: 0 };
+const OFF = { on: false, clock: 0, tick: 0, size: null, directed: false, buffer: null };
 const nowS = () => (OFF.on ? OFF.clock : performance.now() / 1000);
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
@@ -24,6 +24,19 @@ try { inShell = window.self !== window.top && !!window.parent.location.href; } c
 if (inShell) document.body.classList.add('shell-context');
 // Psychonautica hub contract: ?clean=1 / ?hideUI=1, or a {type:'sp-toggle-clean-mode'} message, asks for an immersive, chrome-light view.
 const qs = new URLSearchParams(location.search || '');
+const studioWorker = window.parent !== window && (qs.get('studio-worker') === '1' ||
+  (location.href === 'about:srcdoc' && document.documentElement.hasAttribute('data-studio-preview')));
+// Retain only the small untouched shell. The existing engine script is read when a pack preview opens.
+const studioScript = document.currentScript;
+const studioShell = studioWorker ? '' : Array.from(document.body.children).filter(el => el !== studioScript).map(el => el.outerHTML).join('\n');
+function studioPackedPage(packs) {
+  const endScript = '</scr' + 'ipt>';
+  const payload = JSON.stringify(packs).replace(/</g, '\\u003c');
+  return '<!doctype html><html data-studio-preview lang="en"><head>' + document.head.innerHTML + '</head><body>' +
+    studioShell + '<script id="stInstalledScenes" type="application/json">' + payload + endScript +
+    '<script>' + studioScript.textContent + endScript + '</body></html>';
+}
+let studioDialogOpen = false;
 function setClean(on) { document.body.classList.toggle('clean-embed-mode', !!on); }
 setClean(qs.get('clean') === '1' || qs.get('hideUI') === '1');
 window.addEventListener('message', (ev) => { const d = ev && ev.data; if (d && typeof d === 'object' && d.type === 'sp-toggle-clean-mode') setClean(d.enabled !== false); });
@@ -78,8 +91,12 @@ S.cameraMode = S.cameraMode==='hold'?'hold':'tour';
 S.switchBars=[8,16,32,64].includes(Number(S.switchBars))?Number(S.switchBars):32;
 S.motionSmooth = Number.isFinite(Number(S.motionSmooth)) ? clamp(Number(S.motionSmooth),0,1) : 0.75;
 // Never resume an expensive recording profile merely by opening the page.
+// ENGINE v26: on a desktop the Max preset is the adaptive 'max' tier (it steps down by itself, so it may resume on opening);
+// Max saved by an earlier version ('high' at 1.5x detail) becomes it. A phone keeps 'high' for Max, exactly as before.
+if (!MOBILE && S.perf === 'max' && S.quality === 'high' && Number(S.detail) === 1.5) S.quality = 'max';
+if (MOBILE && S.quality === 'max') S.quality = 'high';
 const previousRenderSettings = { quality: S.quality, detail: S.detail };
-const hadHeavySettings = !['auto','low','medium','high'].includes(S.quality) || S.detail > 1;
+const hadHeavySettings = !['auto','low','medium','high','max'].includes(S.quality) || S.detail > (S.quality === 'max' ? 1.5 : 1);
 if (hadHeavySettings) { S.quality = 'auto'; S.detail = 1; }
 let saveT = 0;
 let renderSettingsChosen = false;

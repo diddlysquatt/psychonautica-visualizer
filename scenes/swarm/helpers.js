@@ -1,18 +1,19 @@
 // SWARM helpers: seeded rng, family table, morph/colour-wave triggers, phrase director
-// families: 0 torus 1 knot 2 blob 3 rings 4 galaxy 5 helix 6 tree 7 armillary 8 lotus 9 serpent 10 vortex 11 waves 12 chain
+// families: 0 torus 1 knot 2 blob 3 rings 4 galaxy 5 helix 6 gyroid (v26; the tree before) 7 armillary 8 lotus 9 serpent 10 vortex 11 waves 12 chain
 // 13 heart 14 flight 15 fountain (v22: 9 was the murmuration slab, 12 the dancer doing jumping jacks, 14 the single butterfly)
-const SWARM_RB = [1.32, 1.25, 1.32, 1.22, 1.6, 3.6, 1.75, 1.42, 1.9, 1.9, 1.3, 1.6, 2.65, 1.6, 2.05, 2.05]; // bounding radius per family at scale 1
-const SWARM_TILT = [0.5, 0.45, 0.1, 0.25, 1.0, 0.0, 0.08, 0.3, 0.35, 0.4, 0.1, 0.55, 0.45, 0.0, 0.42, 0.16];  // how much each family leans toward the camera
+const SWARM_RB = [1.32, 1.25, 1.32, 1.22, 1.6, 3.6, 1.42, 1.42, 1.9, 1.9, 1.3, 1.6, 2.65, 1.6, 2.9, 2.05]; // bounding radius per family at scale 1
+const SWARM_TILT = [0.5, 0.45, 0.1, 0.25, 1.0, 0.0, 0.3, 0.3, 0.35, 0.4, 0.1, 0.55, 0.45, 0.0, 0.42, 0.16];  // how much each family leans toward the camera
 const SWARM_SIZE = [1, 1, 1.02, 1, 1.3, 1.0, 1.0, 1.0, 1.05, 1.0, 1.0, 1.05, 1.0, 1.0, 1.05, 0.95];   // world scale per family
 const SWARM_ROLL = [0, 0, 0, 0, 0, 0.75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];   // screen-plane lean (the helix crosses the frame diagonally)
-const SWARM_UPR = [0, 0, 0, 0, 0, 1, 1, 0, 0.4, 0, 0.8, 0, 0, 1, 0.2, 1];   // keep the axis upright and in the screen plane
-const SWARM_FR = [1.4, 1.3, 1.45, 1.25, 1.45, 1.7, 1.5, 1.1, 1.6, 1.62, 1.3, 1.4, 1.95, 1.38, 1.75, 1.95];
+const SWARM_UPR = [0, 0, 0, 0, 0, 1, 0, 0, 0.4, 0, 0.8, 0, 0, 1, 0.2, 1];   // keep the axis upright and in the screen plane
+const SWARM_FR = [1.4, 1.3, 1.45, 1.25, 1.45, 1.7, 1.3, 1.1, 1.6, 1.62, 1.3, 1.4, 1.95, 1.38, 2.1, 1.95];
 // figures that turn to face the viewer (the dancer, the face, the heart; the butterfly mostly)
 const SWARM_FACE = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]; // framing radius: what should fill the frame height
 // v22 choreographies (0 one body): [bodies, how far out their centres go, body scale, core scale]: binary, weave of four, three on a figure-eight,
 // core and three moons, comet train (the same numbers as swSet in the shader)
 const SWARM_MD = [[1, 0, 1, 0], [2, 1.35, 0.62, 0], [4, 1.98, 0.45, 0], [3, 1.66, 0.52, 0], [4, 1.8, 0.33, 0.64], [4, 1.6, 0.58, 0], [1, 0, 1, 0], [1, 0, 1, 0]];
 const SWARM_FL = 1.35;   // the lens (the shader's fl)
+const SWARM_BACK = 1.4;   // v23: the camera stands this much further back than v22 at every zoom (the owner: "always too close-up on the particles")
 // a random split for figure f (the totem never stacks the tall figures)
 function swarmForm(c, f) {
   // v18: the next formation, from a shuffled bag (never the same one twice running; tall figures never stack)
@@ -24,7 +25,7 @@ function swarmForm(c, f) {
 }
 // v20: the next string-art mode, from a shuffled bag (0 solid surface, 1 hoops, 2 meridians, 3 cage, 4 one spiral winding, 5 a net of two)
 function swarmSlice(c) {
-  if (!c.sb || !c.sb.length) c.sb = swarmShuffle([0, 0, 0, 0, 1, 1, 2, 3, 3, 4, 5, 5], c.r);
+  if (!c.sb || !c.sb.length) c.sb = swarmShuffle([1, 1, 2, 3, 3, 4, 5, 5], c.r);   // v26b: the shells (torus, blob, lotus, vortex, heart) are always strings of beads: the dusted solid surfaces read as soft smeared blobs at home zoom
   return c.sb.pop();
 }
 function swarmRng(s) { let a = Math.floor(s * 2147483646) + 1; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; }
@@ -38,13 +39,25 @@ function swarmT(m) { return new Float32Array([m[0], m[3], m[6], m[1], m[4], m[7]
 // radius of family f under split behaviour md (the copies sit on a ring)
 function swarmRad(arr, f, md) { const m = SWARM_MD[md]; return md ? Math.max(m[1] + arr[f] * m[2] * 1.32, arr[f] * m[3]) : arr[f]; }
 // what should fill the frame: a choreography is framed tighter than its full reach, so its bodies stay large and swing out of the frame and back
-function swarmFrR(f, md) { const m = SWARM_MD[md]; return md ? Math.max(m[1] * 0.7 + SWARM_FR[f] * m[2], SWARM_FR[f] * m[3] * 1.5) : SWARM_FR[f]; }
+function swarmFrR(f, md) { const m = SWARM_MD[md]; return md ? Math.max(m[1] * 0.95 + SWARM_FR[f] * m[2], SWARM_FR[f] * m[3] * 1.5) : SWARM_FR[f]; }   // v23: a choreography is framed on (almost) its full reach (.7 was: its bodies swung past the lens and filled the frame)
 // morph to figure fig (default: the next in the playlist) with split behaviour md
 function swarmMorph(c, dur, ex, fig, md) {
   if (fig == null) { c.si = (c.si + 1) % c.seq.length; fig = c.seq[c.si]; c.prm[fig] = c.r(); }
   c.figB = fig; c.mdB = md == null ? swarmForm(c, fig) : md; c.slB = swarmSlice(c); c.mt = 0; c.mDur = dur;
   c.ex = Math.max(c.ex, ex); c.shR = 0.3; c.exMax = c.ex;
   if (c.r() < 0.5) c.ring = 1 - c.ring;
+}
+// v25: the shader's lens distance factor for engine zoom z (zoomed in it glides in, zoomed out it backs away). (A harder pull-back past home was
+// tried and dropped: at .15 the figure dissolved into sub-pixel dust; the far end now opens by shrinking the worlds instead, in the shader)
+function swarmZf(z) { return Math.pow(Math.max(z, 1), -0.7) * Math.pow(Math.min(z, 1), -0.4); }
+// v27 FORMATIONS of the bead cloud: 0 a free cloud, 1 a ring system round the figure, 2 spiral arms, 3 a lattice of beaded lines, 4 nested
+// shells, 5 coils (helical ribbons on nested cylinders), 6 sheets (the flock in layers). The beads slide onto the new formation's wires in
+// about half a second on a section, a drop, a new phrase and sometimes mid-phrase; which formation comes next is drawn from a shuffled bag.
+function swarmFm(c) {
+  if (!c.fmb || !c.fmb.length) c.fmb = swarmShuffle([1, 2, 3, 4, 5, 6, 1, 2, 5, 0], c.r2);
+  let m = c.fmb.pop(); if (m === c.fmB) m = (m + 3) % 7;
+  if (c.fmX < 1) c.fmA = c.fmX < 0.5 ? c.fmA : c.fmB; else c.fmA = c.fmB;   // mid-slide: start from whichever it was nearer
+  c.fmB = m; c.fmX = 0;
 }
 function swarmLog(c, n) { c.sp = n; c.spN = (c.spN || 0) + 1; }
 function swarmWave(c, palTo, offTo, speed) {
@@ -68,10 +81,15 @@ function swarmFrame(V, F, dt) {
   if (c.lt === null) c.lt = V.trav;
   if (!c.r2) c.r2 = swarmRng((V.seed[0] * 0.731 + V.seed[1] * 0.419 + 0.137) % 1);   // v21: a private generator for everything new, so the visit's own sequence is undisturbed
   const dtr = clamp(V.trav - c.lt, 0, 0.5); c.lt = V.trav;
+  if (c.fmB == null) { c.fmB = c.fmA = Math.floor(c.r2() * 7) % 7; c.fmX = 1; }
+  // v27 REST: in silence (before the music, between songs) the scene rests lit: the sculpture glows with a slow tide of light, the cloud and
+  // the sky are lifted. It follows the engine's own idle envelope, so it is gone within half a second of the music arriving.
+  { const rT = Math.max(F.silent ? 1 : 0, clamp(F.idle ?? 0, 0, 1)); c.rest = c.rest == null ? rT : ease(c.rest, rT, dt, rT > c.rest ? 0.8 : 0.22); }
   let drop = F.onDrop;
   // review hooks (unused in normal play): SWARM_FORCE pins a family (SWARM_MDF its split), SWARM_DROP fires a drop
   // after N beats, SWARM_EV forces the next phrase event ('vista','nova','dust','dancer','fly','skim','crown','drift')
   const W = typeof window !== 'undefined' ? window : {};
+  if (W.SWARM_FMF != null) { c.fmA = c.fmB = W.SWARM_FMF; c.fmX = 1; }   // review hook: pin a formation of the cloud
   if (W.SWARM_FORCE != null && c.mt >= 1) { c.figA = c.figB = W.SWARM_FORCE; c.mdA = c.mdB = W.SWARM_MDF || 0; if (W.SWARM_PRM != null) c.prm[c.figA] = W.SWARM_PRM; }
   if (W.SWARM_TOUR) { if (W.SWARM_T0 == null) W.SWARM_T0 = V.trav; W.SWARM_FORCE = Math.floor((V.trav - W.SWARM_T0) / W.SWARM_TOUR) % 16; }
   if (W.SWARM_FORM != null && c.mt >= 1) c.mdA = c.mdB = W.SWARM_FORM;
@@ -85,13 +103,18 @@ function swarmFrame(V, F, dt) {
   // it fall back into the same sculpture. A new section changes the formation (and half the time the sculpture too), the palette region, the aim
   // and the dance. Tension (below, with the old build) draws everything in tight until the impact lets it go.
   c.tTr = (c.tTr ?? 9) + dt;
+  // v25: the engine's onHit fires up to 6-8 times a second on busy music at a raised Sensitivity (1.59 in his shot): each one walked the palette,
+  // turned the figure a notch and flashed it. The discrete moves now take at most one hit per .3 s (the shader's uHit envelope is unchanged)
+  c.hT = (c.hT ?? 9) + dt; const hit = !!F.onHit && c.hT > 0.3; if (hit) c.hT = 0;
   const imp = (W.SWARM_IMP != null ? W.SWARM_IMP : F.onImpact ? F.impactStrength || 0.5 : 0); if (W.SWARM_IMP != null) W.SWARM_IMP = null;
   const sec = !!(F.onSection || W.SWARM_SEC); W.SWARM_SEC = null;
   let dropS = drop ? 1 : 0;
   if (!drop && imp >= 0.45) { drop = true; dropS = 0.5 + 0.5 * imp; }
   else if (!drop && imp > 0 && c.tTr > 1.5) {   // a punch: burst and fall back
-    c.ex = Math.max(c.ex, 0.3 + 0.7 * imp); c.shR = 0.3; c.exMax = c.ex; c.kv += 10 + 10 * imp;
-    if (c.mt >= 1 && !c.spA) { swarmMorph(c, 1.2, 0.3 + 0.7 * imp, c.figA, c.mdA); c.tTr = 0; swarmLog(c, 'punch'); }
+    // v25: a punch no longer blows the whole sculpture into a cloud that swells at the lens ("bam, bam, hitting you in the face"): a ring of
+    // sparks and a ripple run out through its own dots, and it turns a notch (a dance step) instead
+    c.ex = Math.max(c.ex, 0.25 + 0.45 * imp); c.shR = 0.3; c.exMax = c.ex; c.ka = Math.max(c.ka || 0, Math.min(1, (0.6 + 0.4 * imp) * dose)); c.kr = 0;
+    if (c.mt >= 1 && !c.spA) { if (c.mu) c.spT += c.spD * (0.45 + 0.5 * imp); c.tTr = 0; swarmFm(c); swarmLog(c, 'punch'); }
   }
   if (!drop && sec && c.mt >= 1 && !c.spA && c.tTr > 2.5) {   // a new chapter: the formation changes
     const same = (F.sectionSeed ?? c.r2()) < 0.5; swarmMorph(c, 2.0, 0.3, same ? c.figA : null); c.tTr = 0;
@@ -99,7 +122,7 @@ function swarmFrame(V, F, dt) {
     c.sw += (c.r() < 0.5 ? -1 : 1) * (0.8 + 0.6 * c.r()); c.elT = (c.r() - 0.5) * 0.7; c.bars = 0; c.rollT = (c.r() - 0.5) * 0.44;
     c.cyT = 0.1 + 0.65 * c.r2(); c.cxT = (c.r2() - 0.5) * 0.9; if (c.mu) swarmDancePick(c);
     { const u = c.r2(); if (u < 0.3) { c.crown = 4; c.skim = 0; } else if (u < 0.5) { c.skim = 4; c.crown = 0; } else if ((F.secEnergy ?? 0.5) < 0.3) c.vis = 4; }   // a quiet chapter may open wide
-    c.lastEv = 'section'; swarmLog(c, 'section');
+    swarmFm(c); c.lastEv = 'section'; swarmLog(c, 'section');
   }
   if (drop) { c.tTr = 0;
     // the drop: the figure explodes into a cloud that condenses into the next family (sometimes already split into
@@ -118,7 +141,7 @@ function swarmFrame(V, F, dt) {
     c.sw += (c.r() < 0.5 ? -1 : 1) * (1.4 + c.r()); c.elT = (c.r() - 0.5) * 0.7; c.bars = 0;
     c.cyT = 0.25 + 0.5 * c.r2(); c.cxT = (c.r2() - 0.5) * 0.7; c.seaP = c.seaM || 0; c.seaM = ((c.seaM || 0) + 1 + Math.floor(c.r2() * 3)) % 4; if (c.mu) swarmDancePick(c);
     { const u = c.r2(); if (u < 0.4) { c.crown = 4; c.skim = 0; } else if (u < 0.7) { c.skim = 4; c.crown = 0; } }   // v21: the drop also sets the camera's mode for the phrase: under the figure looking up, a low skim, or as it was   // v21: the drop re-aims the lens and re-patterns the sea (behind a front, in the shader)
-    c.drops++; if (c.drops % 3 === 0) c.vis = 6;
+    c.drops++; if (c.drops % 3 === 0) c.vis = 6; swarmFm(c);
   } else if (c.bars >= 8 && c.mt >= 1 && c.spA && c.bu > 0.15) {
     c.bars = 0;   // a set-piece holds its figure through the whole build
   } else if (c.bars >= 8 && c.mt >= 1) {
@@ -134,7 +157,7 @@ function swarmFrame(V, F, dt) {
     else if (ev === 'dust') { c.dustE = 1; swarmMorph(c, 3.2, 0.1); }
     else if (ev === 'reform') swarmMorph(c, 2.4, 0.25, c.figA);   // v18: the same sculpture rearranges itself
     else { if (ev === 'vista') c.vis = 8; swarmMorph(c, 2.2, 0.45); }
-    c.rollT = (c.r() - 0.5) * 0.44; c.lastEv = ev;
+    c.rollT = (c.r() - 0.5) * 0.44; c.lastEv = ev; if (ev !== 'drift' || c.r2() < 0.5) swarmFm(c);
     c.cyT = 0.1 + 0.65 * c.r2(); c.cxT = (c.r2() - 0.5) * 0.9; if (c.mu) swarmDancePick(c);   // v21: where the figure hangs in the frame this phrase
   }
   else if ((F.onBar || F.onSceneBar) && c.bars === 4) {
@@ -143,9 +166,11 @@ function swarmFrame(V, F, dt) {
     // mid-phrase: the reef re-poses (a new dutch tilt and a fresh roll target) instead of the old no-op split
     if (!c.spA && c.mt >= 1 && c.r() < 0.3) { c.rollT = (c.r() - 0.5) * 0.5; c.sw += (c.r() < 0.5 ? -1 : 1) * 0.3; }
     if (!c.spA && c.mt >= 1 && c.r() < 0.3) swarmMorph(c, 2.2, 0.2, c.figA);   // v18: and sometimes changes formation mid-phrase
+    if (c.r2() < 0.35) swarmFm(c);   // v27: and the cloud sometimes snaps into a new formation mid-phrase
   }
   else if ((F.onBar || F.onSceneBar) && (c.bars === 2 || c.bars === 6)) { c.sw += (c.r() < 0.5 ? -1 : 1) * 0.35; c.zT = 0.85 + 0.3 * c.r(); }
-  else if (F.onHit) swarmWave(c, c.palT, c.offT + 0.16, 6.5);
+  else if (hit) swarmWave(c, c.palT, c.offT + 0.06, 6.5);   // v25: a snare walks the colours a quarter stop (.16 flipped the whole figure's hue on every snare: "way too flashy")
+  c.fmX = Math.min(1, c.fmX + dt / 0.55);
   if (c.wp < 1.7) { c.wp += dt * c.wv; if (c.wp >= 1.7) { c.palF = c.palT; c.offF = c.offT; c.wp = 9; } }
   if (c.mt < 1) { c.mt = Math.min(1, c.mt + dt / c.mDur); if (c.mt >= 1) { c.figA = c.figB; c.mdA = c.mdB; c.slA = c.slB; } }
   // the tree grows: whorl by whorl as it condenses (about 5 s), or with the build in the growth set-piece; it blossoms
@@ -156,8 +181,8 @@ function swarmFrame(V, F, dt) {
   const mm = c.mt < 1 ? c.mt * c.mt * (3 - 2 * c.mt) : 0;
   c.ex *= Math.exp(-dt * 1.25); c.shR = Math.min(2.6, c.shR + dt * (1.2 + 2.6 * c.ex));
   // kick: an underdamped spring, so the dots burst outward and bounce back
-  if (F.onKick) { c.kv += (9 + 7 * F.kick) * (0.5 + 0.5 * dose); c.kr = 0; }
-  c.kr = Math.min(9, c.kr + dt * 3.6);
+  if (F.onKick) { c.kv += (9 + 7 * F.kick) * (0.5 + 0.5 * dose); c.kr = 0; c.ka = Math.min(1, (0.45 + 0.35 * Math.min(F.kick || 0, 1) + 0.3 * c.bass) * dose); }
+  c.kr = Math.min(9, c.kr + dt * 3.6);   // v25: the kick's ring (light and, new, a ripple of the dots themselves: c.ka) runs out through the figure
   { const w = 2 * Math.PI * 2.2, z = 0.34, wd = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * dt), co = Math.cos(wd * dt), si = Math.sin(wd * dt), a = z * w / wd, x0 = c.kx, v0 = c.kv;
     c.kx = e * (x0 * (co + a * si) + v0 * si / wd); c.kv = e * (v0 * (co - a * si) - x0 * (w * w / wd) * si); }
   // per band (smoothed for geometry): sub+bass breathe the whole figure, low-mid+mid drive the flow and the ripples
@@ -172,7 +197,7 @@ function swarmFrame(V, F, dt) {
     // F.onBeat: a beat is where its beat phase wraps), a larger step the louder the bass, over a slow drift that builds wind up
     { const onB = !F.silent && (F.beat || 0) < (c.bq || 0) - 0.3; c.bq = F.beat || 0; if (onB) c.carT = (c.carT || 0) + (Math.PI / 14) * (0.5 + 0.9 * c.bass * dose) * c.fdir; }
     c.carS = ease(c.carS || 0, c.carT || 0, dt, 0.11);
-    c.carD = (c.carD == null ? c.car || 0 : c.carD) + dt * (0.05 + 0.16 * c.bass * dose + 0.9 * c.bu) * sp * c.fdir;
+    c.carD = (c.carD == null ? c.car || 0 : c.carD) + dt * (0.05 + 0.1 * c.bass * dose + 0.75 * c.mid * dose + 0.9 * c.bu) * sp * c.fdir;   // v26: the mids wheel the bodies round each other (the flock's job)
     c.car = c.carD + c.carS; }
   const fbuild = W.SWARM_BUILD != null ? W.SWARM_BUILD : F.build;
   c.tn = ease(c.tn || 0, F.silent ? 0 : (F.tension || 0), dt, (F.tension || 0) > (c.tn || 0) ? 0.6 : 0.2);   // v22: tension draws the swarm in tight (its bodies close in, it contracts) and an impact lets it go
@@ -191,7 +216,7 @@ function swarmFrame(V, F, dt) {
   // dust: the figure loosens into a drifting cloud in breakdowns and on 'dust' phrases (and reassembles)
   c.dustE *= Math.exp(-dt / 1.6);
   c.dust = ease(c.dust, Math.max(0.45 * c.calm, Math.min(1, 1.4 * c.dustE)) * (1 - c.bu), dt, 0.5);
-  c.rip = ease(c.rip, (0.006 + 0.05 * c.mid * dose + 0.012 * c.bu) * (1 - 0.6 * c.calm), dt, 0.2);
+  c.rip = ease(c.rip, (0.006 + 0.07 * c.mid * dose + 0.012 * c.bu) * (1 - 0.6 * c.calm), dt, 0.2);
   // vista: the camera pulls far back (breakdowns, rare phrases, every third drop) to show the universe of swarms
   c.visS = ease(c.visS, Math.max(c.vis > 0 ? 1 : 0, 0.15 * c.calm), dt, 1.6);   // v20: a breakdown pulls back less far (it went dark)
   // mids drive the flow of dots through the figure; builds spin them up
@@ -202,17 +227,29 @@ function swarmFrame(V, F, dt) {
   const fA = c.figA, fB = c.mt < 1 ? c.figB : c.figA, dA = c.mdA, dB = c.mt < 1 ? c.mdB : c.mdA;
   { const SP = [0, 0, 0, 0, .2, .1, 0, .6, .3, .4, .1, .3, .2, 0, .6, .2], spr = Math.max(SP[fA] || 0, SP[fB] || 0) + (dA ? .15 : 0);
     c.lift = ease(c.lift || 0, Math.min(1, Math.max(c.mt < 1 ? 1 : 0, 1.5 * c.dust, spr)), dt, (c.mt < 1 ? 0.25 : 0.9) * 1); }
-  const sA = 1 + 0.55 * mm * mm, sB = 0.55 + 0.45 * mm;
+  const sA = 1 + 0.25 * mm * mm, sB = 0.55 + 0.45 * mm;   // v25: the outgoing figure blows out x1.25 (x1.55 was a fuzzy ball swelling at the lens)
   const size = SWARM_SIZE[fA] * (1 - mm) + SWARM_SIZE[fB] * mm;
-  const swell = c.mt < 1 ? Math.sin(Math.PI * c.mt) * (c.mDur < 2.5 ? 0.22 : 0.1) : 0;
+  const swell = c.mt < 1 ? Math.sin(Math.PI * c.mt) * (c.mDur < 2.5 ? 0.08 : 0.04) : 0;
   const wF = (f) => (fA === f ? 1 - mm : 0) + (fB === f ? mm : 0);
   // the heart beats harder on the kick; the vortex collapses inward through a build; the growing tree is not squeezed
-  const scl = size * (1 + 1.6 * (c.pm ? c.pm.x : 0)) * (1 + (0.16 + 0.12 * wF(13)) * c.kx + 0.18 * c.bass * dose + swell) * (1 - 0.36 * bT * (1 - 0.8 * wF(6)) - (c.spA === 'collapse' ? 0.26 * c.bu * wF(10) : 0));
+  // v25: the whole mass no longer lunges at the lens on the beat. The kick spring scaled it x1.3 and the bass x1.25 (with the shader's swell the
+  // figure pumped from 1.0 to 1.76 every half second); now a gentle breath (a few percent), and the kicks run through the dots as ripples
+  const scl = size * (1 + 1.0 * (c.pm ? c.pm.x : 0)) * (1 + (0.04 + 0.1 * wF(13)) * c.kx + 0.06 * c.bass * dose + swell)   /* v23: x1.4 (was .18) with the camera 1.4x further, so the breath moves as many pixels as before */ * (1 - 0.36 * bT * (1 - 0.8 * wF(6)) - (c.spA === 'collapse' ? 0.26 * c.bu * wF(10) : 0));
   let Rb = Math.max(swarmRad(SWARM_RB, fA, dA) * (c.mt < 1 ? sA : 1), c.mt < 1 ? swarmRad(SWARM_RB, fB, dB) * sB : 0);
   const ripX = c.rip + 0.02 * (c.rp || 0);
   Rb = Rb * (1 + 0.04 * c.dust + 0.08 * ripX / 0.03) + 0.06;
-  if (c.ex > 0.01) Rb = Math.max(Rb, c.shR + 0.08);
+  c.shCs = c.shCs == null ? Rb * 1.05 + 0.1 : ease(c.shCs, Rb * 1.05 + 0.1, dt, 0.45); const shC = c.shCs;   // v26: eased (it jumped when a morph ended and the burst's ring of sparks snapped to a new size)   // v25: the burst's ring of sparks runs out to just past the figure's own reach and dies there (it grew to 2.6 units: a dot sphere out to the lens)
+  if (c.ex > 0.01) Rb = Math.max(Rb, Math.min(c.shR, shC) + 0.08);
   Rb += 0.13 * (c.lv2 || 0) * dose;   // v20: room for the treble corona
+  // v26: SNARE: clusters of the swarm burst outward and spring back (attack 50 ms, release about .25 s); the clusters are a new set of
+  // directions for each snare once the last burst has settled. HATS: each one sends a sparkle across the figure (the shader draws the
+  // front from the time since the hat and a direction seed).
+  c.sbT = (c.sbT || 0) * Math.exp(-dt / 0.2);
+  if (hit && !F.silent) { if ((c.sbu || 0) < 0.05) c.sbS = ((c.sbS || 0) + 3 + Math.floor(c.r2() * 9)) % 16; c.sbT = Math.min(1, (0.7 + 0.4 * Math.min(F.hit || 0, 1)) * Math.min(dose, 1.3)); }
+  c.sbu = ease(c.sbu || 0, c.sbT, dt, 0.05);
+  { const hOn = (F.hat || 0) - (c.hp2 || 0) > 0.15; c.hp2 = F.hat || 0; c.hc = Math.min((c.hc ?? 9) + dt, 9);
+    if (hOn && !F.silent && c.hc > 0.34) { c.hc = 0; c.hs = ((c.hs || 0) + 1 + Math.floor(c.r2() * 3)) % 8; } }
+  Rb = Rb / (1 - 0.3 * clamp(c.ka || 0, 0, 1)) / (1 - 0.38 * clamp(c.sbu, 0, 1));   // room for the kick's bulge and the bursts (dots clipped at the bound before)
   // object: slow tumble, leaning each family toward the camera
   c.oy += dt * (0.06 + 0.35 * c.bu * (1 + (c.spA === 'collapse' ? 2.2 : 0)) + 0.3 * c.ex) * sp;
   const tilt = SWARM_TILT[fA] * (1 - mm) + SWARM_TILT[fB] * mm;
@@ -222,7 +259,7 @@ function swarmFrame(V, F, dt) {
   const ms = clamp(Number(S.motionSmooth ?? 0.75) || 0, 0, 1), km = 0.55 + 0.6 * ms;   // motion smoothness scales the camera springs
   c.azV = ease(c.azV, dt > 0 ? dtr / dt : 0, dt, 0.6 * km);
   c.az += dt * (0.025 + 0.1 * c.azV) * sp * (1 - 0.5 * c.calm) * (1 + 0.35 * (c.skimS || 0));
-  c.swS = ease(c.swS, c.sw, dt, 0.5 * km * (1 + 0.6 * (c.flyS || 0))); c.elS = ease(c.elS, c.elT, dt, 0.8 * km);
+  c.swS = ease(c.swS, 0.6 * c.sw, dt, 1.5 * km * (1 + 0.4 * (c.flyS || 0)));   // v26: the camera's swings are 60% as wide and take three times as long (a whip pan of a radian in half a second swept the whole universe across the frame) c.elS = ease(c.elS, c.elT, dt, 0.8 * km);
   const az = c.az + c.swS + PTR.x * 0.3 * PTR.inf;
   // zoomed out, the camera also rises so the band of swarms recedes across the whole frame below and behind the figure
   const zm = clamp(((typeof PTR !== 'undefined' && PTR.zoom) || 1) * (V.kz ?? 1), 0.1, 4), zo = clamp((1 - zm) / 0.85, 0, 1);
@@ -244,8 +281,10 @@ function swarmFrame(V, F, dt) {
   c.flyS = ease(c.flyS || 0, c.fly > 0 ? 1 : 0, dt, 2.2 * km);
   c.skimS = ease(c.skimS || 0, c.skim > 0 ? 1 : 0, dt, 2.0 * km); c.crownS = ease(c.crownS || 0, c.crown > 0 ? 1 : 0, dt, 2.0 * km);
   c.rollS = ease(c.rollS || 0, c.rollT || 0, dt, 1.6 * km);
-  c.soloS = ease(c.soloS == null ? (dA === 0 ? 1 : 0) : c.soloS, dB === 0 && dA === 0 ? 1 : 0, dt, 0.9 * km); const fdT = (0.85 - 0.15 * c.soloS) * fr * SWARM_FL / 0.45 * 1.1 * c.zS * (1 + 0.4 * c.visS) * (1 - 0.48 * c.flyS * (1 - c.visS) * (1 - 0.55 * c.soloS)) * lerp(0.82, 0.86, c.foldS);   // v21: the framing radius now fills more than the frame height (it filled ~80%)
-  c.fd = c.fd == null ? fdT : ease(c.fd, fdT, dt, 0.8 * km);
+  c.soloS = ease(c.soloS == null ? (dA === 0 ? 1 : 0) : c.soloS, dB === 0 && dA === 0 ? 1 : 0, dt, 0.9 * km); const fdT = (0.85 - 0.15 * c.soloS) * fr * SWARM_FL / 0.45 * 1.1 * c.zS * (1 + 0.4 * c.visS) * (1 - 0.2 * c.flyS * (1 - c.visS) * (1 - 0.55 * c.soloS)) * lerp(0.82, 0.76, c.foldS) * SWARM_BACK;   /* v25: folded .76 (.86): without the kick pump the jewel sat at a third of the frame */   // v21: the framing radius now fills more than the frame height (it filled ~80%)
+  // v25: the lens never comes inside 1.5 radii of the sculpture at any zoom (the shader moves the lens by zoom^-.7 in and zoom^-.4 out: undone here)
+  const zfac = swarmZf(zm), fdMin = 1.5 * Rb * scl / zfac;
+  c.fd = c.fd == null ? Math.max(fdT, fdMin) : ease(c.fd, Math.max(fdT, fdMin), dt, 0.8 * km);
   const dist = c.fd * (1 + 0.05 * Math.sin(V.mt * 0.09));   // no lean-in on builds: the figure visibly contracts
   const pos = [dist * Math.cos(el) * Math.sin(az), dist * Math.sin(el), dist * Math.cos(el) * Math.cos(az)];
   // v21 composition: the lens aims below the figure's centre (more the lower it is), so the figure hangs in the upper frame and runs
@@ -261,7 +300,7 @@ function swarmFrame(V, F, dt) {
   // z packs the dance phase (fract) with the smoothed vocal range (the face's lips), 64 steps in the even integers
   const voT = B ? Math.max(B[3], 0.8 * B[4], 0.6 * B[5]) : F.mid;
   c.voc = ease(c.voc || 0, voT, dt, voT > (c.voc || 0) ? 0.08 : 0.25);
-  V.m1 = new Float32Array([...rt, ...up, ripX, c.dust, ((V.trav * 0.5) % 1 + 1) % 1 + 2 * Math.round(clamp(c.voc * dose, 0, 1) * 63)]);
+  V.m1 = new Float32Array([...rt, ...up, ripX, c.dust, Math.min(c.hc, 0.999) + 2 * (Math.round(clamp(c.sbu, 0, 1) * 63) + 64 * (c.sbS || 0) + 1024 * (c.hs || 0))]);   // v26: z = hat sparkle clock + 2 * (snare burst 63rds + 64 * burst directions + 1024 * sparkle direction)
   // spin about the figure's own axis first, then lean that axis toward the camera (so a galaxy is seen face-on)
   const lean = SWARM_ROLL[fA] * (1 - mm) + SWARM_ROLL[fB] * mm;
   // the dancer turns to face the camera (swaying a little either side)
@@ -270,13 +309,13 @@ function swarmFrame(V, F, dt) {
   // v21: the dance (see swarmDancePick). Everything is a punch into a critically damped spring: on the beat, then loose.
   if (!c.mu) { c.mu = [1, 1, 1, 1]; c.dn = []; c.nd = { x: 0, v: 0 }; c.spn = { x: 0, v: 0 }; c.ln = { x: 0, v: 0 }; c.shv = { x: 0, v: 0 }; c.pm = { x: 0, v: 0 }; c.rp = 0; c.spT = 0; c.spD = c.fdir; c.lnT = 0; c.shT = 0; c.hp = 0; swarmDancePick(c); }
   { const live = !F.silent, dk = Math.exp(-dt / 10), hatOn = (F.hat || 0) - c.hp > 0.15, on = (k) => live && c.dn.includes(k), kw = 1 / km, m = c.mu; c.hp = F.hat || 0;
-    m[0] = m[0] * dk + (F.onKick && live ? 0.05 : 0); m[1] = m[1] * dk + (F.onHit && live ? 0.1 : 0); m[2] += ((F.bass || 0) * 1.6 - m[2]) * (1 - dk); m[3] = m[3] * dk + (hatOn && live ? 0.02 : 0);
-    if (F.onKick && on(0)) c.nd.v += 3.3 * (0.6 + 0.4 * F.kick) * kw;
-    if (F.onHit && on(1)) { if ((F.onBar || F.onSceneBar) && c.r2() < 0.35) c.spD = -c.spD; c.spT += c.spD * 0.32; } else if (F.onHit && live) c.spT += c.spD * 0.2;
+    m[0] = m[0] * dk + (F.onKick && live ? 0.05 : 0); m[1] = m[1] * dk + (hit && live ? 0.1 : 0); m[2] += ((F.bass || 0) * 1.6 - m[2]) * (1 - dk); m[3] = m[3] * dk + (hatOn && live ? 0.02 : 0);
+    if (F.onKick && on(0)) c.nd.v += 2.2 * (0.6 + 0.4 * Math.min(F.kick, 1)) * kw;   // v25: a smaller nod (3.3)
+    if (hit && on(1)) { if ((F.onBar || F.onSceneBar) && c.r2() < 0.35) c.spD = -c.spD; c.spT += c.spD * 0.3; } else if (hit && live) c.spT += c.spD * 0.1;   // v25: .1 (.2 on every hit was a jerky spin)
     const onBt = (F.beat || 0) < (c.bp || 0) - 0.3; c.bp = F.beat || 0;   // (the engine has no F.onBeat: a beat is where its beat phase wraps)
     if (onBt) c.lnT = on(2) ? (c.lnT > 0 ? -0.09 : 0.09) : 0;
     if (hatOn && on(3)) c.shT += 0.1 * c.fdir;
-    if (F.onHit && on(4)) c.pm.v += 1.5 * kw;
+    if (hit && on(4)) c.pm.v += 1.5 * kw;
     if (F.onKick && on(5)) c.rp = 0.6 + 0.4 * F.kick;
     c.rp *= Math.exp(-dt / 0.16);
     swarmSpr(c.nd, 0, 11 * kw, dt); swarmSpr(c.spn, c.spT, 10 * kw, dt); swarmSpr(c.ln, c.lnT, 9 * kw, dt); swarmSpr(c.shv, c.shT, 20 * kw, dt); swarmSpr(c.pm, 0, 12 * kw, dt);
@@ -284,9 +323,10 @@ function swarmFrame(V, F, dt) {
   const R = swarmMul(swarmMul(swarmAxis(fw, lean + c.ln.x), swarmAxis(rt, tilt + 0.9 * c.nd.x)), swarmMul(rotMat3(pitch, 0, roll), rotMat3(0, yaw + c.spn.x, 0)));
   V.m2 = swarmT(R); V.m2[6] = c.lv0 * dose; V.m2[7] = c.lv1 * dose; V.m2[8] = c.lv2 * dose;   // z column: per-body bands (the shader rebuilds it from a cross product)
   const enc = (f, md, sl) => (sl || 0) * 128 + md * 16 + f + c.prm[f] * 0.98;   // v20: string-art mode in the 128s
-  V.p1 = [enc(fA, dA, c.slA), enc(fB, dB, c.mt < 1 ? c.slB : c.slA), mm, scl];
+  V.p1 = [enc(fA, dA, c.slA), enc(fB, dB, c.mt < 1 ? c.slB : c.slA), Math.min(mm, 0.999) + Math.round(clamp(c.rest, 0, 1) * 63), scl];   // v27: z = morph (fract) + rest (63rds)
   // y: the helix screw offset, or (100 + growth) while the tree is on screen
-  V.p2 = [c.al + (c.shv ? c.shv.x : 0), c.h !== 0 || !treeOn ? c.h : 100 + clamp(c.grow, 0, 1), Math.floor(c.visS * 48) + Math.min(c.lift, 1) * 0.99, c.kr];   // z: vista amount (48ths) + rings amount
+  c.ka = (c.ka || 0) * Math.exp(-dt / 0.9);
+  V.p2 = [c.al + (c.shv ? c.shv.x : 0), c.h !== 0 || !treeOn ? c.h : 100 + clamp(c.grow, 0, 1), Math.floor(c.visS * 48) + Math.min(c.lift, 1) * 0.99, c.kr + 16 * Math.round(clamp(c.ka, 0, 1) * 63)];   // w: kick ring radius + 16 * its ripple amplitude (63rds)   // z: vista amount (48ths) + rings amount
   // v21: a spray of pearls stands up off the sea in rows for a second or two, once or twice a visit, on a bar line, low in a corner
   // of the frame of that moment (it then stays where it is on the sea while the camera drifts on)
   c.cnT = (c.cnT ?? -1) < 0 ? -1 : c.cnT + dt;
@@ -294,7 +334,7 @@ function swarmFrame(V, F, dt) {
     W.SWARM_CST = null; c.cnN = (c.cnN || 0) + 1; c.cnT = 0;
     // on the sea, where a ray through the lower part of the frame will meet it once the camera has got where it is heading (bar
     // lines are also where it starts its swings); if that ray misses the sea, nothing appears this time
-    const zf = Math.pow(Math.max(zm, 1), -0.7) * Math.pow(Math.min(zm, 1), -0.2), zw = Math.pow(Math.min(zm, 1), -0.17) * Math.pow(Math.max(zm, 1), -0.4);
+    const zf = swarmZf(zm), zw = Math.pow(Math.min(zm, 1), -0.17) * Math.pow(Math.max(zm, 1), -0.4);
     const azT = c.az + c.sw + 1.1 * (0.025 + 0.1 * c.azV) * sp * (1 - 0.5 * c.calm), pT = [dist * zf * Math.cos(el) * Math.sin(azT), dist * zf * Math.sin(el), dist * zf * Math.cos(el) * Math.cos(azT)];
     const fT = v3.norm(v3.add(tg, v3.sc(pT, -1 / zf))), rT = v3.norm(v3.cross(fT, [0, 1, 0])), uT = v3.cross(rT, fT);
     let ok = false;   // a ray through a lower corner of the frame, out to a sphere of radius 40 round the figure (the lens is always inside it)
@@ -308,8 +348,9 @@ function swarmFrame(V, F, dt) {
   }
   if (c.cnT > 2.1) c.cnT = -1;
   const cnAl = c.cnT < 0 ? 0 : Math.round(15 * clamp(Math.min(c.cnT / 0.3, (2.1 - c.cnT) / 0.5), 0, 1));
-  V.p3 = [c.ex, c.shR, Math.min(bT, 0.999) + (c.seaM || 0) + 4 * (c.seaP || 0) + 16 * cnAl, Rb];
+  V.p3 = [Math.min(c.ex, 1) * 0.999 + Math.floor(clamp(shC, 0, 7.9) * 32), clamp(c.shR, 0, 3.99) + 4 * (c.fmA + 8 * c.fmB + 64 * Math.round(clamp(c.fmX, 0, 1) * 63)),   // v27: y = burst shell radius + 4 * (formation from, to, slide 63rds)
+     Math.min(bT, 0.999) + (c.seaM || 0) + 4 * (c.seaP || 0) + 16 * cnAl, Rb];
   V.p4 = [c.wp, c.palF + c.offF * 0.98, c.palT + c.offT * 0.98, (((c.wd % 6.2832) + 6.2832) % 6.2832) + 8 * (c.cnA || 0)];
   const gain = (1 + 0.6 * c.visS + 0.5 * c.zoS + 0.5 * c.bass * dose) * (1 - 0.3 * c.bu);
-  V.p5 = [pos[0], pos[1], pos[2], Math.floor(gain * 256) + (((c.car / 6.283185) % 1 + 1) % 1) * 0.999];   // w: universe gain (256ths) + carousel phase
+  V.p5 = [pos[0], pos[1], pos[2], Math.min(Math.floor(gain * 256), 1023) + 1024 * Math.round(clamp(c.foldS, 0, 1) * 15) + (((c.car / 6.283185) % 1 + 1) % 1) * 0.999];   // v26: + 1024 * fold amount (15ths): folded, the backdrop thickens into dust the kaleidoscope can turn into a mandala   // w: universe gain (256ths) + carousel phase
 }
