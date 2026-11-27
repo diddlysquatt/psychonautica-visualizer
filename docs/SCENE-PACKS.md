@@ -98,7 +98,8 @@ Rules:
   needs any: `react`, `fb.live`, `motionLP`, `evolves` (`SCENE-CONTRACT.md` section 4).
 - The shader is compiled exactly like a built-in scene's, once per quality tier in use. The compile check at
   "Add scene" runs at the current tier only: test your `#if HD>=1` branches yourself
-  (`node tools/check-scene.mjs` builds the base tier; open the build and choose Resolution: Native).
+  (`node tools/check-scene.mjs` builds the base tier; open the build, click "advanced" beside Quality
+  and choose Resolution: Native).
 
 ## From a script
 

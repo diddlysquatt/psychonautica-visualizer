@@ -274,6 +274,19 @@ kbd{font:600 11px/1 var(--f-mono);padding:4px 7px;border-radius:6px;border:1px s
 .pl-list .pl-x:hover{color:var(--text)}
 .pl-empty{margin:0;padding:6px 2px 2px;font-size:11.5px;color:var(--muted)}
 .pl-empty[hidden]{display:none}
+/* settings tidy-up 2026-11-26: the "advanced" toggle beside Quality and the Advanced quality group it opens */
+.q-more{flex:none;padding:2px 5px;border-radius:var(--radius);border:1px solid var(--line-hi);background:transparent;color:var(--muted);font:400 10px/1.2 var(--f-mono);white-space:nowrap;max-width:9.5em;overflow:hidden;text-overflow:ellipsis}
+.q-more::after{content:"";display:inline-block;width:4px;height:4px;margin:0 1px 2px 5px;border-right:1.2px solid currentColor;border-bottom:1.2px solid currentColor;transform:rotate(45deg)}
+.q-more[aria-expanded="true"]::after{transform:rotate(-135deg);margin-bottom:0}
+.q-more:hover,.q-more:focus-visible,.q-more[aria-expanded="true"]{color:var(--text);border-color:var(--active-line)}
+.q-more[data-custom="1"]{color:var(--text);border-color:var(--active-line);background:var(--active-fill)}
+.q-group{border:0;margin:-2px 0 6px;padding:2px 0 0 10px;border-left:1px solid var(--line-hi)}
+.q-group[hidden]{display:none}
+.q-group h3{margin:4px 0 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.q-note{margin:0 0 4px;font-size:11px;line-height:1.35;color:var(--muted)}
+.q-group .g-body{padding:0 0 4px}
+#restoreRenderSettings{display:block;margin:0 0 6px;letter-spacing:.04em;text-transform:none;text-align:left;line-height:1.35}
+.ctl select optgroup{background:var(--glass-hi);color:var(--muted);font-style:normal}
 /* music pass 2026-11-26: reorder arrows, the saved-music line, the no-music invitation, the line under "enter" */
 .pl-list .pl-mv{flex:none;width:22px;height:100%;background:none;border:0;color:var(--muted);font-size:9px;line-height:1;opacity:0;padding:0}
 .pl-list li:hover .pl-mv,.pl-list .pl-mv:focus-visible,body.mobile .pl-list .pl-mv{opacity:1}

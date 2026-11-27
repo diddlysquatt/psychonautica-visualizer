@@ -69,7 +69,8 @@ and zoom. The first tour frame (t 0.0 s) is the moment of arrival and is often b
 test starts after two seconds). `thumb.jpg` is the home framing: use it as the scene's thumbnail.
 
 The check builds and runs the base tier only (`HD 0`, Resolution High). To see your `#if HD>=1` code, open
-`check-out/<key>/<key>.html`, press H, and set Resolution to Native (or Quality: Max on a desktop).
+`check-out/<key>/<key>.html`, press G for the controls, click "advanced" beside Quality and set Resolution to
+Native (or press Quality: Max on a desktop).
 
 ## What the tool cannot tell you
 

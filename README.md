@@ -50,7 +50,8 @@ never edit `dist/` by hand (it is built). The full list for scenes is in
   when, with which transition and settings, and render the video right in the page.
  
 - It needs a browser with WebGL2 (any current Chrome, Edge, Firefox or Safari). It runs on phones; a
-  computer with a graphics card shows far more detail.
+  computer with a graphics card shows far more detail (Controls > Quality: Max, or "advanced" beside it
+  for Native, Cinema and the other fixed steps).
 - A note on comfort: scenes flash and move with the music. The Flashes control turns that down, and the
   visualizer starts calmer if your system asks for reduced motion.
 

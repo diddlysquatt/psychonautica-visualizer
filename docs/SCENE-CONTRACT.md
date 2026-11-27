@@ -249,7 +249,7 @@ land the big change on `onImpact` scaled by `impactStrength`; change chapter on 
 beat (`beatConf` low) move with `swell` instead. Keep `onDrop` as a bonus that may never come.
 To watch every cue live against real music, open the visualizer with `?cues=1` (or press Ctrl+Shift+Y).
 
-The Sensitivity setting and the per-scene gain (`react`) are applied by the engine to everything a scene hears
+The Beat pickup setting (stored as `S.reactivity`) and the per-scene gain (`react`) are applied by the engine to everything a scene hears
 (`F` levels and hits, `BANDS`, the shader's level, band and hit uniforms). Do not rebuild onset detectors of
 your own from the spectrum: read `F.onKick` / `BANDS.on`, so the gain and the flicker guard apply.
 
@@ -339,12 +339,15 @@ The standing rule for home: never too close for too long, always show the full s
 
 Two separate dials reach your shader.
 
+In the controls, Quality (Saver / Balanced / Max) sets both; "advanced" beside it opens Advanced quality, where
+the person picks Resolution and Detail themselves.
+
 **`HD`, a compile-time constant.** The engine compiles your source once per tier with `#define HD n`:
 
 | Resolution setting | `HD` | resolution scale | `uDetail` at Detail 1x |
 |---|---|---|---|
 | Auto (the "Balanced" preset) | 0 | adapts to the frame rate | 1 (lowered when the GPU is behind) |
-| Max, adaptive native (the "Max" preset on a desktop) | 1 | 1, stepping down to 0.7; a scene too slow even then drops to `HD 0` | the Detail setting (1.5 with the preset) |
+| Max (adaptive; the "Max" preset on a desktop) | 1 | 1, stepping down to 0.7; a scene too slow even then drops to `HD 0` | the Detail setting (1.5 with the preset) |
 | Low / Medium / High | 0 | 0.42 / 0.58 / 0.78 | 1 |
 | Native | 1 | 1 | 2 |
 | Cinema 1.5x | 2 | 1.5 (supersampled) | 3 |
@@ -401,18 +404,18 @@ A person can change these (press H for the controls). What a scene must do so ea
 | Setting | Reaches the scene as | What the scene does |
 |---|---|---|
 | Energy | `S.dose` (0..2), `uDose`; already inside `uKick uHit uHat uNote` | Nothing more needed. Scale your own light pulses by `uDose` if they do not use those uniforms. |
-| Sensitivity | applied by the engine to all audio a scene hears (`F`, `BANDS`, `specBytes`, the audio uniforms) | Nothing. Do not rebuild onset detectors from the spectrum. |
+| Beat pickup (`S.reactivity`) | applied by the engine to all audio a scene hears (`F`, `BANDS`, `specBytes`, the audio uniforms) | Nothing. Do not rebuild onset detectors from the spectrum. |
 | Speed | `uTime`, `uMT`, `V.trav`, `V.mt` already run at it | Any clock you advance yourself with `dt` is multiplied by `S.speed` (0 freezes the picture). |
 | Smoothness | `F.smooth`, `uSmooth`, the `...S` twins (`F.bassS` ...) | Move things with the `...S` twins and ease by `F.smooth`; light may use the raw values. |
 | Flashes | already inside `uKick uHit uHat uNote` (not inside `F.kick`) | Drive flashes and whole-picture light from those uniforms, so turning Flashes down calms them. |
-| Palette, Color flow | `pal()` | Colour through `pal()` (or add `uHue` to your own palettes) so palette choice and colour drift apply. |
+| Palette, Colour flow | `pal()` | Colour through `pal()` (or add `uHue` to your own palettes) so palette choice and colour drift apply. |
 | Saturation, Glow, Trails, Warp, Prism | the shared passes after your shader | Nothing; set your scene's share with `fb` and the `auto` row's `fx`. |
 | Kaleidoscope, zoom (wheel / pinch) | the compose pass; `uZoom` | Stay full and lit at every zoom (section 7) and list only folds that look good (section 9). |
-| Resolution, Detail | `HD`, `uDetail`, `uRes` | Section 10. |
+| Quality; Resolution and Detail (under "advanced" beside Quality) | `HD`, `uDetail`, `uRes` | Section 10. |
 
-While the Auto Show is on it chooses Transition, Blend time, Trails, Warp, Glow, Prism, Flashes, Color flow,
+While the Auto Show is on it chooses Transition, Blend time, Trails, Warp, Glow, Prism, Flashes, Colour flow,
 Palette, Kaleidoscope, Resolution and Detail for the scene on screen (from its `auto` row, section 9); a setting
-the person changes by hand is theirs until they give it back. Energy, Sensitivity, Speed, Smoothness and
+the person changes by hand is theirs until they give it back. Energy, Beat pickup, Speed, Smoothness and
 Saturation always stay the person's.
 
 ## 13. Phones

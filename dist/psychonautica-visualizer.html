@@ -291,6 +291,19 @@ kbd{font:600 11px/1 var(--f-mono);padding:4px 7px;border-radius:6px;border:1px s
 .pl-list .pl-x:hover{color:var(--text)}
 .pl-empty{margin:0;padding:6px 2px 2px;font-size:11.5px;color:var(--muted)}
 .pl-empty[hidden]{display:none}
+/* settings tidy-up 2026-11-26: the "advanced" toggle beside Quality and the Advanced quality group it opens */
+.q-more{flex:none;padding:2px 5px;border-radius:var(--radius);border:1px solid var(--line-hi);background:transparent;color:var(--muted);font:400 10px/1.2 var(--f-mono);white-space:nowrap;max-width:9.5em;overflow:hidden;text-overflow:ellipsis}
+.q-more::after{content:"";display:inline-block;width:4px;height:4px;margin:0 1px 2px 5px;border-right:1.2px solid currentColor;border-bottom:1.2px solid currentColor;transform:rotate(45deg)}
+.q-more[aria-expanded="true"]::after{transform:rotate(-135deg);margin-bottom:0}
+.q-more:hover,.q-more:focus-visible,.q-more[aria-expanded="true"]{color:var(--text);border-color:var(--active-line)}
+.q-more[data-custom="1"]{color:var(--text);border-color:var(--active-line);background:var(--active-fill)}
+.q-group{border:0;margin:-2px 0 6px;padding:2px 0 0 10px;border-left:1px solid var(--line-hi)}
+.q-group[hidden]{display:none}
+.q-group h3{margin:4px 0 2px;font-size:12px;font-weight:600;color:var(--muted)}
+.q-note{margin:0 0 4px;font-size:11px;line-height:1.35;color:var(--muted)}
+.q-group .g-body{padding:0 0 4px}
+#restoreRenderSettings{display:block;margin:0 0 6px;letter-spacing:.04em;text-transform:none;text-align:left;line-height:1.35}
+.ctl select optgroup{background:var(--glass-hi);color:var(--muted);font-style:normal}
 /* music pass 2026-11-26: reorder arrows, the saved-music line, the no-music invitation, the line under "enter" */
 .pl-list .pl-mv{flex:none;width:22px;height:100%;background:none;border:0;color:var(--muted);font-size:9px;line-height:1;opacity:0;padding:0}
 .pl-list li:hover .pl-mv,.pl-list .pl-mv:focus-visible,body.mobile .pl-list .pl-mv{opacity:1}
@@ -788,7 +801,7 @@ input[type=range]::-webkit-slider-thumb{background:#effffb;box-shadow:0 0 0 2px 
     <div class="sp-music" id="spMusic" role="status" aria-live="polite"></div>
     <div class="sp-alt"><button class="sp-link" data-start="file">my music</button><button class="sp-link" data-start="tab">computer audio</button><button class="sp-link" data-start="mic">mic</button><button class="sp-link mobile-only" data-start="visual">silent</button></div>
     <div class="sp-warn">flashing lights &middot; <button class="sp-link" id="safeBtn" aria-pressed="false">reduce</button></div>
-    <div class="sp-status" id="spStatus" role="status" aria-live="polite">Ready to load · adaptive resolution · 1x detail</div>
+    <div class="sp-status" id="spStatus" role="status" aria-live="polite">Ready to load · Quality: Balanced</div>
     <div class="sp-credit"><span class="by" data-by></span><span class="links" data-links></span></div>
   </div>
 </div>
@@ -44439,14 +44452,14 @@ const CONTROLS = [
   { sec: 'realms', title: 'Realms', open: true, el: '#grp-realms' },
   { sec: 'feel', title: 'Feel' },
   { key: 'dose', type: 'range', label: 'Energy', min: 0, max: 2, step: 0.01, fmt: (v) => Math.round(v * 100) + '%', tip: 'How hard scenes react to the music (+ and -)' },
-  { key: 'reactivity', type: 'range', label: 'Sensitivity', min: 0.3, max: 2.5, step: 0.01, fmt: (v) => v.toFixed(2) + 'x', tip: 'How far scenes move with the music' },
+  { key: 'reactivity', type: 'range', label: 'Beat pickup', min: 0.3, max: 2.5, step: 0.01, fmt: (v) => v.toFixed(2) + 'x', tip: 'How readily beats and hits are heard in the music, and how far scenes swing with them' },
   { key: 'flashes', type: 'range', label: 'Flashes', min: 0, max: 1, step: 0.01, fmt: (v) => Math.round(v * 100) + '%', tip: 'Flash, kick zoom and snare spin strength. Lower it if flashes are uncomfortable' },
   { key: 'speed', type: 'range', label: 'Speed', min: 0, max: 2.5, step: 0.01, fmt: (v) => v.toFixed(2) + 'x', tip: 'How fast scenes travel and animate' },
   { key: 'motionSmooth', type: 'range', label: 'Smoothness', min: 0, max: 1, step: 0.01, fmt: (v) => Math.round(v * 100) + '%', tip: 'Low snaps to every hit, high glides' },
   { sec: 'look', title: 'Look' },
   { key: 'palette', type: 'select', label: 'Palette', tip: 'Auto morphs with the music (C)', options: [['auto', 'Auto']].concat(PALETTES.map((p, i) => [String(i), p.name])) },
   // the dial is quadratic (fine control near still colours, up to 6x at the end); the default 0.6x sits near a third
-  { key: 'colorSpeed', type: 'range', label: 'Color flow', min: 0, max: 1, step: 0.002, map: (x) => +(6 * x * x).toFixed(3), unmap: (v) => Math.sqrt(clamp(v, 0, 6) / 6), fmt: (v) => (+v).toFixed(2) + 'x', tip: 'How fast colours drift and palettes change' },
+  { key: 'colorSpeed', type: 'range', label: 'Colour flow', min: 0, max: 1, step: 0.002, map: (x) => +(6 * x * x).toFixed(3), unmap: (v) => Math.sqrt(clamp(v, 0, 6) / 6), fmt: (v) => (+v).toFixed(2) + 'x', tip: 'How fast colours drift and palettes change' },
   { key: 'saturation', type: 'range', label: 'Saturation', min: 0, max: 1.6, step: 0.01, fmt: (v) => Math.round(v * 100) + '%', tip: '0 is black and white' },
   { key: 'trails', type: 'range', label: 'Trails', min: 0, max: 1, step: 0.01, fmt: (v) => Math.round(v * 100) + '%', tip: 'Glowing streaks behind moving light' },
   { key: 'warp', type: 'range', label: 'Warp', min: 0, max: 1.5, step: 0.01, fmt: (v) => Math.round(v * 100) + '%', tip: 'Liquid heat-haze flow that breathes with the bass' },
@@ -44460,8 +44473,10 @@ const CONTROLS = [
   { sec: 'display', title: 'Display' },
   { key: 'perf', type: 'preset', label: 'Quality', tip: MOBILE ? 'Saver: battery and phones. Balanced: adaptive. Max: strong GPUs' : 'Saver: battery. Balanced: adaptive. Max: full detail at your screen\'s resolution, stepping down only to stay smooth', options: [
     ['saver', 'Saver', { quality: 'low', detail: 0.75 }], ['balanced', 'Balanced', { quality: 'auto', detail: 1 }], ['max', 'Max', { quality: MOBILE ? 'high' : 'max', detail: 1.5 }]] }, // ENGINE v26: max
-  { key: 'quality', type: 'select', label: 'Resolution', tip: 'Auto and Max adapt to the frame rate. Max, Native and above also add real detail; the fixed steps above Native ask far more of the GPU. Changing tier rebuilds the scenes in the background', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].concat(MOBILE ? [] : [['max', 'Max (adaptive native)']], [['ultra', 'Native'], ['cinema', 'Cinema 1.5x'], ['insane', 'Insane 2x'], ['extreme', 'Extreme 3x'], ['offline', 'Offline 4x']]) },
-  { key: 'detail', type: 'range', label: 'Detail', min: 0.5, max: 16, step: 0.25, fmt: (v) => (+v).toFixed(2) + 'x', tip: 'Surface ornament and geometry within the current tier. Native and higher unlock additional layers on desktop.' },
+  { key: 'quality', type: 'select', label: 'Resolution', tip: 'Auto and Max adapt to the frame rate. Max, Native and above also add real detail; the fixed steps above Native ask far more of the GPU. Changing tier rebuilds the scenes in the background', groups: [[MOBILE ? 'Adapts to keep it smooth' : 'Adapts to your PC', [['auto', 'Auto']].concat(MOBILE ? [] : [['max', 'Max']])],
+    ['Fixed, lighter than your screen', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]],
+    ['Fixed, extra detail (heavy)', [['ultra', 'Native'], ['cinema', 'Cinema 1.5x'], ['insane', 'Insane 2x'], ['extreme', 'Extreme 3x'], ['offline', 'Offline 4x']]]] },
+  { key: 'detail', type: 'range', label: 'Detail', min: 0.5, max: 16, step: 0.25, fmt: (v) => (+v).toFixed(2) + 'x', tip: 'Extra fine pattern and ornament, in the scenes that have it. It multiplies the detail the Resolution step already adds (Native doubles it); the line below shows the result' },
   { key: 'hud', type: 'toggle', label: 'Beat monitor', tip: 'Tempo, beat and spectrum (V)' },
   { type: 'status', label: 'Actual render size' }
 ];
@@ -44480,9 +44495,14 @@ const CONTROLS = [
   {...byKey.get('switchBars'),label:'Musical length',tip:'One bar is four beats. At 120 BPM: 8 bars ≈16s, 16 ≈32s, 32 ≈64s, 64 ≈128s.'},
   {key:'cameraMode',type:'seg',str:true,label:'Framing',tip:'Tour shows each scene wide, with short visits closer and further out. Hold keeps your own zoom, even when the scene changes.',options:[['tour','Tour'],['hold','Hold zoom']]},
   symmetry,folds,byKey.get('palette'),byKey.get('perf')];
- const used=new Set(basics.map(c=>c.key));used.add('favMode');
- const advanced=CONTROLS.filter(c=>!c.sec&&!used.has(c.key)&&!['autoKal','autopilot','journeyMinutes'].includes(c.key));
- CONTROLS.splice(0,CONTROLS.length,{sec:'show',title:'',open:true},...basics,{sec:'music',title:'Music',open:true,el:'#grp-music'},{sec:'realms',title:'Scenes',open:true,el:'#grp-realms'},favMode,{sec:'advanced',title:'Advanced',open:false},...advanced);
+ // 2026-11-26: Resolution, Detail and the render size line form "Advanced quality", a small group that opens from a toggle
+ // beside Quality (closed by default, so the panel is no taller). Quality's buttons show which preset these two match.
+ const perf=byKey.get('perf');perf.tip='Saver: battery. Balanced: adapts to keep it smooth. Max: '+(MOBILE?'strong phones':'full detail at your screen\'s resolution, stepping down only to stay smooth')+'. "advanced" beside it sets Resolution and Detail yourself';
+ perf.pressed=(v,vals)=>{const [q,d]=qualityNow();return q===vals.quality&&Math.abs(d-vals.detail)<1e-6;};
+ const quality=[byKey.get('quality'),byKey.get('detail'),CONTROLS.find(c=>c.type==='status')];
+ const used=new Set(basics.map(c=>c.key).concat(['quality','detail']));used.add('favMode');
+ const advanced=CONTROLS.filter(c=>!c.sec&&c.type!=='status'&&!used.has(c.key)&&!['autoKal','autopilot','journeyMinutes'].includes(c.key));
+ CONTROLS.splice(0,CONTROLS.length,{sec:'show',title:'',open:true},...basics,{sec:'quality',title:'Advanced quality',note:'For strong PCs and for recordings. Saver, Balanced and Max set these two for you; set them yourself and Quality shows your choice instead.',open:false,fold:true},...quality,{sec:'music',title:'Music',open:true,el:'#grp-music'},{sec:'realms',title:'Scenes',open:true,el:'#grp-realms'},favMode,{sec:'advanced',title:'Advanced',open:false},...advanced);
 }
 const ctlRefs = {}, autoTags = {};
 function setFill(input) { const mn = +input.min, mx = +input.max; input.style.setProperty('--fill', ((input.value - mn) / (mx - mn) * 100) + '%'); }
@@ -44507,6 +44527,13 @@ function buildControls() {
   const root = $('#ctlHost'), saved = readGroups(); root.innerHTML = '';
   let host = root;
   CONTROLS.forEach((c) => {
+    if (c.fold) { // a small group opened by a toggle in the row above it (Advanced quality: #qMore beside Quality)
+      const g = document.createElement('section'); g.className = 'p-group q-group'; g.id = 'grp-' + c.sec;
+      const h = document.createElement('h3'), note = document.createElement('p'), body = document.createElement('div');
+      h.textContent = c.title; note.className = 'q-note'; note.textContent = c.note; body.className = 'g-body'; g.append(h, note, body);
+      g.hidden = !(c.sec in saved ? !!saved[c.sec] : !!c.open);
+      root.appendChild(g); host = body; return;
+    }
     if (c.sec) {
       let g = c.el ? $(c.el) : null;
       if (!g) {
@@ -44551,18 +44578,21 @@ function buildControls() {
       row.appendChild(el);
     } else if (c.type === 'select') {
       el = document.createElement('select'); el.id = id;
-      c.options.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; el.appendChild(o); });
+      const opt = (to, [v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; to.appendChild(o); };
+      if (c.groups) c.groups.forEach(([label, list]) => { const g = document.createElement('optgroup'); g.label = label; list.forEach((x) => opt(g, x)); el.appendChild(g); });
+      else c.options.forEach((x) => opt(el, x));
       el.addEventListener('change', () => { S[c.key] = el.value; changed(); markAutoTag(c.key); });
       ctlRefs[c.key] = () => { el.value = String(shownSetting(c.key)); markAutoTag(c.key); };
       row.appendChild(el);
     } else if (c.type === 'preset') {
       el = document.createElement('div'); el.className = 'seg'; el.id = id; el.setAttribute('role', 'group'); el.setAttribute('aria-label', c.label);
       c.options.forEach(([v, t, vals]) => {
-        const b = document.createElement('button'); b.textContent = t; b.dataset.v = v;
+        const b = document.createElement('button'); b.textContent = t; b.dataset.v = v; b._vals = vals;
         b.addEventListener('click', () => { applyPreset(c.key, v, vals); saveSettings(); refreshControls(); toast(c.label + ': ' + t); });
         el.appendChild(b);
       });
-      ctlRefs[c.key] = () => el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(S[c.key] === b.dataset.v)));
+      // c.pressed: a preset that shows what the settings it sets really are (Quality), else the remembered choice
+      ctlRefs[c.key] = () => { el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(c.pressed ? c.pressed(b.dataset.v, b._vals) : S[c.key] === b.dataset.v))); if (c.key === 'perf') markQuality(); };
       row.appendChild(el);
     } else if (c.type === 'seg') {
       const out = document.createElement('output');
@@ -44582,8 +44612,34 @@ function buildControls() {
     }
     if (c.tip) row.title = c.tip;
     host.appendChild(row);
+    if (c.key === 'perf') addQualityToggle(head);
     ctlRefs[c.key]();
   });
+  markQuality();
+}
+/* Quality and Advanced quality (2026-11-26). Quality's buttons light up only when Resolution and Detail are what that
+   preset sets; otherwise none is lit and the toggle beside "Quality" names the person's own choice ("Native",
+   "Auto · 2x"). Picking a preset sets both, and the group shows them. Nothing is stored differently (S.perf stays). */
+const QUALITY_NAMES = { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', max: 'Max', ultra: 'Native', cinema: 'Cinema 1.5x', insane: 'Insane 2x', extreme: 'Extreme 3x', offline: 'Offline 4x' };
+// what the engine renders with: the Auto Show's choice (Auto, 1x) while it owns the setting, else the person's own
+function qualityNow() { return [autoActive('quality') ? 'auto' : String(S.quality), autoActive('detail') ? 1 : Number(S.detail)]; }
+const fmtDetail = (d) => String(+(+d).toFixed(2)) + 'x';
+function qualitySummary() {
+  const [q, d] = qualityNow(), c = CONTROLS.find((x) => x.key === 'perf'), p = c && c.options.find((o) => c.pressed(o[0], o[2]));
+  return p ? p[1] : (QUALITY_NAMES[q] || q) + (Math.abs(d - 1) > 1e-6 ? ' · Detail ' + fmtDetail(d) : '');
+}
+function addQualityToggle(head) {
+  const t = document.createElement('button'); t.type = 'button'; t.id = 'qMore'; t.className = 'q-more'; t.setAttribute('aria-controls', 'grp-quality');
+  t.addEventListener('click', () => { const g = $('#grp-quality'); if (!g) return; g.hidden = !g.hidden; saveGroups('quality', !g.hidden); markQuality(); if (!g.hidden) g.scrollIntoView({ block: 'nearest' }); });
+  head.appendChild(t);
+}
+function markQuality() {
+  const t = $('#qMore'), g = $('#grp-quality'); if (!t || !g) return;
+  const c = CONTROLS.find((x) => x.key === 'perf'), [q, d] = qualityNow(), preset = c.options.some((o) => c.pressed(o[0], o[2]));
+  t.textContent = preset ? 'advanced' : (QUALITY_NAMES[q] || q) + (Math.abs(d - 1) > 1e-6 ? ' · ' + fmtDetail(d) : '');
+  t.dataset.custom = preset ? '' : '1'; t.setAttribute('aria-expanded', String(!g.hidden));
+  t.title = (preset ? 'Advanced quality: Resolution and Detail' : 'Your own quality: Resolution ' + (QUALITY_NAMES[q] || q) + ', Detail ' + fmtDetail(d)) + (g.hidden ? ' (show)' : ' (hide)');
+  t.setAttribute('aria-label', 'Advanced quality' + (preset ? '' : ', now ' + t.textContent));
 }
 // presets: Vibe and Performance. With Auto Show on, Vibe sets only Energy and Speed and flavours the show
 // (S.vibe scales its effects and realm length); Performance's Balanced hands resolution and detail back to Auto.
@@ -44624,7 +44680,7 @@ function onSetting(k) {
   if(k==='symmetry'&&S.symmetry==='auto'){setAutoManual('symmetry',false);}
   if(k==='symmetry'){if(D.cur&&!D.nxt)D.cur.kal=autoKalPlan(D.cur);}
 
-  if (k === 'quality' || k === 'detail') renderSettingsChosen = true;
+  if (k === 'quality' || k === 'detail') { renderSettingsChosen = true; if (ctlRefs.perf) ctlRefs.perf(); }
   if (k === 'hud') $('#hud').hidden = !S.hud;
   if (k === 'quality') { Q.realmScale = REALMS.map(() => null); Q.lastScale = MOBILE ? MOBILE_START_BUDGET : AUTO_START; Q.lastRi = Q.sampleRi = -1; Q.failedRequest = null; }
   if (k === 'palette' && S.palette === 'auto') nextPalette(2);
@@ -44969,9 +45025,9 @@ document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('cli
 function startWhenReady(start) { if(glReady)start(); else { pendingStart=start; prepareVisualizer(); } }
 function addRenderRestore() { if (hadHeavySettings) {
   const restore=document.createElement('button');restore.className='sp-link';restore.id='restoreRenderSettings';
-  restore.textContent='Previous render settings: '+previousRenderSettings.quality+' / '+previousRenderSettings.detail+'x · restore after entering';
+  restore.textContent='Previous quality: '+(QUALITY_NAMES[previousRenderSettings.quality]||previousRenderSettings.quality)+', Detail '+fmtDetail(previousRenderSettings.detail)+' · restore after entering';
   restore.addEventListener('click',()=>{ if(!glReady || !splashGone)return; Object.assign(S,previousRenderSettings);saveSettings();refreshControls();onSetting('quality');restore.remove(); });
-  ($('#grp-display .g-body') || $('#ctlHost')).appendChild(restore);
+  const pr = document.querySelector('[data-key="perf"]'); if (pr) pr.after(restore); else $('#ctlHost').appendChild(restore);
 } }
 const $safe = $('#safeBtn');
 function markSafe() { $safe.setAttribute('aria-pressed', String(S.flashes <= 0.2)); $safe.textContent = S.flashes <= 0.2 ? 'reduced' : 'reduce'; }
@@ -45285,6 +45341,7 @@ $panel.inert = true; $('#dock').inert = true;
 markSafe();
 $('#hud').hidden = !S.hud;
 updateTransport();
+if (!PREPARE.requested) $('#spStatus').textContent = 'Ready to load · Quality: ' + qualitySummary();
 requestAnimationFrame(frame);
 
 /* ========================= offline (music video) rendering =========================
@@ -45461,7 +45518,7 @@ function studioReadCue(cue,index,catalog,lo,hi) {
     for (const key of Object.keys(cue.look)) {
       const range = STUDIO_LOOK_RANGE[key];
       if (!range) throw new Error('Cue ' + (index + 1) + ' has an unknown setting (' + key + ').');
-      look[key] = studioNumber(cue.look[key], range[0], range[1], 'Cue ' + (index + 1) + ' ' + key);
+      look[key] = studioNumber(cue.look[key], range[0], range[1], 'Cue ' + (index + 1) + ' ' + ((CONTROLS.find((c) => c.key === key) || { label: key }).label)); // the panel's own name (Beat pickup, not reactivity)
     }
     if (Object.keys(look).length) read.look = look;
   }

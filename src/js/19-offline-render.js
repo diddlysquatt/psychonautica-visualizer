@@ -172,7 +172,7 @@ function studioReadCue(cue,index,catalog,lo,hi) {
     for (const key of Object.keys(cue.look)) {
       const range = STUDIO_LOOK_RANGE[key];
       if (!range) throw new Error('Cue ' + (index + 1) + ' has an unknown setting (' + key + ').');
-      look[key] = studioNumber(cue.look[key], range[0], range[1], 'Cue ' + (index + 1) + ' ' + key);
+      look[key] = studioNumber(cue.look[key], range[0], range[1], 'Cue ' + (index + 1) + ' ' + ((CONTROLS.find((c) => c.key === key) || { label: key }).label)); // the panel's own name (Beat pickup, not reactivity)
     }
     if (Object.keys(look).length) read.look = look;
   }

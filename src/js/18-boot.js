@@ -12,5 +12,6 @@ $panel.inert = true; $('#dock').inert = true;
 markSafe();
 $('#hud').hidden = !S.hud;
 updateTransport();
+if (!PREPARE.requested) $('#spStatus').textContent = 'Ready to load · Quality: ' + qualitySummary();
 requestAnimationFrame(frame);
 
