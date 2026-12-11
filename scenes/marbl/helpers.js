@@ -148,7 +148,8 @@ function marblWord(o, ampScale) {
 }
 const marblEase = {
   out: t => 1 - Math.pow(1 - t, 3),
-  pour: t => 1 - Math.pow(1 - t, 4),
+  // (Dec 10) a pour opens from a point over its first tenth (it used to jump to a disc of a third of a sheet in one frame)
+  pour: t => { const s = Math.min(t / 0.1, 1); return (1 - Math.pow(1 - t, 4)) * s * (2 - s); },
   io: t => t * t * (3 - 2 * t)
 };
 function marblProg(o, tr) {

@@ -54,6 +54,11 @@ const MOBILE = (() => {
 const MOBILE_DPR = 1.5, MOBILE_AHEAD = 1, MOBILE_KEEP = 6, MOBILE_PIX = 1.6e6, MOBILE_PIX_SS = 4e6, MOBILE_START_BUDGET = 0.3;
 if (MOBILE) {
   document.body.classList.add('mobile');
+  document.documentElement.classList.add('mobile'); // the page itself never scrolls, bounces, pull-refreshes or zooms (style.css)
+  // the static wording for dropping files (a phone has no drag and drop): the + and Files buttons instead
+  { const sl = document.getElementById('srcLabel'), pe = document.getElementById('plEmpty'); if (sl) sl.textContent = 'Add songs with Files'; if (pe) pe.textContent = 'Add songs with + above'; }
+  // iPhone Safari has no element fullscreen (iPad has the webkit one): no fullscreen button there at all
+  { const el = document.documentElement; if (!(el.requestFullscreen || el.webkitRequestFullscreen) || (document.fullscreenEnabled === false && document.webkitFullscreenEnabled !== true)) document.body.classList.add('no-fs'); }
   // iOS Safari ignores user-scalable=no: stop page pinch-zoom so a pinch always reaches the visualizer
   ['gesturestart', 'gesturechange'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
 }
@@ -95,6 +100,9 @@ S.motionSmooth = Number.isFinite(Number(S.motionSmooth)) ? clamp(Number(S.motion
 // Max saved by an earlier version ('high' at 1.5x detail) becomes it. A phone keeps 'high' for Max, exactly as before.
 if (!MOBILE && S.perf === 'max' && S.quality === 'high' && Number(S.detail) === 1.5) S.quality = 'max';
 if (MOBILE && S.quality === 'max') S.quality = 'high';
+// MOBILE: the phone's controls stop at Native and Detail 3x (16-ui.js); a setting saved beyond them comes back inside them
+if (MOBILE && ['cinema', 'insane', 'extreme', 'offline'].includes(S.quality)) S.quality = 'ultra';
+if (MOBILE && S.detail > 3) S.detail = 3;
 const previousRenderSettings = { quality: S.quality, detail: S.detail };
 const hadHeavySettings = !['auto','low','medium','high','max'].includes(S.quality) || S.detail > (S.quality === 'max' ? 1.5 : 1);
 if (hadHeavySettings) { S.quality = 'auto'; S.detail = 1; }

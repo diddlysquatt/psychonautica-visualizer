@@ -1,13 +1,66 @@
 # KN0TT (`knott`)
 
-Living neon knotwork. Glowing tube bands weave over and under each other on square, triangle and hexagon lattices, at several scales at once: small tiles nest inside larger ones, and a giant knot made of the small weave runs through the whole picture. Ten palettes (four added in the 22 Nov evening pass: jewel box, copper and lagoon, acid candy, deep sea) and five band looks (neon tube, Celtic ribbon, rope braid, chain, cloisonne) give each visit and each phrase its own material. Round medallions frame parts of it. Where two giant bands cross, a faceted clamp holds them: four enamel spokes cut with ink keylines, a ring of sixteen studs and an engraved four-loop knot interlaced round a centre stud.
+Living neon knotwork. Glowing tube bands weave over and under each other on square, triangle and hexagon lattices, at several scales at once: small tiles nest inside larger ones, and a giant knot made of the small weave runs through the whole picture. Ten palettes (four added in the 22 Nov evening pass: jewel box, copper and lagoon, acid candy, deep sea) and five band looks (neon tube, Celtic ribbon, rope braid, chain, cloisonne) give each visit and each phrase its own material. Round medallions frame parts of it. Five big magnifying lenses drift over the field, each showing the fine close-up weave beneath it, and from far out the giant roads pass bold tokens to each other on the beat, trading colours.
+
+## Pass of 8 Dec 2026: five big lenses, the big roads come alive
+The owner: "too many of the magnifying glass things when you zoom out all the way. Just keep five or six max, and have them
+kind of get a bit bigger"; and the big paths seen from far out should work like the small ones, "connecting to each other to
+the beat... all exchanging", so the same idea runs at every scale.
+- **Five lenses, bigger.** The lens lattice (about 20 far out) is now a fixed set of five lenses placed on the screen, not in
+  the world, so the count never grows as the view pulls back. They are about 1.6 times bigger far out (radius 13 to 20% of
+  the screen height), well apart (they never touch), each circling its own spot at the 6 Dec pace with its picture riding
+  along. Three layouts, a new one on some drops and phrases. The rim lines are a little bolder.
+- **Under a kaleidoscope fold** the lenses sit on the fold's mirror lines so the fold cannot multiply them: the left-right
+  mirror shows 2 (on the mirror line, never a side pair that could read as eyes), a four-way mirror 3, folds of 3 to 6 show 4 to 6 in a ring, folds of 7 and up one big lens in the middle (a rose window). A
+  fold change closes them and they reopen in the new layout.
+- **What the small knots do** (the thing he loves): on every beat a sweep of tiles re-ties, the old route thinning away
+  while the new one swells in from the same joints, so the strands connect to new neighbours and carry their colours with
+  them; light runs along every strand on the beat.
+- **The big roads now do the same, big and slow:**
+  - every bar a quarter of the giant tiles re-ties the same way (it was every four bars): the old road thins to its rails
+    and vanishes while the new one swells in, its rails glowing as it grows;
+  - **tokens**: bold beads ride the roads one giant tile per beat, handed from tile to tile. A woven crossing is a hub: it
+    fires a pair of tokens outward every other beat on its own count and swallows the ones that run into it (the hub
+    flashes); now and then a plain tile launches one. A token lives five tiles;
+  - **colour trade**: each token paints the road behind it in its own colour (the rails and spine take it, the knots in
+    the road lean to it), fading over a couple of bars, so the roads keep trading colours as the tokens pass.
+- **Roads stand apart from the cell field** far out: the field around them is darker, the roads a little brighter, and
+  their ink keyline is wider (about 3 px).
+- The close views (zoom 0.65 and in) are unchanged apart from the tokens on the giant roads when those show.
+- Compile + first draw on Direct3D 11 (shared machine): HD 0 10.8 s (5.8 s for the 6 Dec version, measured the same
+  evening), HD 1 18.3 s (7.5 s on 6 Dec): the token trace and the lens loop roughly doubled it. Response (HD 0, 6 Dec / now):
+  sub 73.7 / 68.8, mids 14.1 / 14.9, highs 12.5 / 15.3, kick 28.3 / 32.3, snare 8.7 / 7.3, hats 9.8 / 9.3.
+
+## Pass of 6 Dec 2026: calmer lenses
+The owner: the new magnifying lenses and zoom-in parts are really fast, "despite the settings".
+- Why the Speed setting did not tame them: they turn on the motion clock, which does follow Speed, but a lens magnifies two to
+  three times, so the picture inside it slid about 2.4 times faster than the lens itself moved; loud music also speeds that
+  clock up to about three times. Some of the scene's own clocks (the density zoom on phrases, the lens opening, the wipes, the
+  palette fade, the medallion ripple, the camera heading) did not follow Speed at all; they now do.
+- Now: the lenses orbit, the lattice turns, the focal lens drifts and the picture inside each lens turns at half their old
+  pace; the picture in a lens mostly rides along with the lens (it slides about a fifth as fast as before); the lenses no
+  longer jolt on the kick (the kick still swells them); the bass breathes the magnification less than half as much; the
+  phrase zoom in and out and the lens opening take about twice as long; the mids searchlight turns at half speed.
+- The close-up look, the knotwork and what each part of the music drives are unchanged.
+- Compile + first draw (D3D11, shared machine): HD 0 4.7 s before and after; HD 1 6.6 s before, 7.5 s after. Response (HD 0,
+  before / after): sub 72.8 / 73.7, mids 14.2 / 14.1, highs 13.2 / 12.5, kick 31.7 / 28.3 (the lenses no longer jolt on the kick),
+  snare 8.5 / 8.7, hats 9.8 / 9.8.
+
+## Pass of 5 Dec 2026: lively far views, many more lenses
+- **The close-up look is unchanged** (zoom about 0.65 and closer is drawn exactly as before).
+- **Flower clamps removed**: the enamel four-petal clamps at the giant knot's crossings are gone; the bands simply cross over and under.
+- **Many more magnifying lenses**: from zoom 0.62 outward a loose lattice of lenses (about twice as many as before) covers the field. Each is a true magnifier: it shows the knotwork under it two to three times larger, with its fine strands, collars and studs, and the giant knot carries on through it. The lattice turns slowly, each lens circles its own spot (alternate lenses the other way), the lenses come in different sizes, and the bass and kick swell the magnification a little.
+- **More music far out** (zoom 0.15 to about 0.6; fades out before the close views):
+  - Kick: a bright ring of light runs out from the centre across the knotwork on every beat.
+  - Mids: a slow searchlight of four beams sweeps round, brightening the bands it passes over as the mids rise.
+  - Bass: the bands thicken as the bass swells.
+- **A little more detail**: the lenses bring the fine close-up detail into the far and home views.
 
 ## How it moves with the music
 - Beat: each beat a wave of tiles turns a quarter, one group sweeping across the screen, so the knot keeps re-routing itself.
 - Kick: pulses the thickness of the bands, surges the light flowing along them, and sends comets along the giant strands.
 - Bass: breathes the zoom and lights the giant knot with the bassline; swells and pinches run along every strand against the light, surging on each beat (the strands dance).
 - Kick (collars): the comet lights the engraved collars at the tile joints as it runs through them.
-- Kick (clamps): lights the engraved loops in the crossing clamps; the spectrum lights their stud rings.
 - Snare: adds cascades of turning tiles and flashes the rails; over and under swap on the hit.
 - Mids and vocal range: ripple echo waves off the strands and make the crossings glow.
 - Hats and highs: flick the cabochons in the collars and the jewels of the cloisonne cells; light the beads racing along the cores as a steady glitter, flick short crisp glints along the rim of every tube, and twinkle a third of the tiles (brighter in their own colours, never painted flat).
@@ -41,7 +94,10 @@ Every tube has an ink keyline at least a pixel wide at every size (it used to be
 ## Known weak points
 - Snare and low-mid response are low at the default zoom.
 - The chain look is the plainest close up.
-- Compile + first draw on Direct3D 11 went up in this pass: about 4.8 s at HD 0 and 7.9 s at HD 1 (from 3.5 and 6.4); HD 1 is near the 8 s line.
+- Compile + first draw on Direct3D 11 (5 Dec, shared machine): 4.7 s at HD 0 and 6.6 s at HD 1, against 5.2 s and 8.9 s before this pass (removing the clamps paid for the lenses).
+- The tokens on the giant roads follow the beat grid; in music without a clear beat they still step at the tempo the engine guesses.
+- A token is drawn per giant tile, so where two roads' tiles meet at a re-tying joint a bead can blink out and back for a beat.
+- The lens rims are the same thin ring in every palette.
 - In cloisonne phrases only the coarsest knot is enamelled; the finer knots under it are plain glass tubes.
 - The inside of the giant band is the softest part of the picture at far zooms.
 - A medallion can land on a low-contrast knot and read as a plain disc.

@@ -19,8 +19,16 @@ function tykesPack(s, o, i, n) {
 // give way to the plane again.
 function tykesFlat(r) { return 4 * [0, 0, 0, 0, 0, 1, 15, 2, 14, 0][Math.floor(r() * 10)]; }
 function tykesLay(r, prev) {
-  const pk = prev < 0 ? 1 : (prev & 3); const k = pk === 0 ? (r() < .55 ? 1 : 2) : 0;
-  return k === 0 ? tykesFlat(r) : k + 4 * Math.floor(r() * (k === 1 ? 12 : 16));
+  const pk = prev < 0 ? 1 : (prev & 3); let k = pk === 0 ? (r() < .55 ? 1 : 2) : 0;
+  if (k === 2) {
+    const u = r();
+    // (9 Dec) the banner only upright now (its diagonal versions went with the staircase: wavy diagonal rows sliding past each other)
+    if (u < .2) return 3;                                                // the banner: the flat plane, rippling
+    if (u < .42) return 3 + 4 * (r() < .65 ? 4 : 5);                     // (8 Dec) the parade: a floor (or a ceiling) in perspective
+    if (u < .62) return 3 + 4 * 8;                                       // (9 Dec) the conga: one line of figures spiralling in
+    if (u < .82) return 3 + 4 * 9;                                       // (9 Dec) the carousel: the plane wrapped round a turning drum
+  }
+  return k === 0 ? tykesFlat(r) : k + 4 * (k === 1 && r() < .3 ? 14 + Math.floor(r() * 2) : Math.floor(r() * (k === 1 ? 12 : 16)));
 }
 // where a ring of laughter starts, in quarter tiles either side of the middle of the picture
 function tykesWp(w) { return clamp(Math.round(w[0] * 4) + 2048, 0, 4095) + 4096 * clamp(Math.round(w[1] * 4) + 2048, 0, 4095); }
@@ -44,13 +52,16 @@ const TYKES_DEAL = [
 // stop at the big characters or at the giants made of elves, then go on or come back; pan: travel across the plane; ring: the rings
 // open (the fractal circles); seam: a seam or a paper fold brings another family, upright <-> diagonal. Dealt so that all three
 // families are on top within the first five legs, the rings come within the first seven and the seam within the first eight.
-const TYKES_LEGS = ['in', 'out', 'in', 'seam', 'close', 'ring', 'far', 'deep', 'seam', 'out', 'high', 'pan'];
+const TYKES_LEGS = ['in', 'out', 'in', 'seam', 'close', 'ring', 'far', 'deep', 'seam', 'out', 'high', 'pan', 'whirl', 'parade', 'conga', 'carousel'];
+// (8 Dec) the legs that leave the flat plane for another layout: never two in a row, never next to a seam
+function tykesNF(x) { return x === 'ring' || x === 'whirl' || x === 'parade' || x === 'conga' || x === 'carousel'; }
 function tykesJDeck(r) {
   const K = TYKES_LEGS.slice(), off = { in: 1, out: 2, deep: 2, high: 1, seam: 1 };
   for (let t = 0; t < 60; t++) {
     for (let i = K.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [K[i], K[j]] = [K[j], K[i]]; }
     let ok = K.indexOf('ring') < 7 && K.indexOf('seam') < 5, f = 0; const seen = new Set([0]);
-    for (let i = 0; i < K.length && ok; i++) { if (i && (K[i] === K[i - 1] || (K[i] === 'ring' && K[i - 1] === 'seam') || (K[i] === 'seam' && K[i - 1] === 'ring'))) ok = false; if (i < 5) { f = (f + (off[K[i]] || 0)) % 3; seen.add(f); } }
+    ok = ok && K.indexOf('parade') < 9;
+    for (let i = 0; i < K.length && ok; i++) { if (i && (K[i] === K[i - 1] || (tykesNF(K[i]) && (tykesNF(K[i - 1]) || K[i - 1] === 'seam')) || (K[i] === 'seam' && tykesNF(K[i - 1])))) ok = false; if (i < 5) { f = (f + (off[K[i]] || 0)) % 3; seen.add(f); } }
     if (ok && seen.size === 3) break;
   }
   return K;

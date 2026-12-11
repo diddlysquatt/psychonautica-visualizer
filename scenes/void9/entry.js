@@ -1,7 +1,7 @@
   {
     key: 'void9', name: 'VOID 9', src: R_VOID9, cost: 2.2, cont: [], continuousJourney: true,
     description: 'endless stained-glass cathedral', kalZoom: 0.62,
-    fb: { zoom: 0, rot: 0, decay: 0.16, warp: 0, echo: 0, droste: 0, win: 0.85, key: 0.1 }, syms: [0, 0, 0, 0, 4, 5, 6, 6, 8, 8, 12, 3],
+    fb: { zoom: 0, rot: 0, decay: 0.16, warp: 0, echo: 0, droste: 0, win: 0, key: 0.1 }, syms: [0, 0, 0, 0, 4, 5, 6, 6, 8, 8, 12, 3],
     auto: { kal: [0, 8, 6, 4, 12, 3, 5], kalCycle: true, kalZoom: 0.62, transitions: ['portal', 'leak'], bars: 32, tier: 2, kind: '3d',
       // (v15b flicker) the engine's hands-off framing tour stays gentle here. This realm's zoom moves the CAMERA
       // (trail back along the route + rise over the cutaway + cut plane), so a tour that swept 0.65..1.3 scrubbed the
@@ -53,6 +53,7 @@
       c.burst = ease(c.burst, c.burstT, sdt, 0.14);
       { const kT = clamp((F.kick || 0) * S.dose, 0, 1.5);
         c.kick = ease(c.kick || 0, Math.max(kT, (c.kick || 0) * Math.exp(-sdt * 3.8)), sdt, kT > (c.kick || 0) ? 0.045 : 0.28); }
+      if (F.onHit && c.hitW > 0.45) c.hitN = ((c.hitN || 0) + 1) % 16;   // (Dec 8) which quarters of the city flash their glass on this snare
       c.hitW = (F.onHit && c.hitW > 0.45) ? 0 : Math.min(c.hitW + sdt * 1.45, 9);
       c.kickW = (F.onKick && c.kickW > 0.35) ? 0 : Math.min(c.kickW + sdt * 0.85, 9);
       c.glass = ease(c.glass, 0.38 + 0.82 * F.mid, sdt, 0.24);
@@ -60,7 +61,9 @@
       // them, phrase events and drops make them blaze. Light only, so it may hit fast (60 ms attack, 350 ms release).
       const bl = 0.5 * ((BANDS.lv[0] || 0) + (BANDS.lv[1] || 0)), bon = Math.max(BANDS.on[0] || 0, BANDS.on[1] || 0);
       c.evSh = ease(c.evSh || 0, c.shB > 0 ? 1 : 0, sdt, 0.9);
-      const shT = ((0.12 + 1.15 * bl * bl + 0.45 * bon) * (1 + 0.75 * c.evSh) + 0.45 * c.grow + 0.65 * c.burst) * S.dose;
+      // (Dec 4) the air band thins the shafts into a glitter of light too (a little: they stay the low end's)
+      const hl = 0.5 * ((BANDS.lv[6] || 0) + (BANDS.lv[7] || 0));
+      const shT = ((0.12 + 1.3 * bl * bl + 0.45 * hl * hl + 0.45 * bon) * (1 + 0.75 * c.evSh) + 0.45 * c.grow + 0.65 * c.burst) * S.dose;
       c.sh = ease(c.sh || 0, shT, sdt, shT > (c.sh || 0) ? 0.10 : 0.48);
       // blackout (a phrase event, and half of one in breakdowns): the stone and haze go dark, only glass, lamps and
       // shafts burn; the rainbow cascade spins the arches' rainbow along the nave for two bars
@@ -348,7 +351,7 @@
       for (let i = 0; i < 3; i++) aF[i] = c.aX[i] + (aZ[i] - c.aX[i]) * zs;
       V.p1 = [x, y, z, foc];
       V.p2 = [aF[0], clamp(aF[1], -1.55, 1.55), aF[2], zm > 1 && zo < 0.01 ? -0.5 * Math.min(1, (zm - 1) / 1.5) : zo + 0.3 * zX];   // (v13) negative: zoomed in (Nov 22: half, the haze thins a little down the shafts)
-      V.p3 = [c.grow, c.burst, c.hitW, c.kick];
+      V.p3 = [c.grow, c.burst, Math.min(c.hitW, 9) + 16 * (c.hitN || 0), c.kick];   // (Dec 8) snare age + 16 x snare count
       // rainbow phase: per palette, eased through palette fades, drifting slowly along with the global hue
       const rp = [0.0, 0.62, 0.05, 0.45, 0.9, 0.3], ra = rp[c.palA], rb = rp[c.palB], rd = ((rb - ra + 1.5) % 1) - 0.5;
       // uP4.w: rainbow phase (fraction) + 60 x blackout (integer part; the shader only reads the phase through fract)

@@ -88,6 +88,7 @@
     }
     // hats: a sprinkle of droplets each (more when the air band is busy)
     const h=F.hat||0,hatOn=h-c.hp>0.15;if(hatOn)c.H+=1;c.hp=h;
+    c.hA=hatOn&&!F.silent?1:(c.hA||0)*Math.exp(-dt*2.2);   // (Dec 10) the hat envelope: the hat rain on the bath dies away when the hats stop
     // the dancer (v21): joins in a bar or more into the bath and dances until the next pour; what the music is made of is tallied
     {const kw=1/(0.55+0.6*(F.smooth??0.75)),m=c.mu,dk=Math.exp(-dt/10),live=!F.silent;
      m[0]=m[0]*dk+(F.onKick&&live?0.05:0);m[1]=m[1]*dk+(F.onHit&&live?0.1:0);m[2]+=((F.bass||0)*1.6-m[2])*(1-dk);m[3]=m[3]*dk+(hatOn&&live?0.02:0);
@@ -103,7 +104,7 @@
      cm.tr=tr;c.zv=cm.z.x;}
     // the hovering spheres: marbled globes float gracefully beside the sweep & rise organically out of the prints
     {const P=c.sph,cm=c.cam,kw=1/(0.55+0.6*(F.smooth??0.75)),walk=cm.mode===1&&cm.t>0.5;
-     if(P.lt===undefined)P.lt=tr;P.t+=Math.max(0,Math.min(2,tr-P.lt));P.lt=tr;
+     if(P.lt===undefined)P.lt=tr;const dS=Math.max(0,Math.min(2,tr-P.lt));P.t+=dS;P.lt=tr;
      const set=v=>{if(P.tgt!==v){P.tgt=v;P.t=0;}};
      if(c.xsph)set(c.xsph>0?1:0);
      else if(walk&&!P.wk){P.wk=1;if(R()<0.95)set(1);}
@@ -111,7 +112,12 @@
      else if(F.onSection&&P.t>16){if(P.tgt?R()<0.4&&!walk:R()<0.8)set(1-P.tgt);}
      else if(!walk&&P.t>(P.tgt?120:60)&&(F.onBar||F.onSceneBar))set(1-P.tgt);
      if(!walk)P.wk=0;
-     marblSpr(P.a,P.tgt,0.85*kw,dt);P.a.x=Math.max(0,Math.min(1,P.a.x));}
+     // (Dec 10) the rise runs on a steady clock of its own (7.5 s, in seconds as the old spring was, from the first stir to the hover, see the shader), eased in and
+     // out of every turn; a return runs it backwards. P.d: which way it is going (eased), for the wobble at the pinch or touch-down
+     const vt=P.tgt?1:-1;P.v=(P.v||0)+(vt-(P.v||0))*(1-Math.exp(-dt*3));P.u=(P.u||0)+P.v*dt;
+     if(P.u<=0){P.u=0;P.v=Math.max(P.v,0);}if(P.u>=7.5){P.u=7.5;P.v=Math.min(P.v,0);}
+     P.d=(P.d??P.tgt)+(P.tgt-(P.d??P.tgt))*(1-Math.exp(-dt*2.5));
+     P.a.x=Math.max(0,Math.min(1,P.u/7.5));}
     // pack
     const N=Math.min(c.ops.length,marblCAP),W=new Array(30).fill(0),pr=[1,1,1];
     for(let i=0;i<N;i++){const o=c.ops[i];W[i]=marblWord(o);if(i<3)pr[i]=marblProg(o,tr);}
@@ -123,8 +129,8 @@
     const zq=Math.round(Math.max(0,Math.min(1,Number.isFinite(c.zv)?c.zv:1))*4095),sq=Math.round(Math.max(0,Math.min(1,(Number.isFinite(c.sw)?c.sw:0)*dose/1.5))*4095);
     // the camera's words (see the shader): the op list keeps all 28 of its own
     const cm=c.cam,sl=Math.max(0,Math.min(15.999,cm.sl.x)),si=Math.floor(sl),sf=Math.min(255,Math.floor((sl-si)*256)),qi=(v,lo,span,n)=>Math.max(0,Math.min(n-1,Math.round((v-lo)/span*n)));
-    V.p1=[N+64*q12(pr[0])+262144*(si+16*cm.ep),q12(pr[1])+4096*q12(pr[2]),(tr%3600+3600)%3600+400,Math.round(ca*255)+256*c.clSeed+1048576*(sf>>4)];
-    V.p2=[pk+1048576*(sf&15),c.Hs%7000,sp(c.spl[0]),zq+4096*sq];
+    V.p1=[N+64*q12(pr[0])+262144*(Math.max(0,Math.min(15,Math.round((c.sph.d??0)*15)))+16*cm.ep),q12(pr[1])+4096*q12(pr[2]),(tr%3600+3600)%3600+400,Math.round(ca*255)+256*c.clSeed+1048576*(sf>>4)];
+    V.p2=[pk+1048576*Math.max(0,Math.min(15,Math.round((c.hA||0)*15))),c.Hs%7000,sp(c.spl[0]),zq+4096*sq];
     V.p3=W.slice(0,4);V.p4=W.slice(4,8);V.p5=W.slice(8,12);
     W[28]=sp(c.spl[1]);
     // (v23: pitch to 1.5 rad, yaw 16 bits over a full turn, sideways travel 17 bits over +-12; the op list gave up its 28th word

@@ -8,8 +8,8 @@ anywhere.
 It is a gift. Use it at home, at a party, on stage. And if you want a scene that does not exist yet, this
 repository is set up so that you, or a coding agent you point at it, can make one.
 
-**Run it now:** <https://diddlysquatt.github.io/psychonautica-visualizer/>
-(psychonautica.net links here too.) **Gallery of scenes:**
+**Run it now:** <https://psychonautica.net/visualizer/> (launch it or download the one file), or
+<https://diddlysquatt.github.io/psychonautica-visualizer/>. **Gallery of scenes:**
 <https://diddlysquatt.github.io/psychonautica-visualizer/gallery/>
 
 | | | |
@@ -117,13 +117,12 @@ describes the engine in one page.
 
 Copyright Stoned Ape / Psychonautica and contributors.
 
-The code (the engine and the scenes) is free software under the GNU Affero General Public License, version
-3 or later: see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). In plain words: you may use it, change it
-and share it; if you pass on a changed version, or run one as a public web service, you share your source
-under the same licence.
+The code (the engine and the scenes) is released under the MIT License: see [LICENSE](LICENSE) and
+[NOTICE.md](NOTICE.md). In plain words: use it, change it, share it and sell it, for anything, including
+paid VJ work, shows and videos. Just keep the licence notice with copies of the code.
 
 **What you make with it is yours.** Videos, recordings, live visuals and screenshots made with the
-visualizer belong to whoever made them and are not covered by the AGPL.
+visualizer belong to whoever made them.
 
 ## Credits
 

@@ -202,6 +202,9 @@ function buildPrograms() {
     PREPARE.queue.push({ name, src, assign:P=>{ PG[key]=P; } });
   }
 }
+// scenes that take long to compile on Direct3D (about 45 s up to 3.5 minutes at HD 1), quickest first: they are prepared after
+// every other scene, in this order, so one slow scene never holds up the quick ones (10 Dec 2026)
+const PREP_LAST = ['tykes', 'gate', 'knott', 'void9', 'k4t', 'chroma', 'scribe', 'merc'];
 function nextRealmToPrepare() {
   const selected = PREPARE.only;
   const open = (i) => i >= 0 && i < REALMS.length && !REALMS[i].ready && !REALMS[i].failed && !REALMS[i].P;
@@ -210,7 +213,12 @@ function nextRealmToPrepare() {
   if (open(RP.first)) return RP.first;
   for (const vi of SCN.verify) if (open(vi)) return vi; // ENGINE v24: a scene pack waiting for its compile check
   if (MOBILE && PREPARE.mode !== 'full') return mobileNextToPrepare(open);
-  for (let i = D.bag.length - 1; i >= 0; i--) if (open(D.bag[i])) return D.bag[i]; // the order autopilot will visit them
+  // the order autopilot will visit them; scenes that take minutes to compile (PREP_LAST) wait until every other one is ready,
+  // unless one is on screen, next, or picked by hand (handled above and by RP.first)
+  const soon = (i) => open(i) && !PREP_LAST.includes(REALMS[i].key);
+  for (let i = D.bag.length - 1; i >= 0; i--) if (soon(D.bag[i])) return D.bag[i];
+  for (let i = 0; i < REALMS.length; i++) if (soon(i)) return i;
+  for (const key of PREP_LAST) { const i = REALMS.findIndex((R) => R.key === key); if (open(i)) return i; }
   for (let i = 0; i < REALMS.length; i++) if (open(i)) return i;
   return -1;
 }

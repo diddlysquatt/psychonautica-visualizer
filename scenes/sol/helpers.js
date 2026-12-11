@@ -1,9 +1,10 @@
 function solRng(seed){const f=Number.isFinite(seed)?(((seed%1)+1)%1):.371;let x=Math.floor(f*2147483646)+1;return()=>{x=(x*16807)%2147483647;return(x-1)/2147483646;};}
-// curated six-colour palettes (sRGB hex), linearised once; every palette holds warm and cool accents. v21: each is ordered as
-// two hue arcs of three (the layouts paint their two colour worlds from the first three and the last three)
+// curated six-colour palettes (sRGB hex), linearised once; every palette holds warm and cool accents and runs round the hue
+// wheel in order. v22: the layouts paint their two colour worlds from alternate colours (0,2,4 and 1,3,5), so every world
+// holds three hue families (the 8 Dec pass: no more red/green Christmas halves or orange-red mush)
 const solPals=[
   ['ff2d95','ff8a00','ffe600','5fe000','19b8ff','8c4bff'], // candy shop
-  ['ff3b1f','ff9a00','ffd400','ff4fa3','b8ff2e','00c2a8'], // tequila
+  ['ff3b1f','ff9a00','ffd400','b8ff2e','00c2a8','ff4fa3'], // tequila
   ['6a5cff','00e0ff','00c48c','9cff3f','ffd23f','ff5fa2'], // lagoon
   ['b14bff','ff3dcf','ff7a59','ffd447','2bff88','3dd6ff'], // grape soda
   ['c6ff00','00ff9c','00c8ff','ff00c8','ff5a00','ffea00'], // acid
@@ -11,17 +12,22 @@ const solPals=[
   ['ff1744','ff9100','ffea00','00e676','2979ff','d500f9'], // primary pop
   ['e83f6f','ff4e00','ff9e00','ffcf3f','2bd9c8','9c2fff'], // sunset 70
   ['ff2a6d','ff9f1c','ffe135','2ec4b6','3a86ff','c77dff'], // mod pop 70
-  ['ff3864','ff7b00','ffd000','4cc9f0','4361ee','72efdd']  // yellow sub
+  ['ff3864','ff7b00','ffd000','2ee8b0','4cc9f0','7b2cbf']  // yellow sub
 ].map(p=>p.map(hx=>[0,2,4].map(i=>{const v=parseInt(hx.substr(i,2),16)/255;return 1.12*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));})));
-// one composition: family (0 field, 1 tunnel, 2 parade, 3 spiral, 4 chorus line), variant seed, style seed, kaleidoscope fold (0 none, 1..4 -> 6..12 sectors)
+// one composition: family (0 field, 1 tunnel, 2 parade, 3 spiral, 4 chorus line, v22: 5 hills, 6 arch wall, 7 lava lamp),
+// variant seed, style seed, kaleidoscope fold (0 none, 1..4 -> 6..12 sectors)
 function solComp(r,fam,kf){return {fam,vs:r(),sty:r(),kf:kf||0};}
+// v22: the next family comes from a shuffled bag of all eight, so a visit tours every place before any repeats (the parade
+// no longer dominates); never the family on screen now
+function solFam(c){if(!c.bag||!c.bag.length){const b=[0,1,2,3,4,5,6,7];for(let i=7;i>0;i--){const j=Math.floor(c.r()*(i+1)),t=b[i];b[i]=b[j];b[j]=t;}c.bag=b;}
+  let f=c.bag.pop();if(f===c.B.fam&&c.bag.length){const g=c.bag.pop();c.bag.unshift(f);f=g;}return f;}
 // drops: 55% burst into a folded kaleidoscope composition (a later hoop unfolds it), otherwise a card-stunt picture
 // (mandala, rainbow or heart) follows the wipe. Phrase changes arrive by one of three transitions: the rainbow hoop,
 // a flower wave (a marching row of big flowers sweeps the next scene in, one step per beat) or a paper fan (eight
 // blades unfold the next scene from the bottom edge, one blade per beat).
 function solNext(c,newFam,isDrop){
   c.A=c.wipe<1.6?c.B:c.A;
-  const fam=newFam?(c.B.fam+1+Math.floor(c.r()*4))%5:c.B.fam;
+  const fam=newFam?solFam(c):c.B.fam;
   const kf=(isDrop?c.r()<.55:c.r()<.1)?1+Math.floor(c.r()*4):0;
   c.B=solComp(c.r,fam,kf);c.wipe=0;c.wipeSpd=isDrop?1.9:.8;c.unf=kf?c.bars+(isDrop?4:2):-1;
   // transition style: drops and folded bursts keep the fast hoop; phrase changes pick hoop / wave / fan, never the
@@ -38,7 +44,10 @@ function solUnfold(c){c.A=c.wipe<1.6?c.B:c.A;c.B=Object.assign({},c.B,{kf:0});c.
 // 7 mushroom conga, 8..10 card stunts: 8 breathing mandala, 9 equaliser rainbow, 10 pumping heart, v18: 11 bloom pop, 12 bouncing band). The giant smiley
 // face (5) is not in any pool: it is a rare treat scheduled by solGF (at most once per visit, never in the first
 // ~3 minutes of a visit, and at least 8 minutes of SOL watch time apart).
-const solEvPool=[[1,2,3,4,6,6,7,7,8,9,10,11,11,12,12,13],[1,2,3,4,8,9,10,11,12,12,13],[1,2,3,4,6,6,8,9,10,11,11,12,12,13],[1,2,3,4,8,10,11,12,12,13],[1,2,4,6,6,8,9,10,11,12,12,13]],solEvDur=[8,8,8,8,8,16,16,16,16,16,16,16,16,16];   // v20: 13 echo star
-function solStartEv(c,e,trav){c.ev=e;c.evS=trav;c.evD=solEvDur[e];}
+const solEvPool=[[1,2,3,4,6,6,7,7,8,9,10,11,11,12,12,13],[1,2,3,4,8,9,10,11,12,12,13],[1,2,3,4,6,6,8,9,10,11,11,12,12,13],[1,2,3,4,8,10,11,12,12,13],[1,2,4,6,6,8,9,10,11,12,12,13],
+  [1,2,3,4,11,12,12],[1,2,3,4,11,12],[1,2,4,6,6,11,12,12]],solEvDur=[8,8,8,8,8,10,16,16,16,16,10,16,16,16];   // v20: 13 echo star; v22: heart and giant face are brief (10 beats)
+// v22: the new places (hills, arch wall, lava) have no carpet of tiny flowers to carry a card stunt or the giant face
+// (they would paint a flat disc), so there those become the bouncing band of big singing flowers
+function solStartEv(c,e,trav){if(c.B.fam>=5&&(e===5||(e>=8&&e<=10)||e===13))e=12;c.ev=e;c.evS=trav;c.evD=solEvDur[e];}
 // rare giant-face scheduler, shared by every SOL visit and reseed (reseeds re-run init, so this cannot live in V.c)
 const solGF={clock:0,last:-1e9,rt:1e9,done:false,thr:200};

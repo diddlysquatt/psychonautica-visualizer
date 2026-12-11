@@ -14,6 +14,9 @@ const vec3 TYQ[96]=vec3[96](
   vec3(0.0052,0.0103,0.0685),vec3(1.0000,0.0467,0.0000),vec3(1.0000,0.6724,0.0000),vec3(0.0000,0.5776,0.0865),vec3(0.6654,0.0000,0.9473),vec3(1.0000,0.9387,0.7529),vec3(1.0000,0.5906,0.0212),vec3(0.2542,0.0030,0.0130),
   vec3(0.0030,0.0232,0.0232),vec3(1.0000,0.0742,0.1529),vec3(0.0273,0.5520,0.4678),vec3(1.0000,0.5210,0.0000),vec3(0.1144,0.0048,0.3467),vec3(0.8796,1.0000,0.9216),vec3(0.9216,0.5841,0.0595),vec3(0.1946,0.0048,0.0423));
 #define TY0 min(int(uTime),0)
+// p3.w carries the stripe swing (0..2 pi) and, above it in steps of 8, the build spin of the cogs (256 steps a turn)
+#define TYSW mod(uP3.w,8.)
+#define TYSPIN (floor(uP3.w/8.)*.0245437)
 #define TY_S 4.
 #define TY_H 1.3
 #if HD>=3
@@ -131,6 +134,39 @@ float tyPlate(vec2 p,float msh){
   return on;
 }
 float tySeg(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/max(dot(ba,ba),1e-8),0.,1.));}
+// (9 Dec) a star of n points, outer radius ro, inner ri (a sun's rays, a star)
+float tyStar(vec2 b,float n,float ro,float ri){float sg=TAU/n,a=mod(atan(b.x,b.y)+.5*sg,sg)-.5*sg;vec2 p=length(b)*vec2(cos(a),abs(sin(a)));
+  vec2 A=vec2(ro,0.),Bv=ri*vec2(cos(.5*sg),sin(.5*sg)),e=Bv-A,w=p-A;float h=clamp(dot(w,e)/dot(e,e),0.,1.);
+  return -length(w-e*h)*sign(e.x*w.y-e.y*w.x);}
+// (9 Dec) the emblem on a hat band, in units where it fits a circle of radius 1. Returns (outline, accent part). One per hat, chosen
+// by the figure's own number: three mushrooms, a star, a moon, a sun, a spiral, a heart, a key, a flower, a leaf, a tiny elf hat, a
+// bell, a diamond, a lightning bolt; and on about one hat in forty a seven-fingered leaf (id 15)
+vec2 tyEmb(vec2 b,int id){
+  float d=1e3,e=1e3,ax=abs(b.x);
+  if(id==0){e=max(length(b-vec2(0.,-.12))-.86,-.12-b.y);d=min(e,max(ax-.27,abs(b.y+.52)-.42));e=max(e,-min(length(vec2(ax-.42,b.y-.18))-.15,length(b-vec2(0.,.47))-.16));}
+  else if(id==1){e=max(max(ax-.5*(.95-b.y),-.2-b.y),b.y-.95);e=min(e,length(b-vec2(0.,.92))-.1);d=min(e,max(abs(b.x+.12*(b.y+.2))-.13,abs(b.y+.58)-.4));}
+  else if(id==2){e=max((length((b-vec2(0.,.12))/vec2(.97,.48))-1.)*.48,.02-b.y);d=min(e,max(ax-.18-.06*(b.y+.9),abs(b.y+.45)-.47));}
+  else if(id==3||id==5){d=tyStar(b,id==3?5.:8.,.98,id==3?.42:.56);e=id==5?length(b)-.46:1e3;}
+  else if(id==4)d=max(length(b)-.88,-(length(b-vec2(.38,.24))-.7));
+  else if(id==6){float r=length(b),a=atan(b.y,b.x);d=max(abs(fract(r/.26-a/TAU)-.5)*.26-.065,r-.92);}
+  else if(id==7){vec2 h=vec2(ax,b.y);d=min(min(length(h-vec2(.38,.28))-.45,1e3),max(dot(h-vec2(0.,-.9),normalize(vec2(1.,-.62))),b.y-.3));}
+  else if(id==8){d=abs(length(b-vec2(-.5,0.))-.3)-.12;d=min(d,max(abs(b.x-.32)-.6,abs(b.y)-.1));d=min(d,max(abs(b.x-.62)-.07,abs(b.y+.22)-.2));d=min(d,max(abs(b.x-.84)-.07,abs(b.y+.18)-.16));}
+  else if(id==9){float a=atan(b.y,b.x);d=(length(b)-(.6+.34*cos(5.*a)))*.6;e=length(b)-.24;}
+  else if(id==10){vec2 r2=vec2(b.x+b.y,b.y-b.x)*.7071;d=max(length(r2+vec2(.62,0.))-1.05,length(r2-vec2(.62,0.))-1.05);e=max(abs(r2.x)-.04,abs(r2.y)-.7);}
+  else if(id==11){float u=clamp((b.y+.5)/1.35,0.,1.);e=max(abs(b.x-.35*u*u)-.62*(1.-u),max(-.5-b.y,b.y-.85));d=min(e,length(b-vec2(.36,.86))-.17);d=min(d,max(ax-.68,abs(b.y+.66)-.16));}
+  else if(id==12){d=max(ax-(.28+.42*smoothstep(.55,-.6,b.y)),abs(b.y+.05)-.62);d=min(d,length(b-vec2(0.,-.78))-.17);d=min(d,abs(length(b-vec2(0.,.66))-.13)-.06);e=max(ax-.7,abs(b.y+.55)-.08);}
+  else if(id==13){d=(ax*.62+abs(b.y)*.5-.5);e=(ax*.62+abs(b.y)*.5-.22);}
+  else if(id==14){d=min(min(tySeg(b,vec2(.3,.92),vec2(-.22,.06)),tySeg(b,vec2(-.22,.06),vec2(.22,-.06))),tySeg(b,vec2(.22,-.06),vec2(-.3,-.92)))-.15;}
+  else{
+    // seven leaflets fanned from the stem, mirrored: the middle one longest
+    vec2 c=vec2(ax,b.y+.42);float d0=(length((c-vec2(0.,.66))/vec2(.15,.66))-1.)*.15;
+    float d1=(length((vec2(c.x*.8-c.y*.6,c.x*.6+c.y*.8)-vec2(0.,.56))/vec2(.13,.56))-1.)*.13;
+    float d2=(length((vec2(c.x*.34-c.y*.94,c.x*.94+c.y*.34)-vec2(0.,.42))/vec2(.11,.42))-1.)*.11;
+    float d3=(length((vec2(-c.x*.26-c.y*.97,c.x*.97-c.y*.26)-vec2(0.,.27))/vec2(.08,.27))-1.)*.08;
+    d=min(min(d0,d1),min(d2,d3));d=min(d,max(ax-.05,abs(b.y+.62)-.22));
+  }
+  return vec2(d,e);
+}
 // where the parts of a figure sit in its tile (figure coordinates: x from the middle, y up from the soles)
 // hc/hr head, yb brim height, hw hat half width at the brim, tip, hy1 (above it the tile itself is the hat's edge), bc/br belly cog,
 // sh shoulder, hd hand, hem, legs (0 long stockings round the hat below, 1 short legs on a floor, 2 one pointed stocking, 3 none),
@@ -163,6 +199,7 @@ vec3 tyDraw(vec2 t,float px,TyL Y,float laugh,float hs,mat3 CA,mat3 CB,vec3 mout
     if(Y.legs==0){
       // long striped stockings either side of the hat below, boots with a cuff
       lc=mix(CB[2],CA[0],mix(.5,step(.5,fract(t.y*7.5+.2+an2.x*sd)),fp));
+      li=max(li,TYA((.25-abs(abs(fract(t.y*7.5+.2+an2.x*sd)-.5)-.25))/7.5-max(wf*.6,.8*px))*fd);
       float db=t.y-.17-.03*(.5-sx);lc=mix(lc,CB[0],TYA(db));li=max(li,TYA(abs(db)-wf));
 #if HD>=1
       float dc=abs(t.y-.2-.03*(.5-sx))-.028;lc=mix(lc,CB[2],TYA(dc)*fd);li=max(li,TYA(abs(dc)-wf*.8)*fd);
@@ -171,7 +208,13 @@ vec3 tyDraw(vec2 t,float px,TyL Y,float laugh,float hs,mat3 CA,mat3 CB,vec3 mout
       // short legs on a floor: striped stockings, a pair of boots with turned-up toes
       float bh=.42*Y.hem;
       lc=mix(CB[2],CA[0],mix(.5,step(.5,fract(t.y/Y.hem*2.6+.1+an2.x*sd)),fp));
+      li=max(li,TYA((.25-abs(abs(fract(t.y/Y.hem*2.6+.1+an2.x*sd)-.5)-.25))*Y.hem/2.6-max(wf*.6,.8*px))*fd);
       float db=t.y-bh-.25*bh*smoothstep(.2,.02,sx);lc=mix(lc,CB[0],TYA(db));li=max(li,TYA(abs(db)-wf));
+      // (8 Dec) the strips stand on a conveyor belt: dark brass with rollers that turn with the mechanism
+      if(Y.hem>.18){float dbl=t.y-.046,mbl=TYA(dbl);
+        vec2 rq=vec2(fract(t.x*5.+.5)-.5,(t.y-.023)*5.);float dr=length(rq)/5.-.017,ra=an.x*3.;
+        float dsp=max(abs(rq.x*sin(ra)-rq.y*cos(ra))/5.-wf*.45,dr);
+        lc=mix(lc,mix(CB[1]*.4,CB[1],TYA(dr)*fd),mbl);li=max(li*(1.-mbl),max(TYA(abs(dbl)-wf),max(TYA(abs(dr)-wf*.6),TYA(dsp))*fd*mbl));}
 #if HD>=1
       float dq=length(vec2(sx-.4,t.y-bh*.55))-bh*.3;lc=mix(lc,CB[1],TYA(dq)*fd);li=max(li,TYA(abs(dq)-wf*.8)*fd);
 #endif
@@ -182,13 +225,16 @@ vec3 tyDraw(vec2 t,float px,TyL Y,float laugh,float hs,mat3 CA,mat3 CB,vec3 mout
     col=mix(col,lc,fg);ink=li*fg;
   }
   // tunic hem: a zigzag over the legs
-  if(Y.legs<3){float hem=t.y-Y.hem-.035*abs(fract(t.x*6.)-.5)*2.;float m=TYA(-hem);col=mix(col,CA[1],m);ink=max(ink*(1.-m),TYA(abs(hem)-wf)*fg);}
+  if(Y.legs<3){float hem=t.y-Y.hem-.035*abs(fract(t.x*6.)-.5)*2.;float m=TYA(-hem);col=mix(col,CA[1],m);ink=max(ink*(1.-m),TYA(abs(hem)-wf)*fg);
+   // (8 Dec) a rickrack band of candy stripes above the hem; the mids click its stripes round
+   float db=abs(hem-.075)-.026,mb=TYA(db)*fd*fg,cs=step(.5,fract((t.x+t.y)*9.+an2.x));
+   col=mix(col,mix(CB[2],CB[0],cs),mb);ink=max(ink,TYA(abs(db)-max(wf*.75,.8*px))*fd*fg);}
   // collar: a ruff of points under the chin
   {vec2 c=t-Y.hc;float a=atan(c.x,-c.y),r=length(c);float dc=r-Y.hr*(1.34+.28*an2.z+(.2+.25*an2.z)*abs(fract(a*2.2)-.5)*2.)*step(abs(a),1.25);
    col=mix(col,CB[2],TYA(dc)*fg);ink=max(ink,TYA(abs(dc)-wf)*fg*step(abs(a),1.25));}
   // belly cog: as the figure turns into a block the cog grows to fill the tile. Each of its five windows has a small face looking out.
   {vec2 bc=mix(Y.bc,vec2(0.,.62),mo);float br=mix(Y.br,.44,mo)*(1.+(.28*uP3.y+.14*uP2.w)*(1.-mo));
-   float bl=smoothstep(.45,.8,laugh),ca=an.x+.13*bl*sin(uTime*17.+hs*9.);
+   float bl=smoothstep(.45,.8,laugh),ca=an.x+.13*bl*sin(uTime*17.+hs*9.)+TYSPIN*(fract(hs*3.7)<.5?1.:-1.);
    vec2 b=(t-bc)/br;float r=length(b),a0=atan(b.y,b.x),a=a0+ca;
    float rg=.86+.12*clamp(cos(a*9.)*2.5,-1.,1.),dg=(r-rg)*br;
    float ah=mod(a+PI/5.,TAU/5.)-PI/5.;vec2 wv=r*vec2(cos(ah),sin(ah))-vec2(.52,0.);float dh=(length(wv)-.17)*br,dhub=(r-.24)*br;
@@ -200,6 +246,8 @@ vec3 tyDraw(vec2 t,float px,TyL Y,float laugh,float hs,mat3 CA,mat3 CB,vec3 mout
    }
    col=mix(col,mix(CB[2],vec3(1.,.97,.8),.5),TYA(dh)*TYA(dg)*min(an2.w*1.2+.5*uHat,1.));
    float m=TYA(max(dg,-dh));col=mix(col,CB[1],m);fab*=1.-TYA(dg)*(1.-mo);
+   // (8 Dec) the hi-hats chase a light round the teeth: every third tooth, one step on with every hat
+   {float ti=floor(a*9./TAU+.5),lt=step(mod(ti+an3.w,3.),.5)*(.3+.7*an3.z);col=mix(col,vec3(1.,.93,.55),TYA(dg)*step(.9,r)*lt*fd);}
    col=mix(col,CB[1]*.7,TYA(dhub));
 #if HD>=1
    float dsl=max(abs(b.x*cos(ca*2.)+b.y*sin(ca*2.))-.035,r-.15)*br;
@@ -264,7 +312,8 @@ vec3 tyDraw(vec2 t,float px,TyL Y,float laugh,float hs,mat3 CA,mat3 CB,vec3 mout
 #endif
   // sleeves from the shoulders to the mittens (shoulders shake with the giggles)
   {float gg=smoothstep(.2,.45,laugh)*(1.-smoothstep(.75,.95,laugh))*.015*sin(uTime*19.+hs*20.);
-   vec2 s=vec2(sd*Y.sh.x,Y.sh.y+gg),h=vec2(sd*(Y.hd.x+.03*an2.z),Y.hd.y+.035*an.y*sd+.07*an2.z+gg);
+   float wvA=smoothstep(.3,.6,laugh)*step(fract(hs*43.1),.4)*step(0.,sd*(fract(hs*17.9)-.5));
+   vec2 s=vec2(sd*Y.sh.x,Y.sh.y+gg),h=vec2(sd*(Y.hd.x+.03*an2.z+.06*wvA*sin(uTime*11.+hs*20.)),Y.hd.y+.035*an.y*sd+.07*an2.z+gg+.09*wvA);
    float da=tySeg(t,s,h)-.085;
    float m=TYA(da);col=mix(col,CB[0],m);
    vec2 dv=h-s;float dl=length(dv);float st=dot(t-s,dv)/(dl*dl);
@@ -362,6 +411,50 @@ vec3 tyDraw(vec2 t,float px,TyL Y,float laugh,float hs,mat3 CA,mat3 CB,vec3 mout
    vec3 hcol=mix(CA[0],mix(h2c,min(h2c*1.7+.12,1.),an2.w),mix(.4,pat,fp)*step(.16,tt));
    float rcf=(Y.look&16384)!=0?1.:0.;
    hcol=mix(mix(hcol,CA[0],rcf),mix(CB[0],vec3(1.,.96,.9),rcf),step(tt,.16));
+   // (8 Dec) every hat is designed, at three sizes: ink between its stripes, a piped rim with studs, toadstool spots with ink rims on
+   // the red caps (gills under their brims), rims round the dots of the dotted hats, and on half the hats a string of bunting whose
+   // bulbs the hi-hats chase along. lo: line half width, never under about 0.8 px
+   float hk2=0.;
+   if(m>0.&&fp>0.){float lo=max(wf*.72,.8*px),ab=step(.16,tt),dIn=min(-dh,dmE);
+    float ve=hk==0?tt*4.+.25-hp2:(hk==1?tt*3.+abs(ux)*.45+.2-hp2:tt*2.5-ux*.6+.2-hp2);
+    float vg=hk==0?4./hl:(hk==1?length(vec2(.45/max(hw,.05),3./hl)):length(vec2(.6/max(hw,.05),2.5/hl)));
+    float dSt=(.25-abs(abs(fract(ve)-.5)-.25))/vg;
+    float stOn=ab*(1.-rcf)*(hk==2?0.:1.)*fp;
+    hk2=TYA(dSt-lo)*stOn;
+    // small marks: a row of beads down the middle of every second-colour stripe
+    {float bq=fract(ve)-.75,bx=fract((t.x-ax)*9.+.5)-.5;float db=length(vec2(bx/9.,bq/vg))-.016;
+     float mb=TYA(db)*stOn*fd*step(.5,fract(ve));hcol=mix(hcol,mix(CB[2],CA[0],.25),mb);hk2=max(hk2,TYA(abs(db)-lo*.8)*stOn*fd*step(.5,fract(ve)));}
+    // the dotted hats: each dot gets an ink rim and a glint
+    if(hk==2){vec2 dq=vec2(fract(ux*1.1+.5*floor(tt*4.2)+hp2)-.5,fract(tt*4.2)-.5);float sc=min(hw/1.1,hl/4.2);
+     float dd=(length(dq)-.27-.1*an2.w)*sc;hk2=max(hk2,TYA(abs(dd)-lo)*ab*fp*(1.-rcf));
+     hcol=mix(hcol,vec3(1.),TYA(length(dq+vec2(.08,-.08))*sc-.05*sc)*ab*fd*(1.-rcf));}
+    // the red caps are toadstools: cream spots of many sizes with ink rims, a glint on each, gills under the brim
+    {vec2 sq=vec2(t.x-ax,t.y-Y.yb)*(4.6/hl);float rw=floor(sq.y);vec2 sc2=vec2(floor(sq.x+.5*rw),rw);
+     vec2 sl=vec2(fract(sq.x+.5*rw),fract(sq.y))-.5;float sh=h21(sc2+hs*13.);
+     vec2 so=(vec2(sh,fract(sh*7.3))-.5)*.3;float sr=.17+.17*fract(sh*3.7);
+     float ds=(length(sl-so)-sr)*hl/4.6,ms=TYA(ds)*ab*rcf*fp*step(.25,fract(sh*5.9));
+     hcol=mix(hcol,vec3(1.,.95,.84),ms);hk2=max(hk2,TYA(abs(ds)-lo)*ab*rcf*fp*step(.25,fract(sh*5.9)));
+     hcol=mix(hcol,vec3(1.),ms*TYA((length(sl-so+vec2(.3,-.3)*sr)-.3*sr)*hl/4.6)*fd);
+     float gl=abs(fract(ux*7.)-.5)*2.*hw/7.;hk2=max(hk2,TYA(gl*.5-lo*.7)*(1.-ab)*rcf*fd*step(tt,.13));}
+    // the piped rim: a band of the trim enamel just inside the hat's outline, ink either side, cream studs along it
+    {float dp2=abs(dIn-.062)-.024,mp=TYA(dp2)*ab*fd;
+     vec2 sg=fract(t*16.)-.5;float st2=length(sg)/16.-.011;
+     hk2*=1.-mp;hcol=mix(hcol,mix(CB[0],CA[2],step(.5,fract(hs*9.7))),mp);hcol=mix(hcol,mix(CB[2],vec3(1.,.97,.8),an2.w),mp*TYA(st2)*fd2);
+     hk2=max(hk2,TYA(abs(dp2)-lo*.85)*ab*fd);}
+    // bunting across half the hats: a sagging string, pennants that the hats shake, bulbs between them chased by the hi-hats
+    if(fract(hs*29.1)<.55){
+     float ww=max(Y.hw,.1),uu=(t.x-ax)/ww,ys=Y.yb+hl*(.56-.16*(1.-uu*uu)),Wp=ww*.36;
+     float s=(t.x-ax)/Wp+.5,k=floor(s),f=(fract(s)-.5)*Wp,Hp=hl*.17;
+     float dy=ys-t.y;f+=dy*(.5*an.y+.25*sin(an.x*.7+k));
+     float e1=(abs(f)*Hp+.4*Wp*dy-.4*Wp*Hp)/length(vec2(Hp,.4*Wp)),dpn=max(e1,-dy);
+     float kk3=mod(k+floor(hs*5.),3.);vec3 pc=kk3<.5?CB[0]:(kk3<1.5?CB[2]:CA[2]);
+     float mpn=TYA(dpn)*fd*step(.1,tt);hcol=mix(hcol,pc,mpn);
+     hk2=max(hk2*(1.-mpn),max(TYA(abs(dpn)-lo)*fd,TYA(abs(t.y-ys)-lo*.8)*fd)*step(.1,tt));
+     float bxx=(fract(s+.5)-.5)*Wp,db2=length(vec2(bxx,t.y-ys+.01))-.034*ww;
+     float lit=step(mod(floor(s+.5)+an3.w,3.),.5),lg=lit*(.35+.65*an3.z)+.5*an2.w;
+     float mbl=TYA(db2)*fd*step(.1,tt);hcol=mix(hcol,mix(CB[1]*.55,vec3(1.,.95,.62),clamp(lg,0.,1.)),mbl);
+     hk2=max(hk2,TYA(abs(db2)-lo*.8)*fd*step(.1,tt));}
+   }
    // the tip: a bobble, a bell that swings on the hats, a star, a little cog
 #if HD>=1
    int tp=(Y.look>>10)&3;vec2 tv=t-Y.tip+vec2(.03*an.y*(tp==1?1.:0.),.035);float rp=.05*(1.+.5*an2.w+.5*min(uHat,1.));
@@ -376,22 +469,31 @@ vec3 tyDraw(vec2 t,float px,TyL Y,float laugh,float hs,mat3 CA,mat3 CB,vec3 mout
 #endif
    col=mix(col,hcol,m);fab=mix(fab,1.,m);
    ink=max(ink*(1.-m),TYA(abs(dh)-wf));
+   ink=max(ink,m*hk2);
    ink=max(ink,m*TYA(abs(tt-.16)*hl-wf*.8));
    ink=max(ink,m*TYA(abs(dp)-wf*.8));
 #if HD>=1
    ink=max(ink,m*TYA(max(abs(tv.y+.012)-wf*.6,abs(tv.x)-rp*.65))*fd*(tp==1?1.:0.));
 #endif
-#if HD>=1
-   if((Y.look&8)!=0){
-     // a toadstool badge on the band
-     vec2 b=vec2(t.x-ax,t.y-Y.yb-.08*hl)/(.42*.16*hl);float dc=max(length(b-vec2(0.,-.1))-.8,-.1-b.y),ds=max(abs(b.x)-.26,abs(b.y+.5)-.42);
-     col=mix(col,CB[2],m*TYA(ds*.42*.16*hl)*fd);col=mix(col,CA[0],m*TYA(dc*.42*.16*hl)*fd);
-     col=mix(col,CB[2],m*TYA((length(vec2(abs(b.x)-.36,b.y-.25))-.15)*.42*.16*hl)*fd2);
-     ink=max(ink,m*TYA(abs(min(dc,ds))*.42*.16*hl-wf*.7)*fd);
-   }else{float bk=max(abs(t.x-ax)-.04,abs(tt-.08)*hl-.03);col=mix(col,CB[1],m*TYA(bk)*fd);ink=max(ink,m*TYA(abs(bk)-wf*.7)*fd);}
-#else
-   {float bk=max(abs(t.x-ax)-.04,abs(tt-.08)*hl-.03);col=mix(col,CB[1],m*TYA(bk)*fd);ink=max(ink,m*TYA(abs(bk)-wf*.7)*fd);}
-#endif
+   // (9 Dec) the band carries an emblem, a different one on each hat (the figure's own number picks it); it pops on the hi-hats and the
+   // round ones turn an eighth on every snare; it is pinned over the band and the hat's hem. Too small to read (under about eight
+   // pixels across) it stays the plain brass buckle
+   {float eu=.1*hl,pe=px/eu;vec2 b=vec2(t.x-ax,t.y-Y.yb-.095*hl)/eu;
+    float ef=smoothstep(3.,5.,1./pe);
+    float bk=max(abs(t.x-ax)-.04,abs(tt-.08)*hl-.03);
+    col=mix(col,CB[1],m*TYA(bk)*fd*(1.-ef));ink=max(ink,m*TYA(abs(bk)-wf*.7)*fd*(1.-ef));
+    if(ef>0.&&abs(b.x)<1.4&&abs(b.y)<1.4){
+      float hr2=fract(hs*61.37);int id=fract(hs*97.31)<.025?15:((Y.look&8)!=0?int(hr2*2.99):3+int(hr2*11.99));
+      float pop=1.+.2*clamp(an3.z,0.,1.),tr=(id==3||id==5||id==6)?float((int(uP5.x+.5)>>8)&7)*.785398:0.;
+      vec2 E=tyEmb(rot(tr)*b/pop,id)*pop;
+      vec3 fc=id==0||id==1||id==2||id==6?CB[2]:id==3||id==12?vec3(1.,.8,.16):id==4?vec3(1.,.93,.62):id==5?vec3(1.,.46,.04):id==7?vec3(.95,.06,.24):
+              id==8?vec3(.95,.68,.18):id==9?vec3(1.,.42,.72):id==10||id==15?vec3(.12,.66,.14):id==11?CB[2]:id==13?vec3(.2,.7,1.):vec3(1.,.9,.1);
+      vec3 ac=id==0?vec3(.86,.05,.04):id==1?vec3(.8,.48,.12):id==2?vec3(.58,.16,.78):id==5?vec3(1.,.86,.2):id==10?vec3(.02,.32,.06):
+              id==11?vec3(.08,.7,.3):id==12?vec3(.72,.4,.08):vec3(.86,.97,1.);
+      float lw=max(wf*.7,.75*px)/eu,me=clamp(.5-E.x/pe,0.,1.)*m*ef,ma=clamp(.5-E.y/pe,0.,1.)*me;
+      col=mix(col,fc,me);col=mix(col,ac,ma);
+      ink=max(ink*(1.-me),max(clamp(.5-(abs(E.x)-lw)/pe,0.,1.),clamp(.5-(abs(E.y)-lw*.8)/pe,0.,1.)*step(E.x,lw))*m*ef);
+    }}
   }
 #if HD>=1
   // glints on the head and the mittens, stitches inside the outline
@@ -438,7 +540,7 @@ vec3 tyEA(vec3 id,vec4 mv,vec2 cq){
   float xw=kd<1.5?id.x+(kd<.5?.5:0.):(kd<2.5?id.x*.5+.25:(kd<3.5?id.x*3.:id.x));
   float amp=tyAmp(xw,mv);
   float bi=mod(abs(id.y),8.);vec4 bv=bi<4.?uB1:uB2;float bj=mod(bi,4.);float bl=bj<.5?bv.x:(bj<1.5?bv.y:(bj<2.5?bv.z:bv.w));
-  float sx=mod(id.x,2.)<.5?1.:-1.,sy=mod(id.y,2.)<.5?1.:-1.,w1=sin(uP3.w+h*TAU),w2=sin(uP3.w*2.+h*TAU);
+  float sx=mod(id.x,2.)<.5?1.:-1.,sy=mod(id.y,2.)<.5?1.:-1.,w1=sin(TYSW+h*TAU),w2=sin(TYSW*2.+h*TAU);
   vec3 r=vec3(uP3.x*sx,w2*.5+uP3.z,amp);
   if(kd<.5)r=vec3(uP3.x*sy+.22*w1,.22*uP3.y+.3*bl*bl,amp);
   else if(kd>1.5&&kd<2.5)r=vec3(uP3.x*sx*.7+.3*w1,.5*uP3.y+.5*bl*bl,amp);
@@ -664,7 +766,7 @@ vec3 tyLevel(vec2 X,float px,vec4 fm,float th,float thL,int pl,vec3 T,float wT,f
   if(Y.mq.x>0.&&!hole)aw=max(aw,Y.mq.x);
   int sK=(pcx>>8)&7,hK=(pcx>>11)&7;
   int kk=int(mod(cell.x+2.*cell.y+float(cwT)+(fract(hs*11.3)<.5?float(sK):0.),4.));
-  vec3 c1=TYQ[plu*8+1+kk],c2=TYQ[plu*8+1+((kk+2)&3)],c3=TYQ[plu*8+1+((kk+1)&3)],cr=TYQ[plu*8+5],mt=TYQ[plu*8+6],mo=TYQ[plu*8+7];
+  vec3 c1=TYQ[plu*8+1+kk],c2=TYQ[plu*8+1+((kk+2)&3)],c3=TYQ[plu*8+1+((kk+1+(fract(hs*7.9)<.4?hK:0))&3)],cr=TYQ[plu*8+5],mt=TYQ[plu*8+6],mo=TYQ[plu*8+7];
   // six skins: peach, rose, goblin green, sky, lemon, lilac; a quarter of the fourth enamel folded in so each palette owns them
   int ski=int(fract(hs*23.7)*6.);
   vec3 sk=ski==0?vec3(1.,.5,.24):ski==1?vec3(1.,.3,.4):ski==2?vec3(.42,.78,.14):ski==3?vec3(.2,.6,1.):ski==4?vec3(1.,.76,.08):vec3(.6,.36,1.);
@@ -678,6 +780,17 @@ vec3 tyLevel(vec2 X,float px,vec4 fm,float th,float thL,int pl,vec3 T,float wT,f
   {float hiF=clamp(max(max(uO2.z,uO2.w),uHat)*(.35+.65*hs)+.5*uB2.w*uB2.w*fract(hs*5.3),0.,1.);
    mt=mix(mt,vec3(1.,.97,.72),.6*hiF);cr=mix(cr,vec3(1.),.4*min(uHit,1.)*(sub<.5?1.:.5));
    c1=min(c1*(1.+.3*min(uKick,1.)*(fract(hs*3.1)<.5?1.:.5)),1.);c1=mix(c1,min(c1*1.5+.14,1.),.7*min(uHat,1.)*(fract(hs*17.)<.6?1.:.25));c3=mix(c3,min(c3*2.+.14,1.),max(uB2.x,uB2.y)*max(uB2.x,uB2.y));c2=min(c2*(.6+.55*min(uP3.y,1.)),1.);sk=mix(sk,min(sk*1.25,1.),uB2.x*uB2.x);}
+  // the mids breathe in the big enamels: each figure on its own phase of the stripe swing (which runs faster as the mids rise), so
+  // the plane glows in travelling patches and never pumps as one
+  {float md=max(uB1.z,uB1.w),mO=max(uO1.z,uO1.w),ph=.5+.5*sin(TYSW*2.+hs*6.2832);
+   float g=clamp(md*md*1.3+.55*mO,0.,1.)*(.3+.7*ph);
+   c2=min(c2*(1.+.6*g)+.04*g,1.);c3=min(c3*(1.+.45*g)+.05*g,1.);c1=min(c1*(1.+.2*g),1.);}
+  // every hat lights the faces and stripes of a different half of the crowd (the hat count picks which half), and the highs
+  // gild the other half's enamel and every bit of brass
+  {float ht=max(clamp(uHat*1.3,0.,1.),float((pcx>>17)&15)/15.),pick=step(.5,fract(hs*13.1+float(hK)*.381)),hG=ht*(.2+.8*pick);
+   sk=mix(sk,min(sk*1.35+.12,1.),.6*hG);c3=mix(c3,min(c3*1.5+.1,1.),.45*hG);c2=mix(c2,min(c2*1.35+.09,1.),.3*hG*pick);
+   float hi=max(uB2.z,uB2.w);hi=clamp(hi*hi*1.4+.6*max(uO2.z,uO2.w),0.,1.);
+   c2=mix(c2,min(c2*1.3+.08,1.),.4*hi*(1.-.6*pick));mt=mix(mt,vec3(1.,.98,.85),.5*hi);}
   // (own + 4 where the giant under this pixel is skin, mitten or brass: there the small figures keep their own tunics, so a giant's head
   // and hands dissolve into many-coloured figures and never stand as one pale disc)
   float nf=step(3.5,own);own-=4.*nf;
@@ -703,7 +816,7 @@ vec3 tyLevel(vec2 X,float px,vec4 fm,float th,float thL,int pl,vec3 T,float wT,f
   float Lb=clamp((hyst*1.3-thr)*1.6,0.,1.);
   float laugh=clamp(.06+Lb+(.25+.3*Lb)*uP2.w+lw,0.,1.)*(1.-.85*sup)*(1.-lv.w);
   float mo1=1.-ampT;
-  vec4 an=vec4((th+hs*6.)*(fam==2?2.:1.)+uP3.w*.3,uP3.z,(lw*.9+.25*uP2.w+.55*smoothstep(.45,.75,laugh))*(hs<.5?-1.:1.),ldir*step(.05,lw));
+  vec4 an=vec4((th+hs*6.)*(fam==2?2.:1.)+TYSW*.3,uP3.z,(lw*.9+.25*uP2.w+.55*smoothstep(.45,.75,laugh))*(hs<.5?-1.:1.),ldir*step(.05,lw));
   float fi=0.;
   if(rim<min(dm,dmS))sA=sR;
   dm=min(dm,rim);
@@ -711,7 +824,7 @@ vec3 tyLevel(vec2 X,float px,vec4 fm,float th,float thL,int pl,vec3 T,float wT,f
   // stripes ratchet (they do not scroll): a quarter of a stripe a hat and at a rate the mids set; hat patterns also on every tick of the
   // mechanism. Hands and collars fly up with the
   // presence band and on every onset of the mids
-  vec4 an2=vec4(.25*float(hK+((pcx>>14)&7))*(fract(hs*5.7)<.5?1.:-1.),float(hK)*(fract(hs*17.)<.6?1.:0.)+2.*floor(th/(fam==2?.7854:1.)+.5),max(prs*prs,.8*max(uO1.z,uO1.w)),clamp(hiL*hiL*1.3,0.,1.));
+  vec4 an2=vec4(.25*float(hK+((pcx>>14)&7))*(fract(hs*5.7)<.5?1.:-1.),float(hK)*(fract(hs*17.)<.6?1.:0.)+2.*floor(th/(fam==2?.7854:1.)+.5),max(max(prs*prs,.8*max(uO1.z,uO1.w)),.9*lw),clamp(hiL*hiL*1.3,0.,1.));
   vec4 an3=vec4(lv.w,sup,clamp(uHat*1.3,0.,1.),float(hK));
   an2.w*=1.-step(.5,hub);
   vec2 tqd=tq;if(flp)tqd.y=TY_H-tqd.y;
@@ -747,13 +860,34 @@ vec3 tyLevel(vec2 X,float px,vec4 fm,float th,float thL,int pl,vec3 T,float wT,f
   return col;
 }
 // the layouts: where a pixel is on the plane of tiles, and how many tile units one frame height covers there
+float tyShd=1.;
 vec2 tyLog(vec2 d){return vec2(.5*log(max(dot(d,d),1e-12)),atan(d.y,d.x));}
 vec2 tyMap(vec2 z,float lc,float hr,out float J,out float hubR,out vec2 hubP){
   int code=int(lc+.5),lay=code&3,ai=(code>>2)&15;
   float ang=float(ai)*TAU/16.;
-  hubR=0.;hubP=vec2(0.);
+  hubR=0.;hubP=vec2(0.);tyShd=1.;
   const float B=2.5;
   if(lay==0){J=B;return rot(ang)*z*B;}
+  // three: the banner. The flat plane, set flying: its rows ripple like cloth in a wind that runs with the stripe swing, and the bass
+  // swells the waves
+  // (8 Dec) four and five: the parade. The plane laid down as a floor seen in perspective, the far rows up the frame (five: a ceiling,
+  // the far rows down the frame); the rows march toward us two figures on every second kick. Six and seven: the staircase, the
+  // rows climbing steps with flat treads, up to the right or to the left
+  if(lay==3&&ai>=4&&ai<=5){float zm=max(uZoom,.05),kp=ai==4?.72:-.72,w=1.-kp*clamp(z.y*zm,-.62,.62);
+    J=B*1.25/pow(w,1.5);return B*1.25*vec2(z.x/w,(1./w-1.)/(kp*zm));}
+  // (9 Dec: the staircase is gone; the owner found its wavy diagonal rows sliding past each other did not work)
+  // eight: the conga. One strip of figures wound into a spiral round the cog at the middle, a turn of the strip for each turn of the
+  // spiral, a brass rail between the turns; the line dances along it (in, and after two bars out again) on the beat
+  if(lay==3&&ai==8){float P=.9,r=length(z),a=atan(-z.y,z.x)/TAU,n=floor(r/P-a),w=r/P-a-n,tc=max(n+a+.5,.02);
+    J=3.25/P;hubR=min(.5*P,1.9*hr);return vec2(PI*tc*tc*3.25,w*3.25);}
+  // nine: the carousel. The plane wrapped round a great drum seen from a little above: the rows bow, the figures crowd together
+  // toward its edges, and it steps round on the beat
+  if(lay==3&&ai==9){float zm=max(uZoom,.05),Rs=.6*max(uRes.x/uRes.y,1.),ph=asin(clamp(z.x*zm/Rs,-.999,.999)),cph=cos(ph);
+    float H=z.y*zm+.3*Rs*(cph-1.);tyShd=.74+.26*cph;J=B*1.2/max(cph,.25);return B*1.2*vec2(Rs*ph,H)/zm;}
+  if(lay==3){vec2 q=rot(ang)*z*B*1.8;float t=TYSW,a1=.42*(1.+.9*min(uP3.y,1.2));
+    float sy=sin(q.x*.85+t),sx=sin(q.y*.62-t+1.3);
+    q.y+=a1*sy;q.x+=.6*a1*sx;
+    J=1.8*B*(1.+.25*a1);return q;}
   // (a ring layout with its pole in the middle and twelve or sixteen figures a ring: one whole figure in every wedge of the
   // kaleidoscope when that is folded twelve or sixteen times)
   bool cen=lay==1&&ai>=12;
@@ -761,7 +895,11 @@ vec2 tyMap(vec2 z,float lc,float hr,out float J,out float hubR,out vec2 hubP){
   if(lay==1){
     vec2 po=cen?vec2(0.):.12*vec2(cos(ang),sin(ang));vec2 d=z-po,L=tyLog(d);
     J=c/max(length(d),1e-5);hubP=po;hubR=hr;
-    return vec2(L.y*c,L.x*c);
+    vec2 X=vec2(L.y*c,L.x*c);
+    // (fourteen and fifteen: the whirl. The same rings, sheared so each ring runs on into the next: twelve arms of figures wind in
+    // to the cog at the pole, one way or the other; a whole turn still lands twelve figures on, so nothing is cut)
+    if(ai>=14){float k=ai==14?.6:-.6;X.x+=k*X.y;J*=1.+.3*k*k;}
+    return X;
   }
   // two poles: the rings pour out of one and into the other
   float a=.62;vec2 dr=vec2(cos(ang),sin(ang)*.6),d1=z-a*dr,d2=z+a*dr;
@@ -778,7 +916,7 @@ float tyFsc(vec4 fm,int lay){int fq=int(fm.x+.5)&3;return lay==0?(fq==1?1.1:1.):
 // sh: which family leads (0 on this side of a seam, 1 or 2 on the far side); af: how much of the cut this pixel keeps
 vec3 tyScene(vec2 p,float lc,int pl,float sh,float af,out float inkA){
   float zm=max(uZoom,.05),D=uP1.w;
-  int lay=int(lc+.5)&3;
+  int lay=int(lc+.5)&3,ai3=(int(lc+.5)>>2)&15;bool cng=lay==3&&ai3==8,crs=lay==3&&ai3==9;
   float J,hubR;vec2 hubP;
   vec2 z=p/zm/(1.+.018*uP2.w);
   float hst=max(.062,40./uRes.y);
@@ -814,7 +952,10 @@ vec3 tyScene(vec2 p,float lc,int pl,float sh,float af,out float inkA){
     if(k==0)vis=1.;
     if(k>0&&(vis<=0.||hubM>0.))break;
     if((int(fm.x+.5)&4)!=0&&k>0)break;
-    vec2 X=(Xb+(lay!=0?vec2(0.,uM2[2][0]*1.3):vec2(0.)))*sc*fsc+fm.zw;
+    // (the rings and the parade pour across their rows; the conga and the carousel step along them)
+    vec2 X=(Xb+(lay!=0?(cng||crs?vec2(1.,0.):vec2(0.,1.3))*uM2[2][0]:vec2(0.)))*sc*fsc+fm.zw;
+    // (the conga's strip is exactly one strip of figures, so its turns meet at the strips' straight edges)
+    if(cng&&k==0&&sc<1.01){int fq=int(fm.x+.5)&3;X.y=Xb.y-(fq==2?1.625:(fq==0?.33:0.));}
     float ik,fb;vec3 c;vec2 ex;
     bool hb=hubM>0.;
     // (wave 3: the face goes between .7 and .77, was .72 to .8, with the waking of the elves: no see-through face left over them)
@@ -832,6 +973,62 @@ vec3 tyScene(vec2 p,float lc,int pl,float sh,float af,out float inkA){
       if(k==1)inkA=max(inkO,inkT*(1.-vis*ex.y));
       wT=1.;fabP=fb;ownP=0.;}
     T=c;
+  }
+  // the conga's rail between the turns: brass between two lines of ink
+  if(cng&&hubM<.5){float w=Xb.y/3.25,dw=min(w,1.-w)*.9*zm,ps=1./uRes.y,rw=max(.0055,1.6*ps);
+    col=mix(col,TYQ[pl*8+6],clamp(.5-(dw-rw)/ps,0.,1.));inkA=max(inkA*step(rw,dw),clamp(.5-(abs(dw-rw)-max(.0012,.6*ps))/ps,0.,1.));}
+  return col;
+}
+// (9 Dec) a procession of little elves walking from right to left, stepping on the beat (a foot lands on every beat, the body bobs
+// between): each its own gait (a stroll, a march with high knees, a skip, a waddle) and many carry something: a lantern the mids
+// light, a drum the kick strikes, a horn whose bell swells on the hats, juggling pins thrown round once a bar. No eyes: a nose and a
+// grin under the hat. t: elf coordinates (x from its middle, y up from the ground, height about 1.2); pe: the same units per pixel
+vec3 tyWalk(vec3 col,vec2 q,float Hs,float yb,float spd,float sd,int fpl,float fpx){
+  float W=Hs*3.1,wx=q.x+spd*uMT+sd*37.,n=floor(wx/W),h=h11(n*7.13+sd*3.1);
+  float cx=(n+.5)*W+(fract(h*5.3)-.5)*W*.2;
+  vec2 t=vec2(wx-cx,q.y-yb)/Hs;float pe=fpx/Hs,lw=max(.026,.8*pe);
+  if(fract(h*13.7)>.28&&abs(t.x)<.62&&t.y>-.05&&t.y<1.66){
+    int g=int(fract(h*3.1)*3.99),pr=int(fract(h*7.7)*4.99);
+    vec3 ik=TYQ[fpl*8],cA=TYQ[fpl*8+1+int(fract(h*2.3)*3.99)],cB=TYQ[fpl*8+1+int(mod(fract(h*2.3)*3.99+1.+floor(fract(h*4.9)*3.),4.))],sk=TYQ[fpl*8+5],br=TYQ[fpl*8+6];
+    float S=g==1?.07:(g==3?.06:(g==2?.14:.12)),L=g==1?.17:(g==3?.035:.075),Bo=g==2?.09:(g==3?.015:.03),Kt=g==3?.15:0.;
+    float ph=TAU*2.*uBar+(fract(h*9.7)<.5?0.:PI),sp=sin(ph),cp=cos(ph),bo=Bo*abs(sp);
+    vec2 v=rot(Kt*sp)*t-vec2(0.,bo);
+#define TYWF(dd,cc) {float d_=(dd);col=mix(col,cc,clamp(.5-d_/pe,0.,1.));col=mix(col,ik,clamp(.5-(abs(d_)-lw)/pe,0.,1.));}
+    // legs in striped stockings, boots with curled toes (the far leg first)
+    vec2 fA=vec2(S*cp,L*max(0.,sp)),fB=vec2(-S*cp,L*max(0.,-sp));
+    vec3 stk=mix(cB,sk,step(.5,fract(t.y*13.)));
+    TYWF(tySeg(t,vec2(.05,.3+bo),fB+vec2(0.,.07))-.052,stk)
+    TYWF(min((length((t-fB-vec2(-.03,.05))/vec2(.1,.055))-1.)*.055,length(t-fB-vec2(-.115,.08))-.026),br)
+    TYWF(tySeg(t,vec2(-.05,.3+bo),fA+vec2(0.,.07))-.052,stk)
+    TYWF(min((length((t-fA-vec2(-.03,.05))/vec2(.1,.055))-1.)*.055,length(t-fA-vec2(-.115,.08))-.026),br)
+    // the back arm swings against the legs
+    TYWF(tySeg(v,vec2(.08,.56),vec2(.12+.09*cp,.36))-.036,cA*.8)
+    // tunic with a zigzag hem and a brass belt
+    {float ty=clamp((v.y-.26)/.36,0.,1.),dt=max(abs(v.x)-mix(.25,.15,ty),max(.26+.025*abs(fract(v.x*9.)-.5)-v.y,v.y-.62));
+     TYWF(dt,cA) float db=max(abs(v.y-.37)-.024,dt+.005);col=mix(col,br,clamp(.5-db/pe,0.,1.));}
+    // what it carries
+    vec2 hd=vec2(-.2,.62+.1*sin(uTime*7.+h*40.));
+    if(pr==1){hd=vec2(-.2,.5);TYWF(tySeg(v,hd,vec2(-.3,.98))-.016,br)
+      TYWF(max((length((v-vec2(-.31,.84))/vec2(.06,.08))-1.)*.06,abs(v.y-.84)-.065),mix(br,vec3(1.,.95,.62),.35+.65*clamp(uMid*1.6,0.,1.)))}
+    else if(pr==2){hd=vec2(-.15,.54+.1*(1.-clamp(uKick,0.,1.)));
+      TYWF(max(abs(v.x+.12)-.1,abs(v.y-.42)-.075),cB) col=mix(col,ik,clamp(.5-(abs(abs(fract((v.x+.12)*11.+abs(v.y-.42)*5.5)-.5)-.25)*.09-.006)/pe,0.,1.)*step(abs(v.x+.12),.1)*step(abs(v.y-.42),.05));
+      TYWF(tySeg(v,hd,hd+vec2(.05,-.07))-.014,sk)}
+    else if(pr==3){hd=vec2(-.24,.73);TYWF(min(tySeg(v,vec2(-.12,.69),vec2(-.36,.8))-.022,length(v-vec2(-.4,.82))-.06*(1.+.5*clamp(uHat,0.,1.))),br)}
+    else if(pr==4){hd=vec2(-.17,.66+.05*sin(TAU*uBar*4.));
+      for(int i=TY0;i<3;i++){float a=TAU*(uBar+float(i)/3.);vec2 pp=v-vec2(.21*cos(a),1.43+.13*sin(a));pp=rot(a*2.)*pp;
+        TYWF((length(pp/vec2(.03,.06))-1.)*.03,i==0?cA:(i==1?cB:sk))}}
+    // the front arm, to whatever it holds (or waving)
+    TYWF(tySeg(v,vec2(-.08,.56),hd)-.036,cA*.8)
+    TYWF(length(v-hd)-.045,sk)
+    // head: a nose and a grin, no eyes
+    TYWF(length(v-vec2(-.02,.75))-.15,sk)
+    TYWF(length(v-vec2(-.17,.73))-.045,sk)
+    col=mix(col,ik,clamp(.5-(max(abs(length(v-vec2(-.06,.78))-.085)-.016,v.y-.745))/pe,0.,1.));
+    // the hat flops back as it walks: stripes, a brass band, a bobble that swells on the hats
+    {float u2=clamp((v.y-.84)/.4,0.,1.),hx=(.17+.04*sp)*u2*u2,dhh=max(abs(v.x-hx)-.19*(1.-u2),max(.84-v.y,v.y-1.24));
+     TYWF(dhh,mix(cB,br,step(.5,fract(u2*3.5)))) TYWF(max(abs(v.x)-.2,abs(v.y-.86)-.035),br)
+     TYWF(length(v-vec2(.17+.04*sp,1.24))-.055*(1.+.45*clamp(uHat,0.,1.)),sk)}
+#undef TYWF
   }
   return col;
 }
@@ -873,7 +1070,7 @@ void realm(){
     int pl=(inB?(pc>>4):(pc&15))%TY_NPAL;
     vec3 inkC=TYQ[pl*8];
     vec3 col=tyScene(ps,inB?lb:la,pl,inB?shB:0.,af,inkA);
-    col=mix(col,inkC,inkA)*shade;
+    col=mix(col,inkC,inkA)*shade*tyShd;
     if(wp>0.){
       // the seam is a brass rail between two lines of ink; a fold is a crease of ink
       col=mix(col,TYQ[pl*8+6],clamp(.5-(seam-.012)/pxs,0.,1.));col=mix(col,inkC,clamp(.5-(abs(seam-.012)-.004)/pxs,0.,1.));
@@ -888,6 +1085,63 @@ void realm(){
   // averaging fine line work inside a pixel greys it a little: give the chroma back so the detail tiers stay as saturated as High
   {float lm=dot(col,vec3(.2126,.7152,.0722));col=max(lm+(col-lm)*(HD>=2?1.1:1.06),0.);}
 #endif
+  // THE NEAR PLANE, in front of the rows: garlands of bunting across the top of the frame with bulbs the hi-hats chase along them
+  // (8 Dec); (9 Dec) it no longer grows as the camera comes in (past home it holds its size, small and to the edges, never through
+  // the middle of the picture), a second, smaller and slower garland hangs further back, and along the bottom two processions of
+  // little elves walk from right to left on the beat, the far one small and slow behind small toadstool houses, the near one in front
+  {int fq=int(uP5.x+.5),fpl=(fq&15)%TY_NPAL;float fhK=float((fq>>11)&7);vec3 fk=TYQ[fpl*8];
+   float fz=min(sqrt(max(uZoom,.05)/.6),1.);
+   vec2 q=p0/fz;float fpx=1./(uRes.y*fz);
+#define TYB(d) clamp(.5-(d)/gpx,0.,1.)
+   float hat=clamp(uHat*1.4,0.,1.),hi=clamp(max(uB2.z,uB2.w)*1.2,0.,1.);
+   // the garlands: spans between unseen posts, some hung, some not; each sags a little more with the bass (far one first)
+   // (10 Dec, his note: "make the streamers up top smaller") both garlands drawn at about two thirds of their old size
+   for(int j=TY0;j<2;j++){float gs=j==0?.4:.65,fj=float(j);vec2 gq=q/gs;float gpx=fpx/gs,lo=max(.0021/gs,.85*gpx);
+    float gx=gq.x+(j==0?.03:.05)*uMT+uSeed.x*40.+fj*17.,Wd=1.15,gn=floor(gx/Wd),gu=gx/Wd-gn;
+    float on=step(h11(gn*3.7+floor(uSeed.y*50.)+fj*9.),j==0?.5:.62);
+    float sag=.07+.035*min(uBass,1.),yt=(.5/fz-.012-(j==0?.1:0.))/gs,ys=yt-sag*4.*gu*(1.-gu),sl=sag*4.*(1.-2.*gu)/Wd;
+    float np=7.,s=gu*np,k=floor(s),f=(fract(s)-.5)*Wd/np,uc=(k+.5)/np,yk=yt-sag*4.*uc*(1.-uc);
+    float Hp=.082,Wp=.052,dy=yk-gq.y;f+=dy*(.35*uP3.x+.6*uP3.z+.12*sin(uTime*1.7+k+gn));
+    float e1=(abs(f)*Hp+Wp*dy-Wp*Hp)/length(vec2(Hp,Wp)),dpn=max(e1,-dy);
+    vec3 pcl=TYQ[fpl*8+1+int(mod(k+gn*3.+fj,4.))];
+    float dS=abs(gq.y-ys)/sqrt(1.+sl*sl)-lo*.8;
+    col=mix(col,fk,TYB(dS)*on);
+    float mp=TYB(dpn)*on;col=mix(col,pcl,mp);
+    col=mix(col,TYQ[fpl*8+5],TYB(length(vec2(f,dy-Hp*.36))-.011)*mp);
+    col=mix(col,fk,TYB(abs(dpn)-lo)*on);
+    float bx=(fract(s+.5)-.5)*Wd/np,db=length(vec2(bx,gq.y-ys+.004))-.0125;
+    float lit=step(mod(floor(s+.5)+gn*7.+fhK,3.),.5),lg=clamp(lit*(.4+.6*hat)+.45*hi,0.,1.);
+    float mb=TYB(db)*on;col=mix(col,mix(TYQ[fpl*8+6]*.5,vec3(1.,.96,.66),lg),mb);
+    col=mix(col,vec3(1.),TYB(length(vec2(bx+.004,gq.y-ys))-.0045)*mb*lg);
+    col=mix(col,fk,TYB(abs(db)-lo*.8)*on);}
+#undef TYB
+#define TYB(d) clamp(.5-(d)/fpx,0.,1.)
+   float yb=-.5/fz,lo=max(.0021,.85*fpx);
+   // small toadstool houses along the bottom; caps squash on the kick, the windows light with the mids
+   {float tx=q.x+.05*uMT+uSeed.z*40.,Wt=1.9,tn=floor(tx/Wt),th1=h11(tn*5.1+3.);
+    float on=step(th1,.5);
+    float cx=(tn+.5)*Wt+(h11(tn*2.3)-.5)*.7,lx=tx-cx;
+    float tR=.075+.035*h11(tn*9.3),stH=.065+.03*h11(tn*4.7),stW=.028+.01*h11(tn*6.1),ky=1.-.1*clamp(uKick,0.,1.);
+    float cy=yb+stH*ky;
+    float dst=max(abs(lx)-stW*(1.+.25*(cy-q.y)/stH),q.y-cy);
+    vec3 cs=TYQ[fpl*8+5];col=mix(col,cs,TYB(dst)*on);
+    float ddr=max(abs(lx)-stW*.42,q.y-yb-stH*.45);ddr=min(ddr,length(vec2(lx,q.y-yb-stH*.45))-stW*.42);
+    col=mix(col,TYQ[fpl*8+7],TYB(ddr)*on);
+    col=mix(col,mix(TYQ[fpl*8+6],vec3(1.,.95,.6),.4+.6*clamp(max(uB1.z,uB1.w),0.,1.)),TYB(length(vec2(lx,q.y-yb-stH*.45))-stW*.16)*on);
+    col=mix(col,fk,max(TYB(abs(dst)-lo),TYB(abs(ddr)-lo*.8))*on);
+    vec2 cv=vec2(lx/(1.+.06*clamp(uKick,0.,1.)),(q.y-cy)/ky);
+    float dc=max((length(cv/vec2(tR,tR*.66))-1.)*tR*.66,-cv.y-.008);
+    float dg=max((length(cv/vec2(tR*.9,.02))-1.)*.02,cv.y);
+    col=mix(col,cs*.92,TYB(dg)*on);
+    vec3 ccl=TYQ[fpl*8+1+int(mod(tn,4.))];float mc=TYB(dc)*on;col=mix(col,ccl,mc);
+    vec2 sq=cv*(3.4/tR);float rw=floor(sq.y);vec2 sl=vec2(fract(sq.x+.5*rw),fract(sq.y))-.5;float sh=h21(vec2(floor(sq.x+.5*rw),rw)+tn);
+    vec2 so=(vec2(sh,fract(sh*7.3))-.5)*.3;float ds=(length(sl-so)-.15-.15*fract(sh*3.7))*tR/3.4,sp=step(.3,fract(sh*5.9))*mc;
+    col=mix(col,vec3(1.,.95,.84),TYB(ds)*sp);col=mix(col,fk,TYB(abs(ds)-lo*.85)*sp);
+    col=mix(col,fk,max(TYB(abs(dc)-lo*1.2),TYB(abs(dg)-lo*.8))*on);}
+   // two processions in front of them: the far one small and slow on a line higher up, the near one along the bottom edge
+   for(int j=TY0;j<2;j++)col=tyWalk(col,q,j==0?.064:.105,yb+(j==0?.11:.008),j==0?.055:.095,float(1-j),fpl,fpx);
+#undef TYB
+  }
   float hr=.13*sin(uHue*TAU),hc=cos(hr),hsn=sin(hr),h3=(1.-hc)/3.,hq=hsn*.57735;
   fragColor=vec4(max(mat3(hc+h3,h3+hq,h3-hq,h3-hq,hc+h3,h3+hq,h3+hq,h3-hq,hc+h3)*col,0.),0.);
 }

@@ -3,7 +3,7 @@
   "name": "ISOBAR",
   "description": "Liquid screenprint contour fields",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
   "show": "{ z: [.28, .5, .9], c: .4, w: .5, k: { p: .8, a: 1, s: [2, 4, 8], o: [6, 12, 1], z: .9, wide: .83 } }",
   "auto": "{ tier: 2, kind: 'flat', kal: [0, 6, 8, 12], kalCycle: true, bars: 32, tr: ['melt', 'leak'], fx: {} }"

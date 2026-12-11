@@ -103,7 +103,7 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     if(dp){float k=fi-P*floor((fi+.5)/P);zr=k<.5?uP4.xy:(k<1.5?uP4.zw:(k<2.5?uP5.xy:uP5.zw));a=zr+dl;}
     m2=dot(a,a);if(m2>1e4){z=a;esc=1.;break;}
     if(fi==Dd+60.){ld60=log(length(dz)+1e-30)+dzs*2.302585;d60=dz;}
-    dlAcc(a,dz,SD,PH,rho,uM1[2].y,it);
+    dlAcc(a,dz,SD,PH,rho,dp?0.:uM1[2].y,it);   // v26: no gem hits on the deep (zoom) steps: they shifted generation at each re-anchor (a small skip)
     if(dp){
       vec2 S=vec2(1.,0.),bm=vec2(1.,0.),am=vec2(1.,0.);
       for(int m=1;m<8;m++){if(float(m)>=n)break;bm=cmul(bm,zr);am=cmul(am,a);S=cmul(a,S)+bm;}
@@ -130,6 +130,10 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
   // sub-pixel, so its per-band hue/stripe variation is replaced by its average instead of aliasing into speckle
   float snA=esc>.5?it-log(max(log(max(m2,1.0001))*.5/log(100.),1e-6))/log(n):it;
   float fsn=fwidth(snA),dAA=smoothstep(.7,3.,fsn);
+  // v27: footprint of the orbit-stripe average: where it changes by more than a step per pixel its hue swing is noise
+  // v27 (scene one, 10 Dec): a quiet passage (or silence) lifts the floor of the set's light and the glass, so the scene opens
+  // full and lit; loud passages are untouched (they are lit by the music)
+  float qF=1.-smoothstep(.12,.5,uEnergy);
   vec2 eZ=z/max(length(z),1e-20);float fZa=(abs(dFdx(eZ.x))+abs(dFdx(eZ.y))+abs(dFdy(eZ.x))+abs(dFdy(eZ.y)))/TAU;
   float q,snn;vec3 N=vec3(0.,0.,1.);
   if(esc>.5){
@@ -176,8 +180,8 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     // the mids and the vocal / lead range swell them back toward their old width (a breathing of shape, not a wash of light)
     float rib=stp*stp*stp;rib=mix(rib*rib*(1.6-.6*rib),rib,.55*min(max(uB1.z+uB1.w-.5,0.)+.7*prs,1.)*uDose);
     // the vocal / lead range runs beads of light along the ribbons, outward from the set (motion, not a wash)
-    float bead=.5+.5*cos(TAU*(snn*.5-uMT*.5)-PH*3.);bead*=bead;bead*=bead;
-    vec3 alb=dlP(stp*.8+snn*.02+.1);
+    float bead=.5+.5*cos(TAU*(snn*.5-uMT*.25)-PH*3.);bead*=bead;bead*=bead;
+    vec3 alb=dlP(stp*.8+snn*.02*(1.-.85*smoothstep(3.,9.,fsn))+.1);   // v27: sub-pixel dust takes the average hue (its escape time is noise there)
     alb=mix(alb,alb.brg,smoothstep(.62,.92,stp)*lod);   // stripe crests glint in a complementary hue
     col=alb*(.012+rib*(.065+1.35*nearO*(.55+.45*nearO)*(.85+.3*uB2.x+.25*min(prs,1.)+1.6*min(prs,1.)*bead)*(1.-.4*bloom)+.5*min(prs,1.)*bead*(1.-near)))*(.35+.9*dif);   // field-line welts: presence (held back under the drop flash, which turned them into a soft halo)
     col+=mix(alb,vec3(1.),.4)*spc*near*(.5+1.5*rib)*(.8+uHat*1.4+.6*uB2.w);   // glints: hats and air
@@ -193,26 +197,35 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     float bl=abs(fract(snn)-.5);
     float line=smoothstep(1.6*bandW,0.,.5-bl)*smoothstep(.3,.08,bandW);
     vec3 bc=dlP(bx*.7+.55);
-    col+=bc*line*(.06+.8*sp*sp*uDose)*(.3+.7*(1.-near));
+    col+=bc*line*(.045+.6*sp*sp*uDose)*(.3+.7*(1.-near));
     col*=1.+line*line*line*(.34+1.0*sp*sp*uDose)*(.25+.75*(1.-near));   // v14: a multiplicative crisp core keeps the wide field linework without washing out its colour
     col+=bc*sp*sp*sp*.14*uDose*exp(-(.5-bl)/(bandW*5.+.004))*smoothstep(.3,.08,bandW);  // each ring glows with its slice of the spectrum
-    // a kick launches a wave of light from the far rings into the set
-    float kd=(snn-(2.+26.*(1.-uKick)))/(.1+2.*bandW);
+    // a kick launches a wave of light from the set out through the rings (v26: outward, was inward), along the structure
+    float kd=(snn-(2.+26.*uKick))/(.1+2.*bandW);
     col+=bc.gbr*exp(-kd*kd)*uKick*uDose*.55*smoothstep(.4,.1,bandW);
     col+=bc.brg*rip*(.25+1.4*line)*smoothstep(.5,.1,bandW);
     // filaments hugging the dust
     // v25: a tighter glow (it hugged the dust 2-3 px wide and merged neighbouring grains into one flat blob); the kick and
     // the bass now swell the filaments (their reach) instead of flooding them with light
     float fK=max(1.-.4*min(uKick*uDose,1.)-.2*uB1.x*uDose-.4*clamp(uB2.z+.6*uO2.z,0.,1.)*uDose,.7);   // highs lengthen the filaments; all together they reach the old width, never past it
+    // v27 (10 Dec): a Gaussian core instead of an exponential tail. The tail laid a soft fuzzy halo a few pixels round every
+    // cluster of dust (it read as blur); now a strand keeps its width (about 1.5 px at 1152x648) and stops crisply
 #if HD>=1
-    float fil=exp(-qL*.85*fK);
+    float fq=qL*.72*fK;
 #else
-    float fil=exp(-q*.85*fK);
+    float fq=q*.72*fK;
 #endif
+    float fil=exp(-fq*fq);
+    // v27: where the dust is finer than a pixel a strand's light is its average over the pixel, not a hit-or-miss sample
+    // (that was the lime / purple speckle at 1080p); strands of a pixel and more keep their full contrast
+    fil=mix(fil,.6*fil+.1,.5*dAA);
     // sub-pixel dust: hue and glow follow the escape time, so dense dust reads as a glittering nebula, not a sheet
-    float gl=.55+.45*cos(snn*.8-uMT*1.5-PH*2.5);   // v25: the colour phase (mids, kicks, highs) pushes these bands of light into the dust
+    float gl=.55+.45*cos(snn*.8-uMT*.75-PH*2.5);   // v25: the colour phase (mids, kicks, highs) pushes these bands of light into the dust
     gl=mix(gl*gl,.3,dAA);
-    col+=dlP(.62+.1*sin(uMT*.3)+.3*sin(snn*.11)+.3*(gSt-.5)*(1.-dAA))*fil*(.25+.9*gl)*(.7+1.1*uB2.z+.7*uO2.z+.35*uKick*uDose+.15*uB1.x*uDose);   // filaments: highs (v25: kick .9 -> .35 of light, the rest is reach)
+    // v26b: hats sparkle the finest filigree: a scatter of grains (by escape time and orbit) flashes on each hat
+    float spk=fract(sin(floor(snn*3.)*12.9898+floor(gSt*23.)*78.233+floor(uMT*6.)*3.71)*43758.5453);
+    spk=smoothstep(.55,.95,spk)*min(uHat*uDose*1.6,1.2);
+    col+=dlP(.62+.1*sin(uMT*.15)+.3*sin(snn*.11)+.3*(gSt-.5)*(1.-dAA))*fil*(.25+.9*gl)*(.7+.2*qF+1.1*uB2.z+.7*uO2.z+.35*uKick*uDose+.15*uB1.x*uDose+1.8*spk);   // filaments: highs (v25: kick .9 -> .35 of light, the rest is reach)
     // v24 the background is a fainter, larger echo of the set itself (it replaces v20's wall of rose tiles): the level sets of the distance
     // estimate, i.e. offset curves of the set's own outline, every half octave from 4 to about 500 px. Close in they ring every grain of
     // dust; further out they merge into ever larger lobes of the same silhouette. Each is a fine deep-toned
@@ -223,16 +236,18 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
 #else
       float qe=q;
 #endif
-      float lq=log2(max(qe,1e-3))*2.-uMT*.11-.3*uB1.y-.35*PH,bi=floor(lq),bf=fract(lq),fwq=2.885/max(qe,1e-3);
-      float ev=smoothstep(3.,8.,qe)*(1.-smoothstep(240.,640.,qe))*(1.-.7*dAA);
+      float lq=log2(max(qe,1e-3))-uMT*.05-.2*uB1.y-.2*PH,bi=floor(lq),bf=fract(lq),fwq=1.4427/max(qe,1e-3);   // pass 28 Nov: one line per octave (was every half octave), streaming at half the pace
+      float ev=smoothstep(3.,8.,qe)*(1.-smoothstep(240.,640.,qe))*(1.-.7*dAA)*(1.-.8*smoothstep(16.,70.,qe));   // v26: further out the pane lead takes over
       // deep tones only: the palette colour turned so its strongest channel is blue (never yellow / olive), its peak capped at .3 with the hue
       // kept, so a line is at most about a third of the foreground's light. Thin lines on ink, no fills; only where the field is already ink
       vec3 ec=dlP(.3+fract(bi*.382)*.45+snn*.008);
       ec=ec.b>=max(ec.r,ec.g)?ec:(ec.r>=ec.g?ec.gbr:ec.brg);
       ec*=.3/max(max(ec.r,max(ec.g,ec.b)),.05);
+      ec=mix(vec3(dot(ec,lw)),ec,.55)*.6;   // pass 28 Nov ("dial back the blue"): the echo lines are a muted, dimmer blue that sits behind the fractal
       float eln=1.-smoothstep(.4*fwq,1.2*fwq,bf);
       col+=ec*eln*(.8+.3*uB1.y+.3*uHat*uDose)*ev*(1.-smoothstep(.03,.16,dot(col,lw)));
     }
+    float engR=0.;
     {
       // v19 engraving on the field (v24: from High up, one level fewer than Native): guilloche lines that follow the external rays of the set, and finer contour lines between the escape bands.
       // Coloured ink: each line first bites the field darker, then adds a palette colour at limited coverage. Each level appears only once its lines
@@ -241,10 +256,12 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
       for(int j=min(int(uTime),0);j<2+HD;j++){
         float fj=float(j),M=pow(n,fj+2.),gd=abs(fract(phi*M+.5)-.5)/M,fw=max(fZa,1e-6);
         float cl=smoothstep(.22,.08,fw*M)*(1.-smoothstep(1.,1.8,gd/fw));
-        cl*=smoothstep(2.5,12.,q)*(1.-dAA)*(.55+.45*stp);
+        cl*=smoothstep(2.5,12.,q)*(1.-dAA);
+        engR=max(engR,cl);   // v27: the rays also cut the wide bands' glass below
+        cl*=.55+.45*stp;
         vec3 ink=dlP(.28+fj*.21+snn*.02);
-        col*=1.-.38*cl;
-        col+=ink*cl*(.035+.15*nearO)*(1.+.8*uB2.y+1.2*max(uB2.z-.3,0.)*uDose);   // v25: the highs light the engraving (thin lines, not a fill)
+        col*=1.-.3*cl;
+        col+=ink*cl*(.025+.1*nearO)*(1.+.8*uB2.y+1.2*max(uB2.z-.3,0.)*uDose);   // v25: the highs light the engraving (thin lines, not a fill)
       }
       float cM=2.;
       for(int j=min(int(uTime),0);j<1+HD/2;j++){
@@ -254,6 +271,67 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
         col+=dlP(.55+.2*float(j)+snn*.03)*cn*(.03+.12*nearO);   // v25: the field's engraving a little quieter (deep in the dive it formed a regular net)
         cM*=2.;
       }
+    }
+    {
+      // pass 28 Nov (owner: "dial back the blue colors ... so it doesn't get in the way of the details"): field light whose
+      // hue leans blue, away from the filaments, loses some saturation and a quarter of its light; the filaments keep theirs
+      float bmx=max(col.r,col.g),bb=clamp((col.b-bmx)/(col.b+1e-3),0.,1.)*(1.-min(fil*1.5,1.));
+      col=mix(col,vec3(dot(col,lw)),.45*bb)*(1.-.25*bb);
+    }
+    {
+      // v26 (8 Dec, owner: "a lot of blackness ... it'll be almost black through the entire thing"): the outside is stained
+      // glass, like the basins inside. Panes lie between the set's equipotentials (two or three per escape band, so they
+      // shrink toward the set and the field has structure at every zoom), cut along the field lines into cells; each pane
+      // glows toward its inner edge with dark lead round it. Deep colour, darker than the boundary, never black. A kick sends
+      // a wave of colour out from the set through the panes, a drop or an impact a bigger one; the bass swells their glow.
+#if HD>=1
+      float qp=q*dlK();
+#else
+      float qp=q;
+#endif
+      // v26b (owner: the panes must stay a filler, never objects; a fold turned single panes into pairs of eyes): no cells
+      // any more, only flowing bands along the equipotentials, narrower, with a soft lead and a hue that flows from band to
+      // band instead of jumping, so no single closed shape stands out even when a fold mirrors them; the hue is a deep
+      // jewel version of the palette (saturated, gold deepened to amber so it never reads olive), well below the set
+      float kP=n<4.5?3.:4.;
+      float pr=snn*kP-uMT*.04-PH*.15,pF=fract(pr);
+      float fwp=max(fsn*kP,1e-5),lodP=smoothstep(.55,.18,fwp);
+      float dP=min(pF,1.-pF)/fwp;
+      // bands wider than about 60 px (far from the set) melt into a smooth gradient: no lead, no glow edge, so a fold
+      // cannot mirror one wide band into a lens or an eye
+      float bigB=smoothstep(.016,.004,fwp);
+      float lead=mix(1.,.5+.5*smoothstep(.35,1.25,dP),lodP*(1.-bigB));
+      float gP=mix(.42,.25+.75*pow(pF,1.6-.7*min(uB1.x*uDose,1.)),lodP*(1.-.85*bigB));   // each band glows toward the set; the bass widens the glow
+      vec3 pc=dlP(.045*pr+.45*sin(.035*pr+PH*.3)+.31);
+      pc=max(pc,0.);pc/=max(max(pc.r,pc.g),max(pc.b,1e-3));pc*=pc;
+      pc.g-=.5*max(min(pc.r,pc.g)-pc.b,0.);
+      // v27 (10 Dec: "no large area a dim smooth gradient"): a band wider than about 12 px holds four finer bands, and each of
+      // those four more once they are wide enough. Every fine band glows toward the set behind its own fine lead (about 1.5 px,
+      // faded out by its pixel footprint so it never shimmers) with a thin lit inlay on its dim side; alternate fine bands
+      // are cut from a second ink, and the set's rays (the engraving above) cross them. All lines and bands, no closed cells.
+      float wideB=smoothstep(.1,.03,fwp);
+      float s1=pr*4.,f1=fract(s1),w1=fwp*4.,v1=smoothstep(.22,.09,w1)*wideB;
+      float l1=(1.-smoothstep(.6,1.5,min(f1,1.-f1)/w1))*v1;
+      float i1=(1.-smoothstep(.35,1.,abs(f1-2.6*w1)/w1))*v1;
+      float s2=pr*16.,f2=fract(s2),w2=fwp*16.,v2=smoothstep(.22,.09,w2)*wideB;
+      float l2=(1.-smoothstep(.6,1.4,min(f2,1.-f2)/w2))*v2;
+      gP=mix(gP,.27+.5*pow(f1,1.3)*(.82+.18*f2),v1);
+      vec3 pc2=dlP(.045*pr+.45*sin(.035*pr+PH*.3)+.64);
+      pc2=max(pc2,0.);pc2/=max(max(pc2.r,pc2.g),max(pc2.b,1e-3));pc2*=pc2;pc2.g-=.5*max(min(pc2.r,pc2.g)-pc2.b,0.);
+      float alt=v1*step(.5,fract(floor(s1)*.5));
+      vec3 pcI=pc;   // the inlay keeps the band's first ink
+      pc=mix(pc,pc2*.85,alt);
+      lead*=(1.-.62*l1)*(1.-.25*l2)*(1.-.22*engR*wideB);
+      // hats: a few of the inlays flash along their whole length (a different few on each hat)
+      float hs=step(.72,h11(floor(s1)*1.618+floor(uMT*4.)*7.31));
+      float wv=snn-(2.+26.*uKick),wB=snn-(2.+30.*bloom);
+      float pulse=exp(-wv*wv/(.6+.4/kP))*uKick*uDose+1.6*exp(-wB*wB/1.5)*bloom*(1.-.5*bloom);
+      float pane=(.03+.36*gP)*(.75+.25*qF+.35*uB1.x*uDose)+.4*pulse*gP;
+      vec3 pcol=pc*pane*lead+pc.brg*rip*(1.-lead)*1.2;   // the snare's ripple lights the lead as it passes
+      pcol+=mix(pcI,vec3(1.),.15)*i1*(.07+.05*uB2.y+(.25+.35*hs)*uHat*uDose);
+      pcol+=pcI.gbr*l1*uKick*uDose*.3;   // the kick lights the fine lead of the wide bands (a crisp pulse, not a wash)
+      float wP=smoothstep(1.5,16.,qp)*(1.-.5*dAA);   // v26: panes reach in between dense dust (was 3 to 40 px)
+      col+=pcol*wP*(1.-smoothstep(.05,.28,dot(col,lw)));
     }
 #if HD>=1
     {
@@ -284,7 +362,7 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
       float ld=ldz;
       float ad=atan(d60.y,d60.x);
       float fw=fwl;                             // fade the rings and petals once they crowd below a pixel
-      float lr=ld*.35-uMT*.2;
+      float lr=ld*.35-uMT*.1;
       float rings=mix(fract(lr),.5,smoothstep(.15,.5,fw));
       float pet=mix(.5+.5*cos(ad*2.+ld*.6),.5,smoothstep(.2,.6,fw));
       float pane=floor(lr);
@@ -316,7 +394,7 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
   }
   // ring trap: pulled-back circles around every grain of dust
   float tpx=gTr/px,tsz=gTrD/px;
-  col+=dlP(.15+gSt*.4).brg*smoothstep(1.6,.2,tpx)*smoothstep(1.5,5.,tsz)*(.2+.6*uB1.z+1.*uO1.z);   // ring traps: low mids
+  col+=dlP(.15+gSt*.4).brg*smoothstep(1.6,.2,tpx)*smoothstep(1.5,5.,tsz)*(.2+.6*uB1.z+.6*uO1.z);   // ring traps: low mids
   // critical jewels: every pulled-back copy of the disc round 0 becomes a domed gem whose heart is a window
   // in glass visits the attracting basin is tiled the same way: every basin orbit falls into the disc at last, so its
   // panes become nested generations of jewels (large hearts, rings of smaller gems toward the filaments)
@@ -341,8 +419,8 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     // v14: dispersive fire in the outer crown: the fresnel rim splits into a second, hue-shifted band
     float dsp=smoothstep(.3,.98,rr)*(.25+.75*abs(sin(ja*3.+rr*7.)));
     float fres=pow(1.-jn.z,2.);
-    vec3 jc=dlP(.45+rr*.3+snn*.015)*(.06+.7*jd)*(1.-.6*smoothstep(.6,.2,rr))+dlP(.8+rr*.5).gbr*fres*1.2+vec3(1.)*js*(1.5+2.5*uHat)*(.35+.65*esc);
-    jc+=dlP(.72+rr*.6+.1*sin(ja*3.))*(.10+.9*fres)*dsp*.75;   // v14: dispersive rim fire
+    vec3 jc=dlP(.45+rr*.3+snn*.015)*(.06+.7*jd)*(1.-.6*smoothstep(.6,.2,rr))+dlP(.8+rr*.5).gbr*fres*.6+vec3(1.)*js*(1.2+2.*uHat)*(.35+.65*esc);
+    jc+=dlP(.72+rr*.6+.1*sin(ja*3.))*(.10+.9*fres)*dsp*.4;   // v14: dispersive rim fire (v26: about half, so the rim is a line, not a band)
     // The large jewel faces are engraved rather than empty smooth domes. The same
     // inversion-fold ornament resolves into finer self-similar inlays as pixels permit.
     float jewelDetail=orn(gW*3.6+vec2(.17,.31),fw*3.6,.13*snn+uSeed.y);
@@ -389,24 +467,31 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     float tableCoverage=smoothstep(.86,.55,rr)*vis;
     float huge=smoothstep(120.,420.,rpx);   // v25: a gem filling much of the frame shows more of the detail it holds, less flat glass
     jc=mix(jc,jc*.32+col*.95,tableCoverage*(.65+.25*huge));
-    float girdle=smoothstep(2.5*fw+.012,0.,abs(rr-.93));
-    jc+=dlP(.15+snn*.02)*girdle*(.4+1.8*uKick+.6*uO1.w);
+    float girdle=smoothstep(1.6*fw+.005,0.,abs(rr-.93));   // v26: a crisp thin girdle (was a thick coloured band)
+    jc+=dlP(.15+snn*.02)*girdle*(.35+.9*uKick+.4*uO1.w);
     // each generation of gems flares on its own band's onsets (bass / mids / highs, as their size breathes in JS)
     float ob=dot(gsel,vec3(max(uO1.x,uO1.y),max(uO1.z,uO1.w),max(uO2.y,uO2.z))),lb=dot(gsel,vec3(uB1.y,uB1.w,uB2.z));
     jc*=1.+.8*ob+.25*lb;jc+=mix(engraving,vec3(1.),.3)*girdle*1.2*ob;
     // The table shows genuine Julia potential/filaments; only its outer bevel
     // strongly replaces the field with glass. Native detail must remain visible.
-    float materialCoverage=(.12+.68*smoothstep(.43,.86,rr))*(1.-.3*huge*(1.-smoothstep(.86,.95,rr)));
+    // v26: the glass covers only a narrow outer bevel; inside it the field and the set show through (the gems no longer sit
+    // over the detail as flat coloured discs)
+    float materialCoverage=(.05+.55*smoothstep(.66,.92,rr))*(1.-.3*huge*(1.-smoothstep(.86,.95,rr)));
     col=mix(col,jc*(1.+.4*bloom),edge*vis*materialCoverage*(.55+.45*esc));
     if(esc<.5)col=dlS(col);   // basin jewels tile whole basins: their glass stays in full colour
     win=smoothstep(.8,.7,rr)*vis*smoothstep(8.,24.,rpx)*.28;
     wl=gW/.75;
     // hats: satellites too small to cut (1-7 px) twinkle; each hat lights a different generation of them
     float tw=step(.62,h11((gHitI+P*Wc)*7.13+floor(uM1[2].x)*1.618));
-    col+=mix(engraving,vec3(1.),.4)*smoothstep(.7,1.6,rpx)*(1.-vis)*(1.-rr*rr)*(.15+tw*uHat*2.6*uDose);
+    col+=mix(engraving,vec3(1.),.4)*smoothstep(1.1,2.2,rpx)*(1.-vis)*(1.-rr*rr)*(.15+tw*uHat*2.6*uDose);
   }
   // the engine already flashes the drop; the realm eases off for that instant so the hit stays in colour, not white
-  return col*(1.+uKick*.12*uDose)*(1.-.3*bloom*bloom);
+  vec3 o=col*(1.+uKick*.12*uDose)*(1.-.3*bloom*bloom);
+  // pass 28 Nov ("make sure the fractals and the details aren't getting drowned out by the colors and glow"): a soft knee
+  // on the brightest light (above about 1.2 it grows at a third of the rate, hue kept), so the shared glow pass has less
+  // flat light to spread over the fine edges next to it; edges keep their contrast because only the peaks are pressed
+  float oL=dot(o,vec3(.2126,.7152,.0722));
+  return o*min(1.,(1.2+max(oL-1.2,0.)*.35)/max(oL,1e-4));
 }
 // the cathedral's glass and tracery, drawn once per pixel over the averaged orbit samples
 vec3 dlCathedral(vec3 col,float cat,vec2 cu,vec3 cx,float cpu,float oc){
@@ -436,7 +521,7 @@ vec3 dlCathedral(vec3 col,float cat,vec2 cu,vec3 cx,float cpu,float oc){
   // tracery (radial flutes, concentric inlay rings, a bead filigree) anti-aliased against the cell-space
   // footprint cpu, so it fades to its average when sub-pixel and costs no extra loop.
   float ca=atan(cu.y,cu.x),cr=length(cu);
-  float fl=pow(.5+.5*cos(ca*uM2[0].y*1.5-cx.x*2.1+uMT*.04),6.);
+  float fl=pow(.5+.5*cos(ca*uM2[0].y*1.5-cx.x*2.1+uMT*.02),6.);
   float ri=pow(.5+.5*cos(cr*24./max(mr,.05)-cx.x*1.3),4.);
   vec2 bp=vec2(ca*uM2[0].y*2.5,cr*18./max(mr,.02)),bf=fract(bp)-.5;
   float bd=smoothstep(.11,.045,dot(bf,bf))*step(.62,h21(floor(bp)+cx.xx));
@@ -446,7 +531,7 @@ vec3 dlCathedral(vec3 col,float cat,vec2 cu,vec3 cx,float cpu,float oc){
   float tra=(.55*fl+.5*ri+.45*bd)*aa*ins*rim;
   add+=rc*tra*.30;
   float crown=smoothstep(.40,.60,r/max(mr,.01))*(1.-smoothstep(.77,.89,r/max(mr,.01)));
-  float beadRelay=pow(.5+.5*cos(ca*6.-uMT*.42+cx.y),4.);
+  float beadRelay=pow(.5+.5*cos(ca*6.-uMT*.21+cx.y),4.);
   add+=mix(rc,jc,.5)*crown*aa*ins*(bd+.30*fl)*beadRelay*(.20+.54*uB1.w);
   col=mix(col,(col*ins*(.7+.3*em)*(.45+.55*smoothstep(mr,.4*mr,length(cu+mr*vec2(.18,0.))))+gl+add)*(1.+1.35*tra),cat);
   // the oculus: a fine double ring where the central rose meets the cathedral (the bass breathes in it)

@@ -295,6 +295,7 @@ let pendingStart = null;
 function preparationFailed(error) {
   PREPARE.error = String(error.message || error); pendingStart = null;
   spStatus.textContent = PREPARE.error + ' Reload to try again.';
+  if (MOBILE && splashGone) showReload(PREPARE.error + ' Reload the page to try again.'); // MOBILE: never a silent black screen
   console.error('[HyperVisualizer] startup:', error);
 }
 function prepareVisualizer(mode) {
@@ -313,11 +314,30 @@ canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); glReady = false; spStatus.textContent = 'Graphics context lost. Restoring...';
   if (!document.hidden) { const sus = RP.cur >= 0 ? RP.cur : (D.cur && D.timeIn < 3 ? D.cur.ri : -1); if (sus >= 0) LOST.bad.add(sus); }
   if (splashGone) toast('The graphics were reset by the system. Restoring...');
-  clearTimeout(LOST.timer); LOST.timer = setTimeout(() => { if (!glReady) toast('The graphics did not come back. Reload the page to continue.'); }, 8000);
+  clearTimeout(LOST.timer); LOST.timer = setTimeout(lostCheck, 8000);
 });
+// MOBILE: a phone can lose the context for good (memory pressure while in the background). After 8 s of the page being
+// visible without the graphics back, a full-screen message with a Reload button replaces the black picture (desktop: the toast).
+function lostCheck() {
+  if (glReady || !gl || !gl.isContextLost()) return;
+  if (MOBILE && document.hidden) { LOST.timer = setTimeout(lostCheck, 8000); return; }
+  if (!MOBILE) { toast('The graphics did not come back. Reload the page to continue.'); return; }
+  showReload('The phone switched the graphics off to save memory. Reload the page to carry on.');
+}
+function showReload(text) {
+  let o = document.getElementById('glLost');
+  if (!o) {
+    o = document.createElement('div'); o.id = 'glLost'; o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-label', 'Graphics stopped');
+    o.innerHTML = '<div><p></p><button type="button">Reload</button></div>';
+    o.querySelector('button').addEventListener('click', () => location.reload());
+    document.body.appendChild(o);
+  }
+  o.querySelector('p').textContent = text; o.hidden = false;
+}
 canvas.addEventListener('webglcontextrestored', () => {
   programs.length = 0; PG = {}; REALMS.forEach((R) => { R.P = null; R.ready = false; R.failed = false; }); PREPARE.error='';
   Q.failedRequest = null; Q.hiFailed = null; clearTimeout(LOST.timer);
+  { const o = document.getElementById('glLost'); if (o) o.hidden = true; } // MOBILE: the reload message, if it was showing
   if (D.cur && LOST.bad.has(D.cur.ri)) D.cur = null; // checkPrograms opens the first realm that prepares instead
   // only the current realm is prepared again before the picture returns; anything else in flight is dropped
   Object.assign(D, { nxt: null, upcoming: null, peek: null, queue: null, mix: 0, hurry: false });

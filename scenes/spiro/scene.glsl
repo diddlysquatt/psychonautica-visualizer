@@ -3,7 +3,7 @@ const R_SPIRO = `
 // (medallions) or linear (borders, friezes, bands) field, so hundreds of crisp lines cost a few sines per pixel.
 // Coverage is measured in pixels (analytic partials of each family times the screen derivatives of the zone
 // coordinates): a family whose spacing drops under ~2.5 px melts into its mean tone (no aliasing, no moire). Hubs hold
-// engraved emblems (a turning globe, a faceted star) whose tone comes from line WIDTH; microtext runs
+// engraved 3D emblems (a sun, a globe, a star) that float and tumble with the music; microtext runs
 // around rims, frames and gutters; latent images (a hidden star, discs, a quatrefoil, diamonds) surface in the
 // engraving with the vocal range; holographic foil strips shimmer with the highs. Zooming out reveals the sheet:
 // notes of every layout in 3x3 blocks between wide engraved bands, detail continuing to the pixel.
@@ -13,7 +13,8 @@ const R_SPIRO = `
 // Structure for fast D3D compiles: layouts only compute geometry; one medallion call, one zone loop, one emblem, one
 // microtext and one foil evaluation per pixel; derivatives are taken once, outside any flow control.
 vec3 spc0,spc1,spc2,spc3,spc4;
-float spLW,spPx,spHat,spHp,spLA,spKW,spHS,spPump=1.,spPS,spDt=1.,spFM=0.,spSd=0.;vec3 spPC;
+float spFl=0.;   // 5 Dec: the scene's slow flow clock (0..1, wraps; speed-scaled), which the sun's rays ripple on
+float spLW,spPx,spHat,spHp,spLA,spKW,spHS,spPump=1.,spPS,spDt=1.,spFM=0.,spSd=0.,spBu=0.,spPh=0.,spSn=0.,spKr=9.,spKa=0.,spFo=0.,spEc=0.;vec3 spPC;
 // (v19) detail range. SPK0 is a zero the compiler cannot fold, so runtime-bounded loops are not unrolled by fxc.
 #define SPK0 min(int(uTime),0)
 #if HD>=5
@@ -244,7 +245,7 @@ float spBnd(float sd,float c0,int j,int Z,float th,float ps,out float base){
 vec3 spMedGeo(vec2 q,float th,float R,float sd,float dir,float halo,float hubK,out SpG g,out float occ,out vec3 mt,out vec4 rs,out vec3 rc){
   g=spG0();mt=vec3(0.,-1.,1.);
   float r=length(q)+1e-5,rho0=r/max(R,1e-4);
-  float kb=uP2.y*exp(-pow((rho0-uP2.x)/.1,2.));
+  float kb=spKa*exp(-pow((rho0-spKr)/.1,2.));
   float rho=rho0-.065*kb,R0=R/max(spPump,1e-4);
   float Rz=min(R0,R0*.00093*uRes.y*uP1.w);   // ring count follows the medallion's size in pixels at the realm camera (v13: not the user zoom, so zooming never re-partitions the rings)
   // (v19) one more ring on the big medallions at every tier, and more again from Native up
@@ -272,7 +273,7 @@ vec3 spMedGeo(vec2 q,float th,float R,float sd,float dir,float halo,float hubK,o
   rc=mix(rc,mix(vec3(1.,.64,.14),vec3(1.,.12,.32),.35*sin(th*4.+uP1.x)),.3*uP2.w)*1.45*(1.+2.8*uP2.w+.6*spHat);   // (v21) the snare: a gold-ruby flare
   vec3 o=rc*l;
   // (v21) the kick: a gold crest riding out across the rings
-  {float kd2=(rho0-uP2.x)/.036;o+=uP2.y*exp(-kd2*kd2)*(1.-isR)*(1.-isH)*mix(vec3(1.,.66,.14),spCol(th/TAU+uP3.y),.42)*(.75+.55*smoothstep(.2,.8,kb));}
+  {float kd2=(rho0-spKr)/.036;o+=spKa*exp(-kd2*kd2)*(1.-isR)*(1.-isH)*mix(vec3(1.,.66,.14),spCol(th/TAU+uP3.y),.42)*(.75+.55*smoothstep(.2,.8,kb));}
   float D=max(cu-cl,1e-3),v=(rho-cl)/D;
   // outside the rim: engraved teeth whose length is the spectrum (bass at the top, treble at the bottom, mirrored),
   // then a microtext ring, then a halo zone that fades out
@@ -325,133 +326,8 @@ vec3 spMedGeo(vec2 q,float th,float R,float sd,float dir,float halo,float hubK,o
 #endif
   return o*kl*mix(1.,dome,occ);
 }
-// engraved emblem (a banknote vignette). Tone comes from the WIDTH of the engraved lines (lit = wide), never from
-// blur; the relief normal and line widths come from screen derivatives, so this runs at the top level for every pixel
-// (masked by the caller). e: emblem coords (outline near |e|=.9), th: its angle. ty < .34: a turning globe (latitude
-// lines; meridians cross-hatch the lit side); .34-.67: the note's mascot, a grinning SUN engraved in guilloche
-// (spSun); otherwise a faceted N-point star over a sunburst (facets hatched along their axis and parallel to their
-// edges). All are computed and selected (no flow control).
-// one engraved line family: u in line units, wl line width (fraction of the spacing), pxu line units per pixel;
-// lines too fine for the pixels melt into their mean tone
-// (v21) one engraved line family for the sun: u in line units, lw line width as a fraction of the pitch (the tone), w line
-// units per pixel. Crisp while the pitch holds about 4 px; finer, it settles to a little under its mean tone (no moire).
-float spEL(float u,float lw,float w){float d=abs(fract(u+.5)-.5);return mix(lw*.8,smoothstep(lw*.5+w*.55,lw*.5-w*.55,d),smoothstep(.3,.18,w));}
-// (v21) THE SUN: a sun within a sun, engraved like the vignette of a banknote. Everything is line work whose WIDTH carries
-// the light (intaglio relief), on ink. Outer sun: sinuous flame rays hatched along their length (bass and the kick stretch
-// them), faceted straight rays between them (mids), each seated on a small nested rosette jewel (highs), a fan of hairline
-// rays whose length is the spectrum, a beaded rim, and a domed disc of rose-engine rings. Inner sun: a ring of small
-// counter-turning flame rays round the face. The face is a relief (dome, cheeks, nose, brow) engraved in contour lines that
-// bend over it, with almond eyes (engraved iris, pupil, glint), brows that jump on the snare, halftone blush, a grin that
-// opens on the kick and sings with the mids, and a wink on the hats. f: -1..1 over the cameo (ray tips near .95), px: f
-// units per pixel, nr: primary rays, sp: turn (in rays), wk/ws: wink amount and side, sd: seed. One call site.
-vec3 spSun(vec2 f,float px,float nr,float sp,float wk,float ws,float sd){
-  px=max(px,1e-5);
-  float r=length(f)+1e-5,th=spAt(f.y,f.x);
-  float bB=spBand(1.),bM=spBand(3.),bH=spBand(6.),kk=min(uP2.y,1.2),sn=uP2.w;
-  vec3 gold=mix(vec3(1.,.6,.12),spc2,.12),pale=mix(vec3(1.,.88,.55),spc4,.15),rose=mix(vec3(1.,.16,.3),spc0,.3);
-  vec2 ax=f/r;float ls=clamp(dot(vec2(-ax.y,ax.x),vec2(-.62,.78))*2.5,-1.,1.);   // which side of a ray faces the light
-  vec3 col=vec3(0.);
-  // primary flame rays
-  float ra=th*nr/TAU+sp,ri=floor(ra+.5),af=(ra-ri)*TAU/nr;
-  float tip=.89+.07*bB+.05*kk,tt=clamp((r-.58)/max(tip-.58,.01),0.,1.);
-  float xa=r*(af+.075*sin(r*15.-uP1.x*1.4+ri*1.9)*tt),hw=.1*pow(1.-tt,.8)*(1.+.3*kk*(1.-tt));
-  float sdP=max(abs(xa)-hw,max(.58-r,r-tip)),mP=smoothstep(px,-px,sdP),s=xa/max(hw,1e-4);
-  float hP=spEL(s*3.5+.5,mix(.1,.74,clamp(.5+.5*s*ls+.3*(1.-abs(s)),0.,1.)),3.5*px/max(hw,1e-3));
-  col+=mP*hP*mix(gold,mix(spc0,spc2,mod(ri,2.)),.42)*(.95+.55*bB+.7*kk)+smoothstep(1.4*px,.35*px,abs(sdP))*step(.582,r)*pale*(.7+.6*kk);
-  // faceted straight rays between them
-  float ra2=ra+.5,ri2=floor(ra2+.5),af2=(ra2-ri2)*TAU/nr,xa2=r*af2;
-  float tip2=.78+.09*bM+.04*sn,hw2=.05*(1.-clamp((r-.725)/max(tip2-.725,.01),0.,1.));
-  float sdS=max(abs(xa2)-hw2,max(.725-r,r-tip2)),mS=smoothstep(px,-px,sdS)*(1.-mP);
-  float hS=spEL(r/.016,mix(.12,.75,.5+.42*sign(xa2)*ls),px/.016);
-  col+=mS*(hS*mix(spc1,pale,.3)*(.85+.8*bM+.6*sn)+smoothstep(1.2*px,.2*px,abs(xa2))*pale*.8)
-      +smoothstep(1.3*px,.3*px,abs(sdS))*(1.-mP)*step(.725,r)*mix(spc1,pale,.5)*.75;
-  // hairline crown: a fan of fine rays whose length follows the spectrum (bass at the top, treble at the bottom)
-  float Nh=nr*6.,uh=th*Nh/TAU+sp*6.,wh=Nh/(TAU*r)*px,Lh=.7+.08*spH(floor(uh+.5),sd)+.2*spBand(abs(th)/PI*7.)+.03*spHat;
-  float hl=(1.-smoothstep(.3,1.,abs(fract(uh+.5)-.5)/max(wh,1e-5)))*smoothstep(.5,.28,wh)*step(.59,r)*smoothstep(Lh,Lh-.025,r);
-  col+=hl*(1.-mP)*(1.-mS)*mix(spc3,pale,.45)*(.85+1.2*bH+1.3*spHat);
-  // a nested rosette jewel at the root of each straight ray
-  vec2 rq=vec2(r-.665,xa2);float pR=px/.048,rr=length(rq)/.048,rt=spAt(rq.y,rq.x);
-  float mR=smoothstep(1.+pR,1.-pR,rr)*(1.-mP);
-  float lR=spEL(rr*4.+.18*sin(6.*rt+sp*TAU*2.+ri2*2.4)*min(rr*2.,1.),.34,4.*pR)*step(.5,rr*4.);
-  float jw=smoothstep(.3+pR,.3-pR,rr),gl=smoothstep(.14,.04,length(rq/.048-vec2(-.1,.12)));
-  col=col*(1.-mR)+mR*(lR*spPick(ri2+floor(sd*5.))*(.75+1.1*bH+1.4*spHat)+jw*mix(spPick(ri2+2.),pale*1.3,gl)*(.8+1.4*bH+1.8*spHat));
-  // beaded rim: lit pearls between two rules
-  float pN=3.*nr,pa=(fract(th*pN/TAU-sp*1.5+.5)-.5)*TAU/pN;vec2 pv=vec2(pa*r,r-.553)/.017;float pl=length(pv),pP=px/.017;
-  float pS=.3+.8*max(dot(vec3(pv,sqrt(max(1.-pl*pl,0.))),vec3(-.5,.62,.6)),0.)+smoothstep(.32,.12,length(pv-vec2(-.32,.38)))*(1.+2.*spHat);
-  col+=smoothstep(1.+pP,1.-pP,pl)*smoothstep(.6,.3,pP)*pS*mix(gold,pale,.4)*(1.+.6*bH)
-      +(smoothstep(1.3*px,.3*px,abs(r-.528))+smoothstep(1.3*px,.3*px,abs(r-.578)))*gold*(1.+.8*kk+.6*sn);
-  // the disc: rose-engine rings on a dome, and the inner sun's small flame rays turning the other way
-  vec2 fn=f/.525;float litD=clamp(dot(vec3(fn,sqrt(max(1.-dot(fn,fn),0.))),vec3(-.5,.62,.6)),0.,1.);
-  float dD=spEL(r/.0125+.35*sin(2.*nr*th-sp*TAU*1.5),mix(.06,.55,litD),px/.0125*1.2);
-  float nI=nr+4.,rb=th*nI/TAU-sp*1.6,rib=floor(rb+.5),afI=(rb-rib)*TAU/nI;
-  float tipI=.49+.02*bB+.02*kk,ttI=clamp((r-.405)/max(tipI-.405,.01),0.,1.);
-  float xi=r*(afI+.06*sin(r*40.+uP1.y*2.+rib)*ttI),hwI=.05*pow(1.-ttI,.85);
-  float sdI=max(abs(xi)-hwI,max(.4-r,r-tipI)),mI=smoothstep(px,-px,sdI);
-  float hI=spEL(r/.011,mix(.15,.8,clamp(.5+.5*xi/max(hwI,1e-4)*ls,0.,1.)),px/.011);
-  float inD=smoothstep(.525+px,.525-px,r)*step(.4,r);
-  col+=inD*((1.-mI)*dD*mix(gold,spc3,.45)*.7+mI*hI*mix(mix(vec3(1.,.42,.08),rose,mod(rib,2.)),gold,.3)*(1.+.6*kk+.4*bB)
-      +smoothstep(1.3*px,.3*px,abs(sdI))*pale*.7);
-  col+=smoothstep(1.6*px,.4*px,abs(r-.404))*pale*1.1;   // the rim of the face
-  // THE FACE (face units: radius 1)
-  float pxu=px/.4,ru=r/.4;vec2 u=f/.4;
-  if(ru<1.03){
-    float pf=1.+.25*kk;
-    vec2 c1=u-vec2(.5,-.24),c2=u-vec2(-.5,-.24),cn=u-vec2(0.,-.02);
-    float g1=exp(-dot(c1,c1)/.055)*.3*pf,g2=exp(-dot(c2,c2)/.055)*.3*pf,gn=exp(-dot(cn,cn)/.012)*.24,by=u.y-.44,gb=exp(-by*by/.01)*.12;
-    float sz=sqrt(max(1.-ru*ru,.03));
-    vec2 gH=-u/sz*.8-(c1*g1+c2*g2)*(2./.055)-cn*gn*(2./.012)-vec2(0.,by*gb*(2./.01));
-    float H=.8*sz+g1+g2+gn+gb,litF=clamp(dot(normalize(vec3(-gH*.5,1.)),vec3(-.5,.6,.62)),0.,1.);
-    // contour engraving: lines across the face that bend over its relief, wide where it is lit; a ring family in the highlights
-    float eA=spEL((u.y+.3*H)/.07,mix(.22,.86,litF),length(vec2(0.,1.)+.3*gH)/.07*pxu);
-    float eB=spEL((ru-.1*H)/.1,.55*smoothstep(.6,.95,litF),pxu/.1*1.3);
-    vec3 fc=max(eA,eB)*mix(gold,pale,.25+.75*litF*litF)*(1.15+.4*bB);
-    // halftone blush
-    float bl=max(smoothstep(.26,.08,length(c1)),smoothstep(.26,.08,length(c2)));
-    float dt=length(fract(u/.06+.5)-.5)*.06-.027*bl;
-    fc=mix(fc,rose*(1.+.7*kk),.9*step(.001,bl)*mix(.5*bl,smoothstep(pxu,-pxu,dt),smoothstep(2.5,4.5,.06/pxu)));
-    // eyes: almond (two arcs), engraved iris, pupil, glint; the winking side closes to a happy arc
-    float op=(1.+.3*sn)*(1.-smoothstep(.35,.65,wk*step(0.,u.x*ws)));
-    vec2 e=vec2(abs(u.x)-.34,u.y-.16);
-    float ea=.2,b1=max(.15*op,.012),b2=max(.1*op,.008),R1=(ea*ea+b1*b1)/(2.*b1),R2=(ea*ea+b2*b2)/(2.*b2);
-    float dU=length(e-vec2(0.,b1-R1))-R1,dL=length(e-vec2(0.,R2-b2))-R2,oE=step(.25,op);
-    float mE=smoothstep(pxu,-pxu,max(dU,dL))*oE;
-    vec2 ic=e-vec2(.05*sin(uP1.x*.8)*sign(u.x+1e-5),.025*sin(uP1.y*.6+1.)-.01);
-    float ir=length(ic),irR=.1*(1.-.08*sn),puR=.045*(1.-.3*sn+.15*kk);
-    float iL=spEL(spAt(ic.y,ic.x)*18./TAU,.45,18./(TAU*max(ir,.02))*pxu);
-    vec3 eyeC=pale*.4*(.5+.5*spEL(e.y/.035,.45,pxu/.035));
-    eyeC=mix(eyeC,mix(spc1,spc3,.5)*(.45+iL)*(1.+.8*bH),smoothstep(irR+pxu,irR-pxu,ir));
-    eyeC=mix(eyeC,vec3(.01),smoothstep(puR+pxu,puR-pxu,ir))+vec3(1.,.95,.85)*1.4*smoothstep(.022+pxu,.022-pxu,length(ic-vec2(-.035,.04)));
-    fc=mix(fc,eyeC,mE);
-    float lid=(smoothstep(.022+pxu,.022-pxu,abs(dU+.004))*step(-.01,e.y)+.6*smoothstep(.01+pxu,.01-pxu,abs(dL))*step(e.y,.01))*step(abs(e.x),ea+.01)*oE;
-    float arc=smoothstep(.024+pxu,.024-pxu,abs(length(e-vec2(0.,-.1))-.19))*step(-.03,e.y)*(1.-oE);
-    fc=mix(fc,pale*1.25,max(lid,arc));
-    // some sections the sun wears engraved shades: dark lenses with a glint raked across them, a gold rim and bridge
-    float shd=step(.72,fract(sd*7.31+uSection*.618));
-    float sdL=length(max(abs(e-vec2(0.,.01))-vec2(.15,.07),0.))-.07,mL=smoothstep(pxu,-pxu,sdL)*shd;
-    float rk=step(.6,fract((u.x+u.y*.8)/.09-uP1.x*.3))*smoothstep(.12,.02,abs(fract((u.x+u.y*.8+.05)/.36)-.5)-.08);
-    fc=mix(fc,mix(vec3(.01,.008,.03),pale*1.2,rk*(.5+1.5*spHat)),mL);
-    fc=mix(fc,gold*1.3,shd*max(smoothstep(.02+pxu,.02-pxu,abs(sdL)),smoothstep(pxu,-pxu,max(abs(u.x)-.15,abs(u.y-.2)-.02))));
-    // brows (they jump on the snare), engraved across
-    float bx=abs(u.x)-.34,sdBr=max(abs(u.y-(.43+.08*sn+.03*kk-1.6*bx*bx+.06*bx))-.03*(1.-smoothstep(.05,.22,abs(bx))),abs(bx)-.22);
-    fc=mix(fc,pale*(.55+.55*spEL(bx/.02,.55,pxu/.02)),smoothstep(pxu,-pxu,sdBr));
-    // nose: one curved stroke
-    vec2 nq=u-vec2(.05,-.02);
-    fc=mix(fc,pale*.95,smoothstep(pxu,-pxu,max(max(abs(length(nq)-.1)-.016,nq.x-.02),nq.y-.04)));
-    // the grin: opens on the kick, sings with the mids; teeth, tongue, one bold rule round the lips, dimples
-    float W=.47+.05*kk,om=.05+.17*bM+.17*kk+.06*sn,yc=-.33+.75*u.x*u.x,en=1.-min(u.x*u.x/(W*W),1.),yu=yc+om*.28*en,yl=yc-om*en;
-    float sdM=max(max(yl-u.y,u.y-yu)/sqrt(1.+2.25*u.x*u.x),abs(u.x)-W);
-    float te=smoothstep(yu-.05-pxu,yu-.05+pxu,u.y);
-    vec3 mc=mix(rose*.2,pale*(.45+.4*smoothstep(.004,.01+pxu,abs(fract(u.x/.075+.5)-.5)*.075)),te);
-    mc=mix(mc,mix(rose,vec3(1.,.45,.55),.5)*(.9+.5*bM),smoothstep(.13+pxu,.13-pxu,length(u-vec2(.04*sin(uP1.x),yl+.07)))*(1.-te));
-    fc=mix(fc,mc,smoothstep(pxu,-pxu,sdM));
-    vec2 dq=vec2(abs(u.x)-W-.02,u.y+.33-.75*W*W);
-    fc+=pale*(1.2*smoothstep(.02+pxu,.02-pxu,abs(sdM))*step(abs(u.x),W+.02)+.9*smoothstep(.012+pxu,.012-pxu,abs(length(dq)-.05))*step(0.,dq.x));
-    col+=fc*smoothstep(1.+pxu,1.-pxu,ru);
-  }
-  return col;
-}
 // (v19) the boss the emblem sits on: engine-turned sunburst rays and rose rings, in the dark parts only
-vec3 spBoss(vec2 e,float th,float pu,float sd){
+vec3 spBoss(vec2 e,float th,float pu,float sd,float fl){
   float r=length(e)+1e-4;vec2 er=e/r;vec4 Jr=vec4(er*pu,vec2(-er.y,er.x)*pu/r);
   float hs=spH(sd,3.9),Nr=floor(5.+hs*4.)*24.,Rn=floor(4.+hs*5.);
   // two counter-wound spirals crossing in an engine-turned lattice, and lobed rose rings over them
@@ -466,41 +342,694 @@ vec3 spBoss(vec2 e,float th,float pu,float sd){
     o+=rk*spCol(hk+fk*.17)*.11;
   }
 #endif
-  return o*smoothstep(.885,.915,r)*(1.+.9*uO1.x+.8*uB1.x+.9*uB2.z+.8*uO2.w);   // only the band outside the disc: the disc stays black
+  return o*max(smoothstep(.885,.915,r),fl)*(1.+3.*fl*(1.-smoothstep(.885,.915,r)))*(1.+.9*uO1.x+.8*uB1.x+.9*uB2.z+.8*uO2.w);   // only the band outside the disc: the disc stays black
+  // (v22) except under a fold (fl): there the disc is engraved too, so mirrored hubs never pair up as dark pupils
 }
-vec3 spEmb(vec2 e,float th,float ty,float a,float sd){
-  float r=length(e)+1e-5,pu=max(length(vec2(dFdx(e.x),dFdy(e.x))),1e-5),sp=max(3.6*pu,.04),g0=step(ty,.34),gS=step(.34,ty)*step(ty,.67);
-  vec2 s=e/.88;float nz=sqrt(max(1.-dot(s,s),.004));vec3 n0=vec3(s,nz);
-  float i=floor(fract(sd*7.13)*2.999),sa=TAU/(5.+i+step(1.5,i));   // 5, 6 or 8 points
-  float th2=th+a*.25,aa=th2-floor(th2/sa+.5)*sa;
-  vec2 lp=r*vec2(cos(aa),abs(sin(aa)))-vec2(.9,0.),dd=normalize(.42*vec2(cos(sa*.5),sin(sa*.5))-vec2(.9,0.));
-  float sdd=lp.x*dd.y-lp.y*dd.x;
-  // relief height, outline (m > 0 inside) and the two engraved fields (the sun reuses the globe's disc outline)
-  float g1=max(g0,gS),h=mix(max(-sdd,0.)*1.6,nz*.88,g1),m=mix(-sdd,.88-r,g1);
-  float u1=mix(r*sin(aa)/sp,asin(clamp(dot(n0,vec3(.26,.93,.26)),-1.,1.))*max(3.,floor(.88/sp)),g0);
-  float u2=mix(sdd/sp,(spAt(dot(n0,vec3(.963,-.269,0.)),dot(n0,vec3(.0699,.2504,-.9655)))+a)*clamp(floor(2.75/sp)*2.,6.,48.)/TAU,g0);
-  float kS=th*1.9099+a*.12,afS=(fract(kS)-.5)*.5236;   // the sun: wavy face rings and ray hatching
-  u1=mix(u1,r/sp+.22*sin(th*9.+a*.3),gS);u2=mix(u2,r*afS/(sp*.75),gS);
-  vec3 n=normalize(vec3(-dFdx(h)/pu,-dFdy(h)/pu,1.)),L=vec3(-.48,.6,.64);
-  float sh=clamp(dot(n,L),0.,1.);
-  vec2 w=vec2(length(vec2(dFdx(u1),dFdy(u1))),length(vec2(dFdx(u2),dFdy(u2))));
-  vec2 d=abs(fract(vec2(u1,u2)+.5)-.5),lw=vec2(mix(.08+.14*gS,.58+.2*gS,sh),mix(.62*smoothstep(.5,.95,sh),.62,gS));
-  vec2 c=mix(lw,smoothstep(lw*.5+w*.7,lw*.5-w*.7,d),smoothstep(.36,.22,w));
-  float inm=smoothstep(-pu,pu,m);
-  vec3 col=inm*(c.x*mix(spc3,spc1,sh)*1.2+c.y*mix(spc2,vec3(1.),.35))*(1.+.8*uO1.x+.5*uB1.x*sh*sh);
-  col*=1.-gS;   // (v21) the sun itself is drawn by spSun, once per pixel, in realm()
-  // (v19) a hairline a third of the pitch, engraved in the dark gaps once the pixels allow (zoom in: the emblem keeps going)
-  float hgap=(1.-max(c.x,c.y))*(1.-smoothstep(.04,.26,dot(col,vec3(.33))))*(1.-gS);vec2 hd=abs(fract(vec2(u1,u2)*3.+.5)-.5),wh=w*3.;
-  vec2 hc=(vec2(1.)-smoothstep(vec2(.05),wh*1.15+.05,hd))*smoothstep(vec2(.36),vec2(.16),wh);
-  col+=inm*hgap*(hc.x*mix(spc3,spc1,sh)+hc.y*spc2)*.26*(1.-.4*gS);
-#if HD>=1
-  // a further hairline, nine to the pitch, in Native and above
-  vec2 hd9=abs(fract(vec2(u1,u2)*9.+.5)-.5),wh9=w*9.;
-  vec2 hc9=(vec2(1.)-smoothstep(vec2(.05),wh9*1.2+.05,hd9))*smoothstep(vec2(.36),vec2(.16),wh9);
-  col+=inm*hgap*(hc9.x*spc1+hc9.y*spc3)*.09;
-#endif
-  return col+spCov(abs(m)/pu)*mix(spc4,vec3(1.),.3)*1.3;
+// (v22) THE HUB EMBLEMS are three engraved 3D models: a sun, a globe and a star. Each returns premultiplied ink and
+// coverage for a point in its own units (orthographic, camera on +Z), with free pose and live arguments; the scene
+// places them in the medallion hubs and the flower hearts, drives them with the music and colours them from its palette.
+// Each model has one call site in realm(). The pasted model blocks are kept as delivered (see the README for any edit).
+// --- sun model begin
+const float asnTau = 6.28318530718;
+struct AsnPose { float yaw, pitch, roll; vec2 bob; float scale; };
+struct AsnLook { vec3 body, inner, corona, paper; float gold, weight; };
+struct AsnLive {
+  float time, open, flare, eclipse, nova, spin, arcs;
+  vec4 spectrumLo, spectrumHi;
+  float bass, kick, snare, hats;
+};
+
+mat3 asnX(float a) { float c=cos(a), s=sin(a); return mat3(1,0,0, 0,c,s, 0,-s,c); }
+mat3 asnY(float a) { float c=cos(a), s=sin(a); return mat3(c,0,-s, 0,1,0, s,0,c); }
+mat3 asnZ(float a) { float c=cos(a), s=sin(a); return mat3(c,s,0, -s,c,0, 0,0,1); }
+float asnRule(float distancePx, float width) {
+  float outer=.55+.5*width;
+  float a=clamp((outer-abs(distancePx))/min(outer,1.),0.,1.);
+  return a*a*(3.-2.*a);
 }
+float asnLines(float index, float footprint, float weight) {
+  float f=max(footprint,.00001);
+  return asnRule((fract(index+.5)-.5)/f,weight)*(1.-smoothstep(.24,.42,f));
+}
+float asnSpectrum(float u, vec4 lo, vec4 hi) {
+  float f=fract(u)*8.;
+  vec4 a=abs(f-vec4(0,1,2,3)), b=abs(f-vec4(4,5,6,7));
+  return dot(lo,max(1.-min(a,8.-a),0.))+dot(hi,max(1.-min(b,8.-b),0.));
+}
+void asnCell(vec3 v,float frequency,out vec3 axis,out float wall) {
+  vec3 a=abs(v), signs=mix(vec3(-1),vec3(1),step(vec3(0),v));
+  const float phi=1.61803399;
+  vec3 A=vec3(0,1,phi),B=A.yzx,C=A.zxy;
+  vec3 sides=(a+ .38196601*a.yzx)*.93417236;
+  float best=max(sides.x,max(sides.y,sides.z));
+  float side=step(dot(a,vec3(.57735027)),best);
+  float sx=side*step(best,sides.x),sy=(side-sx)*step(best,sides.y),sz=side-sx-sy;
+  vec3 S=C*sx+B*sy+A*sz;
+  vec3 T=S*(vec3(1)-2.*vec3(sy,sz,sx));
+  vec3 U=mix(A,S,side),V=mix(B,T,side),W=mix(C,B*sx+A*sy+C*sz,side);
+  vec3 normal=normalize(U+V+W);
+  vec3 p=a*(dot(normal,U)/dot(normal,a))-U;
+  vec3 e=V-U,h=W-U;
+  vec2 st=vec2(dot(p,e)-.5*dot(p,h),dot(p,h)-.5*dot(p,e));
+  vec3 bary=vec3(3.-st.x-st.y,st)*(frequency/3.);
+  vec3 cell=floor(bary+.5), delta=bary-cell, ad=abs(delta);
+  float mx=step(max(ad.y,ad.z),ad.x),my=(1.-mx)*step(ad.z,ad.y);
+  cell-=vec3(mx,my,1.-mx-my)*(dot(cell,vec3(1))-frequency);
+  delta=bary-cell;
+  float hex=max(delta.x,max(delta.y,delta.z))-min(delta.x,min(delta.y,delta.z));
+  wall=mix(hex,length(delta)*1.33,.35);
+  axis=normalize((U*cell.x+V*cell.y+W*cell.z)*signs);
+}
+float asnPitch(vec3 grad,vec3 n,float pixel) {
+	return max(.0001,pixel*length(grad.xy-grad.z*n.xy/max(.10,n.z)));
+}
+vec2 asnFibre(float phase,float pitch,float weight,float aa){
+	float cut=asnLines(phase,pitch,.94*weight);
+	float split=asnLines(phase+.5,pitch,.78*weight)*smoothstep(360.,690.,2./aa);
+	return vec2(max(cut,split*.84),asnLines(phase+.22,pitch,.83*weight));
+}
+vec2 asnFireCuts(vec2 q,mat3 body,AsnLive live,float rad,float aa,float weight) {
+	float time=live.time*(.13+.22*live.spin);
+	mat3 cage=body*asnZ(.87)*asnY(-1.8*time-live.snare)*asnX(.48);
+	float rr=.84*rad,z2=rr*rr-dot(q,q),depth=-3.;
+	mat3 map=cage/rr;
+	vec3 p=vec3(0);bool blade=false;
+	if(z2>0.){
+		for(int j=0;j<2;++j){
+			float z=(2.*float(j)-1.)*sqrt(z2);
+			vec3 v=vec3(q,z)*map;
+			float lane=3.*atan(v.z,v.x+.000001)/asnTau+.89*v.y+.14*sin(3.*v.x+.3*time);
+			if(abs(fract(lane+.5)-.5)<.39){p=v;depth=z;}
+		}
+	}
+	mat3 axle=body*asnZ(.63);
+	for(int j=0;j<3;++j){
+		float k=float(j);
+		mat3 frame=axle*asnY(1.37*time+2.094*k)*asnX(.56+.18*k);
+		vec3 c=body*vec3(.073,-.045,.024)+frame*vec3(.084,.038*k-.032,0);
+		vec3 dims=vec3(.099+.012*k,.291-.022*k,.077)*(2.*rad);
+		mat3 m=mat3(frame[0]/dims.x,frame[1]/dims.y,frame[2]/dims.z);
+		vec3 o=(vec3(q,0)-c)*m,v=vec3(0,0,1)*m;
+		float A=dot(v,v),B=dot(o,v),D=B*B-A*(dot(o,o)-1.);
+		if(D>0.){
+			float z=(sqrt(D)-B)/A;
+			if(z>depth){p=o+z*v;map=m;depth=z;blade=true;}
+		}
+	}
+	if(depth< -2.)return vec2(0);
+	vec3 grad;float phase;
+	if(blade){
+		float bend=5.*p.y+time*.23;
+		phase=5.4*p.x+1.3*p.y+.61*sin(bend);
+		grad=vec3(5.4,1.3+3.05*cos(bend),0);
+	}else{
+		float bend=3.*p.x+.3*time;
+		phase=15.*atan(p.z,p.x+.000001)/asnTau+4.45*p.y+.7*sin(bend)+.19*sin(7.*p.y-time*.5);
+		grad=15.*vec3(-p.z,0,p.x)/(asnTau*max(.025,dot(p.xz,p.xz)))+vec3(2.1*cos(bend),4.45+1.33*cos(7.*p.y-time*.5),0);
+	}
+	vec3 n=normalize(map*p);
+	return asnFibre(phase,asnPitch(map*grad,n*sign(n.z),aa),weight,aa);
+}
+
+struct AsnPrint { vec4 ink; float z; };
+void asnLay(inout AsnPrint sheet,float z,float cover,vec3 ink) {
+  if(cover>.001 && z>=sheet.z) {
+	sheet.ink=vec4(ink*cover,cover)+sheet.ink*(1.-cover);
+	sheet.z=z;
+  }
+}
+float asnIncise(float d,float pen,float detail,float weight){
+	float stripe=asnRule(abs(d)-.19*pen,.78*weight)*smoothstep(3.2,5.9,pen);
+	float edges=asnRule(abs(d)-.36*pen,.72*weight)*smoothstep(8.5,13.,pen);
+	return max(stripe,edges)*detail;
+}
+struct AsnArch {vec2 arc; float distancePx,pen,z,cover,id;};
+void asnRibbon(vec2 q,vec3 u,vec3 v,float base,float wide,float high,float id,
+		float strength,float weight,AsnLive live,float aa,float design,float baseZ,inout AsnArch nearArc,inout AsnArch farArc) {
+	vec3 h=cross(u,v);float twist=.70*sin(.36*live.time+id);
+	vec2 offsets=vec2(-1.,1.)*(.041+.009*live.flare);
+	vec3 du=u*.64+h*twist,dv=v*.81-h*.78;
+	vec2 ux=u.x*wide+offsets*du.x,uy=u.y*wide+offsets*du.y;
+	vec2 vx=v.x*high+offsets*dv.x,vy=v.y*high+offsets*dv.y;
+	vec2 s=q-v.xy*base,det=ux*vy-uy*vx;
+	vec2 gu=ux*ux+uy*uy,gv=vx*vx+vy*vy;
+	vec2 phase0=.5*atan(2.*(ux*vx+uy*vy),gu-gv+vec2(.0000001));
+	vec2 co=cos(phase0),si=sin(phase0);
+	vec2 ex=ux*co+vx*si,ey=uy*co+vy*si,bx=vx*co-ux*si,by=vy*co-uy*si;
+	vec2 major=sqrt(ex*ex+ey*ey),minor=max(vec2(.00001),sqrt(bx*bx+by*by));
+	vec2 X=(s.x*ex+s.y*ey)/major,Y=(s.x*bx+s.y*by)/minor;
+	vec2 c=clamp(abs(X)/major,0.,1.),b=sqrt(max(vec2(0),1.-c*c));
+	vec2 tx=-major*b,ty=minor*c,rx=major*c-abs(X),ry=minor*b-abs(Y);
+	vec2 dt=clamp(-(rx*tx+ry*ty)/max(vec2(.00001),tx*tx+ty*ty-rx*major*c-ry*minor*b),-.35,.35);
+	vec2 nc=max(vec2(0),c-b*dt),nb=max(vec2(0),b+c*dt);
+	vec2 norm=inversesqrt(max(vec2(.0001),nc*nc+nb*nb));
+	c=nc*norm*sign(X);b=nb*norm*sign(Y);
+	vec2 x=co*c-si*b,y=si*c+co*b;
+	vec2 dx=ux*x+vx*y-s.x,dy=uy*x+vy*y-s.y;
+	vec2 px=sqrt(dx*dx+dy*dy)/aa*(2.*step(vec2(1),X*X/(major*major)+Y*Y/(minor*minor))-1.);
+	vec2 z=v.z*base+(u.z*wide+offsets*du.z)*x+(v.z*high+offsets*dv.z)*y;
+	vec2 pen=weight*design*(2.56+.27*smoothstep(vec2(-.2),vec2(.55),z));
+	vec2 keep=step(vec2(baseZ),z)*smoothstep(vec2(.0015),vec2(.016),abs(det))*smoothstep(vec2(-.075),vec2(.03),y);
+	vec2 bridge=(1.-smoothstep(.5*pen+.3,.5*pen+1.3*design,abs(px)))*keep;
+	int i=bridge.y>.001 && (bridge.x<.001 || z.y>z.x)?1:0;
+	if(bridge[i]>.001){
+		float feet=.24+.76*smoothstep(.14,.46,y[i]);
+		AsnArch arc=AsnArch(vec2(x[i],y[i]),px[i],pen[i],z[i],bridge[i]*strength*feet,id);
+		if(arc.z>nearArc.z){farArc=nearArc;nearArc=arc;}
+		else if(arc.z>farArc.z){farArc=arc;}
+	}
+}
+void asnOccult(vec2 q,float aa,AsnLook look,AsnLive live,inout AsnPrint sheet) {
+  vec2 path=vec2(mix(-1.69,1.69,live.eclipse),.24+.08*sin(3.14*live.eclipse)),g=q-path;
+  if(length(g)<.51) {
+	mat2 turn=mat2(.906,.423,-.423,.906);
+	vec2 size=vec2(.365,.245),v=(g*turn)/size;
+	vec4 sx=vec4(1,1,-1,-1),sy=vec4(1,-1,1,-1);
+	vec4 plane=(1.-v.x*sx-v.y*sy)/(1.-.24*sx+.19*sy);
+	float z=min(min(plane.x,plane.y),min(plane.z,plane.w));
+	if(z>0.) {
+	  vec2 facet=sign(v-z*vec2(.24,-.19));
+	  float pitch=mix(1.2,3.7,smoothstep(90.,270.,2./aa));
+	  float hatch=asnLines(pitch*dot(v,vec2(1.+.5*facet.x,facet.y)),aa*5.*pitch,look.weight);
+	  float seam=asnRule(min(abs(v.x-.24*z),abs(v.y+.19*z))*.27/aa,.83);
+	  asnLay(sheet,.76+.21*z,1.,mix(look.paper,look.corona,max(.43*hatch,.68*seam)));
+	}
+	vec2 p=g*turn/vec2(.419,.26);
+	float a=atan(p.y,p.x+.000001),t=floor(23.*a/asnTau+.5)*asnTau/23.;
+	float ring=asnRule((length(p)-1.)*.27/aa,.65);
+	float bead=asnRule(length(p-vec2(cos(t),sin(t)))*.29/aa,1.9);
+	asnLay(sheet,.76+.24*sin(a),max(.35*ring,bead),look.corona);
+	vec2 dir=normalize(-path),k=abs((dir*turn)/size);
+	vec2 gem=g-dir/(k.x+k.y);
+	float kite=abs(gem.x)*.66+abs(gem.y)*1.08;
+	float star=asnRule(min(abs(gem.y+.23*gem.x),abs(gem.x-.31*gem.y))/aa,1.2);
+	float shine=max(1.-smoothstep(.023-aa,.023+aa,kite),star*(1.-smoothstep(.019,.092,length(gem))));
+	asnLay(sheet,2.,shine,vec3(7.8,5.8,2.8));
+  }
+}
+vec4 asnStamp(vec2 q,float r,float a,float aa,AsnPose pose,AsnLook look,AsnLive live) {
+  float rot=.25*pose.roll+.18*sin(pose.yaw)+live.time*.075+.11*live.kick+.075*live.snare;
+  float y=max(0.,(r-.39)/.67);
+  // 5 Dec: the small sun's seven rays live the same way as the large sun's (see asnSun): bass curl and length, a ripple running
+  // out along each ray, a ray now and then easing its curl back or forking at the tip, the tips flickering with the hats
+  float ang=a-rot-(.43+.15*live.hats+.2*live.bass)*y*y;
+  float index=(ang+.105*sin(3.*ang+.7)+.065*cos(2.*ang))*7./asnTau;
+  float id=floor(index+.5);
+  float rh=fract(sin(mod(id,7.)*12.9898+5.7)*43758.5453),cyc=fract(spFl*2.+rh);
+  float turnR=step(rh,.34)*smoothstep(0.,.08,cyc)*(1.-smoothstep(.22,.3,cyc));
+  float forkR=step(.74,rh)*smoothstep(.45,.53,cyc)*(1.-smoothstep(.68,.76,cyc));
+  float flk=live.hats*(.5+.5*sin(spHp*2.+rh*37.));
+  float len=.974+.10*(.5+.5*cos(id*asnTau*3./7.+.65))+.09*live.bass+.06*flk+.05*live.open;
+  float along=clamp((r-.385)/(len-.385),0.,1.);
+  float w=(.27+.036*cos(id*asnTau/7.))*pow(1.-along,.76);
+  float xs=fract(index+.5)-.5+(.05+.03*live.bass+.03*live.open)*sin(along*5.-spFl*asnTau*3.+id)*sin(3.14*along)-turnR*.3*y*y;
+  float dist=(abs(xs)-w)*max(.24,r)*.84;
+  if(forkR>.001&&along>.5)dist=min(dist,(abs(xs-forkR*.26*smoothstep(.5,.98,along))-w*(.7-.45*smoothstep(.55,1.,along)))*max(.24,r)*.84);
+  float pen=max(aa*.55,.001);
+  float flame=(1.-smoothstep(-pen,pen,dist))*(1.-smoothstep(len-aa*.48,len+aa*.48,r))*(1.+.5*flk*smoothstep(.62,.95,along));
+  float limb=1.-smoothstep(.462-aa*.67,.462+aa*.67,r);
+  float heat=1.-smoothstep(.13,.49,length(q*vec2(.91,1.05)));
+  vec3 ember=mix(vec3(1.03,.16,.009),look.body,.10);
+  vec3 inner=mix(vec3(1.24,1.11,.83),look.inner,.045);
+  vec3 rays=mix(ember,vec3(1.18,.59,.035),.30+.70*(1.-along));
+  rays=mix(rays,inner,.45*flk*smoothstep(.7,.98,along));   // on the hats the tips glint toward the white of the core
+  return mix(vec4(rays,1)*flame,vec4(mix(ember,inner,heat),1),limb);
+}
+vec3 asnHub(vec3 n,mat3 body,AsnLook look,AsnLive live,float aa,float rad,float design,float detail) {
+	vec3 v=n*body,axis;float wall;
+	asnCell(v,2.,axis,wall);
+	float clock=live.time*.21,light=dot(n,vec3(-.39,.50,.77));
+	float pitch=aa/(rad*.29*max(.25,n.z));
+	vec3 u=normalize(cross(axis,vec3(.38,.73,-.57))),w=cross(axis,u);
+	vec2 uv=vec2(dot(v-axis,u),dot(v-axis,w))/.29;
+	float life=sin(dot(axis,vec3(3.7,-4.6,2.8))-clock);
+	float plate=wall+.22*uv.x+.12*sin(4.*uv.x+.64*life);
+	float port=mix(.625,1.105,live.open)+.056*life+.14*(light-.40)-.16*live.open*smoothstep(.16,.8,uv.x);
+	float aperture=1.-smoothstep(port-.43*pitch,port+.43*pitch,plate);
+	float weight=look.weight,pen=weight*design;
+	vec3 copper=look.body*(.48+.50*smoothstep(-.15,.78,light));
+	float bevel=asnRule((plate-port-.11)/pitch,2.5*pen);
+	float outer=asnRule((plate-1.02-.11*uv.x)/pitch,2.55*pen);
+	vec3 metal=mix(look.paper,copper,max(bevel,outer*.74));
+	if(detail>0. && aperture<1.){
+		float bend=.38*uv.y*uv.y-.14*uv.x*uv.y;
+		float groove=4.6*(uv.x+bend)+.32*sin(3.*uv.y+life);
+		vec3 grad=(1.-.14*uv.y)*u+(.76*uv.y-.14*uv.x+.21*cos(3.*uv.y+life))*w;
+		float fp=asnPitch(body*grad,n,aa/(rad*.29))*4.6;
+		float cut=asnLines(groove,fp,.85*weight);
+		float crossCut=asnLines(4.0*(uv.y-.29*uv.x*uv.x),asnPitch(body*(w-.58*uv.x*u),n,aa/(rad*.29))*4.,.72*weight);
+		cut=max(cut,crossCut*smoothstep(.22,.80,1.-n.z));
+		float pores=sin(16.*uv.x+1.3*sin(9.*uv.y+clock*.27))+.68*cos(17.*uv.y+.7*sin(6.*uv.x-clock*.36));
+		float grain=asnRule((pores-.48)/max(.04,pitch*19.),.78)*smoothstep(415.,720.,2./aa);
+		cut=max(cut,grain*.70);
+		#if HD>=1
+		cut=max(cut,asnLines(2.*groove+.25,fp*2.,.65*weight)*.47*smoothstep(400.,650.,2./aa));
+		#endif
+		float shoulder=smoothstep(.015,.21,plate-port);
+		metal=mix(metal,metal*(.67+.33*cut),detail*shoulder);
+		metal=mix(metal,mix(look.paper,copper*.92,cut),detail*.65*shoulder);
+		float rimCut=asnRule((plate-port-.11)/pitch-.54*pen,.78*weight);
+		metal=mix(metal,look.paper,rimCut*.78*detail);
+		float edge=asnRule((plate-port)/pitch-.70,.90*weight);
+		float face=clamp(.5+.49*(.75*uv.y-.6*uv.x),0.,1.);
+		metal=mix(metal,mix(copper,look.inner,.18)*(1.08+.31*face),edge*detail);
+	}
+	vec2 dir=normalize(vec2(.86,.52)+.23*vec2(body[1].x,body[0].y));
+	float along=dot(n.xy,dir),crosscut=dot(n.xy,vec2(-dir.y,dir.x));
+	float swirl=.22*sin(3.9*along-clock)+.094*sin(6.3*along+.32*clock+1.3*crosscut);
+	float warp=3.8*(asin(clamp(crosscut,-.999,.999))+swirl)+.21*body[2].z;
+	float gap=abs(fract(warp+.5)-.5);
+	float cutWidth=mix(.18,.068,smoothstep(-.32,.87,light))*(1.-.38*live.open);
+	float nib=clamp(aa/rad*(3.8/max(.26,sqrt(max(0.,1.-crosscut*crosscut)))+2.),.008,.062);
+	float fuel=smoothstep(cutWidth,cutWidth+nib,gap);
+	fuel=mix(.52+.48*fuel,fuel,smoothstep(60.,103.,2./aa));
+	float hot=smoothstep(-.15,.62,light+.12*live.open)*smoothstep(.05,.59-.095*live.open,n.z);
+	vec3 heat=mix(look.inner,vec3(1.),.15*hot)*(.53+.65*hot);
+	if(detail>0. && aperture>0.){
+		vec2 cuts=asnFireCuts(n.xy*rad,body,live,rad,aa,weight);
+		float under=2.*warp+.42*sin(4.4*along-1.3*crosscut+clock*.49);
+		float footprint=aa/rad*(8.5/max(.28,sqrt(max(0.,1.-crosscut*crosscut)))+4.8);
+		vec2 base=asnFibre(under,footprint,weight,aa);
+		heat*=1.-detail*(.125+.67*max(cuts.x,.65*base.x));
+		heat=mix(heat,mix(look.inner,vec3(1.),.18)*1.22,detail*max(cuts.y,base.y*.80));
+		float recess=asnRule((port-plate-.06)/pitch,1.05*pen);
+		heat*=1.-recess*detail*(.30+.30*smoothstep(-.45,.6,uv.x-uv.y));
+	}
+	vec3 stripe=mix(look.paper,copper*.61,smoothstep(.025,.09,gap));
+	return mix(metal,mix(stripe,heat,fuel),aperture);
+}
+
+vec4 asnSun(vec2 q,float aa,AsnPose pose,AsnLook look,AsnLive live) {
+  float scale=max(.001,pose.scale);
+  q=(q-pose.bob)/scale;aa=max(aa/scale,.00001);
+  float r=length(q);
+  AsnPrint sheet=AsnPrint(vec4(0),-5.);
+  if(r<1.135+2.*aa) {
+	float a=atan(q.y,q.x+.0000001),width=2./aa;
+	float design=max(.63,width/150.);
+	float detail=smoothstep(175.,375.,width);
+	vec4 stamp=vec4(0);
+	if(width<60.)stamp=asnStamp(q,r,a,aa,pose,look,live);
+	if(width>48.) {
+	  look.weight=max(.01,look.weight);
+	  float clock=live.time*(.13+.22*live.spin);
+	  mat3 body=asnZ(pose.roll)*asnX(pose.pitch)*asnY(pose.yaw+clock);
+	  float bearing=.72+pose.roll+.27*sin(.38*clock+pose.yaw);
+	  float side=pow(max(0.,cos(a-bearing)),6.)*live.flare;
+	  float band=asnSpectrum(a/asnTau-live.time*.011,live.spectrumLo,live.spectrumHi);
+	  float sheen=1.-smoothstep(.022,.17,abs(dot(q,vec2(.82,.35))-.65*sin(live.time*.51)));
+	  float foil=1.+look.gold*(.43*sheen-.075);
+	  look.body*=foil;look.inner*=foil;look.corona*=foil;
+	  float y=max(0.,(r-.43)/.64);
+	  // 5 Dec: the rays live with the music. The bass curls them further and lengthens them; a slow ripple runs out along
+	  // each one on the scene's own clock, deeper with the bass and the mids; every ray in turn, now and then, eases its curl back the other way (one in three)
+	  // or puts out a fork near its tip (one in four) for a few seconds; and the hats make the tips flicker, each on its own phase
+	  float ang=a-.11*clock-.13*live.kick-.074*live.snare-(.29+.14*band+.21*side+.23*live.hats+.17*live.bass)*y*y;
+	  float idx=9./asnTau*(ang+.12*sin(3.*ang)+.075*sin(2.*ang+.86));
+	  float fan=floor(idx+.5),x=fract(idx+.5)-.5;
+	  float var=.5+.5*cos(fan*asnTau*3./9.+.65);
+	  float rh=fract(sin(mod(fan,9.)*12.9898+3.1)*43758.5453),cyc=fract(spFl*2.+rh);
+	  float turnR=step(rh,.34)*smoothstep(0.,.08,cyc)*(1.-smoothstep(.22,.3,cyc));
+	  float forkR=step(.74,rh)*smoothstep(.45,.53,cyc)*(1.-smoothstep(.68,.76,cyc));
+	  float flk=live.hats*(.5+.5*sin(spHp*2.+rh*37.));
+	  float len=.77+.19*var+.065*band+.067*side+.10*live.bass+.05*flk+.04*live.open;
+	  float v=clamp((r-.423)/(len-.423),0.,1.);
+	  float span=(.23+.105*var)*max(.012,1.-v);
+	  float d=x+(.065+.042*var+.03*live.bass+.03*live.open)*sin(fan*asnTau*2./9.+v*5.-spFl*asnTau*3.)*sin(3.14*v)-turnR*.34*y*y;
+	  float fp=aa*(1.16/max(r,.27)+2.1*y);
+	  float pen=look.weight*design*mix(3.05,.59,v*v);
+	  float distanceToRail=(abs(d)-span*.72)/fp;
+	  float dFork=(abs(d-forkR*.28*smoothstep(.5,.98,v))-span*(.5-.32*smoothstep(.55,1.,v)))/fp;
+	  if(forkR>.001&&v>.5)distanceToRail=min(distanceToRail,dFork);
+	  float mark=asnRule(distanceToRail,pen)*(1.+.6*flk*smoothstep(.62,.95,v));
+	  float incised=.83*asnIncise(distanceToRail,pen,detail,look.weight);
+	  float root=smoothstep(.39,.48,r),tip=1.-smoothstep(len-aa*1.3,len+aa*.3,r);
+	  mark*=root*tip*(1.-smoothstep(.94,1.,v));
+	  vec3 ink=mix(look.body,look.corona,smoothstep(.28,.49,v+.052*clamp(distanceToRail/pen,-.5,.5)));
+	  ink=mix(ink,vec3(1.),.3*flk*smoothstep(.7,.98,v));   // the tips glint white on the hats
+	  asnLay(sheet,-3.,mark*(.92+.08*live.hats),mix(ink,look.paper,incised));
+	  float shoot=fract(idx+1.)-.5;
+	  float spur=max(0.,1.-(r-.45)/(.16+.082*var+.055*live.bass));
+	  float tongue=shoot+.16*(1.-spur)*sin(5.4*spur+.45*fan);
+	  float flame=asnRule((abs(tongue)-.19*spur)/fp,look.weight*design*.82)*step(.001,spur);
+	  asnLay(sheet,-2.95,.39*flame*root,look.body);
+	  float crest=asnRule((r-(.54+.47*(1.-live.kick)))/aa,look.weight*design)*live.kick;
+	  asnLay(sheet,-2.8,crest*.49*root*smoothstep(.12,.86,live.kick)*smoothstep(.07,.19,.29-abs(x)),ink);
+	  float shock=r-(.50+.43*live.nova+.037*cos(3.*a-clock));
+	  float wave=asnRule(shock/aa,look.weight*design*2.4);
+	  asnLay(sheet,-2.55,wave*live.nova*smoothstep(-.26,.38,sin(5.*a-clock)+.4*sin(9.*a)),look.body);
+	  float rad=.50+live.nova*.122;
+	  if(r<rad){
+		vec3 n=vec3(q,sqrt(max(0.,rad*rad-r*r)))/rad;
+		asnLay(sheet,n.z*rad,1.,asnHub(n,body,look,live,aa,rad,design,detail));
+	  }
+	  if(live.eclipse>.025)asnOccult(q,aa,look,live,sheet);
+	  AsnArch nearArc=AsnArch(vec2(0),0.,1.,-5.,0.,0.),farArc=nearArc;
+	  for(int i=min(0,int(aa));i<5;++i) {
+		float id=float(i);
+		float longitude=id*2.39996+.32,lat=.88-.278*id;
+		float horizontal=sqrt(max(.01,1.-lat*lat));
+		vec3 axis=vec3(cos(longitude)*horizontal,lat,sin(longitude)*horizontal);
+		vec3 u=body*normalize(cross(axis,vec3(sin(id*.93),1.,cos(id*.93)))),vAxis=body*axis;
+		if(i==2) {
+		  float phi=-.24+.34*sin(clock*.54);vec2 t=vec2(cos(bearing),sin(bearing));
+		  vAxis=vec3(t*cos(phi),-sin(phi));
+		  u=vec3(t*(sin(phi)*sin(.57))+vec2(-t.y,t.x)*cos(.57),cos(phi)*sin(.57));
+		}
+		float main=float(i==2),eruption=live.flare*main;
+		float wide=.20+.048*cos(id*1.61)+.083*main;
+		float base=sqrt(.244-wide*wide);
+		float growth=.5+.5*cos(id*2.1+.40*clock);
+		float height=.25+.095*growth+.070*live.arcs+.032*live.kick+.09*main;
+		height=mix(height,1.047-base,eruption);
+		float strength=clamp(3.+2.*live.arcs-id,0.,1.);
+		vec2 extent=wide*abs(u.xy)+height*abs(vAxis.xy)+vec2(.084+3.*aa);
+		if(strength>.001 && all(lessThan(abs(q-base*vAxis.xy),extent)))
+		  asnRibbon(q,u,vAxis,base,wide,height,id,strength,look.weight,live,aa,design,sheet.z,nearArc,farArc);
+	  }
+	  for(int j=0;j<2;++j){
+		AsnArch arc=farArc;
+		if(j==1)arc=nearArc;
+		if(arc.cover>.001){
+		  float rise=arc.arc.y,p=arc.pen,d=arc.distancePx;
+		  float phase=atan(rise,arc.arc.x+.000001);
+		  float dash=.90+.10*sin(phase*16.-2.7*live.time+arc.id+live.hats);
+		  vec2 hook=vec2(fract(phase*6.8-live.time*.06+arc.id)-.5,d/p+.04);
+		  float tiny=asnRule((length(hook*vec2(1.65,1.))-.22)*p,.74)*smoothstep(-.14,.09,hook.x+.6*hook.y)
+			  *smoothstep(410.,665.,2./aa)*smoothstep(.55,.93,rise);
+		  float cuts=max(asnIncise(d,p,detail,look.weight),tiny*.72);
+		  float stroke=asnRule(d,p)*(1.-.83*cuts);
+		  vec3 crown=mix(look.inner,vec3(1.),.13)*1.14;
+		  vec3 ink=mix(look.body*.81,crown,smoothstep(.1,.90,rise))*dash;
+		  asnLay(sheet,arc.z,arc.cover,mix(look.paper,ink,stroke));
+		}
+	  }
+	}
+	if(width<60.)sheet.ink=mix(stamp,sheet.ink,smoothstep(48.,60.,width));
+  }
+  return sheet.ink;
+}
+// --- sun model end
+// --- globe model begin
+const float aglTau=6.28318530718;
+struct AglPose {float yaw,pitch,roll;vec2 bob;float scale;};
+struct AglLook {vec3 body,inner,corona,paper;float gold,weight;};
+struct AglLive {float time,spin,tilt,ring,night,open,pulse,sparks;};
+mat3 aglX(float a) { float c=cos(a), s=sin(a); return mat3(1,0,0, 0,c,s, 0,-s,c); }
+mat3 aglY(float a) { float c=cos(a), s=sin(a); return mat3(c,0,-s, 0,1,0, s,0,c); }
+mat3 aglZ(float a) { float c=cos(a), s=sin(a); return mat3(c,s,0, -s,c,0, 0,0,1); }
+float aglRule(float distancePx, float width) {
+  return 1.-smoothstep(max(0.,width*.5-.45), width*.5+.55,abs(distancePx));
+}
+float aglLines(float index, float footprint, float weight) {
+  float f=max(footprint,.00001);
+  return aglRule((fract(index+.5)-.5)/f,weight)*(1.-smoothstep(.24,.42,f));
+}
+
+struct AglPlate {float z;vec4 ink;};
+void aglPrint(inout AglPlate sheet,float z,float a,vec3 colour){
+	if(a>.001 && z>sheet.z){sheet.ink=vec4(colour*a,a)+(1.-a)*sheet.ink;sheet.z=z;}
+}
+float aglMap(vec3 v){
+	vec3 p=v+.13*sin(4.4*v.yzx+vec3(.6,2.5,-1.1))+.071*sin(8.2*v.zxy);
+	return sin(dot(p,vec3(3.3,1.8,-2.4)))+.71*sin(dot(p,vec3(1.1,-4.4,2.7))+.9)
+		+.41*sin(dot(p,vec3(5.6,4.1,3.6))-.8)+.13*sin(13.*p.x+6.3*p.y-8.1*p.z)+.21*sin(dot(p,vec3(-11.,7.,12.))+.7*sin(8.*p.z))+.084*sin(dot(p,vec3(25.,-14.,17.)))+.045*sin(30.*p.y+18.*p.x+.7*sin(11.*v.z))-.14;
+}
+float aglPitch(vec3 g,vec3 n,mat3 frame,float px){
+	g=frame*g;float z=sign(n.z+.000001)*max(.05,abs(n.z));return max(.0001,px*length(g.xy-n.xy*g.z/(z+.000001)));
+}
+void aglSurface(vec2 q,float aa,mat3 globe,AglLook ink,AglLive live,float fine,inout AglPlate sheet){
+	float rad=.65, closest=-3.,curvature=1.,seam=0.;vec3 material=vec3(0,0,1),normal=material;mat3 materialFrame=globe;
+	for(int j=0;j<16;++j){
+		float id=float(j/2),a=(id+.5)*aglTau/8.;
+		vec3 axis=vec3(cos(a),0,sin(a)), tangent=vec3(-axis.z,0,axis.x);
+		vec3 pin=rad*vec3(.46*axis.x,-.888,.46*axis.z);
+		float swing=live.open*(.47+.10*sin(id*2.4));
+		mat3 hinge=mat3(axis,tangent,vec3(0,-1,0));
+		mat3 turn=hinge*aglY(-swing)*transpose(hinge);
+		vec3 centre=globe*(pin-turn*pin+.048*axis*live.open);
+		vec2 xy=q-centre.xy;float det=rad*rad-dot(xy,xy);
+		if(det>0.){
+			vec3 n=vec3(xy,(j%2==0?1.:-1.)*sqrt(det))/rad;
+			vec3 v=transpose(turn)*transpose(globe)*n;
+			float t=dot(v,tangent),r=dot(v,axis);
+			float side=r*.382683-abs(t)*.923880;
+			float z=centre.z+rad*n.z;
+			if(side>=-.00001 && z>closest){
+				closest=z;materialFrame=globe*turn;material=v;normal=n;curvature=max(.045,abs(n.z));seam=side;
+			}
+		}
+	}
+	if(closest>-2.){
+		vec3 v=material;float pix=aa/(rad*curvature);
+		float latitude=asin(clamp(v.y,-1.,1.)),longitude=atan(v.z,v.x+.000001);
+		float polar=max(.06,length(v.xz)),w=ink.weight;
+		float map=aglMap(v);
+		vec3 gx=vec3(.002,0,0);
+		vec3 dg=vec3(aglMap(v+gx)-map,aglMap(v+gx.yxy)-map,aglMap(v+gx.yyx)-map)*500.;
+		float fp=aglPitch(dg,normal,materialFrame,aa/rad);
+		float sea=1.-smoothstep(-fp*.45,fp*.45,map);
+		vec3 dayAxis=normalize(vec3(.90,.27+.36*sin(live.time*.081),1.45-2.32*live.night));
+		float night=live.night*(1.-smoothstep(-.14,.12,dot(normal,dayAxis)));
+		float coast=aglRule(map/clamp(fp,.0001,aa*13.),1.23*w);
+		float shore=aglLines(map*5.6,fp*5.6,.82*w)*(1.-smoothstep(.28,1.06,abs(map)))*fine*mix(.43,1.,sea);
+		float hatchPhase=(v.y+.26*v.x+.091*sin(4.*v.z))*22.;
+		float topo=aglLines(hatchPhase+.47*sin(v.x*14.+v.z*10.),aglPitch(vec3(5.72,22.,8.008*cos(4.*v.z))+.47*cos(v.x*14.+v.z*10.)*vec3(14,0,10),normal,materialFrame,aa/rad),.96*w)*(1.-sea)*fine;
+		float shortCuts=aglLines(14.*(v.z-.45*v.x),16.*pix,.7*w)*smoothstep(.35,1.2,map)*fine;
+		#if HD>=1
+		shortCuts=max(shortCuts,aglLines(hatchPhase*1.83,40.*pix,.63*w)*(1.-sea)*fine*.7);
+		#endif
+		float mer=aglLines(longitude*14./aglTau,2.3*pix/polar,w);
+		float par=aglLines(latitude*13./aglTau,2.1*pix,w);
+		float grid=max(mer*(1.-.78*night),par*(1.-.70*night));
+		float ocean=aglLines(6.*(latitude+.07*sin(3.*longitude+.4*v.x)),6.*pix,w*.88)*sea;
+		float currents=aglLines(25.*v.y+2.4*sin(5.*v.x-4.*v.z)+.46*sin(12.*v.z),27.*pix,.79*w)*fine*sea;
+		ocean=max(ocean,currents*(.42+.37*sin(3.*v.z+3.*v.y)));
+		float city=aglLines(map*1.6-.51,fp*1.6,1.05*w)*aglLines(17.*v.y+8.*v.z,aglPitch(vec3(0,17,8),normal,materialFrame,aa/rad),1.85*w);
+		city*=smoothstep(-.1,.22,map);
+		vec3 col=max((.6-.33*night)*grid*ink.inner, (.79-.51*night)*ocean*ink.corona);
+		col=max(col,ink.body*max(coast,max(shore,max(topo*.80*(1.-.88*night),shortCuts*.62*(1.-night))))*(1.-.62*night));
+		col=max(col,night*city*mix(ink.body,vec3(1.,.76,.20),.81)*(1.32+.42*live.sparks));
+		col=max(col,aglRule((seam-.019)/max(.001,pix),.74*w)*fine*(.28+.45*live.open)*ink.inner);
+		col=max(col,ink.body*aglRule(seam/max(pix,.0001),1.1*w)*(.56+.44*live.open));
+		float rim=aglRule((1.-sqrt(max(0.,1.-normal.z*normal.z)))*rad/aa,1.4*w);
+		col=max(col,ink.inner*rim);
+		aglPrint(sheet,closest,1.,max(ink.paper,col)*mix(.50,1.,step(0.,normal.z)));
+	}
+}
+void aglRibbon(vec2 q,float aa,mat3 frame,AglLook ink,AglLive live,float fine,inout AglPlate sheet){
+	vec3 U=frame[0],V=frame[1];float det=U.x*V.y-U.y*V.x;
+	vec2 gx=vec2(V.y,-V.x)/det,gy=vec2(-U.y,U.x)/det,p=vec2(dot(q,gx),dot(q,gy));
+	float ang=atan(p.y,p.x+.000001),r=length(p),z=dot(p,vec2(U.z,V.z));
+	float middle=.777+.020*sin(3.*ang-live.time*.22),w=.047+.014*sin(2.*ang+.43*live.time);
+	float d=r-middle,fp=max(.00001,aa*length(p.x*gx+p.y*gy)/max(.09,r));
+	if(abs(d)<w+3.*fp){
+		float rails=aglRule((abs(d)-w)/fp,1.44*ink.weight);
+		float nick=aglRule((abs(d)-w*.74)/fp,.82*ink.weight);
+		float x=d/w;
+		float weave=aglRule((x-.48*sin(19.*ang+.3*live.time))*w/fp,ink.weight);
+		float weft=aglRule((x+.48*sin(19.*ang+.3*live.time))*w/fp,ink.weight);
+		float thread=aglLines(ang*83./aglTau+.5*x,aa*19.,.74)*fine;
+		float a=1.-smoothstep(w+.5*fp,w+2.1*fp,abs(d));
+		float mark=max(rails,max(nick*fine,max(weave,weft*fine)))*float(abs(d)<w+.7*fp);
+		mark=max(mark,thread*float(abs(x)<.65)*fine*(.43+.38*live.sparks));
+		aglPrint(sheet,z,a*live.ring,mix(ink.paper,mix(ink.corona,ink.body,.15),mark));
+	}
+}
+vec4 aglGlobe(vec2 q,float aa,AglPose pose,AglLook look,AglLive live){
+	float scale=max(.001,pose.scale);q=(q-pose.bob)/scale;aa=max(.00001,aa/scale);
+	AglPlate sheet=AglPlate(-4.,vec4(0));float r=length(q),width=2./aa;
+	if(r<1.20+aa) {
+		float w=look.weight,fine=smoothstep(131.,365.,width),clock=live.time*(.105+.18*live.spin);
+		vec2 tilted=aglZ(.36+pose.roll)[0].xy;vec2 t=vec2(dot(q,tilted),dot(q,vec2(-tilted.y,tilted.x)));
+		if(width<70.){
+			float shell=aglRule((r-.61)/aa,1.2*w);
+			float mer=aglRule((t.x+.49*t.y*t.y+.1*sin(pose.yaw))/aa,w)*float(r<.61);
+			float shore=aglRule((t.y+.14*sin(4.7*t.x+pose.yaw)-.09)/aa,w)*float(r<.61);
+			float ring=aglRule((length(t*vec2(1.,2.8))-.85)/(aa*2.),1.2*w)*live.ring;
+			float cover=max(1.-smoothstep(.61-aa,.61+aa,r),ring);
+			sheet.ink=vec4(max(look.body*max(shore,shell),max(mer*look.inner,ring*look.corona))*min(1.,cover+shell),max(cover,shell));
+		}
+		if(width>40.){
+			vec4 emblem=sheet.ink;sheet=AglPlate(-4.,vec4(0));
+			float gleam=1.-smoothstep(.035,.21,abs(q.x+.30*q.y-.64*sin(live.time*.46)));
+			look.body=mix(look.body,vec3(1.,.66,.09)*(1.+.30*gleam),look.gold);
+			mat3 body=aglZ(pose.roll+.28+.51*live.tilt)*aglX(pose.pitch)*aglY(pose.yaw+clock);
+			if(r<1.16)aglSurface(q,aa,body,look,live,fine,sheet);
+			mat3 ribbon=aglZ(-.27+pose.roll+.19*sin(clock*.7))*aglX(1.15+.15*sin(clock*.56));
+			aglRibbon(q,aa,ribbon,look,live,fine,sheet);
+			mat3 orbit=aglZ(.49+pose.roll)*aglX(.98+.14*sin(clock*.64));
+			for(int i=0;i<9;++i){
+				float id=float(i),a=id*aglTau/9.+.44*clock;
+				vec3 c=orbit*vec3(cos(a),sin(a),0)*(.91+.026*sin(a*3.));
+				vec2 m=q-c.xy;float radius=(.028+.021*(.5+.5*cos(id*2.7)))*(1.+.16*live.pulse);
+				float d=dot(m,m);
+				if(d<radius*radius && live.ring>.001){
+					float z=sqrt(radius*radius-d);vec3 n=vec3(m,z)/radius;
+					float edge=aglRule((sqrt(d)-radius)/aa,1.65*w);
+					edge=max(edge,aglRule((m.y+.46*m.x+.17*radius)*.90/aa,1.1*w));
+					float cut=aglLines(3.2*(n.y+.38*n.x+.25*n.z),4.*aa/(radius*max(.16,n.z)),w*fine+.65);
+					aglPrint(sheet,c.z+z,live.ring,mix(look.paper,look.body,max(edge,cut)));
+				}
+			}
+			sheet.ink=mix(emblem,sheet.ink,smoothstep(40.,70.,width));
+		}
+	}
+	return sheet.ink;
+}
+// --- globe model end
+// --- star model begin
+const float astTau=6.28318530718;
+struct AstPose {float yaw,pitch,roll;vec2 bob;float scale;};
+struct AstLook {vec3 body,inner,corona,paper;float glass,weight;};
+struct AstLive {float time;vec2 spin;float stellate,explode,sheen,stepAngle,sparks;};
+mat3 astX(float a) { float c=cos(a), s=sin(a); return mat3(1,0,0, 0,c,s, 0,-s,c); }
+mat3 astY(float a) { float c=cos(a), s=sin(a); return mat3(c,0,-s, 0,1,0, s,0,c); }
+mat3 astZ(float a) { float c=cos(a), s=sin(a); return mat3(c,s,0, -s,c,0, 0,0,1); }
+float astRule(float distancePx, float width) {
+  return 1.-smoothstep(max(0.,width*.5-.45), width*.5+.55,abs(distancePx));
+}
+float astLines(float index, float footprint, float weight) {
+  float f=max(footprint,.00001);
+  return astRule((fract(index+.5)-.5)/f,weight)*(1.-smoothstep(.24,.42,f));
+}
+
+struct AstFacet {float depth,id,dist,cover;vec2 uv,gu,gv;vec3 normal;};
+float astCross(vec2 a,vec2 b){return a.x*b.y-a.y*b.x;}
+vec3 astCuts(AstFacet f,AstLook look,AstLive live,float fine,vec2 q){
+	vec2 v=f.uv;float w=look.weight;
+	float orientation=dot(f.normal,normalize(vec3(-.52,.71,.61)));
+	float day=.5+.5*orientation;
+	vec2 direction=vec2(.25+.61*sin(2.25*f.id),1.);
+	float u=dot(v,direction), pitch=length(direction.x*f.gu+direction.y*f.gv);
+	float grain=9.+3.*floor((1.-day)*2.85);
+	float stroke=astLines(u*grain,grain*pitch,w*(.68+.46*day));
+	float slow=3.4*v.y+2.35*v.x+.48*sin(4.8*v.x+.51*f.id);
+	float wave=astTau*slow+.73*f.id;
+	vec2 grad=astTau*(3.4*f.gv+(2.35+2.304*cos(4.8*v.x+.51*f.id))*f.gu);
+	float field=23.*u+.62*sin(wave);
+	float fpx=length(23.*(direction.x*f.gu+direction.y*f.gv)+.62*cos(wave)*grad);
+	float scroll=astLines(field,fpx,.85*w)*fine;
+	vec2 h=v-vec2(-.31,.39+.32*sin(f.id));
+	float radius=max(.01,length(h)),arcPitch=length(h.x*f.gu+h.y*f.gv)/radius;
+	float flute=astLines(14.*radius,14.*arcPitch,.80*w)*fine;
+	float panel=smoothstep(.16,.20,v.y)*(1.-smoothstep(.59,.64,v.y));
+	float hatch=astLines(15.*(v.x-.4*v.y),15.*length(f.gu-.4*f.gv),.78*w)*smoothstep(.22,.80,1.-day);
+	#if HD>=1
+	scroll=max(scroll,astLines(field*1.79,fpx*1.79,.66*w)*fine*.78);
+	#endif
+	float major=astLines(u*4.,4.*pitch,1.14*w);
+	float rim=astRule(f.dist,(1.46+.56*day)*w);
+	float inset=astRule(f.dist-3.7, .83*w)*fine;
+	float clear=smoothstep(1.45,3.2,f.dist);
+	vec3 cut=mix(look.inner,look.body,.23+.72*day);
+	vec3 ink=cut*max(major,max(stroke,max(scroll*.82,hatch*fine)))*clear;
+	ink=max(ink,look.corona*flute*panel*clear*(.47+.37*day));
+	vec3 ridge=mix(look.body,look.corona,.27+.37*day);
+	ink=max(ink,ridge*max(rim,inset*.69));
+	float sheen=1.-smoothstep(.025,.135,abs(dot(q,vec2(.81,-.54))-.52*sin(live.time*.51)));
+	float glint=live.sheen*sheen;
+	ink=mix(ink,max(ink.r,max(ink.g,ink.b))*mix(look.corona,vec3(1),.65),.84*glint);
+	ink*=.73+.32*day+glint*.95+.12*live.sparks*panel;
+	return max(look.paper,ink);
+}
+const vec3 astAxes[6]=vec3[6](
+	vec3(0,.5257311,.8506508),vec3(0,-.5257311,.8506508),
+	vec3(.5257311,.8506508,0),vec3(-.5257311,.8506508,0),
+	vec3(.8506508,0,.5257311),vec3(.8506508,0,-.5257311));
+vec4 astMirrors(vec3 p){
+	return vec4(p.x+p.y+p.z,p.x-p.y+p.z,p.x+p.y-p.z,p.x-p.y-p.z);
+}
+mat3 astFrame(int j,mat3 rot){
+	vec3 axis=astAxes[j];
+	vec3 side=normalize(cross(axis,abs(axis.z)<.2?vec3(0,0,1):vec3(0,1,0)));
+	return rot*mat3(axis,side,cross(axis,side));
+}
+vec3 astOctant(vec3 p){return step(vec3(0),p)*2.-1.;}
+AstFacet astSurface(vec2 record,vec2 q,float aa,mat3 rot,vec3 invR,float travel){
+	mat3 f=astFrame(int(record.y),rot);
+	vec3 origin=transpose(f)*vec3(q,0)*invR, ray=transpose(f)*vec3(0,0,1)*invR;
+	vec3 s=astOctant(origin+ray*record.x),nLocal=normalize(s*invR),n=f*nLocal;
+	float nz=(n.z<0.?-1.:1.)*max(abs(n.z),.00001);
+	float z=record.x-.38*aa/nz;
+	vec3 bary=(origin+ray*z-travel*nLocal*invR)*s;
+	vec2 slope=-n.xy/nz;
+	vec2 gu=(f[1].xy+f[1].z*slope)*(aa*s.y*invR.y);
+	vec2 gv=(f[0].xy+f[0].z*slope)*(aa*s.x*invR.x);
+	vec3 series=bary/max(vec3(length(gv),length(gu),length(gu+gv)),vec3(.00001));
+	float d=min(series.x,min(series.y,series.z));
+	vec3 adjacent=n.z-2.*nLocal*vec3(f[0].z,f[1].z,f[2].z);
+	float shared=d==series.x?adjacent.x:(d==series.y?adjacent.y:adjacent.z);
+	float cover=mix(smoothstep(-.75,.75,d),1.,step(.0001,shared*n.z)*(1.-smoothstep(0.,1.,travel/aa)));
+	float id=8.*record.y+dot(step(s,vec3(0)),vec3(4,1,2));
+	return AstFacet(z,id,d,cover,bary.yx,gu,gv,n);
+}
+vec4 astStar(vec2 q,float aa,AstPose pose,AstLook look,AstLive live){
+	float scale=max(.001,pose.scale);q=(q-pose.bob)/scale;aa=max(.00001,aa/scale);
+	float r=length(q),width=2./aa;vec4 result=vec4(0);
+	if(r<1.32+aa){
+		float fine=smoothstep(128.,365.,width),clock=live.time;
+		if(width<67.){
+			float a=atan(q.y,q.x+.000001)-pose.roll-.22*sin(pose.yaw),stepA=astTau/12.;
+			float i=floor(a/stepA);vec2 v0=vec2(cos(i*stepA),sin(i*stepA));
+			vec2 v1=vec2(cos((i+1.)*stepA),sin((i+1.)*stepA));
+			float longR=.62+.23*live.stellate;
+			v0*=mix(.31,longR,1.-mod(i,2.));v1*=mix(longR,.31,1.-mod(i,2.));
+			vec2 ray=vec2(cos(a),sin(a))*r;
+			float inside=astCross(v1-v0,ray-v0)/length(v1-v0);
+			float cover=smoothstep(-aa,aa,inside),edge=astRule(inside/aa,1.25*look.weight);
+			float hatch=astLines(3.6*(ray.x+.52*ray.y)+.33,4.1*aa,look.weight);
+			result=vec4(max(look.corona*edge,max(look.paper,look.body*hatch)*cover),max(edge,cover));
+		}
+		if(width>38.){
+			vec4 emblem=result;result=vec4(0);
+			mat3 rot=astZ(pose.roll)*astX(pose.pitch+clock*.12*live.spin.y)*astY(pose.yaw+clock*.21*live.spin.x+live.stepAngle*.22);
+			vec3 radii=vec3(.78+.25*live.stellate,.295+.049*live.stellate,.029+.27*live.stellate);
+			vec3 invR=1./radii;float travel=.185*live.explode;
+			float extent=1.+(travel+.38*aa)*length(invR);
+			vec3 inset=travel*normalize(invR);
+			vec2 first=vec2(-4.,0.),second=first;
+			for(int j=0;j<6;++j){
+				mat3 f=astFrame(j,rot);
+				vec2 bound=max(abs(f[0].xy)*radii.x,max(abs(f[1].xy)*radii.y,abs(f[2].xy)*radii.z));
+				if(all(lessThan(abs(q),bound+travel+aa))){
+					vec3 o=transpose(f)*vec3(q,0)*invR,v=transpose(f)*vec3(0,0,1)*invR;
+					vec4 den=astMirrors(v),dir=step(vec4(0),den)*2.-1.;
+					vec4 inv=dir/max(abs(den),vec4(.000001)),offset=astMirrors(o);
+					vec4 hi=(extent*dir-offset)*inv,lo=(-extent*dir-offset)*inv;
+					float front=min(min(hi.x,hi.y),min(hi.z,hi.w)),back=max(max(lo.x,lo.y),max(lo.z,lo.w));
+					if(front>=back){
+						vec3 a=abs(o+v*front)*radii-inset,b=abs(o+v*back)*radii-inset;
+						vec2 nearHit=vec2(min(a.x,min(a.y,a.z))>=-.45*aa?front:-4.,float(j));
+						vec2 farHit=vec2(min(b.x,min(b.y,b.z))>=-.45*aa?back:-4.,float(j));
+						if(nearHit.x<farHit.x){nearHit=farHit;farHit.x=-4.;}
+						if(nearHit.x>first.x){
+							second=first.x>farHit.x?first:farHit;first=nearHit;
+						}else if(nearHit.x>second.x){second=nearHit;}
+					}
+				}
+			}
+			if(first.x>-3.){
+				AstFacet hit=astSurface(first,q,aa,rot,invR,travel);
+				vec3 ink=astCuts(hit,look,live,fine,q);
+				if(look.glass>0. && second.x>-3.){
+					AstFacet rear=astSurface(second,q,aa,rot,invR,travel);
+					float edge=astRule(rear.dist,.74*look.weight);
+					float rearHatch=astLines(7.*(rear.uv.x+.36*rear.uv.y),7.*length(rear.gu+.36*rear.gv),.68);
+					float wire=max(edge,.48*rearHatch*fine)*rear.cover;
+					ink*=1.-.45*look.glass*smoothstep(2.,5.,hit.dist);
+					ink=max(ink,mix(look.inner,look.corona,.23)*wire*look.glass*smoothstep(2.,3.6,hit.dist));
+				}
+				result=vec4(ink*hit.cover,hit.cover);
+			}
+			result=mix(emblem,result,smoothstep(38.,67.,width));
+		}
+	}
+	return result;
+}
+// --- star model end
+// (v22) scene side of the emblems. Two 12-bit values packed in one uniform float (JS: spiroPack).
+vec2 spUnpack(float v){float hi=floor(v/4096.+1e-4);return vec2(hi,v-hi*4096.)/4095.;}
 // micro-ornament (v20: pattern, not text): 3x5 cell glyphs along a baseline; m.x along, m.y up from the baseline (0..m.z)
 float spMicro(vec3 m){
   float u=max(m.z/6.,1e-5),pxu=u/spPx,cx=m.x/(4.*u),ci=floor(cx),k=mod(ci,10.);
@@ -586,8 +1115,10 @@ void realm(){
   float dfl=uP5.x-2.*floor(uP5.x*.5);
   vec2 p=rot(-uP5.z)*sc0/Zm+pull*vec2(1.75*sin(uP2.z),1.*sin(.71*uP2.z+1.));
   float pk5=floor(uP5.x*.5);spKW=mod(pk5,64.)/63.;spHS=floor(pk5/64.+.001);
+  vec2 pzt=spUnpack(uP1.z),bph=spUnpack(uP5.y);spBu=bph.x;spPh=bph.y;spSn=floor(uP3.y)/4095.*TAU;   // (v22) packed: pump + tile scale, burst + phase, snare angle
+  vec2 kpk=spUnpack(uP2.x);spKr=9.*kpk.x;spKa=1.2*kpk.y;vec2 foe=spUnpack(uP2.y);spFo=foe.x;spEc=foe.y;   // (v22) .x: the kick ring (radius, strength); .y: the fold amount and the sun transit (both packed)
   // (v21) the engraving breathes: lines swell with the kick and the bass
-  spDt=clamp(uDetail,1.,16.);spPx=max(1./(uRes.y*Zm),1e-5);spLW=(1.2+(.9*spKW+.3*clamp(uM1[0][1],0.,1.))*smoothstep(.2,.45,Zm))*pow(SPSS,.5);   spHat=max(uHat,uO2.w);spHp=uP3.z;spLA=clamp(uM1[2][2]+.5*uO2.x*uM1[2][2]+.25*uO2.x,0.,1.2);
+  spDt=clamp(uDetail,1.,16.);spPx=max(1./(uRes.y*Zm),1e-5);spLW=(1.2+(.9*spKW+.3*clamp(uM1[0][1],0.,1.))*smoothstep(.2,.45,Zm))*pow(SPSS,.5);   spHat=max(uHat,uO2.w);spHp=uP3.z;spFl=fract(uP3.y);spLA=clamp(uM1[2][2]+.5*uO2.x*uM1[2][2]+.25*uO2.x,0.,1.2);
   // the wipe that sweeps a new design in: radial, a left-to-right press, or venetian blinds
   float wt=floor(uP3.x/16.),wr=uP3.x-16.*wt;
   dw=mix(dw,mix((sc0.x+ax)/(2.*ax),fract((sc0.x+sc0.y)*2.2)*.45+(sc0.x+ax)/(2.*ax)*.55,step(1.5,wt)),step(.5,wt));   // radial, press, blinds
@@ -603,7 +1134,7 @@ void realm(){
   float nsd=mix(fract(sd+ch*.618),sd,isC),side=step(.5,fract(ch*5.3+sd*3.1))*2.-1.;
   // (v21) the paper lies on a farther plane: it slides under the notes as the camera moves
   spSd=sd;vec3 col=spBg(p*.86+vec2(.31,-.17));float so=0.,soT=0.,sDy=1.,sF=0.,sP=1.,sO=0.,sI=0.;vec2 sL=vec2(0.,1.);
-  float br=clamp(uP1.z,.84,1.1);
+  float br=.84+.26*pzt.x;
   vec2 aq=abs(q),sq=step(0.,q)*2.-1.,ab=abs(xs)-1.5*NP;
   bool mOn=false;vec2 mq=q;float mR=.1,msd=nsd,mdir=1.,mh=1.,mhub=0.,mP=1.;
   // strip zone parameters: v across (0..1), X along (radians), width, period, band, colour offset, fade, design scale
@@ -611,7 +1142,7 @@ void realm(){
   vec3 mt=vec3(0.,-1.,1.);float mtS=0.;
   const float W=.878,H=.478;
   float fx=9.,fw=.034,inN=0.,kbS=0.,upM=1.;vec3 nl=vec3(0.);
-  float sunW=0.,sunPx=1.,sunNr=12.,sunSp=0.,sunG=1.,sunSd=0.;vec2 sunF=vec2(0.);   // (v21) the sun job
+  float jT=-1.,jU=1.,jSd=0.,jDir=1.,jG=1.;vec2 jQ=vec2(0.);   // (v22) the emblem job: type (0 globe, 1 sun, 2 star), centre offset, model unit, seed, turn, gain
   if(max(ab.x,ab.y)>0.){
     // wide band between blocks: a symmetric woven frieze running around the block
     float hz=step(ab.x,ab.y),ed=mix(ab.x,ab.y,hz),al=mix(xs.y,xs.x,hz);
@@ -630,7 +1161,7 @@ void realm(){
     float e=min(W-aq.x,H-aq.y),hz=step(H-aq.y,W-aq.x),al=mix(-q.y*sq.x,q.x*sq.y,hz);
     const float b0=.009,bw=.044,mt0=.058,mth=.022,fi=.089;
     vec2 cq=q-sq*vec2(W-.064,H-.064);
-    kbS=uP2.y*exp(-pow((aq.x/W-uP2.x*.7)/.06,2.));
+    kbS=spKa*exp(-pow((aq.x/W-spKr*.7)/.06,2.));
     {float rgt=step(0.,q.x);vec2 sv=vec2(q.x-mix(.035-W+fi,W-fi-.225,rgt),q.y-mix(H-fi-.038,fi-H+.012,rgt));   // (v21) serial numbers (top left, bottom right)
      if(sq.x*sq.y<0.&&sv.x>0.&&sv.x<.19&&sv.y>0.&&sv.y<.026){mt=vec3(sv.x+.0173*spHS+3.,sv.y,.026);mtS=1.;}}
     if(length(cq)<.058){float pc=1.+.10*spBand(3.5+1.5*sq.x+sq.y);mP=pc;mOn=true;mq=cq;mR=.048*pc;msd=fract(nsd+.71);mdir=sq.x*sq.y;mh=1.;}
@@ -649,24 +1180,28 @@ void realm(){
       float fsp=max(.0105,4.4*spPx*SPQ),fk=clamp(floor(q.x/pitch+.5),-2.,2.),bnd=spBand(fk+3.);
       vec2 ctr=vec2(fk*pitch,min(.046,pitch*.16)*(mod(fk,2.)*2.-1.)*(1.+.75*bnd));
       vec2 da=q-ctr;float ra=length(da)+1e-4,ta=spAt(da.y,da.x);
+      // (v22) folded, the flowers away from the fold centre shrink and lose their rims (their hearts turn to stars): a flower
+      // disc cut by a mirror line closes into an almond, which can read as an eye
+      float fF=spFo*smoothstep(.006,.02,length(p-da-pull*vec2(1.75*sin(uP2.z),1.*sin(.71*uP2.z+1.)))*Zm);
       // nested petal outlines u = N r / Rf(theta), two strands half a petal apart
-      float Rg=max(.025,min(pitch*.4*min(br,1.),(H-abs(ctr.y)-fi-.014)/1.27)),e=.25+.6*bnd,kg=4.+floor(spH(nsd+fk,3.3)*5.),Ng=max(2.,floor(Rg/fsp)),ct=cos(kg*(ta+uP1.x*(1.-2.*mod(fk,2.))));
+      float Rg=max(.025,min(pitch*.4*min(br,1.),(H-abs(ctr.y)-fi-.014)/1.27))*(1.-.4*fF),e=.25+.6*bnd,kg=4.+floor(spH(nsd+fk,3.3)*5.),Ng=max(2.,floor(Rg/fsp)),ct=cos(kg*(ta+uP1.x*(1.-2.*mod(fk,2.))));
       float R1=Rg*(1.-.5*e+.5*e*ct),R2=Rg*(1.-.5*e-.5*e*ct),g1=Ng*ra/R1,g2=Ng*ra/R2,inF=step(ra,Rg*1.12),rq=length(q);
       float lA=spLine(mix(rq/fsp+.3*sin(q.x*9.+q.y*5.+uTime*.2),g1,inF),mix(1.05,Ng*1.15*fsp/R1,inF)*spPx/fsp)*mix(1.,step(g1,Ng+.5),inF);
       float lB=spLine(g2,Ng/R2*spPx*1.15)*step(g2,Ng+.5)*inF;
-      float fade=smoothstep(.02,.06,min(W-aq.x,H-aq.y)-fi),kb=(ra/Rg-uP2.x)*8.3;
+      float fade=smoothstep(.02,.06,min(W-aq.x,H-aq.y)-fi),kb=(ra/Rg-spKr)*8.3;
       // (v19) filigree: a finer petal family between the petals and fine rings on the ground around them
       float kf=kg*2.+1.,ctf=cos(kf*(ta-uP1.x*.5)),Rf=Rg*(.74+.26*ctf*(.55+.45*bnd)),uf=Ng*2.*ra/Rf,lfi=spHair(uf,Ng*2.3/Rf*spPx*1.15)*step(uf,Ng*2.+.5)*inF;
       float lgr=spHair(rq/(.5*fsp)+.5*sin(q.x*14.-q.y*9.-uTime*.13),spPx/(.5*fsp)*1.05)*(1.-inF);
+      float rimF=1.-.9*fF;
       float rv=(ra-Rg*1.1)/(Rg*.13),rm=step(0.,rv)*step(rv,1.),Mr=floor(TAU*Rg*1.16/max(.0075,3.8*spPx*SPQ));
       float reed=spLine(ta/TAU*Mr+rv*(1.+2.5*bnd)*(1.-2.*mod(fk,2.)),Mr/TAU/ra*spPx*1.25)*rm;
       lA*=1.-rm*(1.-inF);lgr*=1.-rm;
-      nl+=(reed*spPick(fk+3.)*(.45+1.1*bnd)+spCov(abs(ra-Rg*1.245)/spPx)*.55*spc4)*fade;
-      float reg=spCov(abs(ra-Rg*1.205)/spPx);
+      nl+=(reed*spPick(fk+3.)*(.45+1.1*bnd)+spCov(abs(ra-Rg*1.245)/spPx)*.55*spc4)*fade*rimF;
+      float reg=spCov(abs(ra-Rg*1.205)/spPx)*rimF;
       float hand=.5+.5*cos(ta*6.+uMT*.46*(1.-2.*mod(fk,2.)));
       nl+=mix(spc4,spPick(fk+1.),hand)*reg*fade*(.12+.46*bnd*hand);
       nl+=(lfi*spPick(fk+1.)*(.5+.5*bnd)*gl0(bnd)+lgr*.2*spc3)*fade;
-      float gl=mix(.6,.55+.9*bnd+1.2*uP2.y*max(1.-kb*kb*.4,0.),inF);   // the kick ring rides out through each flower
+      float gl=mix(.6,.55+.9*bnd+1.2*spKa*max(1.-kb*kb*.4,0.),inF);   // the kick ring rides out through each flower
       nl+=(lA*mix(mix(spc2,spc3,.5+.5*sin(rq*5.-uTime*.1)),spPick(fk+2.),inF)+lB*spPick(fk+4.))*fade*gl*1.05;
       // The five engraved chips share a routed bus. Each sector carries that chip's band to its neighbour.
       float busSide=mod(fk,2.)*2.-1.,busY=.214*busSide;
@@ -683,12 +1218,11 @@ void realm(){
         float vias=abs(length(vec2(mod(bus.x+.022,.044)-.022,bus.y-.018*busSide))-.005);
         nl+=spc4*(1.-smoothstep(.001,.001+spPx,vias))*.38*fade;
       }
-      // (v21) five suns at the hearts of the flowers (drawn once per pixel by spSun, below)
+      // (v22) five suns at the hearts of the flowers (the emblem job, below), each lit by its flower's band
       float cameoR=Rg*.78;
-      sunW=1.-smoothstep(cameoR-spPx,cameoR+spPx,ra);sunF=da/cameoR;sunPx=spPx/cameoR;sunNr=10.+2.*mod(fk+2.,3.);
-      sunSp=(1.-2.*mod(fk,2.))*uP1.x*.14;sunG=(.8+.25*bnd)*fade;sunSd=fract(nsd+fk*.31);
+      jT=1.;jQ=da;jU=cameoR*.9;jSd=fract(nsd+fk*.31);jDir=1.-2.*mod(fk,2.);jG=(.85+.35*bnd)*fade;
       // the hubs: a jewel per flower, and a fine stem ring under each
-      nl+=(spCov(abs(ra-Rg*1.08)/spPx)*.6*spc4)*fade;
+      nl+=(spCov(abs(ra-Rg*1.08)/spPx)*.6*spc4)*fade*rimF;
     }else if(lay<.5){
       // one grand medallion holding an emblem, two satellite rosettes counter-rotating beside it
       mOn=true;mR=.278*br;mP=br;mh=1.19;mhub=1.;fx=.6*side;
@@ -698,7 +1232,7 @@ void realm(){
       // tiled medallions: rows slide in opposite directions, neighbours counter-rotate like gears.
       // sub 0: big and small alternate; sub 1: a hero emblem medallion holds the centre and the passing satellites
       // shrink around it; sub 2: both. The tile scale breathes per phrase (uP5.y).
-      float ts=clamp(uP5.y,.83,1.17),py=(H-fi)*.66,pp=.37*ts,row=clamp(floor(q.y/py+.5),-1.,1.),rd=1.-2.*step(.5,mod(row,2.));
+      float ts=.83+.34*pzt.y,py=(H-fi)*.66,pp=.37*ts,row=clamp(floor(q.y/py+.5),-1.,1.),rd=1.-2.*step(.5,mod(row,2.));
       float off=rd*uP3.w*pp+(.5-.5*rd)*.5*pp,xo=q.x+off,cc=floor(xo/pp+.5);
       float tb2=spBand(mod(cc+row*3.,8.));   // (v18) every tile rides its own band, columns bob opposite ways on the bass
       mq=vec2(xo-cc*pp,q.y-row*py+(mod(cc,2.)*2.-1.)*.28*(br-1.)*ts);mh=1.12;
@@ -734,11 +1268,15 @@ void realm(){
   vec3 o=vec3(0.),rc=vec3(0.);float occ=0.;SpG gm=spG0();vec3 mtm=vec3(0.,-1.,1.);vec4 rs=vec4(1.);
   float thq=spAt(mq.y,mq.x);
   spPump=mP;spPC=vec3(0.);spPS=0.;
+  // (v22) folded, a small medallion away from the fold centre closes its hub (the rings run in to the middle): one cut by a mirror
+  // line would otherwise pair two hubs inside one oval, which can read as a pair of eyes
+  float offH=smoothstep(.006,.02,length(p-mq-pull*vec2(1.75*sin(uP2.z),1.*sin(.71*uP2.z+1.)))*Zm),smH=1.-smoothstep(36.,70.,.5*mR/spPx);
+  float hcl=spFo*offH*smH*(1.-mhub);mhub-=.55*hcl;
   if(mOn){o+=spMedGeo(mq,thq,mR,msd,mdir,mh,mhub,gm,occ,mtm,rs,rc);if(mtm.y>=0.){mt=mtm;mtS=0.;}}
   // one bead-chain separator per pixel: the medallion's ring or the strip's, whichever is nearer
   float ur=float(mOn&&(sI<=0.||abs(rs.x)<abs(sDy)));
   float sl=spSep(mix(sDy,rs.x,ur),mix(sF,rs.y,ur),mix(sP,rs.z,ur),mix(sO,rs.w,ur),mix(sL,vec2(.48*sin(thq)+.6*cos(thq),.6*sin(thq)-.48*cos(thq)),ur));
-  sl*=1.+.75*(uB2.z+uB2.w)+1.8*spHat+.7*uP2.w+.5*uP2.y;o+=sl*ur*rc;so+=sl*(1.-ur)*sI;
+  sl*=1.+.75*(uB2.z+uB2.w)+1.8*spHat+.7*uP2.w+.5*spKa;o+=sl*ur*rc;so+=sl*(1.-ur)*sI;
   // the medallion plate sits above the paper and casts a soft shadow to the lower right
   float shd=mOn?smoothstep(1.08,.96,length(mq/max(mR,1e-4)-vec2(.035,-.05)))*(1.-occ):0.;
   // one zone evaluation per pixel (keeps the D3D compile small): the medallion wins inside its rim and in the
@@ -762,16 +1300,75 @@ void realm(){
 #else
   o+=spZone(g,vec4(dFdx(g.v),dFdy(g.v),dX))*step(.003,g.fade)*(1.-hub);
 #endif
-  float ety=spH(msd,6.6);ety=mix(ety,.5,step(1.5,lay)*step(lay,3.5)*mhub*step(.25,ety));   // banknote/triptych heroes: mostly the sun mascot
-  vec3 emb=spEmb(mq/max(gm.wid,1e-3),thq,ety,uP1.y*mdir*.7,msd)*(1.+.25*uB1.x+.7*uO1.x);
-  o+=hub*emb;
-  o+=hub*spBoss(mq/max(gm.wid,1e-3),thq,spPx/max(gm.wid,1e-3),msd)*(1.-smoothstep(.02,.22,dot(emb,vec3(.33))));
+  float ety=spH(msd,6.6);ety=mix(ety,.5,step(1.5,lay)*step(lay,3.5)*step(.5,mhub)*step(.25,ety));   // banknote/triptych heroes: mostly the sun
+  // (v22) the hub: the engine-turned boss band and the bezel rule round the emblem's dark disc; the emblem itself is drawn
+  // after the print (below), so the sun's corona may reach out over the first ring
+  float hubR=max(mix(.19+.09*spH(msd,1.37),.54+.05*spH(msd,1.37),mhub)*mR*.97,1e-4);vec2 eh=mq/hubR;
+  float hfl=.75*spFo*offH*(1.-smH);   // folded and away from the centre: larger hubs get their disc engraved too
+  o+=hub*(spBoss(eh,thq,spPx/hubR,msd,hfl)+spCov(abs(length(eh)-.88)*hubR/spPx)*mix(spc4,vec3(1.),.3)*(1.1+.6*uO1.x)*(1.-hcl));
+  if(mOn&&length(eh)<1.45){jT=floor(clamp(ety*3.,0.,2.));jQ=mq;jSd=msd;jDir=mdir;jG=1.-spFo*offH*(1.-smoothstep(36.,70.,2.*hubR/spPx));jU=hubR*mix(.88,mix(1.1,.84,step(1.5,jT)),step(.5,jT));}
   o=o*(1.-spPS)+spPC;
-  col=col*(1.-.8*occ)*(1.-.6*shd)+so*(1.-occ)*mix(spCol(soT+uP3.y+.12*(uB1.z+uB1.w)),vec3(1.,.7,.24),.22*uP2.w)*(1.+2.6*uP2.w+2.*uP2.y+.9*spHat+.4*uB2.z)+o+nl*(1.+1.2*uP2.w);   // (v21) frames flare gold on the snare
-  // (v21) THE SUN, one evaluation per pixel: the hub emblem of a medallion (when its emblem is the sun) or a garden flower
-  {float gSh=hub*step(.34,ety)*step(ety,.67),hw0=max(gm.wid,1e-3)*.88;
-   if(gSh>.5){sunF=mq/hw0;sunPx=spPx/hw0;sunW=smoothstep(1.+sunPx,1.-sunPx,length(sunF));sunNr=12.;sunSp=uP1.x*mdir*.08;sunG=1.+.25*uB1.x;sunSd=msd;}
-   if(sunW>.002){float k3=floor(uP3.y);col=mix(col,spSun(sunF,sunPx,sunNr,sunSp,mod(k3,16.)/15.,step(15.5,k3)*2.-1.,sunSd)*sunG,sunW);}}
+  col=col*(1.-.8*occ)*(1.-.6*shd)+so*(1.-occ)*mix(spCol(soT+uP3.y+.12*(uB1.z+uB1.w)),vec3(1.,.7,.24),.22*uP2.w)*(1.+2.6*uP2.w+2.*spKa+.9*spHat+.4*uB2.z)+o+nl*(1.+1.2*uP2.w);   // (v21) frames flare gold on the snare
+  // (v22) THE EMBLEM, one evaluation per pixel: a hub of a medallion or the heart of a garden flower holds a 3D sun, globe or
+  // star that floats in its hub (a slow tumble driven by the rings' own turning, a drift, a breath on the bass). Their
+  // live states carry the music: see the README. Colours come from the palette (the sun takes its warmest ink).
+  if(jT>-.5){
+    vec2 eq=jQ/jU;float ea=spPx/jU,ew=2./ea,hs=spH(jSd,2.71),bB=spBand(1.),bM=spBand(3.),bH=spBand(6.);
+    if(length(eq)<1.36+2.*ea){
+      float ya=jDir*uTime*.2+hs*TAU+.35*sin(uP1.x*jDir),pi=.42+.2*sin(uP1.y+hs*5.),ro=.22*sin(uP1.y*jDir+hs*3.)+.1*sin(uTime*.13+hs*9.);
+      vec2 bob=vec2(.045*sin(uTime*.37+hs*9.),.035*sin(uTime*.29+hs*4.))*smoothstep(60.,160.,ew);
+      float bre=1.+.045*bB+.035*spKW+.06*spBu,eT=spEc,ph2=smoothstep(0.,1.,spPh);
+      vec3 cA=spPick(floor(hs*5.)),cB=spPick(floor(hs*5.)+2.),cC=spPick(floor(hs*5.)+4.);
+      // folded, a sun away from the fold centre is mirrored into a pair that can read as two eyes: there it eases into a star
+      float isS=step(.5,jT)*step(jT,1.5),hc0=length(p-jQ-pull*vec2(1.75*sin(uP2.z),1.*sin(.71*uP2.z+1.)))*Zm;
+      float fsw=isS*spFo*smoothstep(.006,.02,hc0);
+      vec4 em=vec4(0.),es=vec4(0.);
+      if(isS>.5&&fsw<.999){
+        // the sun's three inks from the palette. Fire: the lightest, warmest ink, lifted toward white-gold. Body: the richest warm
+        // ink of the others, kept darker than the fire. Corona: the accent, the ink whose hue lies farthest from the body's.
+        vec3 fi=spc0;float fs=dot(spc0,vec3(.55,.65,-.1)),fx=0.,sk;
+        sk=dot(spc1,vec3(.55,.65,-.1));if(sk>fs){fi=spc1;fs=sk;fx=1.;}
+        sk=dot(spc2,vec3(.55,.65,-.1));if(sk>fs){fi=spc2;fs=sk;fx=2.;}
+        sk=dot(spc3,vec3(.55,.65,-.1));if(sk>fs){fi=spc3;fs=sk;fx=3.;}
+        sk=dot(spc4,vec3(.55,.65,-.1));if(sk>fs){fi=spc4;fs=sk;fx=4.;}
+        vec3 wm=spc1;float wk=-9.;vec3 c5;
+        c5=spc0;sk=max(c5.r,max(c5.g,c5.b))-min(c5.r,min(c5.g,c5.b))+.6*dot(c5,vec3(1.,.3,-.9))-9.*step(abs(fx-0.),.5);if(sk>wk){wm=c5;wk=sk;}
+        c5=spc1;sk=max(c5.r,max(c5.g,c5.b))-min(c5.r,min(c5.g,c5.b))+.6*dot(c5,vec3(1.,.3,-.9))-9.*step(abs(fx-1.),.5);if(sk>wk){wm=c5;wk=sk;}
+        c5=spc2;sk=max(c5.r,max(c5.g,c5.b))-min(c5.r,min(c5.g,c5.b))+.6*dot(c5,vec3(1.,.3,-.9))-9.*step(abs(fx-2.),.5);if(sk>wk){wm=c5;wk=sk;}
+        c5=spc3;sk=max(c5.r,max(c5.g,c5.b))-min(c5.r,min(c5.g,c5.b))+.6*dot(c5,vec3(1.,.3,-.9))-9.*step(abs(fx-3.),.5);if(sk>wk){wm=c5;wk=sk;}
+        c5=spc4;sk=max(c5.r,max(c5.g,c5.b))-min(c5.r,min(c5.g,c5.b))+.6*dot(c5,vec3(1.,.3,-.9))-9.*step(abs(fx-4.),.5);if(sk>wk){wm=c5;wk=sk;}
+        vec3 hw=normalize(wm-dot(wm,vec3(.333))+1e-4),cl=spc0;float cd=dot(normalize(spc0-dot(spc0,vec3(.333))+1e-4),hw);
+        sk=dot(normalize(spc1-dot(spc1,vec3(.333))+1e-4),hw);if(sk<cd){cl=spc1;cd=sk;}
+        sk=dot(normalize(spc2-dot(spc2,vec3(.333))+1e-4),hw);if(sk<cd){cl=spc2;cd=sk;}
+        sk=dot(normalize(spc3-dot(spc3,vec3(.333))+1e-4),hw);if(sk<cd){cl=spc3;cd=sk;}
+        sk=dot(normalize(spc4-dot(spc4,vec3(.333))+1e-4),hw);if(sk<cd){cl=spc4;cd=sk;}
+        vec3 inr=mix(fi,vec3(1.,.9,.66),.4+.35*smoothstep(.2,-.3,dot(fi,vec3(1.,.3,-.9))));   // no warm ink: nearer white-gold
+        float lI=dot(inr,vec3(.2126,.7152,.0722)),lB=dot(wm,vec3(.2126,.7152,.0722));
+        vec3 bdy=wm*min(1.,.62*lI/max(lB,1e-3));   // the body always darker than the fire
+        AsnPose sp=AsnPose(ya,pi,ro,bob,bre);
+        AsnLook sl=AsnLook(bdy*1.25,inr*1.2,cl*1.35,vec3(0.),0.,1.1);
+        AsnLive sv=AsnLive(uTime,clamp(.08+.8*bM+.3*uBuild+.25*spBu,0.,1.),clamp(.08*spKW+.3*bB+.75*spBu,0.,1.),eT,spBu,.3,clamp(.1+.55*bH,0.,1.),
+          vec4(uM1[0],uM1[1].x),vec4(uM1[1].yz,uM1[2].xy),bB,spKW,spSn,spHat);
+        em=asnSun(eq,ea,sp,sl,sv);
+        em.rgb*=1.3+.35*spKW+.4*spHat*step(.5,em.a);
+      }
+      es=em;
+      if(jT<.5){
+        AglPose gp=AglPose(ya+spSn,pi*.7,ro,bob*.7,bre);
+        AglLook gl=AglLook(cA*1.2,cB*1.1,cC*1.2,vec3(0.),0.,1.1);
+        AglLive gv=AglLive(uTime,.3,clamp(.15+.7*bH,0.,1.),1.,ph2,clamp(.1*bM+.15*uBuild+spBu,0.,1.),spKW,clamp(spHat+.4*bH,0.,1.));
+        em=aglGlobe(eq,ea,gp,gl,gv);em.rgb*=1.2+.3*spKW;
+      }
+      if(jT>1.5||fsw>.001){
+        AstPose tp=AstPose(ya,pi,ro,bob*.7,bre*mix(1.,.76,isS));
+        AstLook tl=AstLook(cA*1.2,cB*1.1,cC*1.25,vec3(0.),ph2,1.1);
+        AstLive tv=AstLive(uTime,vec2(.3,.2),clamp(.55+.45*bB,0.,1.),clamp(.14*spKW+spBu,0.,1.),clamp(.25*bH+spHat,0.,1.),spSn/.22,clamp(spHat+.3*bH,0.,1.));
+        em=astStar(eq,ea,tp,tl,tv);em.rgb*=1.2+.3*spKW;
+        if(isS>.5)em=mix(es,em,fsw);
+      }
+      col=em.rgb*jG+(1.-em.a*min(jG,1.))*col;
+    }
+  }
   // (v12) zoomed out, each 3x3 block of notes carries a giant guilloche rosette engraved over it: two rose-engine line
   // families crossing in lace, their lobes blooming with the band of their sector (bass at the top .. air at the
   // bottom, mirrored), turning with the snare jolt, lit by the air band, with the kick ring riding out through it.
@@ -784,11 +1381,10 @@ void realm(){
     float ph=uP1.x*.5,r1=rb/sg,wq=spPx*length(vec2(1./sg,am*kk/rb));
     // (crisp 1.2 px lines with no glow halo; they vanish rather than melt into a haze when too dense)
     float wi=1./max(wq,1e-5),lk=smoothstep(2.5,5.,wi),l1=spCov(abs(fract(r1+am*sin(kk*tb+ph)+.5)-.5)*wi)*lk,l2=spCov(abs(fract(r1+am*sin(kk*tb-ph+PI)+.5)-.5)*wi)*lk;
-    float msk=smoothstep(.2,.3,rb/Rb)*smoothstep(1.02,.94,rb/Rb),kr=uP2.y*exp(-pow((rb/Rb-uP2.x*.3)/.07,2.));
+    float msk=smoothstep(.2,.3,rb/Rb)*smoothstep(1.02,.94,rb/Rb),kr=spKa*exp(-pow((rb/Rb-spKr*.3)/.07,2.));
     vec3 lc=(spCol(rb*.35+uP3.y+.5)*l1*(.5+.5*bl+.5*uB2.z+.4*uB2.w+1.2*kr)+spc4*l2*min(2.*kr,1.))*(1.-inN);
     col=max(col,lc*fz*msk*.95);   // (max: the rosette fills the paper between the notes' lines, never washes them)
-    // the rosette's rim: a rule that flashes on the kick
-    col+=fz*spCov(abs(rb-Rb)/spPx)*spc4*(1.2+2.5*uP2.y);
+    // (Dec 5) the rosette's rim (one thin circle arcing across many notes) was taken out with the threads
   }
   if(mt.y>=0.&&mt.y<=mt.z){float mi=spMicro(mt);col=col*(1.-.8*mtS)+mi*mix(mix(spc1,vec3(1.),.3),mix(spc0,vec3(1.,.15,.2),.55)*1.5,mtS)*(.8+1.6*uB2.y);}
 #if HD>=1
@@ -811,25 +1407,10 @@ void realm(){
     float fm=smoothstep(fw+spPx,fw-spPx,fd),fe=spCov(abs(fd-fw)/spPx);
     col=mix(col,spFoil(vec2((q.x-fx)/fw,q.y),fw),.62*fm)+fe*vec3(.9,.85,.8)*.6;
   }
-  // (v21) security threads: metallic ribbons on their own nearer plane (they slide against the notes as the camera moves).
-  // They weave: in the windows they lie on top, bevelled, with engraved dashes and a glint the hats send along them;
-  // between the windows they run under the print, seen only through the dark of the paper. Bass swells their wave, the
-  // snare lights them.
-  {vec2 pt=p*1.12+vec2(.37,.21);float tpx=spPx*1.12;
-   for(int k=0;k<2;k++){
-     float fk=float(k),S=mix(3.4,4.3,fk),an=mix(.43,-.64,fk);vec2 nT=vec2(cos(an),sin(an)),tT=vec2(-nT.y,nT.x);
-     float dA=dot(pt,nT),cl=floor(dA/S+.5),al=dot(pt,tT)+(1.-2.*fk)*uMT*.04,hw=.013;
-     float dd=dA-cl*S+.016*(1.+1.6*spBand(1.))*sin(al*7.+cl*2.1+uP1.y);
-     float m=smoothstep(hw+tpx,hw-tpx,abs(dd))*smoothstep(.35,1.,hw/tpx),win=step(.4,fract(al/.31+cl*.37+fk*.5));
-     float a=dd/hw,dash=step(abs(a),.5)*step(.45,fract(al/.017))*smoothstep(.3,.6,.017/tpx*.5);
-     float gl=smoothstep(.05,.0,abs(fract(al*.4-uP3.z*.05+fk*.3)-.5))*(.4+2.2*spHat);
-     vec3 tc=spCol(al*.6+cl*.31+fk*.5)*(.5+.55*(.5-.5*a))*(1.-.75*dash)*(1.+.9*uP2.w+.6*uB2.z)+mix(spc4,vec3(1.),.4)*(smoothstep(.62,.9,abs(a))*.9+gl);
-     float und=m*(1.-win)*(1.-smoothstep(.04,.2,dot(col,vec3(.2126,.7152,.0722))));   // under the print: only in the dark
-     col=mix(col,tc,m*win)+tc*und*.45;
-   }}
+  // (Dec 5) the security threads (long metallic ribbons crossing the whole sheet) were taken out: the owner found them ugly.
   // (v18) the kick: a soft wave of light crossing the whole note (a moving ring, never a full-frame flash)
-  {float kd=(length(q)/.9-uP2.x*.28)/.19;col*=1.+(.26+.46*smoothstep(.2,.7,Zm))*uP2.y*exp(-kd*kd);
-   col+=uP2.y*exp(-kd*kd*6.)*mix(vec3(1.,.68,.18),spCol(spAt(q.y,q.x)/TAU+uP3.y),.45)*.2*inN;}   // its crest: a thin gold ring
+  {float kd=(length(q)/.9-spKr*.28)/.19;col*=1.+(.26+.46*smoothstep(.2,.7,Zm))*spKa*exp(-kd*kd);
+   col+=spKa*exp(-kd*kd*6.)*mix(vec3(1.,.68,.18),spCol(spAt(q.y,q.x)/TAU+uP3.y),.45)*.2*inN;}   // its crest: a thin gold ring
   // (v21) hats: a band of sheen travels diagonally across the engraved inks (the dark paper stays dark)
   col*=1.+spHat*(.42+.8*pow(.5+.5*sin((sc0.x*.85-sc0.y*.65)*8.-spHp*.55),2.))*smoothstep(.03,.16,dot(col,vec3(.2126,.7152,.0722)));
   // (v18) hats: four-point stars twinkling on a seeded lattice; each hat lights a different fifth of the cells

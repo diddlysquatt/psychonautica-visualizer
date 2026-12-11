@@ -3,7 +3,7 @@
   "name": "KUB1K",
   "description": "a world of carved tiki cubes dancing to the horizon",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
   "show": "{ z: [.25, .55, 1.1], c: .5, w: .6, k: { p: .85, a: 1, s: [2, 4, 6], o: [1, 8, 12], z: .95, wide: .78, cyc: true } }",
   "auto": "{ tier: 2, kind: '3d', kal: [2, 0, 6, 8], bars: 32, tr: ['shatter', 'mosh', 'portal'], fx: { warp: 0.25, chroma: 0.35, trails: 0.5 } }"

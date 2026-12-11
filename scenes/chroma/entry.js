@@ -1,5 +1,5 @@
   {
-  key:'chroma',name:'SUC1NT',src:R_CHROMA,cost:0.95,cont:[],description:'a garden of succulent rosettes and cacti with moths flying through: flowing beds, golden-angle gardens, rings and a nursery of glazed pots round a mother plant, opening, punching and sparkling with the music',evolves:true,
+  key:'chroma',name:'SUC1NT',src:R_CHROMA,cost:0.95,cont:[],description:'a garden of succulents (rosettes, living stones, string of pearls, euphorbia, paddle plants, cacti) with moths flying through: flowing beds, golden-angle gardens, rings, a nursery of glazed pots and a display garden of kerbed beds round a mother plant, opening, punching and sparkling with the music',evolves:true,
   fb:{zoom:0,rot:0,decay:.12,warp:0,echo:.02,droste:0,win:0,key:.05},syms:[0,0,0,0,8,6,12,16,8,6],kalZoom:.6,
   auto:{kal:[0,8,6,12,16,5],kalCycle:true,kalZoom:.6,transitions:['kaleido','portal','vortex'],kind:'flat',notes:'v20 rebuild'},
   init:(s)=>{
@@ -21,7 +21,7 @@
     if(c.st>8192&&c.stT>8192){c.st-=8192;c.stT-=8192;}
     const sub=L?Math.max(L[0],L[1]):F.sub, mid=L?0.5*(L[2]+L[3]):F.mid;
     c.bu=ease(c.bu,sub*sub*S.dose,dt,sub>c.bu?.05:.22);
-    c.pour=(c.pour+dt*(0.06+0.9*mid*mid)*S.speed)%(2*Math.PI);
+    c.pour=(c.pour+dt*(0.06+1.5*mid*mid)*S.speed)%(2*Math.PI);   // (Dec 9) the mids turn the plants faster
     c.sa=(c.sa+dt*(.2+1.7*mid)*S.speed)%(2*Math.PI);
     { const tw=dt*(.014+.05*mid)*S.speed; c.A.ang=(c.A.ang+tw)%(2*Math.PI); if(c.B)c.B.ang=(c.B.ang+tw)%(2*Math.PI); }   // the whole garden turns slowly under the camera, faster with the mids
     if(c.turn>=0){c.turn+=dt; if(c.turn>1.6){c.A.pal=c.A.palB;c.A.palB=chromaMate(c.A.pal,c.rnd);c.turn=-1;}}

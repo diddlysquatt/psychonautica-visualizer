@@ -100,7 +100,8 @@ function boxxFrame(V, F, dt) {
   // plunges; a critically damped spring keeps it smooth (the Motion smoothness dial slows the spring)
   const beatRate = dt > 0 ? dTr / dt : 0;
   // (v13: about 0.7x the v12 speed; the fast dive made the dense worlds shimmer)
-  const vT = 0.64 * Math.max(beatRate, 1.1) / 16 * (0.55 + 0.95 * clamp(c.en, 0, 1)) * (1 + 1.6 * c.plunge * c.plunge) * (1 - 0.35 * c.calm) * (0.6 + 0.4 * (S.speed ?? 1));
+  // (10 Dec: 0.64 to 0.8, about one world per 10 s at 120 bpm, so a three-minute song meets about twenty worlds)
+  const vT = 0.8 * Math.max(beatRate, 1.1) / 16 * (0.55 + 0.95 * clamp(c.en, 0, 1)) * (1 + 1.6 * c.plunge * c.plunge) * (1 - 0.35 * c.calm) * (0.6 + 0.4 * (S.speed ?? 1));
   c.v += (vT - c.v) * (1 - Math.exp(-dt / (0.5 + 1.2 * ms)));
   // v15: the zoom is a camera move inside the current world again -- pulled out you rise off the avenue until the world
   // stands as a diorama on its plinth among a field of box-worlds, and pushed in you drop to street level between the
@@ -118,7 +119,14 @@ function boxxFrame(V, F, dt) {
   const zo=zoU,zi=ziU;c.zo=zo;
   // the hold only applies while the pull-back is actually open (it closes over a door passage), so a dive through a door
   // always finishes and the far view arrives a moment later. (computed from c.s directly: the lagged u comes later)
-    c.s+=Math.max(.065*(S.speed??1),c.v)*dt*(S.speed>0?1:0);
+  // 10 Dec a new section of the song takes the camera through the next door: past the middle of a world, a section change
+  // sets a six-beat glide to the door (the speed eases up and back, never a jump), so world changes land on the song's sections
+  { const scN = c.s - (c.lag || 0), uN = scN - Math.floor(scN), bS = 60 / Math.max(60, F.bpm || 120);
+    if (F.onSection && !c.reveal && !(c.rushT > 0) && uN > 0.4) { c.rushT = 6 * bS; c.rushTo = Math.floor(scN) + 1.004; }
+    let vR = 0;
+    if (c.rushT > 0) { c.rushT -= dt; const need = c.rushTo - scN; if (need <= 0 || c.reveal) c.rushT = 0; else vR = need / Math.max(c.rushT, 0.35); }
+    c.vr = (c.vr || 0) + (vR - (c.vr || 0)) * (1 - Math.exp(-dt / 0.3)); }
+    c.s+=Math.max(.065*(S.speed??1),c.v,c.vr*(S.speed??1))*dt*(S.speed>0?1:0);
   c.lagT = 0.28 * c.build * dz;
   c.lagB = (c.lagB || 0) + (c.lagT - (c.lagB || 0)) * (1 - Math.exp(-dt / ((c.lagT > (c.lagB || 0) ? 1.6 : 1.2) * (0.6 + 0.6 * ms))));
   // (a drop during a pull-out ends it: the camera then crashes back down over about half a second, as it always did)
@@ -174,9 +182,10 @@ function boxxFrame(V, F, dt) {
   let bo = la * arcW;
   if (bo > 0) {
     // the rise is scaled by the camera's distance to the door (ku), so by the time it reaches the door the arc has closed
-    const ar0 = Math.pow(Math.min(1, ku * 2.2), 0.7), hR = (0.42 + 0.52 * la) * bo * ar0;
+    const ar0 = Math.pow(Math.min(1, ku * 2.2), 0.7), hR = (0.42 + 0.52 * la + 0.34 * la * la * la) * bo * ar0 /* 8 Dec: pulled right out the arc rises higher, up to just under the world's lid */;
     const gx = Math.max(1e-6, 0.02 * Math.log(1 + Math.exp(Math.min(30, (dC - 0.05) / 0.02)))), cap = gx * (0.84 + 3.2 * gx), h = hR / Math.pow(1 + Math.pow(hR / cap, 4), 0.25), ar = ar0 * (hR > 1e-6 ? h / hR : 0);
     pos = [pos[0] + (F0[0] - pos[0]) * 0.3 * bo * ar, pos[1] + h, pos[2] + (F0[2] - pos[2]) * 0.3 * bo * ar];
+    if (pos[1] > 0.88) pos[1] = 0.88 + 0.08 * Math.tanh((pos[1] - 0.88) / 0.08); // a soft ceiling: the camera never leaves its world
     const P = [BOXX_F[0], -0.5, BOXX_F[2]], fo = v3.norm([P[0] - pos[0], P[1] - pos[1], P[2] - pos[2]]);
     f = v3.norm(f.map((x, i) => x + (fo[i] - x) * bo * ar));
     bo *= ar0 > 1e-6 ? ar / ar0 : 0;
@@ -185,6 +194,9 @@ function boxxFrame(V, F, dt) {
   // invisible). Zoomed in (narrow lens) and pulled out (arc) it keeps the doorway in the middle of the picture.
   { const pa = pathAt(u + 0.16), fa = v3.norm([pa[0] - pos[0], pa[1] - pos[1], pa[2] - pos[2]]), wA = BOXX_AIM[0] + BOXX_AIM[1] * zin + BOXX_AIM[2] * la;
     f = v3.norm(f.map((x, i) => x + (fa[i] - x) * wA)); }
+  // 8 Dec pulled right out, the look tips up toward the dive's own heading, so the plate sits in the lower frame and the city of
+  // boxes recedes toward the horizon above it (zero at both doors, like the arc, so the level swap stays invisible)
+  if (bo > 0) { const fw = boxxRotY(v3.norm([0.57, 0, 2.625]), -BOXX_TH * u), tl = 0.85 * la * bo; f = v3.norm(f.map((x, i) => x + fw[i] * tl)); }
   const mt = 0;
   const rollT = (0.05 + 0.5 * c.lookV[0] * a) * (1 - bo);
   c.roll += (rollT - c.roll) * (1 - Math.exp(-dt / (0.4 + 0.6 * ms)));
@@ -204,13 +216,13 @@ function boxxFrame(V, F, dt) {
   c.ra += dt; c.rb += dt;
   // bass swell: the bassline lifts the whole city (builds lift it, breakdowns lower it)
   const bl = Math.max(DV[0], DV[1]) * dz;
-  boxxSpring(c.bassG, c.bassV, [clamp(0.35 + 0.75 * bl + 0.3 * c.build - 0.25 * c.calm, 0, 1.25)], dt, bl > c.bassG[0] ? 0.13 : 0.32);
+  boxxSpring(c.bassG, c.bassV, [clamp(0.2 + 1.0 * bl + 0.3 * c.build - 0.3 * c.calm, 0, 1.25)], dt, bl > c.bassG[0] ? 0.13 : 0.32);
   // hats: lids and flaps flip open (the hat envelope or the top bands' onsets)
   const hat = clamp(Math.max(F.hat || 0, 0.8 * Math.max(BO[6], BO[7])) * dz, 0, 1.2);
   c.lidT = Math.max((c.lidT || 0) - dt * 5, hat);
   boxxSpring(c.lid, c.lidV, [c.lidT], dt, 0.055);
   // snare: stacks burst apart and settle; a drop bursts everything wide
-  if (F.onHit) c.exT = Math.max(c.exT, 0.75 * clamp(F.hit || 0.8, 0.5, 1) * dz);
+  if (F.onHit) { c.exT = Math.max(c.exT, 0.75 * clamp(F.hit || 0.8, 0.5, 1) * dz); if (dz > 0.05) { c.twT += Math.PI / 2; c.dpT += Math.PI / 2; } } // 10 Dec: the snare also slides the dance wave a quarter (the kick swaps it); 8 Dec: the snare also twists the Rubik faces, gears and swirls a quarter turn
   c.exT = Math.max(0, c.exT - dt * (c.exT > 0.8 ? 0.9 : 2.6));
   boxxSpring(c.ex, c.exV, [c.exT], dt, 0.07);
   // v22 the dance. Every kick steps the height wave half a turn: the rows that stood tall sink as their neighbours rise
@@ -246,7 +258,7 @@ function boxxFrame(V, F, dt) {
   // Finish the hinge swing well before the lens reaches the front panel.
   const U = c.unfE * boxxSS(0.08, 0.40, u);
   // hats tick the avenue's chase lights forward one step each (eased over ~70 ms); packed with calm into p5.z
-  if (hatOn) c.chT = (c.chT || 0) + 0.5;
+  if (hatOn) c.chT = (c.chT || 0) + 0.125; // 8 Dec: an eighth per hat (the shader scales it back to half a step for the avenue chase) so it also counts hats 0..7
   c.chP = (c.chP || 0) + ((c.chT || 0) - (c.chP || 0)) * (1 - Math.exp(-dt / 0.035));
   if (c.chT > 64) { c.chT -= 64; c.chP -= 64; }
   const chF = c.chP - Math.floor(c.chP);

@@ -234,7 +234,6 @@ function flyStep(f, de, dt, speed, probe) {
 
 //@scene helpers cyma
 
-//@scene helpers abyss
 
 //@scene helpers marbl
 
@@ -249,4 +248,5 @@ function flyStep(f, de, dt, speed, probe) {
 //@scene helpers petri
 //@scene helpers tykes
 //@scene helpers scribe
+//@scene helpers ech0
 

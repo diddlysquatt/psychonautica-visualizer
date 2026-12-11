@@ -3,7 +3,7 @@
   "name": "GL1PH",
   "description": "An alchemical codex on a great gold seal: emblem plates, sigils that draw themselves, drolleries walking the floor, a script nobody can read",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
   "show": "{ z: [.2, .6, 1.6], c: .35, w: .7, k: { p: .3, s: [2, 4], o: [8, 6], z: 1 } }"
 }

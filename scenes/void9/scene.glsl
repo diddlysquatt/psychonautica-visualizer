@@ -11,7 +11,7 @@ const R_VOID9 = `
 // uP3 = (build growth, drop burst, snare wave age, kick light)  uP4 = (vault radius, arcade springing, vault springing, -)
 // uP5 = (kick wave age, rose spin, glass light, level height)
 // uM1 = palette colours 0..2, uM2 = palette colours 3..4 and (aisle vault ratio, route seed, rose petals).
-float gRV,gRA,gKW,gRN,gTp,gYD,gGy0,gAA,gMat,gMaj,gAc,gQ,gBz,gVp,gY,gNave,gLev,gCt,gBt,gOct,gSA,gApex,gAt,gT0,gT1,gC0,gCy0,gPx,gRc,gRR;
+float gSnA,gSnN,gRV,gRA,gKW,gRN,gTp,gYD,gGy0,gAA,gMat,gMaj,gAc,gQ,gBz,gVp,gY,gNave,gLev,gCt,gBt,gOct,gSA,gApex,gAt,gT0,gT1,gC0,gCy0,gPx,gRc,gRR;
 vec2 gBl,gUv;
 vec3 C0,C1,C2,C3,C4,gStn;
 // D3D: loops start at a zero the HLSL compiler cannot fold, so it keeps them as real loops; de() has one call site.
@@ -41,6 +41,10 @@ float v9Sq(float x){return x*x;}
 float v9Mod(float n,float m){return floor(mod(n+.5,m));}
 float v9Band(float x){return max(spec(.03+.84*clamp(x,0.,1.)),1e-3);}
 // (v11) level and onset of engine band b (0..7)
+// (Dec 5) hat light: hats are a few tens of ms long, so the glints hold at full strength through the start of the decay
+#define v9HK clamp(uHat*5.,0.,1.)
+#define v9OZ clamp(uO2.z*4.,0.,1.)
+#define v9OW clamp(uO2.w*4.,0.,1.)
 vec2 v9BO(float b){vec4 oh=vec4(equal(vec4(mod(b,4.)),vec4(0.,1.,2.,3.)));float hi=step(3.5,b);return vec2(dot(mix(uB1,uB2,hi),oh),dot(mix(uO1,uO2,hi),oh));}
 // (v15) how far one band stands out of the mix: 1 at the average of the eight, up to about 2.6 when it is twice the
 // average, small when it is quiet. The band levels are auto-ranged, so a raw level makes every bay light up together
@@ -108,6 +112,42 @@ float v9Rise(vec2 bb,float cm,float hb){
   return mix(top,cut,cm);
 }
 float v9TK(vec2 bl,vec2 a,float st){return mix(mix(max(a.x,a.y),v9Oct(a),step(.5,st)*step(st,1.5)),length(bl),step(st,.5)+step(1.5,st)*step(st,2.5));}
+// (Dec 4) THE CITY'S OTHER BUILDINGS. A block holds the keep (0) or one of six other kinds: 1 a domed rotunda, 2 an arcaded court with a
+// fountain, 3 a long hall with rose windows, 4 an open lantern tower, 5 a tower wound with a spiral ramp, 6 a stepped hanging garden.
+// 3x+5y mod 7 gives every block a kind none of its eight neighbours shares; the giant landmark keeps stay keeps. y: the height a bridge
+// may meet (99 for a keep, 0 where the building cannot take one)
+// (Dec 9) A MEDIEVAL SKYLINE: twelve kinds, 3x+5y mod 12 (still no block shares its kind with any of its eight neighbours): 0 keep,
+// 1 rotunda, 2 arcaded market court, 3 church (the long hall with a west tower and spire), 4 open lantern, 5 ramp tower, 6 hanging garden,
+// 7 gatehouse (two round towers, a battlemented gate with a portcullis, a drawbridge), 8 guild hall (crow-stepped gables, chimneys),
+// 9 a row of half-timbered houses (jettied floors, gables to the street, chimneys), 10 twin round towers under tall conical roofs,
+// 11 bell tower (a square shaft, an open belfry with a bell that rocks on the snare, a pyramid spire)
+vec2 v9TH(vec2 bb,float cm){
+  vec2 m=mod(bb,16.);float hb=h21(m+.37),ty=mod(m.x*3.+m.y*5.+vSEED*2.,12.)*(1.-v9GK(hb));
+  float hs=1.3*(1.-.4*cm)*(1.+.07*vSMB)*(1.+.45*step(.7,fract(hb*29.3))*(1.-step(abs(ty-6.),.1))),h2=fract(hb*13.7),H=99.;
+  H=mix(H,(2.2+1.6*h2)*hs,step(abs(ty-1.),.1));
+  H=mix(H,(1.4+.9*h2)*hs,step(abs(ty-2.),.1));
+  H=mix(H,(4.+3.*h2)*hs,step(abs(ty-5.),.1));
+  H=mix(H,(2.+.9*h2)*hs,step(abs(ty-7.),.1));
+  H=mix(H,(2.9+1.7*h2)*hs*.64,step(abs(ty-10.),.1));
+  H*=1.-step(abs(ty-3.),.1)-step(abs(ty-4.),.1)-step(abs(ty-6.),.1)-step(abs(ty-8.),.1)-step(abs(ty-9.),.1)-step(abs(ty-11.),.1);
+  return vec2(ty,H);
+}
+// (Dec 9) which kinds can take a bridge: keep, rotunda, court, ramp tower, gatehouse, twin towers
+float v9BOk(float t){return step(t,2.5)+step(abs(t-5.),.1)+step(abs(t-7.),.1)+step(abs(t-10.),.1);}
+// (Dec 9) one half-timbered house of a row (index xi, -1..1, a metre wide): 2 to 4 floors, each jettied out over the one below,
+// a steep gable to the street and a chimney. x: walls, y: roof
+vec2 v9House(vec2 q,float xi,float yk,float hs,float hb){
+  float xl=q.x-xi,ay=abs(q.y),hh=fract(sin(xi*7.31+hb*91.7)*4375.85),Fh=.55*hs,nF=2.+step(.35,hh)+step(.75,hh),Ht=nF*Fh;
+  float k=clamp(floor(yk/Fh),0.,nF-1.),k1=min(k+1.,nF-1.),ax=abs(xl)-.48;
+  float w=max(max(ax,ay-.56-.08*k),max(k*Fh-yk,yk-(k+1.)*Fh));
+  w=min(w,max(max(ax,ay-.56-.08*k1),max(k1*Fh-yk,yk-(k1+1.)*Fh)));
+  float Rh=(1.+.35*fract(hh*7.))*hs,rr=(yk-Ht-Rh*(.5-abs(xl))*2.)*.55,dT=.56+.08*(nF-1.);
+  w=min(w,max(max(ax,rr+.03),max(ay-dT,Ht-.1-yk)));
+  float rf=max(max(rr,-rr-.06),max(max(ay-dT-.1,Ht-.05-yk),abs(xl)-.53));
+  // the chimney, on the gable's shoulder
+  w=min(w,max(max(abs(xl-.24*sign(hh-.5))-.075,abs(q.y-.28)-.075),max(Ht-yk,yk-Ht-Rh-.45)));
+  return vec2(w,rf);
+}
 vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
   vec2 a=abs(bl);
   float cheb=max(a.x,a.y),uu=mix(bl.x,bl.y,step(a.y,a.x));
@@ -174,25 +214,174 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
   float rk2=max((rk-.56*R0*pr)*.6,max(y3-yk,yk-y3-hr));
   float fy=y3+hr,lb=length(bl);
   float fk=min(max(lb-max(.022,tw),max(fy-.15-yk,yk-fy-1.3)),length(vec3(bl,yk-fy-.3))-.13);
+  // (Dec 4) one block in seven or so is still a keep; the rest are the other kinds (v9TH), each built from the same pieces so they shade
+  // as the keep's do (painted walls, gilt, tiled roofs, finials) and rise and sink with the music as the keeps do
+  float tyB=v9TH(bb,cm).x,hB=9.;
+  // (Dec 9) the new kinds stand without corner bartizans, so their silhouettes differ from the keeps' at a glance
+  { float nB=9.*step(6.5,tyB);bz+=nB;rf+=nB;fn+=nB; }
+  if(tyB>.5){
+    // (Dec 9b) about one building in three is its neighbourhood's landmark, half as tall again (never the gardens)
+    float hs=1.3*(1.-.4*cm)*(1.+.07*vSMB)*(1.+.45*step(.7,fract(hb*29.3))*(1.-step(abs(tyB-6.),.1))),h2=fract(hb*13.7),h4=fract(hb*7.3),an=atan(bl.y,bl.x+1e-6);
+    float w9=9.,w10=9.,w11=9.,w12=9.;
+    if(tyB<1.5){
+      // the rotunda: a drum in a ring of columns under an entablature, a hemispherical dome, a lantern and a finial, on a low podium
+      float Rr=1.15+.25*h4,H=(2.2+1.6*h2)*hs,ca=(fract(an*14./TAU)-.5)*TAU/14.*(Rr+.4);
+      w9=min(max(lb-Rr,yk-H),max(length(vec2(ca,lb-Rr-.4))-.085,yk-H+.22));
+      w9=min(w9,max(lb-Rr-.62,yk-.22));
+      w10=max(abs(lb-Rr-.22)-.31,abs(yk-H+.11)-.11);
+      w11=max(length(vec2(lb,yk-H))-Rr*1.02,H-yk);
+      float yl=H+Rr*.96;
+      w10=min(w10,max(lb-.24,max(yl-yk,yk-yl-.5)));
+      w11=min(w11,max((lb-.32*(1.-clamp((yk-yl-.5)/.45,0.,1.)))*.7,max(yl+.5-yk,yk-yl-.95)));
+      w12=min(max(lb-max(.022,tw),max(yl+.9-yk,yk-yl-1.6)),length(vec3(bl,yk-yl-1.65))-.1);
+    }else if(tyB<2.5){
+      // the arcaded court: a cloister walk opened in round arches all round, domed towers at its corners, a fountain in the middle
+      float Hc=(1.4+.9*h2)*hs,cT=length(a-1.3),Ht=Hc+.75*hs;
+      w9=max(max(abs(cheb-1.3)-.25,yk-Hc),-v9Arch(vec2((fract(uu/.62)-.5)*.62,yk),.19,Hc*.55,-1.,1.));
+      w9=min(w9,max(cT-.36,yk-Ht));
+      w10=max(abs(cheb-1.59)-.05,abs(yk-Hc-.05)-.07);
+      w11=max(length(vec2(cT,yk-Ht))-.38,Ht-yk);
+      // the cloister walk's lean-to roof, tiled, falling in toward the court
+      w11=min(w11,max(max(abs(cheb-1.3)-.29,(yk-Hc-.3+.55*(1.59-cheb))*.87),Hc-.04-yk));
+      w12=min(max(cT-max(.02,tw),max(Ht+.3-yk,yk-Ht-.8)),length(vec3(a-1.3,yk-Ht-.82))-.07);
+      w10=min(w10,max(abs(lb-.6)-.06,yk-.32));
+      w9=min(w9,max(lb-.08,yk-1.05));
+      w10=min(w10,max(abs(length(vec2(lb,yk-1.32))-.42)-.035,yk-1.24));
+      w12=min(w12,max(lb-.05*(1.-clamp((yk-1.05),0.,1.))-.008,max(1.-yk,yk-2.05)));
+    }else if(tyB<3.5){
+      // the long hall: walls between buttresses under a steep tiled roof, a gilt rose window in each gable, a fleche on the ridge
+      vec2 q=mix(bl,bl.yx,step(.5,fract(hb*3.3))),aq=abs(q);
+      float Hw=(1.4+.8*h2)*hs,bx=(fract(q.x/.6+.5)-.5)*.6,f=(yk-Hw-1.15*(1.04-aq.y))*.66;
+      w9=max(max(aq.x-1.5,aq.y-.92),yk-Hw);
+      w9=min(w9,max(max(max(abs(bx)-.07,aq.y-1.06),aq.x-1.35),yk-Hw+.15));
+      w9=min(w9,max(max(aq.x-1.5,f+.1),Hw-.2-yk));
+      w11=max(max(f,-f-.12),max(aq.x-1.6,Hw-.12-yk));
+      vec2 rw=vec2(q.y,yk-Hw-.42);float rr=length(rw),ra=atan(rw.y,rw.x+1e-6);
+      w10=length(vec2(rr-.35,aq.x-1.52))-.045;
+      w10=min(w10,max(max(abs(rr-.175)-.175,abs((fract(ra*8./TAU)-.5)*TAU/8.*rr)-.018),abs(aq.x-1.51)-.03));
+      w11=min(w11,max((lb-.22*(1.-clamp((yk-Hw-1.)/1.5,0.,1.)))*.7,max(Hw+.9-yk,yk-Hw-2.5)));
+      w12=min(max(lb-max(.02,tw),max(Hw+2.4-yk,yk-Hw-3.)),length(vec3(bl,yk-Hw-3.05))-.08);
+      // (Dec 9) a church: a square west tower at one end of the nave under a tall octagonal spire, pinnacles at its corners
+      { vec2 tq=vec2(q.x+1.36,q.y),at=abs(tq);float Ht=Hw+2.3*hs,Hp=4.6*hs,sp=clamp((yk-Ht)/Hp,0.,1.);
+        w9=min(w9,max(max(at.x,at.y)-.44,yk-Ht));
+        w10=min(w10,max(max(at.x,at.y)-.5,abs(yk-Ht+.06)-.07));
+        w11=min(w11,max((v9Oct(at)-.4*(1.-sp))*.5,max(Ht-yk,yk-Ht-Hp)));
+        w12=min(w12,max(length(at-.4)-max(.055*(1.-clamp((yk-Ht)/.7,0.,1.)),tw),max(Ht-.1-yk,yk-Ht-.7)));
+        w12=min(w12,max(length(tq)-max(.02,tw),max(Ht+Hp-.1-yk,yk-Ht-Hp-.5))); }
+    }else if(tyB<4.5){
+      // the open lantern: four posts and a stack of square frames on a podium, a lamp hung inside, a pyramid cap
+      float HL=(3.2+2.2*h2)*hs,yc=clamp((yk-HL)/1.4,0.,1.),yl=HL*.52;
+      w9=min(max(length(a-.78)-.1,yk-HL),max(cheb-1.15,yk-.35));
+      w10=max(max(abs(cheb-.8)-.11,abs(mod(yk+.65,1.3)-.65)-.06),max(.4-yk,yk-HL));
+      w11=max((cheb-1.02*(1.-yc))*.7,max(HL-yk,yk-HL-1.4));
+      w12=min(length(vec3(bl,yk-yl))-.42,max(lb-max(.02,tw),max(yl-yk,yk-HL)));
+      w12=min(w12,max(lb-max(.022,tw),max(HL+1.3-yk,yk-HL-2.1)));
+    }else if(tyB<5.5){
+      // the ramp tower: a slender shaft wound with a broad spiral ramp and its gilt rail, under a tall cone
+      float HS=(4.+3.*h2)*hs,Pp=1.25+.5*fract(hb*21.),yw=mod(yk-an/TAU*Pp+Pp*.5,Pp)-Pp*.5,yc=clamp((yk-HS)/1.8,0.,1.);
+      w9=min(max(lb-.62,yk-HS),max(lb-1.5,yk-.4));
+      hB=max(max(abs(lb-1.)-.4,abs(yw)-.06)*.8,max(.4-yk,yk-HS));
+      w10=max(max(abs(lb-1.37)-.03,abs(yw-.15)-.03)*.8,max(.4-yk,yk-HS));
+      w11=max((lb-.9*(1.-yc))*.7,max(HS-yk,yk-HS-1.8));
+      w12=min(max(lb-max(.022,tw),max(HS+1.7-yk,yk-HS-2.4)),length(vec3(bl,yk-HS-2.45))-.1);
+    }else if(tyB>6.5){
+      vec2 q=mix(bl,bl.yx,step(.5,fract(hb*3.3))),aq=abs(q);
+      if(tyB<7.5){
+        // (Dec 9) the gatehouse: on a podium, two round towers with corbelled rings and conical roofs flank a battlemented gate block;
+        // the passage runs through it under a gilt portcullis (it drops a little with the bass), a drawbridge lies across the wall walk
+        float Hg=(2.+.9*h2)*hs+.7,Hc=Hg*.74,y2=yk-.7;
+        vec2 tq=vec2(aq.x-1.02,q.y);float rt=length(tq);
+        w9=min(max(max(aq.x-1.62,aq.y-1.),yk-.7),max(rt-.6,yk-Hg));
+        float gb=max(max(aq.x-1.02,aq.y-.7),yk-Hc),pa=v9Arch(vec2(q.x,y2),.4,Hc*.42-.7,-1.,1.);
+        w9=min(w9,max(gb,-pa));
+        float mq=(fract(q.x*2.5)-.5)*.4,gpr=max(max(aq.x-1.02,abs(aq.y-.63)-.08),max(Hc-.05-yk,yk-Hc-.34));
+        w9=min(w9,max(gpr,-max(abs(mq)-.09,Hc+.16-yk)));
+        w10=max(abs(rt-.66)-.08,abs(yk-Hg+.14)-.15);
+        float pg=min(abs(fract(q.x/.15)-.5)*.15,abs(fract(y2/.17)-.5)*.17)-.017;
+        w10=min(w10,max(max(abs(q.y-.5)-.025,pg),max(pa,Hc*.1+.3*vSMB-y2)));
+        w11=max((rt-.76*(1.-clamp((yk-Hg)/1.5,0.,1.)))*.7,max(Hg-yk,yk-Hg-1.5));
+        w12=max(rt-max(.02,tw),max(Hg+1.4-yk,yk-Hg-1.95));
+        // the drawbridge and its two chains up to the towers
+        w9=min(w9,max(max(aq.x-.38,abs(q.y-1.62)-.62),abs(yk-.68)-.05));
+        vec2 ca=vec2(q.y-.72,y2-Hc*.5+.7),cb=vec2(1.5,.73-Hc*.5);float ch=clamp(dot(ca,cb)/dot(cb,cb),0.,1.);
+        w10=min(w10,length(vec2(aq.x-.36,length(ca-cb*ch)))-max(.022,tw));
+      }else if(tyB<8.5){
+        // (Dec 9) the guild hall: tall walls under a steep roof, crow-stepped gables standing above the roof at both ends with a ball on
+        // every step's top, two chimneys on one slope
+        float Hw=(1.8+.8*h2)*hs,Rf=1.35*hs,f=(yk-Hw-Rf*(.88-aq.y)/.88)*.55;
+        w9=max(max(aq.x-1.42,aq.y-.86),yk-Hw);
+        w9=min(w9,max(max(aq.x-1.42,f+.04),Hw-.2-yk));
+        float sy=ceil(aq.y/.18)*.18,gt=Hw+Rf*(1.-sy/.88)+.14;
+        w9=min(w9,max(max(abs(aq.x-1.4)-.08,aq.y-.9),yk-gt)*.8);
+        w11=max(max(f,-f-.1),max(aq.x-1.36,Hw-.1-yk));
+        w12=length(vec3(aq.x-1.4,(fract(aq.y/.18)-.5)*.18,yk-gt-.07))-.06+9.*step(.9,aq.y);
+        w9=min(w9,max(max(abs(aq.x-.72)-.09,abs(q.y-.42)-.09),max(Hw-yk,yk-Hw-Rf-.3)));
+        w10=max(max(aq.x-1.44,aq.y-.88),abs(yk-Hw+.03)-.05);
+      }else if(tyB<9.5){
+        // (Dec 9) a row of three half-timbered houses, each its own height, with its neighbour taken too so the march never overshoots
+        float xi=clamp(floor(q.x+.5),-1.,1.),xn=clamp(xi+sign(q.x-xi),-1.,1.);
+        vec2 h0=v9House(q,xi,yk,hs,hb),h1=v9House(q,xn,yk,hs,hb);
+        w9=min(h0.x,h1.x);w11=min(h0.y,h1.y);
+      }else if(tyB>10.5){
+        // (Dec 9) the bell tower : a square shaft to the belfry, four corner posts round the open belfry, a bell
+        // hung in it that rocks to one side on each snare and to the other on the next, a cornice and a pyramid spire
+        float HL=(3.2+2.2*h2)*hs,yB=HL*.6,yc=clamp((yk-HL)/1.6,0.,1.);
+        w9=min(max(cheb-.66,yk-yB),max(cheb-1.15,yk-.35));
+        w9=min(w9,max(max(cheb-.7,length(a-.58)-.12),max(yB-yk,yk-HL)));
+        w10=max(abs(cheb-.7)-.06,min(abs(yk-yB-.04),abs(yk-HL+.04))-.08);
+        w11=max((cheb-.86*(1.-yc))*.7,max(HL-yk,yk-HL-1.6));
+        float sdN=mod(gSnN,2.)*2.-1.,bsw=.42*sdN*(2.*smoothstep(0.,.4,gSnA)-1.);
+        vec2 bq=vec2(bl.x,yk-HL+.16);bq=vec2(bq.x*cos(bsw)-bq.y*sin(bsw),bq.x*sin(bsw)+bq.y*cos(bsw));
+        float bLn=min(HL-yB-.4,.8),bT=clamp(-bq.y/bLn,0.,1.),bR=length(vec2(bq.x,bl.y));
+        w12=max((bR-.1-.26*bT*bT)*.8,max(bq.y+.05,-bq.y-bLn));
+        w12=min(w12,max(lb-max(.022,tw),max(HL+1.5-yk,yk-HL-2.2)));
+      }else{
+        // (Dec 9) twin round towers: a tall one and a short one joined by a battlemented curtain wall, each with a corbelled ring under a
+        // tall witch-hat roof
+        float HA=(2.9+1.7*h2)*hs,HB=HA*.64;
+        vec2 cA=q-vec2(-.82,.38),cB=q-vec2(.92,-.42);float rA=length(cA),rB=length(cB);
+        w9=min(max(rA-.6,yk-HA),max(rB-.48,yk-HB));
+        vec2 bw=vec2(1.74,-.8);float hw=clamp(dot(cA,bw)/dot(bw,bw),0.,1.),cwd=length(cA-bw*hw),Hc=HB*.62;
+        w9=min(w9,max(max(cwd-.15,yk-Hc-.3),-max(abs((fract(hw*9.)-.5)/9.*1.91)-.05,Hc+.12-yk)));
+        w10=min(max(abs(rA-.66)-.07,abs(yk-HA+.15)-.15),max(abs(rB-.54)-.07,abs(yk-HB+.13)-.13));
+        w11=min(max((rA-.8*(1.-clamp((yk-HA)/2.4,0.,1.)))*.65,max(HA-yk,yk-HA-2.4)),max((rB-.64*(1.-clamp((yk-HB)/1.8,0.,1.)))*.65,max(HB-yk,yk-HB-1.8)));
+        w12=min(max(rA-max(.02,tw),max(HA+2.3-yk,yk-HA-2.9)),max(rB-max(.02,tw),max(HB+1.7-yk,yk-HB-2.25)));
+      }
+    }else{
+      // the hanging garden: four stepped terraces edged with hedges, a little domed pavilion on top
+      float th=.85*hs,kz=clamp(floor(yk/th),0.,3.),jz=clamp(floor(yk/th+.5)-1.,0.,3.),yp=4.*th;
+      w9=min(max(cheb-(1.62-.32*kz),yk-(kz+1.)*th),max(cheb-(1.62-.32*max(kz-1.,0.)),yk-kz*th));
+      w11=length(vec2(cheb-(1.62-.32*jz)+.13,yk-(jz+1.)*th-.09))-.12;
+      w11=min(w11,length(vec3((fract(uu/.46)-.5)*.46,cheb-(1.62-.32*jz)+.17,yk-(jz+1.)*th-.3))-.17+9.*step(2.5,jz));
+      w9=min(w9,max(lb-.42,max(yp-.1-yk,yk-yp-.55)));
+      w11=min(w11,max(length(vec2(lb,yk-yp-.55))-.46,yp+.55-yk));
+      w12=max(lb-max(.022,tw),max(yp+.9-yk,yk-yp-1.6));
+    }
+    sh=w9;rim=w10;rk2=w11;fk=w12;
+  }
   float wo=9.*well;
   sh+=wo;rim+=wo;rk2+=wo;fk+=wo;
   // bridges across the courts: a spoke from each block to the street's midline; both halves of a span share the edge's id
   float zk=1.-smoothstep(.5,.72,max(uP2.w,0.));
   vec2 dr=sign(bl)*vec2(step(a.y,a.x),1.-step(a.y,a.x));
   float eh=h21(mod(bb+max(dr,vec2(0.))+abs(dr)*.31,16.)+.91);
-  float al=max(a.x,a.y),sd=min(a.x,a.y),yb=4.7+3.2*fract(eh*5.3),sp=al-2.;
+  // (Dec 4) a bridge only joins two buildings that can take it (keeps, rotundas, courts, ramp towers), and no higher than the lower one
+  vec2 nT0=v9TH(bb,cm),nT1=v9TH(bb+dr,cm);
+  float bOk=v9BOk(nT0.x)*v9BOk(nT1.x)*step(2.4,min(nT0.y,nT1.y));
+  float al=max(a.x,a.y),sd=min(a.x,a.y),yb=min(4.7+3.2*fract(eh*5.3),min(nT0.y,nT1.y)-.2),sp=al-2.;
+  float bK=9.*step(eh,.33)+9.*step(zk,.02)+9.*(1.-bOk);
   float yu=yb-.42-1.25*v9Sq(1.-clamp(sp*.5,0.,1.));
-  float br=max(max(sd-.36*zk,max(yu-yt,yt-yb)),1.3-al)+9.*step(eh,.33)+9.*step(zk,.02);
+  float br=max(max(sd-.36*zk,max(yu-yt,yt-yb)),1.3-al)+bK;
 #if HD>=1
   // crenellated rails along each bridge; a gatehouse turret where the span meets its block at Cinema and up
   float cq=(fract(al*2.)-.5)*.5;
-  br=min(br,max(max(abs(sd-.3)-.05,abs(cq)-.14),max(yb-yt,yt-yb-.3))+9.*step(eh,.33)+9.*step(zk,.02));
+  br=min(br,max(max(abs(sd-.3)-.05,abs(cq)-.14),max(yb-yt,yt-yb-.3))+bK);
 #endif
 #if HD>=2
   { float rg=length(vec2(sd,al-1.95));
-    br=min(br,max(rg-.34,abs(yt-yb+.3)-.9)+9.*step(eh,.33)+9.*step(zk,.02));
+    br=min(br,max(rg-.34,abs(yt-yb+.3)-.9)+bK);
     float tg2=clamp((yt-yb-.6)/.9,0.,1.);
-    br=min(br,max((rg-.46*(1.-tg2))*.75,max(yb+.6-yt,yt-yb-1.5))+9.*step(eh,.33)+9.*step(zk,.02)); }
+    br=min(br,max((rg-.46*(1.-tg2))*.75,max(yb+.6-yt,yt-yb-1.5))+bK); }
 #endif
   // assemble: nearest piece wins; the piece id is computed without branches
 #if HD>=4
@@ -203,7 +392,7 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
   { float fu=(a.x+a.y)*.70711,fv=abs(a.x-a.y)*.70711;
     vec2 fA=vec2(2.42,1.5+tH*.22),fB=vec2(R0*.86,Hs*.8+.3+lift),pa=vec2(fu,yt)-fA,ba=fB-fA;
     float fh=clamp(dot(pa,ba)/max(dot(ba,ba),1e-5),0.,1.);pa.y-=2.*fh*(1.-fh)*(.35+.1*Hs);
-    par=min(par,max(length(pa-ba*fh)-.075,fv-.075)*.8+wo+9.*cm*step(rz,.95)); }
+    par=min(par,max(length(pa-ba*fh)-.075,fv-.075)*.8+wo+9.*cm*step(rz,.95)+9.*step(.5,tyB)); }
 #endif
   // (v20) the spiral gallery: a walkway winding up one keep in two, a helter-skelter of lamps
   float hx=step(.5,fract(hb*11.3)),Pp=1.25+.5*fract(hb*21.),yw=mod(yk-atan(bl.y,bl.x+1e-6)/TAU*Pp+Pp*.5,Pp)-Pp*.5;
@@ -211,6 +400,7 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
 #if HD<1
   hel=9.;
 #endif
+  hel=mix(hel,hB+wo,step(.5,tyB));
   float d=min(min(par,bz),min(sh,min(rim,min(rf,min(rk2,min(fn,min(fk,min(br,hel))))))));
   float e=d+1e-5,id=8.;
   id=mix(id,9.,step(min(bz,sh),e));
@@ -287,7 +477,10 @@ float de(vec3 p){
   float pr=max(mix(mix(.1,.26,mRot*step(mi,.5)),mix(.13,.075,mGlass+mRose),step(1.5,mi))*mix(1.,.55,step(vYA,y)),tw9);
   float pier=min(lg-pr,length(vec2(ag,bg-pr))-pr*.38);
   pier=min(pier,max(lg-pr-.06,min(abs(y-vYA+.04),abs(y-vYS+.04))-.045));
-  pier=min(pier,max(lg-pr-.07,y-.16))+9.*rm;
+  // (Dec 4) moulded bases: a square plinth, a round sub-base and a torus, so every pier stands on the pavement
+  pier=min(pier,max(bg-pr-.13,y-.2));
+  pier=min(pier,max(lg-pr-.08,y-.3));
+  pier=min(pier,length(vec2(lg-pr-.05,y-.34))-.045)+9.*rm;
   pier=max(pier,top*(y-gYD+.02)-(1.-top));
   // balustrades round the wells in every floor
   pier=min(pier,max(min(abs(oc-1.62)+9.*(1.-mLan),abs(cheb-.92)+9.*(1.-mWell))-.06,y-.22));
@@ -321,7 +514,7 @@ float de(vec3 p){
   // (v23) in the great halls (lower levels) they are long heraldic hangings on a gilt rod: from under the triforium down to about one unit over
   // the floor, cut to a swallowtail; they roll up and drop again on a new section (gUnf), the smoothed bass lifts the foot, the snare flicks
   // the foot out into the nave. The top level keeps its banners exactly as they were.
-  { float bL=by1-(by1-1.)*(.15+.85*gUnf)+.3*vSMB,bfl=v9Sq(clamp((by1-y)/max(by1-1.,.5),0.,1.))*.16*exp(-uP3.z*2.6);
+  { float bL=by1-(by1-1.)*(.15+.85*gUnf)+.3*vSMB,bfl=v9Sq(clamp((by1-y)/max(by1-1.,.5),0.,1.))*.16*exp(-gSnA*2.6);
     float banH=max(max(abs(s+.28+bfl)-.008,abs(bbq)-.18),max(y-by1,(bL+1.2*(.18-abs(bbq))-y)*.64));
     banH=min(banH,max(length(vec2(s+.28,y-by1-.01))-.022,abs(bbq)-.23));
     ban=mix(banH+9.*step(q,.02),ban,top); }
@@ -387,7 +580,11 @@ vec3 v9Rose(vec2 c,float R,float px,float N,float b0,float b1,float ang,float se
   float rN=15.,ri2=floor(r*rN),sN=max(floor(ri2*5.3),6.),sx=an/TAU*sN,si=floor(sx),th=h21(vec2(ri2,mod(si,sN))+seed);
   float mL=smoothstep(.5,.16,px/(R/rN));
   vec3 mos=mix(C0*.75+C3*.25,mix(mix(mix(C0,C3*.9,step(.34,th)),C1*.85,step(.58,th)),C4*.85,step(.8,th)),mL);
-  vec3 ptc=mix(C4,C1,step(mod(ai,2.),.5)),ptc2=mix(C1,C3,step(mod(ai,2.),.5));
+  // (Dec 5) on each hat about a third of the mosaic tiles flash pale gold and every other petal swaps its two colours (a new set each half beat)
+  float hT=floor(uTime*2.);
+  mos=mix(mos,C2*1.15+.08,v9HK*step(.66,fract(th*11.3+hT*.29))*(.35+.65*mL));
+  float pfl=mod(ai,2.)+v9HK*step(.5,fract(ai*.37+hT*.53));
+  vec3 ptc=mix(C4,C1,step(mod(pfl,2.),.5)),ptc2=mix(C1,C3,step(mod(pfl,2.),.5));
   vec3 pet=mix(mix(ptc,ptc2,smoothstep(.0,-.05,pd)),C2,smoothstep(.012,.006,abs(pc.y))*step(pd,-.03));
   vec3 rnd=mix(mix(C1,C3,step(cl,.075)),C2,step(cl,.04));
   vec3 col=z0*mix(C2,C4,step(r,.08))+z1*mix(mos,pet,step(pd,0.))
@@ -411,6 +608,7 @@ vec3 v9Rose(vec2 c,float R,float px,float N,float b0,float b1,float ang,float se
 // stained glass: twin lancets of stacked medallions under an oculus, lattice glass around them and in the head.
 // c = (along the wall, height). Medallion rows are a spectrum column: bass at the sill, treble at the head.
 // rose > .5: the whole opening is one rose window of radius a centred on c = 0.
+// (Dec 5) hat light: hats are a few tens of ms long, so the glints hold at full strength through the start of the decay
 vec3 v9Glass(vec2 c,float a,float y0,float yb,float K,float px,float seed,float rose){
   float hh=a*sqrt(max(2.*K-1.,.2));
   float la=a*.5-.014;
@@ -452,8 +650,23 @@ vec3 v9Glass(vec2 c,float a,float y0,float yb,float K,float px,float seed,float 
   float br=(.55+.25*mix(hs,.5,smoothstep(.3,.8,px/cs))+.35*v9Band((k+.5)/nR))*mix(1.,.6,sp)*mix(.8+.4*h11(hs*26.7+seed*1.9),1.,smoothstep(.3,.8,px/cs));
   // (Nov 23) jewelled, not a sheet of colour: most quarries of the lattice glass are deep and dark, about one in three burns as a jewel,
   // and the leads are heavier, so a wall of glass has ink in it and the medallions stand out of it
-  br*=mix(.36+.86*step(.62,hs)*(.75+.5*fract(hs*7.3)),.6,smoothstep(.3,.8,px/cs));
+  // (Dec 5) hats: a scatter of the dark quarries (about half, a fresh set on each beat) catches light for the hat's instant
+  float hq=(1.-step(.62,hs))*step(.5,fract(hs*13.7+floor(uTime*2.)*.381));
+  br*=mix(.36+.86*step(.62,hs)*(.75+.5*fract(hs*7.3))+hq*(1.6*v9HK+.8*v9OW),.6+.4*v9HK,smoothstep(.3,.8,px/cs));
   return mix(col*br*(1.-v9Lead(e,px,.011)),pol,polar);
+}
+// (Dec 8) the city's stone tones: slate, oxblood, deep teal, aubergine, soot
+// (Dec 8b) the city's window glass from afar, one family per building: ruby, sapphire, emerald, violet, amber
+vec3 v9Jw(float i){return mix(mix(mix(mix(vec3(1.,.1,.16),vec3(.15,.3,1.),step(.5,i)),vec3(.1,.85,.4),step(1.5,i)),vec3(.6,.2,1.),step(2.5,i)),vec3(1.,.6,.1),step(3.5,i));}
+// (Dec 9) one stone per quarter: cool slate (old town), dark basalt (spire quarter), warm sandstone (dome quarter), deep teal (tower
+// quarter); oxblood brick is the accent one building in six takes
+vec3 v9StT(float i){return mix(mix(mix(mix(vec3(.2,.24,.32),vec3(.095,.095,.115),step(.5,i)),vec3(.31,.22,.14),step(1.5,i)),vec3(.065,.26,.26),step(2.5,i)),vec3(.36,.1,.09),step(3.5,i));}
+// (Dec 9) each quarter's own two glass jewels: old town ruby and amber, spire quarter sapphire and ice blue, dome quarter emerald and
+// jade, tower quarter violet and magenta (the live city's five families, orange, red, blue, green and violet, all kept)
+vec3 v9QJ(float dk,float s){
+  vec3 a=mix(mix(mix(vec3(1.,.1,.16),vec3(.15,.3,1.),step(.5,dk)),vec3(.1,.85,.4),step(1.5,dk)),vec3(.6,.2,1.),step(2.5,dk));
+  vec3 b=mix(mix(mix(vec3(1.,.5,.1),vec3(.2,.68,1.),step(.5,dk)),vec3(.05,.8,.55),step(1.5,dk)),vec3(.95,.18,.7),step(2.5,dk));
+  return mix(a,b,s);
 }
 // (v18) coursed ashlar: x = tone of this block (0..1), y = mortar joint; both fade to their average before they can shimmer
 vec2 v9Ash(vec2 u,float px){
@@ -467,78 +680,69 @@ vec2 v9Ash(vec2 u,float px){
   return vec2(mix(.5,h21(vec2(floor(xo),r)),lod),smoothstep(.006+px,.0015,e)*lod);
 #endif
 }
-// (v19) the sky over the citadel: marbled ribbons of the palette, a horizon glow, four flower-shaped halos of spectrum rings
-// (one down each street heading, so every vista ends in one), and two layers of impossibly far castle silhouettes.
+// (Dec 8) THE NIGHT OVER THE CITADEL. The owner: "what the hell is that up in the distance... It's just a weird color thing." The marbled
+// poster sky, its diamond jewels, its four spectrum halos and the castle band under them (which read as a row of banners at the top of
+// the far views) are gone. Now a deep night: near black overhead, the deep glass colour low down, a band of fire-glow on the horizon
+// from the city's own fires (it breathes with the bass) and the moonlight round the great rose moon (the moon itself is drawn by the
+// glass routine, v9Scene). Below the horizon the same haze, so the far city sinks into it: v9SkyG is also the citadel's fog colour.
+// Over it (v9Sky, only where a ray leaves the world): stars that twinkle on the hats, down each street a colossal cathedral far off on
+// the horizon whose rose window plays the spectrum ring by ring (the halos' old job), and ranges of far spires, the farther paler and
+// plainer, the nearest darkest with a lit window in some towers.
+vec3 gMD;
 #if HD>=1
-#define V9NS (3+HD)
+#define V9NS 3
 #else
-#define V9NS 1
+#define V9NS 2
 #endif
-vec3 v9Pk(float m){return mix(mix(mix(mix(C0,C3,step(1.,m)),C1,step(2.,m)),mix(C0,C3,.5),step(3.,m)),C4,step(4.,m));}
-vec3 v9Sky(vec3 rd,float snF){
-  float az=atan(rd.x,rd.z+1e-6),el=rd.y,tw=uTime*.05;
-  float sa1=az*3.+tw*2.,sa2=az*2.-el*4.-tw*3.,sb1=el*7.+az*2.+tw*4.,sA=el*6.+2.*sin(sa1)+1.3*sin(sa2),sB=az*5.+el*9.+tw*2.+sin(sb1);
-  float v=.5+.25*(sin(sA)+sin(sB)),sce=max(sqrt(max(1.-el*el,0.)),.06);
-  vec2 sgr=.25*(cos(sA)*vec2(6.*cos(sa1)+2.6*cos(sa2),6.-5.2*cos(sa2))+cos(sB)*vec2(5.+2.*cos(sb1),9.+7.*cos(sb1)));
-#if HD>=1
-  v+=.05*sin(az*11.+el*23.+tw*6.+3.*v)+.022*sin(az*19.-el*37.+tw*9.+6.*v);
-#endif
-  // (v20) a poster sky: crisp marbled bands of the whole palette, each shaded across its width and edged in a hairline, fine combing inside them
-  float fv=v*11.,bi=floor(fv),bf=fv-bi,dw=max(12.5*gPx*length(sgr*vec2(1./sce,sce)),1e-3),bm=mod(bi,5.);
-  vec3 bc=v9Pk(bm);
-  vec3 sky=bc*bc*(.28+.95*bf*bf)*.58;   // (Nov 23) a night sky: the bands deeper, the halos and jewels keep their light
-  float cmb=abs(fract(fv*5.)-.5)*2.;
-  sky*=1.-.4*smoothstep(.5,.0,dw*5.)*smoothstep(.3+dw*5.,.08,cmb);
-  sky=mix(sky,C2*C2*1.1+.02,smoothstep(dw*1.6,dw*.3,min(bf,1.-bf))*smoothstep(.5,.15,dw));
-  sky=mix(sky,C0*.42+C3*.2+C1*.05,exp(-abs(el)*7.)*.7);
-  sky*=mix(1.,.55,smoothstep(.15,.95,el));
-  // the halos: rings of light that play the spectrum outward
-  float a4=mod(az+PI*.25,PI*.5)-PI*.25,e2=el-.24,r=length(vec2(a4,e2));
-  float ang=atan(e2,a4+1e-6);
-  float kw=gKW;
-  float rr=r*(1.+.1*cos(ang*vPET+uP5.y*3.))-.18*kw*exp(-kw*3.);
-  float ri=floor(rr*11.),rf=abs(fract(rr*11.)-.5)*2.;
-  float lvl=v9Band(ri/8.),mR=smoothstep(.72,.3,r);
-  vec3 rg=v9Grad(fract(ri*.17+.5));
-  float raw=max(26.*gPx,.012),rsg=(fract(ang*(ri+3.)*2./TAU)-.5)*2.,rbk=smoothstep(.0,.08,abs(rsg)-.1);
-  sky=mix(sky,rg*rg*(.5+.95*lvl*sqrt(lvl)+snF*.5*mod(ri,2.))*mix(.55,1.1,rbk),smoothstep(.8+raw,.8-raw,rf)*mR*(.3+.6*min(lvl*2.,1.)));
-  sky=mix(sky,C2*C2*1.1+.02,smoothstep(.07+raw,.07,abs(rf-.8))*mR*smoothstep(.2,.05,raw)*.8);
-  // a shock ring runs out from each halo on every kick
-  sky+=C4*exp(-v9Sq((r-kw*1.1)*8.))*exp(-kw*2.2)*.8;
-  { float ja=az*14.3239,ji=floor(ja),jx=abs(fract(ja)-.5),jy=abs(bf-.5),jd=jx*1.25+jy*1.9-.5,jw=max(dw*1.9,18.*gPx/max(sqrt(max(1.-el*el,0.)),.05))+1e-4;
-    float jh=h21(vec2(mod(ji,90.),mod(bi,64.)+7.)),jv=smoothstep(.32,.1,jw)*smoothstep(.97,.8,abs(el));
-    float jm=mod(bm+2.+floor(jh*2.),5.);vec3 jc=v9Pk(jm);
-    float jin=smoothstep(jw,-jw,jd),jed=smoothstep(.07+jw,.07,abs(jd)),jst=smoothstep(.1+jw,.1-jw,jx*1.25+jy*1.9);
-    sky=mix(sky,jc*jc*(.5+.9*(jx+jy))+.02,jin*jv*.92);
-    sky=mix(sky,C2*C2*1.15+.03,max(jed,jst*jin)*jv);
-    sky+=jc*jin*jv*step(.6,jh)*(1.1*uHat+.8*uB2.w+1.2*uO2.w+.5*snF);
-#if HD>=1
-    { float jf=smoothstep(.2,.06,jw);
-      sky=mix(sky,C2*C2*1.1+.03,smoothstep(.05+jw,.03,abs(jd+.27))*jin*jv*jf*.85);
-      sky=mix(sky,sky*.55,smoothstep(.03+jw,.0,min(jx,jy)*1.5)*jin*jv*jf*step(jd,-.3));
-      float jp=length(vec2((.5-jx)*1.25,jy*1.9))-.085;
-      sky=mix(sky,C2*1.1+.1,smoothstep(jw,-jw,jp)*jv*jf); }
-#endif
-  }
-  // stars and glints high up, on the hats
-  vec2 sg=vec2(az*14.3239,el*26.),si=floor(sg);
-  float sh=h21(vec2(mod(si.x,90.),si.y));
-  float sd=length(fract(sg)-.5-.3*(vec2(fract(sh*7.),fract(sh*13.))-.5));
-  sky+=(C2+.3)*smoothstep(.09,.0,sd)*step(.8,sh)*smoothstep(.05,.45,el)*(.2+1.3*uB2.w+1.8*uO2.w*step(.92,sh)+2.2*uHat*step(.84,sh));
-  // the far citadels, nearest last: each layer is a skyline of towers against the glow
+vec3 v9SkyG(vec3 rd){
+  float el=rd.y,mA=dot(rd,gMD);
+  vec3 s=mix(C0*.07+C3*.02+vec3(.035,.03,.06),C0*.014+vec3(.012,.014,.036),smoothstep(-.02,.6,el));
+  s+=(vec3(.5,.18,.06)+C1*.12)*.13*exp(-abs(el-.005)*10.)*(.75+.5*uB1.y);
+  s+=(vec3(.45,.5,.7)+C2*.15)*(.04*exp(-max(acos(clamp(mA,-1.,1.))-.17,0.)*5.)+.014*smoothstep(.3,1.,mA));
+  return s;
+}
+vec3 v9Sky(vec3 rd,float snF,vec3 sky){
+  float az=atan(rd.x,rd.z+1e-6),el=rd.y,ev=asin(clamp(el,-1.,1.)),pa=max(gPx,.0011);
+  // stars: points sized against the pixel, thinning into the horizon glow and the moonlight; a scatter of them twinkles on each hat
+  { vec2 sg=vec2(az*38.,ev*38.),si=floor(sg);
+    float sh=h21(vec2(mod(si.x,240.),si.y)),spx=pa*38.;
+    float sd=length((fract(sg)-.5-.32*(vec2(fract(sh*7.),fract(sh*13.))-.5))*vec2(cos(ev),1.));
+    float st=step(.88,sh)*smoothstep(spx*1.7,spx*.35,sd)*smoothstep(.04,.24,el)*(1.-.8*smoothstep(.6,.95,dot(rd,gMD)));
+    float tw=.3+.7*fract(sh*7.3)+.5*uB2.w+1.8*v9HK*step(.55,fract(sh*13.1+floor(uTime*4.)*.37))+1.2*v9OW*step(.8,fract(sh*3.7));
+    sky+=mix(vec3(.75,.8,1.),C2*.7+.3,step(.75,fract(sh*5.3)))*st*tw*.55; }
+  // the far cathedrals: a west front between two towers with spires and a crossing dome behind it, a rose window playing the spectrum
+  { float a4=mod(az+PI*.25,PI*.5)-PI*.25,ax=abs(a4);
+    float fr=min(max(ax-.11,el-.075),max(ax-.075,el-.075-.06*(1.-ax/.075)));
+    float tws=min(max(abs(ax-.095)-.022,el-.15),max(abs(ax-.095)-.022*(1.-clamp((el-.15)/.14,0.,1.)),max(.15-el,el-.29)));
+    float cd=min(min(fr,tws),length(vec2(ax,(el-.11)*1.2))-.052);
+    float cm=smoothstep(pa,-pa,cd)*smoothstep(-.05,-.004,el);
+    vec3 cc=mix(vec3(.004,.004,.009),sky,.35);
+    vec2 rc=vec2(a4,el-.06);float rl=length(rc),rr=rl/.032,ra=atan(rc.y,rc.x+1e-6)+uP5.y;
+    float ri=floor(rr*4.),sgi=floor(ra*8./TAU),lvl=v9Band(ri*.25+.06);
+    vec3 rcol=v9Grad(fract(ri*.27+sgi*.125+.1))*(.22+.85*lvl*sqrt(lvl)+.6*snF*mod(ri,2.)+.5*v9HK*step(.5,fract(sgi*.37+ri*.5+floor(uTime*4.)*.29)));
+    float led=min((.5-abs(fract(rr*4.)-.5))*.008,(.5-abs(fract(ra*8./TAU)-.5))*TAU/8.*rl);
+    rcol*=1.-.85*smoothstep(pa*1.3,pa*.2,led)*smoothstep(.12,.04,pa/.032);
+    cc=mix(cc,rcol,smoothstep(pa,-pa,rl-.032));
+    sky=mix(sky,cc,cm);
+    // a soft glow round each rose, and a ring of light runs out of it on every kick
+    sky+=rcol*.05*exp(-max(rl-.032,0.)*40.)*(1.-cm)+C4*exp(-v9Sq((rl/.032-1.25-gKW*3.)*3.))*exp(-gKW*2.2)*.35*(1.-cm)*step(-.004,el); }
+  // the ranges of far spires (the farthest first): needle spires, one in four an onion dome, a low wall of roofs between
   for(int i=V90;i<V9NS;i++){
-    float fi=float(V9NS-1-i),M=84.+fi*46.,x=az/TAU*M,id=floor(x+.5),fx=x-id,hs=h21(vec2(mod(id,M)+fi*3.1,fi+.7));
-    float ht=(.018+.1*hs*hs*hs+.025*fract(hs*5.))*1.5/(1.+.55*fi),wd=.14+.14*fract(hs*9.),ch=.03+.08*fract(hs*17.);
-    float pr=TAU/M,pa=max(gPx,.0015);
-    float sh2=max(abs(fx)*pr-wd*pr,el-ht);
-    float co=max(abs(fx)*pr-wd*pr*(1.-clamp((el-ht)/ch,0.,1.)),max(ht-el,el-ht-ch));
-    float wl=el-.025-.008*step(.5,fract(x*7.))-.015/(1.+fi);
-    float dd=min(min(sh2,co),wl);
-    float mk=smoothstep(pa,-pa,dd)*smoothstep(-.14,-.01,el);
-    vec3 lc=mix(C0*.08+C1*.05+.01,C0*.3+C3*.24,clamp(fi*.35,0.,1.))*(1.+.8*uB1.y);
-    mk*=mix(1.,.6,clamp(fi*.3,0.,1.));
-    float wn=step(sh2,0.)*step(.4,fract(el*(110.+fi*50.)))*step(.45,fract(x*9.));
-    lc+=mix(C4,C2,fract(hs*11.))*wn*(.15+1.3*spec(fract(hs*3.3+fi*.3)*.84+.03))*smoothstep(.003,.0012,pa);
+    float fi=float(V9NS-1-i),M=70.+fi*44.,x=az/TAU*M,id=floor(x+.5),fx=x-id,hs=h21(vec2(mod(id,M)+fi*3.1,fi+.7));
+    float pr=TAU/M,ax=abs(fx)*pr;
+    float ht=(.012+.06*hs*hs*hs+.016*fract(hs*5.))/(1.+.8*fi),wd=(.1+.14*fract(hs*9.))*pr,cH=ht*(.5+1.2*fract(hs*17.))+.008;
+    float body=max(ax-wd,el-ht);
+    float spi=max(ax-wd*(1.-clamp((el-ht)/cH,0.,1.)),max(ht-el,el-ht-cH));
+    spi=mix(spi,(length(vec2(ax/wd,(el-ht)/(wd*1.5)))-1.)*wd,step(.75,fract(hs*23.)));
+    // (Dec 9) between the spires a row of gabled roofs and walls (was a flat low wall), each house its own height, a few windows lit
+    float rx=x*4.,rI=floor(rx),rfx=fract(rx)-.5,rh=h21(vec2(mod(rI,M*4.)+fi*5.3,fi+2.1)),rw=pr*.25;
+    float wh0=(.004+.005*rh)/(1.+fi),wl=(el-wh0-(.5-abs(rfx))*rw*(.7+.5*fract(rh*7.)))*.8;
+    float mk=smoothstep(pa,-pa,min(min(body,spi),wl))*smoothstep(-.05,-.004,el);
+    float hwn=step(.6,fract(rh*13.))*smoothstep(pa*1.5,pa*.4,length(vec2(rfx*rw,el-wh0*.55)))*step(fi,1.5);
+    vec3 lc=mix(vec3(.004,.004,.009)+C0*.01,sky*.6+C0*.012,clamp(fi*.42,0.,1.));
+    float wn=step(fi,.5)*step(.45,fract(hs*29.))*smoothstep(pa*1.6,pa*.4,length(vec2(fx*pr,el-ht*.62)));
+    lc+=mix(vec3(1.,.55,.2),v9Grad(fract(rh*3.3)),.6)*hwn*(.25+.3*fract(rh*5.)+1.2*v9HK*step(.6,fract(rh*7.+floor(uTime*4.)*.31)))*(1.-.5*fi);
+    lc+=mix(vec3(1.,.55,.2),v9Grad(fract(hs*3.3)),.45)*wn*(.35+.5*fract(hs*11.)+1.4*v9HK*step(.6,fract(hs*7.+floor(uTime*4.)*.31))+.5*uB2.z);
     sky=mix(sky,lc,mk);
   }
   return sky;
@@ -546,7 +750,7 @@ vec3 v9Sky(vec3 rd,float snF){
 #if HD>=2
 // (v19) a cheap shading of what a reflection ray lands on: enough colour and light to read as the real building in the gilt
 vec3 v9RC(vec3 p,vec3 n,float m,vec3 sunD,vec3 rr,float hit,float snF){
-  if(hit<.5)return v9Sky(rr,snF);
+  if(hit<.5)return v9Sky(rr,snF,v9SkyG(rr));
   float kd=max(dot(n,sunD),0.)*.8+.25+.25*n.y,top=step(-1.5,p.y);
   vec3 a=gStn*.5,e=vec3(0.);
   if(all(bvec2(m>7.5,m<13.5))){
@@ -571,6 +775,10 @@ void v9Scene(vec2 p){
 
   // (v25) unpack: vault radius and seconds since the last rise event (uP4.x), kick wave age and rise event count (uP5.x)
   gRV=mod(uP4.x,4.);gRA=floor(uP4.x*.25+1e-4)*.01;gRN=floor(uP5.x/16.+1e-4);gKW=uP5.x-16.*gRN;
+  // (Dec 8) uP3.z = snare wave age + 16 x snare count (the count picks which quarters of the city flash their glass)
+  gSnN=floor(uP3.z/16.+1e-4);gSnA=uP3.z-16.*gSnN;
+  // (Dec 8) the great rose moon hangs low over the citadel, a little off one street's axis; it is the city's key light (moonlight)
+  gMD=normalize(vec3(.3,.36,.88));
   // (v23) uM2[2][2] = shaft gain + 16 x (20 x banner unfurl + 21 x banner set)
   { float um=uM2[2][2],uk=floor(um/16.+1e-4);gASh=um-16.*uk;gUnf=mod(uk,21.)*.05;gTps=floor(uk/21.+1e-3); }
   float K=vRV/vW,Ly=vLY;
@@ -604,7 +812,7 @@ void v9Scene(vec2 p){
   vec3 hp=vec3(0.),fpos=vec3(0.),n=vec3(0.,1.,0.),nacc=vec3(0.);
   float ao1=1.,hT=0.;
   float tmax=(55.+12.*sqrt(detail))*(1.+1.2*zo),stepN=100.+60.*detail+80.*zo;
-  vec3 sunD=normalize(vec3(.42,.72,.55));
+  vec3 sunD=normalize(mix(vec3(.42,.72,.55),gMD+vec3(0.,.5,0.),1.-gHC));   // (Dec 8) the moon lights the city from a little above where it hangs, so roofs read
 #if HD>=1
   // (v19) the detail range. One loop, one de() call site, so the extra rays cost almost nothing to compile: after the hit the same
   // loop runs a real shadow ray (mode 2), a ladder of occlusion taps (mode 3) and, at Cinema and up, a reflection ray with its own normal (modes 4, 5).
@@ -639,7 +847,9 @@ void v9Scene(vec2 p){
     if(mode<.5){
       float tt=tTot+t,thr=max(gPx*tt*.8/sqrt(detail),2e-5);
       // the camera level's floor is a mirror: when it is the nearest surface, bounce instead of hitting it
-      if(all(bvec3(bounce<.5,tF<1e8,(tF-t)*(-rd.y)*.8<d+thr+1e-3)))t=tF;
+      // (Dec 4) only when this step really reaches the floor along the ray: the old test (the height over the floor against the
+      // distance bound) let a grazing ray leap past the pier bases and the banners' feet to the plane, which cut them off at the floor
+      if(all(bvec3(bounce<.5,tF<1e8,tF-t<min(d,4.)+thr+1e-3)))t=tF;
       else if(d<min(thr+1e3*step(stepN-1.,float(i)),max(thr,.3))){
         hit=1.;mode=1.;hp=ro+rd*t;hT=tt;
         e=max(gPx*hT*.6,1e-4);continue;
@@ -740,14 +950,17 @@ void v9Scene(vec2 p){
   vec3 haze=(C0*(mix(.13,.28,hzU)*clamp(.35/max(dot(C0,vec3(.2126,.7152,.0722)),.05),1.,2.2))+.006+mix(C4,C0,.3)*.3*hg*hg*(.35+.65*smoothstep(-.06,.01,rd0.y))*(1.+.8*uB1.x))*(1.+.6*burst)*(1.-.4*bk);
   haze*=(1.-.55*smoothstep(.6,.95,zo))*.74;   // (Nov 23) seen from above the city's air is a dark dusk, not an orange veil   // (Nov 23) x.74: the far nave sinks into a deeper dusk
   float ext=smoothstep(-1.5,.5,mix(ro0.y,hp.y,hit));
-  float snF0=exp(-uP3.z*1.65)*smoothstep(0.,.16,uP3.z);
-  if(ext>.001)haze=mix(haze,v9Sky(rd,snF0),ext);
+  float snF0=exp(-gSnA*1.65)*smoothstep(0.,.16,gSnA);
+  // (Dec 8) the citadel's fog is the night's own smooth gradient (no stars or spires in the fog); a ray that leaves the world sees the sky
+  vec3 skG=v9SkyG(rd);
+  if(ext>.001)haze=mix(haze,skG,ext);
   vec3 col=haze;
+  if(hit<.5&&ext>.001)col=mix(haze,v9Sky(rd,snF0,skG),ext);
   // highs, kick and snare brighten the open sky itself, never the fog
-  if(hit<.5)col=col*(1.+ext*min(.35*snF0+.28*uP3.w+.24*uB2.z+.20*uB2.w+.30*uB1.z+.26*uB2.x,.65))+ext*(C1*uB1.w+C3*uB2.y)*.12;
+  if(hit<.5)col=col*(1.+ext*min(.35*snF0+.28*uP3.w+.24*uB2.z+.20*uB2.w+.30*uB1.z+.26*uB2.x,.65))+ext*(C1*uB1.w+C3*uB2.y)*.025;
   // a lower level's floor seen down a well, or (v13) the cut face of the zoomed-out cutaway: both shade as floor
   float sfl=hit*step(.5,n.y)*max(step(gMat,.5)*step(y,.015+gPx*hT),step(vCUT-.04-2.*gPx*hT,hp.y)*step(gMat,7.5));
-  float hw=exp(-v9Sq((relz-.8-uP3.z*7.5)*.62))*exp(-uP3.z*.55)*smoothstep(0.,.12,uP3.z);   // molten snare wave down the nave
+  float hw=exp(-v9Sq((relz-.8-gSnA*7.5)*.62))*exp(-gSnA*.55)*smoothstep(0.,.12,gSnA);   // molten snare wave down the nave
   float pf=pxw;   // pixel footprint used by the moulding and star patterns
   float na=mix(abs(n.x),abs(n.z),step(abs(gUv.x),abs(gUv.y)));
   // windows, one arch test and one glass call for all: clerestory twin lancets, one towering window per bay in the
@@ -766,8 +979,22 @@ void v9Scene(vec2 p){
   float cutF=sfl*step(vCUT-.04-2.*gPx*hT,hp.y),gpx=pxw,gK=K;
   vec2 cbb=floor(hp.xz*.125),cbl=hp.xz-cbb*8.-4.;float chb=h21(mod(cbb,16.)+.71);
   if(cutF>.5){gc=cbl;ga=1.82;gsd=floor(chb*40.)+1.;gK=mix(vPET,8.,step(.6,fract(chb*5.3)));rose=2.;gpx=hT*gPx*inversesqrt(max(abs(rd0.y),.02));gw=step(length(cbl),1.84);}
+  // (Dec 8) THE GREAT ROSE MOON: a ray that leaves the world toward it takes the same single glass call (a rose of twelve petals in the
+  // cathedral's own glass, turning with the rose spin, its rings playing the spectrum, its quarries flashing on the hats)
+  vec3 mu0=normalize(cross(gMD,vec3(0.,1.,0.))),mv0=cross(mu0,gMD);float mz=dot(rd,gMD);
+  vec2 mc=vec2(dot(rd,mu0),dot(rd,mv0))/max(mz,.05);float mrl=length(mc),mOn=(1.-hit)*step(.5,mz)*step(.001,ext)*step(mrl,.26);
+  if(mOn>.5){gc=mc;ga=.165;gsd=5.;gK=12.;rose=2.;gpx=gPx;gw=1.;}
   vec3 gE=vec3(0.);
   if(gw>.001)gE=v9Glass(gc,ga,gy0,gyb,gK,gpx,gsd,rose);
+  if(mOn>.5){
+    float mR=mrl/.165,mpx=gPx/.165,mIn=smoothstep(1.+mpx,1.-mpx,mR);
+    vec3 mlc=vec3(.95,.9,.78)*.8+C2*.25;
+    vec3 mg=gE*(.3+.22*v9Rel(uB1.x)+.35*v9OZ+.45*snF0)+mlc*.05;
+    // a pale gold rim of moonlight round the tracery, a second fine ring outside it, and a ring of light out of the moon on every kick
+    float rim=smoothstep(.045+mpx,.02,abs(mR-1.03)),rim2=smoothstep(.012+mpx,0.,abs(mR-1.12))*smoothstep(.15,.05,mpx);
+    col=mix(col,mg,mIn*ext);
+    col+=(mlc*(rim*.75+rim2*.3)+C4*exp(-v9Sq((mR-1.25-gKW*1.6)*5.))*exp(-gKW*2.)*.5*(1.-mIn))*ext;
+  }
   if(hit*(1.-sfl)>.5){
     float ao=.25+.75*ao1;
     // (v23) how much of the v20 paint (pier lozenges, wall diaper) the great halls keep: a third, so the stone, the carving and the gilt read
@@ -779,15 +1006,18 @@ void v9Scene(vec2 p){
     vec3 rf=reflect(rd,n);
     float fres=v9Sq(v9Sq(1.-max(dot(n,-rd),0.)));
     vec3 amb=(C0*1.7+C1*.8+C3*.5)*(.15+.08*uP5.z)*(1.35-.5*tpS)*.46+.006;   // (Nov 23) x.62: stone is dark where no light reaches it
+    // (Dec 8) over the city it is night: a dim cool sky fill instead of the palette's glow, the moon as the key light (below), little of the
+    // glass light and the bays' window light (they belong to the halls); the colour of the city lives in its windows, lamps and fires
+    amb=mix(amb,(vec3(.2,.24,.4)+C0*.1)*.5+.015,tpS);
     // the glass light: surfaces facing up and inward catch the coloured glow of the windows
-    vec3 sky=(C0*.8+C4*.4)*(.42+.2*uB1.w)*.5;
+    vec3 sky=(C0*.8+C4*.4)*(.42+.2*uB1.w)*.5*(1.-.65*tpS);
     // little window light reaches back into the aisles: the arcade reads in front of a darker depth
     float deep=exp(-max(s,0.)*.9*step(y,gAt+.3));
     // the camera carries a soft lantern tinted like the gilt and the light, never white
     vec3 light=(amb*ao+sky*ao*(.5+.5*n.y))*deep+(C2*.6+C4*.4+.15)*d2*.6;
     // (v18) the window light: every bay's glass throws its own colour onto the stone and plays that bay's band
-    float kf=.8+gKW*11.5,kSw=smoothstep(0.,.12,gKW),nK=exp(-v9Sq((relz-kf)*.26))*exp(-gKW*1.15)*1.85*kSw,nearK=nK+exp(-relz*.3)*uP3.w*.4;
-    float snF=exp(-uP3.z*1.65)*smoothstep(0.,.16,uP3.z);   // velvety snare envelope (no single-frame flash)
+    float kf=.8+gKW*11.5,kSw=smoothstep(0.,.12,gKW),nK=exp(-v9Sq((relz-kf)*.26))*exp(-gKW*1.15)*2.35*kSw,nearK=nK+exp(-relz*.3)*uP3.w*.4;
+    float snF=exp(-gSnA*1.65)*smoothstep(0.,.16,gSnA);   // velvety snare envelope (no single-frame flash)
     float bayW=floor(mix(pos.z,pos.x,step(abs(gUv.y),abs(gUv.x)))+.5);
     vec2 bA=v9BO(mod(bayW,8.));
     vec3 wc=v9Grad(fract(bayW/12.+gLev*.21));
@@ -797,11 +1027,12 @@ void v9Scene(vec2 p){
 #if HD>=1
     keyS=mix(.08,1.35,clamp(sres,0.,1.));
 #endif
-    light+=wsh+(C2*.5+C4*.25+.12)*v9Sq(max(dot(n,sunD),0.))*ao*deep*.75*keyS*(1.-.45*tpS);   // (Nov 23) a dusk sun over the city (x.55)
+    float kD=max(dot(n,sunD),0.);
+    light+=wsh*(1.-.75*tpS)+mix(C2*.5+C4*.25+.12,vec3(.5,.56,.8)+C2*.08,tpS)*mix(v9Sq(kD),kD,tpS)*ao*deep*.75*keyS*(1.+1.4*tpS);   // (Nov 23) a dusk sun over the city (x.55)
     // headroom: kick and snare light is strong on dim stone and gentle on stone the mix has already lit, so masonry survives
     float kl=dot(wsh,vec3(.33)),kg=1./(1.+40.*kl*kl);
-    light+=(C4*.24+C1*.13+C0*.22)*tpS*ao*(.62+.25*n.y)*.55;   // (Nov 22/23) the open city's colour wash: .75 -> .62 -> x.55, a dusk
-    light+=(C4*hw*.75+wc*snF*1.05)*1.25*kg*ao;
+    light+=(C4*.24+C1*.13+C0*.22)*tpS*ao*(.62+.25*n.y)*.14;   // (Nov 22/23) the open city's colour wash: .75 -> .62 -> x.55, a dusk
+    light+=(C4*hw*.75+wc*snF*1.05*(1.-.6*tpS))*1.25*kg*ao;
     // (Nov 22) FIRE-LIGHT. A torch burns on every pier of the great halls a little under the arcade capitals, and braziers burn on the
     // citadel's parapets: each throws a warm pool on the stone round it that flickers on its own; the bass feeds the flames.
     vec3 fireC=mix(vec3(1.,.44,.12),C2,.22);
@@ -809,6 +1040,10 @@ void v9Scene(vec2 p){
     vec3 fdv=vec3(gBl-clamp(floor(gBl+.5),-2.,2.),(y-vYA+.8)*.7);
     float fPool=exp(-dot(fdv,fdv)*1.2)*(1.-tpS)+exp(-v9Sq(y-gYD)*.35)*.55*tpS*step(.5,mod(floor(pos.x*.5)+floor(pos.z*.5),2.));
     light+=fireC*fPool*fFl*(.55+.8*v9Rel(uB1.y)+.5*uO1.y+.5*gRest)*ao+(C2*.3+C4*.15+.05)*gRest*.5*ao;
+    // (Dec 9) the bass breathes fire light across the city's stone: a warm light from the streets and wall walks that swells with the bass,
+    // strongest low on the buildings and under eaves, drifting over the city in slow waves
+    { float yB0=mix(y-gYD,(pos.y-vCUT)/.6,ckS);
+      light+=fireC*tpS*ao*(.015+.16*v9Rel(uB1.y)*uB1.y)*exp(-max(yB0,0.)*.32)*(.5+.5*sin(dot(pos.xz,vec2(.19,.13))-uTime*.7))*(.7+.6*max(-n.y,0.)); }
     float hK=1.-tpS;
     float nKs=exp(-v9Sq((relz-kf)*.55))*exp(-gKW*1.15)*1.75*kSw;
     vec3 kL=mix(C4,wc,.6)*(nKs*(1.5+.35*hK)+kFill*(2.0-1.4*hK)*.08+uP3.w*(.45-.32*hK)*.1*(.25+.75*mod(bayW,2.)))*.72*kg*ao;
@@ -817,8 +1052,10 @@ void v9Scene(vec2 p){
     // (v23) in the great halls the palette light on the masonry keeps a little over half its chroma (luminance kept), so the stone reads as
     // warm stone and the colour stays in the glass, the banners and the music's own light (kick light is added after this, in full colour)
     light=mix(vec3(dot(light,vec3(.333))),light,mix(.5,.72,tpS));   // (Nov 23) the open city's stone light also keeps only part of its chroma
+    // (Dec 8) the city's night exposure: with the pale brick gone from its walls the moonlit stone must carry the forms on its own
+    light*=1.+1.6*tpS;
     vec3 gold=C2*.9+.08;
-    vec3 gspec=(C4*.5+C2*.5)*v9Sq(max(rf.y,0.))*.8+C2*d2*.8;
+    vec3 gspec=((C4*.5+C2*.5)*v9Sq(max(rf.y,0.))*.8+C2*d2*.8)*(1.-.45*tpS);
     // every material only sets parameters here; the lamps and gilt mouldings are drawn once below
     vec3 alb=vec3(.05),emi=vec3(0.),lcol=C4;float met=0.;
     float lu=0.,lv=1.,lsp=.1,lr=0.,lon=0.,wall=step(gMat,.5);
@@ -855,13 +1092,44 @@ void v9Scene(vec2 p){
       }
 #endif
       float uR=mix(rk,.4,isB),an2=mix(an,atan(tc.y,tc.x+1e-6)*2.+hb*6.,isB),uu=mix(gBl.x,gBl.y,step(aa.y,aa.x));
+      // (Dec 9) the box-built kinds (court, church, gatehouse, guild hall, houses, bell tower) take their windows along each flat face; the twin
+      // towers round each tower's own axis
+      float tyS=v9TH(kbb,ckS).x,isFl=(1.-isB)*(step(abs(tyS-2.),.1)+step(abs(tyS-3.),.1)+step(6.5,tyS)*step(tyS,9.5)+step(10.5,tyS));
+      uR=mix(uR,1.,isFl);an2=mix(an2,mix(blS.x,blS.y,step(abs(n.z),abs(n.x))),isFl);
+      if(abs(tyS-10.)<.1&&isB<.5){vec2 qT=mix(blS,blS.yx,step(.5,fract(hb*3.3))),cA=qT-vec2(-.82,.38),cB=qT-vec2(.92,-.42),cT=mix(cA,cB,step(length(cB)-.48,length(cA)-.6));uR=length(cT);an2=atan(cT.y,cT.x+1e-6);}
       float isDr=step(8.5,gMat)*step(gMat,9.5);
       vec2 ash=v9Ash(mix(vec2(uu,yt),vec2(an2*uR,yt),isDr),pf);
-      vec3 stn=gStn*(.45+.22*ash.x)*(1.-.42*ash.y);
+      // (Dec 8) THE CITY AT NIGHT. The owner: "I don't like the yellow buildings all the time... the colors on the buildings just don't look
+      // great." Every building is now dark stone in its quarter's own tone and the colour lives in what is lit. The old town is soot and
+      // oxblood, the spire quarter slate, the dome quarter aubergine, the tower quarter deep teal; one building in three takes a neighbouring
+      // tone. The kinds differ too: rotundas are pale marble, long halls oxblood brick, ramp towers soot, hanging gardens warm sandstone.
+      float dkC=v9Dk(kbb),bh3=fract(hb*5.17);
+      float tI=mix(dkC,4.,step(.84,bh3));
+      vec3 sT=v9StT(tI);
+      sT=mix(sT,vec3(.44,.45,.49),step(abs(tyS-1.),.1));
+
+      sT=mix(sT,vec3(.1,.095,.09),step(abs(tyS-5.),.1));
+      sT=mix(sT,vec3(.29,.24,.18),step(abs(tyS-6.),.1));
+      // each quarter's glass keeps to two of the palette's jewels (the old town to all four, by building)
+      float jq=fract(hb*3.71);
+      vec3 gJA=mix(v9QJ(dkC,0.),C1,.15),gJB=mix(v9QJ(dkC,1.),C3,.15);
+      gJA=mix(gJA,gJB,step(.8,jq));
+      // the music's light over the city: each snare flashes the glass of one quarter in four (a new set on every snare); a wave of hat light
+      // runs across the city and the windows inside it twinkle on every hat; the kick sends a ring of light out over the roofs
+      vec2 qd=floor(mod(kbb,16.)*.25);
+      float snQ=snF*(.25+1.75*step(mod(qd.x+qd.y*3.+gSnN,4.),.5));
+      // (Dec 9) the kick lights the quarters in turn (one in four on each beat of the bar); the snare rocks banners and bells to one side
+      // and, on the next snare, to the other
+      float kQ=uP3.w*step(mod(qd.x*3.+qd.y+floor(uBarPh*4.),4.),.5),snSw=(mod(gSnN,2.)*2.-1.)*(2.*smoothstep(0.,.4,gSnA)-1.);
+      float hWv=v9HK*(.35+1.3*smoothstep(.3,.05,abs(fract(dot(pos.xz,vec2(.034,.021))-uTime*.42)-.5)));
+      float rKk=exp(-v9Sq((length(pos.xz-ro0.xz)-1.5-gKW*24.)*.3))*exp(-gKW*1.3)*kSw;
+      vec3 stn=sT*(.78+.44*ash.x)*(1.-.38*ash.y);
       alb=stn;
       if(isDr>.5){
-        // (v20) drums are built in painted registers: blind arcades that play the low mids, jewelled lozenges, chevrons, quatrefoils that play the
-        // presence band, arrow slits, barber twists. Every register is outlined in gilt, every string course carries beads for the hats.
+        // (Dec 8) the drums keep their registers, but in stone: chevrons and twists are carved (a dark cut, a lit chamfer), the blind arcades
+        // are windows (a third burning with fire-light, a third stained glass in the quarter's jewels, the rest dark), lozenges and
+        // quatrefoils are glass inlays. String courses are pale mouldings with a shadow line, drawn near by only. Far away each register
+        // fades to the building's average (dark stone and the soft glow of its windows), so nothing turns to stripes or speckle.
         float Hr=.68,ry=yt/Hr,ri=floor(ry),rf=ry-ri,rq=mod(ri+floor(hb*6.),6.);
         float q0=step(rq,.5),q1=step(.5,rq)*step(rq,1.5),q2=step(1.5,rq)*step(rq,2.5),q3=step(2.5,rq)*step(rq,3.5),q4=step(3.5,rq)*step(rq,4.5),q5=step(4.5,rq);
         float cw=q0*.46+q1*.3+q2*.5+q3*.62+q4*.54+q5*.4;
@@ -871,61 +1139,74 @@ void v9Scene(vec2 p){
         er=(q0+q4)*v9Arch(vec2(cx,cy),mix(.06,cw*.33,q0),mix(.12,.08,q0),mix(-.22,-.24,q0),mix(1.4,1.3,q0))
           +q1*(ca.x/(cw*.46)+ca.y/(Hr*.4)-1.)*min(cw,Hr)*.3+q2*(abs(fract(rf*3.+abs(cx/cw)*2.)-.5)-.24)*Hr*.3
           +q3*(min(length(ca-vec2(cw*.17,0.)),length(ca-vec2(0.,cw*.17)))-cw*.155)+q5*(abs(fract((ax+rf*2.)*2.)-.5)-.22)*cw*.2;
-        float tiny=smoothstep(.3,.7,pf/cw),tiny2=smoothstep(.25,.6,pf/Hr),ins=mix(smoothstep(pf,-pf,er),.42,tiny);
-        vec3 cA=v9GradD(fract(ri*.271+hb*3.7+rq*.13+(ci*.11*step(.5,mod(rq,3.)))*(1.-tiny)));
-        vec3 cB=mix(mix(C0,C3,.5+.5*sin(ri*2.1+hb*9.))*.5+.015,stn*1.25+C2*.05,q0+q4);
-        { float tiny3=smoothstep(.1,.32,pf/Hr);vec3 kc=v9GradD(fract(hb*3.7+.13));cA=mix(cA,kc,tiny3);cB=mix(cB,kc*kc*.55+C0*.05,tiny3); }
-        alb=mix(cB,cA*cA*.95+cA*.1,ins)*.82;   // (Nov 23) the drums' enamel a little deeper
-        float line=smoothstep(.012+pf,.003,abs(er))*(1.-tiny);
-        float tk=smoothstep(.35,.1,pf/(cw*.2));vec2 tg=vec2(cx,cy)/(cw*.2);
-        alb*=1.+tk*(.3*mod(floor(tg.x)+floor(tg.y),2.)-.15)*ins;
-#if HD>=1
-        { float h4=h21(mod(floor(tg),64.)+hb*11.+ri);alb*=1.+tk*ins*(.34*h4-.17);
-          float e4=abs(er+.028);line=max(line,.7*smoothstep(.006+pf,.002,e4)*tk);
-          float t5=smoothstep(.3,.1,pf/(cw*.07));vec2 tg5=vec2(cx,cy)/(cw*.07);alb*=1.-.28*t5*smoothstep(.1,.02,min(fract(tg5.x),fract(tg5.y)))*(1.-ins*.3);
-          alb=mix(alb,v9GradD(fract(h4*2.+ri*.3)),.3*step(.86,h4)*tk*ins); }
-#endif
-        float sc2=smoothstep(.1+pf/Hr,.06,min(rf,1.-rf))*(1.-tiny2);
-        alb=mix(alb,C2*.9+.06,max(line*.85,sc2));met=max(line,sc2)*.7;
-        float bdx=(q0+q1+q2+q3)*mod(ci,2.)+2.*q0+6.*q2+4.*q3+q4*mod(ci+ri*3.+hb*8.,8.)+q5;
-        vec2 wb=v9BO(mod(bdx,8.));
-        float lit=mix(q2*.35*step(.72,fract(ci*.37+ri*.71))+(q1+q5)*.75+q0+q3+q4,.6,tiny);
+        float tiny=smoothstep(.14,.38,pf/cw),tiny2=smoothstep(.045,.13,pf/Hr);
+        // (Dec 9b) past a few pixels every register is a row of plain windows (was its average, a band of flat colour), and only when a
+        // window itself is under about two pixels does it become its average
+        float wbx=smoothstep(.27+pf/cw,.27-pf/cw,abs(cx/cw))*smoothstep(.3+pf/Hr,.3-pf/Hr,abs(cy/Hr));
+        wbx=mix(wbx,.32,smoothstep(.35,.75,pf/cw));
+        float ins=mix(smoothstep(pf,-pf,er),wbx,tiny);
+        float line=smoothstep(.012+pf,.003,abs(er))*(1.-tiny),cv=(q2+q5)*(1.-tiny);
+        alb*=1.-.5*cv*ins;
+        alb=mix(alb,sT*1.7+.035,line*cv*.8);
+        // each register is one kind of window, so a tower reads as floors of light: fire-lit, stained glass or dark (four windows in five lit)
+        float wh=fract(ci*.73+ri*.37+hb*7.),rK=fract(ri*.37+hb*7.13),jh=fract(ri*.29+hb*3.3),lt=step(.2,wh);
+        // (Dec 9) fire is the accent, not the wash: one window register in five burns, the glass carries the quarter's colour
+        float op=mix(q0+q4,1.,tiny)*ins,fW=op*step(rK,.2)*lt,gW=op*step(.2,rK)*step(rK,.78)*lt+(q1+q3)*ins*(1.-tiny),dW=op*(1.-lt*step(rK,.78));
+        vec3 jc=mix(gJA,gJB,step(.5,jh)),jg=jc*jc*.9+jc*.1;
+        // the bass meter: the bass lights the windows floor by floor up the tower
+        float bF=clamp(v9Rel(uB1.y)*.42+.25*uO1.y,0.,1.)*(3.*Hs/Hr+1.),bMet=smoothstep(.6,-.6,ri+.5-bF);
         float kr=exp(-v9Sq((yt/max(3.*Hs,1.)-gKW*1.4)*4.5))*exp(-gKW*2.3)*kSw;
-        emi+=cA*ins*(.11+.35*gRest+lit*(.08+.75*v9Rel(wb.x)+1.0*wb.y+.95*snF*step(.5,mod(ri,2.))+.85*hw+1.7*kr))+(C2+.1)*max(line,sc2)*(.04+.7*uHat+.4*uO2.w);
-        // (Nov 22) LIFE IN THE CITY. About half the arcade openings are windows burning with fire-light from within, each flickering
-        // on its own (the low mids feed them), and in some a figure stands against the light, shifting now and then.
-        { float wq=(q0+q4)*ins*(1.-tiny)*step(.42,fract(ci*.73+ri*.37+hb*7.));
-          float fk=.62+.38*sin(uTime*(5.+3.*fract(ci*.31))+ci*2.7)*sin(uTime*(3.1+fract(ri*.7))+ri*1.9);
-          float fx=cx-.018*sin(uTime*.9+ci*3.3+hb*9.),fgS=step(.62,fract(ci*.53+ri*.29+hb*3.));
-          float fig=fgS*max(smoothstep(.034+pf,.026,length(vec2(fx,cy+.015))),smoothstep(pf,-pf,max(abs(fx)-.05,cy+.05)));
-          vec3 wfc=mix(vec3(1.,.5,.16),C2,.3)*(.5+.25*q4);
-          emi=mix(emi,wfc*fk*(.45+1.4*v9Rel(uB1.z)+.9*uO1.z+.8*kr)*(1.-.92*fig),wq);
-          alb=mix(alb,vec3(.03),wq); }
+        float tw=step(.45,fract(wh*13.7+floor(uTime*4.)*.37));
+        vec2 wb=v9BO(mod(floor(ci*.5)+ri*3.+hb*8.,8.));
+        // stained glass: small diamond quarries in the quarter's two jewels, each its own depth and one in six burning, leaded, with a
+        // mullion and transom in the arch windows and a lead line round every inlay; lit by its band and the music. Smaller than a few
+        // pixels a quarry is its average
+        vec2 qg=vec2(cx+cy,cy-cx)/.07;float qh=h21(floor(qg)+ci*7.+ri*3.),qF=smoothstep(.3,.1,pf/.07)*(1.-tiny);
+        vec3 qc=mix(gJA,gJB,step(.5,qh));qc=qc*qc*.9+qc*.1;
+        vec3 jq2=mix(jg*.75,qc*(.35+.6*fract(qh*7.3)+.8*step(.84,fract(qh*3.1))),qF);
+        float gld=max(smoothstep(.009+pf,.002,min(abs(cx),abs(cy-.035)))*(q0+q4),smoothstep(.014+pf,.004,abs(er)))*(1.-tiny);
+        gld=max(gld,smoothstep(.0045+pf,.0008,min(.5-abs(fract(qg.x)-.5),.5-abs(fract(qg.y)-.5))*.07)*qF*.85);
+        vec3 gE2=jq2*(.12+.42*v9Rel(wb.x)+.5*wb.y+1.1*snQ+.45*bMet+1.2*kr+.55*hw+1.4*hWv*tw+.3*gRest+1.6*kQ)*(1.-.9*gld)*mix(1.,.5+.75*smoothstep(cw*.34,0.,length(vec2(cx,cy))),(q1+q3)*(1.-tiny))*(1.+1.4*tiny);
+        // fire-lit windows, a figure standing against the light in some
+        float fk=.62+.38*sin(uTime*(5.+3.*fract(ci*.31))+ci*2.7)*sin(uTime*(3.1+fract(ri*.7))+ri*1.9);
+        float fx=cx-.018*sin(uTime*.9+ci*3.3+hb*9.),fgS=step(.62,fract(ci*.53+ri*.29+hb*3.));
+        float fig=fgS*max(smoothstep(.034+pf,.026,length(vec2(fx,cy+.015))),smoothstep(pf,-pf,max(abs(fx)-.05,cy+.05)))*(1.-tiny);
+        vec3 wfc=mix(vec3(1.,.5,.16),C2,.3)*(.5+.25*q4);
+        vec3 fE=wfc*fk*(.4+1.1*v9Rel(uB1.z)+.8*uO1.z+.8*kr+.9*bMet+1.1*hWv*tw+.5*snQ+1.2*kQ+.6*uB2.z)*(1.-.92*fig);
+        // dark windows: the bass meter lights them as it climbs; the hats twinkle a few
+        vec3 dE=wfc*(.75*bMet+.9*hWv*tw*step(.5,fract(wh*5.3)));
+        alb=mix(alb,vec3(.012),min(fW+gW+dW,1.));
+        emi+=fE*fW+gE2*gW+dE*dW;
+        // the string courses: a pale moulding and the shadow line under it
+        float mo=smoothstep(.06+pf/Hr,.025,min(rf,1.-rf))*(1.-tiny2),msh=smoothstep(.06+pf/Hr,0.,abs(rf-.9))*(1.-tiny2)*(1.-mo);
+        alb=mix(alb,sT*1.75+.04,mo);alb*=1.-.5*msh;
+        // far away: the building's average (dark stone, the soft glow of its windows, the bass meter climbing it, the snare's quarter)
         // (Nov 22) BANNERS GOING ROUND. On one register in four a ring of heraldic banners hangs from the string course and circles the
         // tower (each tower its own speed and way round); they ripple down their length, the bass swings them, the mids light their cloth.
-        { float bnR=step(abs(mod(ri+floor(hb*4.),4.)-1.),.1)*(1.-tiny2);
-          float bdir=step(.5,fract(hb*13.))*2.-1.,ab=an2+bdir*uTime*(.1+.08*fract(hb*7.))+.06*sin(uTime*.8+hb*5.)*(1.+vSMB);
+        { float bnR=step(abs(mod(ri+floor(hb*4.),4.)-1.),.1)*(1.-tiny2)*(1.-isFl);
+          float bdir=step(.5,fract(hb*13.))*2.-1.,ab=an2+bdir*uTime*(.1+.08*fract(hb*7.))+.06*sin(uTime*.8+hb*5.)*(1.+vSMB)+.14*snSw;
           float nb=max(floor(uR*TAU/.5),4.),bi=floor(ab*nb/TAU),bx=(fract(ab*nb/TAU)-.5)*uR*TAU/nb,by=rf;
-          float bx2=bx+.03*sin(by*6.-uTime*(2.6+2.*uB1.w)+bi)*(1.-by)*(1.+1.1*vSMB+1.8*uB1.w);
+          float bx2=bx+.03*sin(by*6.-uTime*(2.6+2.*uB1.w)+bi)*(1.-by)*(1.+1.1*vSMB+1.8*uB1.w+2.5*snF);
           float bsd=max(abs(bx2)-.1,(.07+.15*(1.-abs(bx2)/.1)-by)*.5),cloth=bnR*smoothstep(pf,-pf,bsd)*step(by,.95);
           vec3 bfc=v9GradD(fract(bi*.27+hb*2.3));
           float chg=max(smoothstep(.014+pf,.006,abs(bx2)),smoothstep(.02+pf,.01,abs(by-.62)-.0))*smoothstep(.3,.1,pf/.1);
           alb=mix(alb,mix(bfc*bfc*.75+.02,C2*.9+.05,chg),cloth);met=mix(met,.6*chg,cloth);
-          emi=mix(emi,bfc*(.06+.55*v9Rel(uB1.w)+.7*uO1.w)*(1.-chg)+C2*chg*(.1+.8*uHat),cloth);
+          emi=mix(emi,bfc*(.03+.3*v9Rel(uB1.w)+.45*uO1.w)*(1.-chg)+C2*chg*(.1+.8*v9HK),cloth);
           emi+=C2*bnR*smoothstep(.012+pf,.004,abs(by-.955))*(.15+.6*uB2.y); }
-        lu=an2*uR;lsp=.17;lv=min(rf,1.-rf)*Hr-.0;lr=.018*(1.-tiny2);lcol=mix(C2+.15,v9GradD(fract(ri*.3+hb)),.6);
-        lon=.2+2.2*uHat+1.5*uB2.w+1.8*uO2.w+1.2*hw;
+        // (Dec 8) a row of lamps on every second string course: the quarter's jewels, a chase running round on the highs, the hats catching a few
+        lu=an2*uR;lsp=.17;lv=min(rf,1.-rf)*Hr-.0;lr=.018*(1.-tiny2)*step(.5,mod(floor(ry+.5)+floor(hb*2.),2.));lcol=mix(C2+.15,jc,.5);
+        lon=.12+1.2*uB2.w+1.6*v9OW+1.*hw+2.4*v9HK*step(.5,fract(floor(lu/lsp)*.37+floor(uTime*4.)*.29))+2.2*smoothstep(.72,1.,fract(lu/(lsp*7.)-uTime*1.3+hb))*(.25+uB2.z+v9OZ);
         // (Nov 23) THE QUARTERS DIFFER. Spire quarter: the arcade openings that are not lit windows are belfries, a gilt bell in each that
         // swings out on every kick and settles. Tower quarter: one register in six is a ring of clock faces whose minute hand sweeps once a
         // bar and hour hand once a phrase. Dome quarter: swags of lanterns hang round the drums, lit by the highs.
         { float dkK=v9Dk(kbb),isSp=step(abs(dkK-1.),.1),isTw=step(2.5,dkK),isDm=step(abs(dkK-2.),.1);
-          float bel=(q0+q4)*ins*(1.-tiny)*isSp*step(fract(ci*.73+ri*.37+hb*7.),.42);
-          float sw=.55*exp(-gKW*1.4)*sin(gKW*7.+ci)*(.4+.6*v9Rel(uB1.y));
+          float bel=(q0+q4)*ins*(1.-tiny)*isSp*(1.-lt*step(rK,.75));
+          float sw=.55*exp(-gKW*1.4)*sin(gKW*7.+ci)*(.4+.6*v9Rel(uB1.y))+.4*snSw;
           vec2 bq=vec2(cx,cy-.09);bq=vec2(bq.x*cos(sw)-bq.y*sin(sw),bq.x*sin(sw)+bq.y*cos(sw));
           float bdn=clamp(-bq.y/.15,0.,1.),bsd=max(abs(bq.x)-(.028+.045*bdn*bdn),max(bq.y-.0,-bq.y-.15));
           bsd=min(bsd,length(bq+vec2(0.,.165))-.016);
           float bell=bel*smoothstep(pf,-pf,bsd);
-          alb=mix(alb,C2*.9+.06,bell);met=max(met,bell*.9);emi=mix(emi,C2*(.08+1.6*exp(-gKW*2.)*uP3.w+.5*uHat),bell);
+          alb=mix(alb,C2*.9+.06,bell);met=max(met,bell*.9);emi=mix(emi,C2*(.08+1.6*exp(-gKW*2.)*uP3.w+.5*v9HK),bell);
           float isClk=isTw*step(abs(mod(ri+floor(hb*6.),6.)-3.),.1)*(1.-tiny2);
           float nC=max(floor(uR*TAU/.75),2.),ca=(fract(an2*nC/TAU)-.5)*uR*TAU/nC;vec2 cq=vec2(ca,(rf-.5)*Hr);
           float cr=length(cq),cang=atan(cq.x,cq.y+1e-6),clR=.27;
@@ -940,19 +1221,69 @@ void v9Scene(vec2 p){
           emi=mix(emi,vec3(1.,.85,.55)*(.12+.35*v9Rel(uB1.z)+.6*kr)*(1.-max(tick,hand)),clk);
           float swg=isDm*(1.-tiny2)*step(abs(mod(ri+floor(hb*3.),3.)-1.),.1),sx=fract(ax*.5)*2.-1.;
           lu=mix(lu,an2*uR,swg);lsp=mix(lsp,.13,swg);lv=mix(lv,(rf-(.82-.38*(1.-sx*sx)))*Hr,swg);lr=mix(lr,.026,swg);
-          lcol=mix(lcol,mix(vec3(1.,.6,.25),v9GradD(fract(floor(an2*uR/.13)*.19)),.45),swg);lon=mix(lon,.4+2.2*uB2.z+1.8*uO2.z+1.2*uHat,swg); }
+          lcol=mix(lcol,mix(vec3(1.,.6,.25),v9GradD(fract(floor(an2*uR/.13)*.19)),.45),swg);lon=mix(lon,.4+2.2*uB2.z+1.8*v9OZ+1.2*v9HK,swg); }
+        // (Dec 4) the other buildings' own faces: the hanging gardens are curtained with vines in flower (the flowers open with the mids),
+        // the long halls' gables carry rose windows of glass lit from within (their band, the snare's bloom)
+        { float hsS=1.3*(1.-.4*ckS)*(1.+.07*vSMB)*(1.+.45*step(.7,fract(hb*29.3))*(1.-step(abs(tyS-6.),.1))),h2S=fract(hb*13.7);
+          if(abs(tyS-6.)<.1){
+            float th=.85*hsS,ry=fract(yt/th),uv2=an2*uR/.11,vi=floor(uv2),vh=h21(vec2(vi,floor(yt/th))+hb*7.);
+            float vl=.25+.7*vh,vine=step(1.-ry,vl)*smoothstep(.42,.2,abs(fract(uv2)-.5)+.06*sin(yt*23.+vi))*(1.-smoothstep(.2,.5,pf/.11));
+            vine=mix(vine,.7,smoothstep(.2,.5,pf/.11));
+            vec3 leaf=mix(vec3(.06,.22,.08),vec3(.22,.5,.16),h21(floor(vec2(uv2*2.,yt/.06))+hb))*(.75+.4*vh);
+            float fl2=step(.9,h21(floor(vec2(uv2*1.5,yt/.09))+hb*3.))*step(1.-ry,vl)*(1.-smoothstep(.1,.3,pf/.11));
+            vec3 flc=v9GradD(fract(vi*.13+hb*5.+floor(yt/th)*.21));
+            alb=mix(alb,mix(leaf,flc*flc*.8+.05,fl2),vine);met*=1.-vine;
+            emi=mix(emi,flc*fl2*(.08+.9*v9Rel(uB1.z)+.7*uO1.z)+leaf*(.02+.06*v9Rel(uB1.z)),vine);
+          }
+          if(abs(tyS-3.)<.1){
+            vec2 q=mix(blS,blS.yx,step(.5,fract(hb*3.3)));float Hw=(1.4+.8*h2S)*hsS;
+            vec2 rw=vec2(q.y,yt-Hw-.42);float rr=length(rw),ra=atan(rw.y,rw.x+1e-6);
+            float gl=smoothstep(pf,-pf,rr-.34)*step(1.45,abs(q.x));
+            float seg=floor(ra*8./TAU),rg=floor(rr/.11);
+            vec3 gc=v9GradD(fract(seg*.125+rg*.29+hb*3.));
+            float lead=smoothstep(.012+pf,.004,min(abs(fract(rr/.11)-.5)*.11,abs(fract(ra*8./TAU)-.5)*TAU/8.*rr))*(1.-smoothstep(.1,.3,pf/.11));
+            alb=mix(alb,mix(gc*.1,C2*.8,lead),gl);
+            emi=mix(emi,gc*(1.-lead)*(.35+1.4*v9Rel(uB1.w)+1.2*snF+.6*uO1.w),gl);
+          }
+          if(abs(tyS-9.)<.1){
+            // (Dec 9) half-timbered houses: limewashed panels between dark oak posts, a rail at every floor and under the windows, braces in
+            // some panels, small leaded windows (one in five burning, most in the quarter's glass, a few dark); each house its own wash
+            vec2 qH=mix(blS,blS.yx,step(.5,fract(hb*3.3)));float xH=clamp(floor(qH.x+.5),-1.,1.),hH=fract(sin(xH*7.31+hb*91.7)*4375.85);
+            float Fh=.55*hsS,fy=yt/Fh,fI=floor(fy),fr=fract(fy),uP=an2/.2+.5,pI=floor(uP),pr=fract(uP)-.5,tL=smoothstep(.04,.11,pf/.2);
+            float dT=min(abs(pr)*.2-.017,min(min(fr,1.-fr)*Fh-.026,abs(fr-.38)*Fh-.012));
+            dT=min(dT,abs(fr/.38-(pr+.5))*.07-.011+9.*(1.-step(.62,fract(pI*.37+fI*.61+hH*3.))*step(fr,.38)));
+            float wd=max(abs(pr)*.2-.058,abs(fr-.68)*Fh-.1),inW=step(.5,mod(pI+fI,2.))*smoothstep(pf,-pf,wd)*(1.-tL);
+            float tim=smoothstep(pf,-pf,dT)*(1.-tL);
+            vec3 wash=mix(sT*1.3+.05,mix(vec3(.34,.13,.1),vec3(.17,.22,.32),step(.5,hH)),step(.55,fract(hH*5.)))*(.85+.3*fract(hH*11.));
+            vec3 oak=vec3(.045,.03,.02);
+            alb=mix(mix(wash,oak,tim),mix(wash,oak,.4),tL);met=0.;
+            float wk=fract(pI*.53+fI*.31+hH*7.);
+            vec3 qc2=mix(gJA,gJB,step(.5,fract(wk*3.7)));qc2=qc2*qc2*.9+qc2*.1;
+            float ld2=smoothstep(.006+pf,.0015,min(abs(pr)*.2,abs(fr-.68)*Fh));
+            vec3 wE=mix(qc2*(.45+.6*v9Rel(uB1.w)+1.4*snQ+1.6*kQ),vec3(1.,.5,.16)*(.6+.8*v9Rel(uB1.z)+1.2*kQ),step(wk,.2))*step(wk,.85)
+                   *(1.+1.6*hWv*step(.5,fract(wk*13.+floor(uTime*4.)*.37)))*(1.-ld2);
+            alb=mix(alb,vec3(.012),inW);
+            emi=wE*inW+mix(gJA,gJB,.5)*tL*(.06+.3*kQ+.2*snQ);lr=0.;
+          }
+        }
       }else if(abs(gMat-11.)<.5){
-        // roofs: rows of fish-scale tiles shading through the palette, gilt seams; a ring of light climbs them on the kick
+        // roofs: rows of fish-scale tiles, gilt seams; a ring of light climbs them on the kick
+        // (Dec 8) glazed tile in each quarter's own colour (they were rows of the whole palette): the old town vermilion or cobalt, the spire
+        // quarter cobalt or slate violet, the dome quarter gold or verdigris, the tower quarter vermilion or verdigris; rotunda domes verdigris
+        // or gold, long halls slate. Each row of tiles differs only in tone, so a roof is one colour from afar.
         float ytr=yt-y3,hh=clamp(ytr/max(hr,1e-4),0.,1.),sh=.2,vr=ytr/sh,rw=floor(vr),ur=an*max(rk,.12)/.26+.5*mod(rw,2.);
         vec2 sf=vec2(fract(ur)-.5,fract(vr));
         float sd=length(sf)-.52,lodS=smoothstep(.04,.13,pf);
-        vec3 scC=v9GradD(fract(rw*.055+floor(ur)*.031*(1.-lodS)+hb*2.));
+        float rh=step(.5,fract(hb*7.9)),rI=mix(mix(mix(1.,3.,rh),mix(2.,3.,rh),step(.5,dkC)),mix(mix(2.,0.,rh),mix(0.,1.,rh),step(2.5,dkC)),step(1.5,dkC));   // (Dec 9) no gilt-orange roofs by quarter: old town cobalt or slate violet, spire quarter vermilion or slate violet, dome quarter vermilion or verdigris, tower quarter verdigris or cobalt
+        rI=mix(rI,mix(0.,4.,rh),step(abs(tyS-1.),.1));rI=mix(rI,3.,step(abs(tyS-3.),.1));
+        vec3 scC=mix(mix(mix(mix(vec3(.08,.33,.26),vec3(.06,.1,.42),step(.5,rI)),vec3(.36,.08,.035),step(1.5,rI)),vec3(.13,.09,.19),step(2.5,rI)),C2*.42+vec3(.04,.025,.01),step(3.5,rI));
+        scC*=.86+.28*h11(rw*.73+hb*9.)*(1.-lodS);
         alb=scC*mix(.5+.5*smoothstep(.0,-.3,sd),.78,lodS);
         alb*=1.-(1.-lodS)*.55*smoothstep(.05,.0,abs(sd));
 #if HD>=1
         // every scale carries a smaller scale inside it and a gilt pip, gated on the pixel
         { float lS2=smoothstep(.015,.04,pf);
-          alb=mix(alb,mix(alb*.55,v9GradD(fract(rw*.055+.33+hb*2.)),.5),(1.-lS2)*smoothstep(.02,.0,abs(sd+.2))*.8);
+          alb=mix(alb,alb*.6,(1.-lS2)*smoothstep(.02,.0,abs(sd+.2))*.8);
           alb=mix(alb,C2*.9,(1.-lS2)*smoothstep(.07,.05,length(sf-vec2(0.,.62))));
 #if HD>=3
           alb*=1.-(1.-smoothstep(.006,.018,pf))*.18*step(.5,fract((sf.x+sf.y)*9.));
@@ -965,19 +1296,33 @@ void v9Scene(vec2 p){
         gs=max(gs,smoothstep(.1+pf,.05,ytr)*smoothstep(.09,.03,pf)); }
         alb=mix(alb,C2*.9+.08,gs*.85);met=gs*.8;
         // (v25) the dome quarter's onions are gilded, banded with rows of enamel scales
-        { float gd=step(abs(v9Dk(kbb)-2.),.1)*(1.-isB)*step(.5,fract(rw*.25+.1));alb=mix(alb,C2*.88+.05,gd*.8);met=max(met,gd*.7); }
+        { float gd=step(abs(dkC-2.),.1)*(1.-isB)*step(.5,fract(rw*.25+.1))*step(rI,3.5)*.6;alb=mix(alb,C2*.88+.05,gd*.8);met=max(met,gd*.7); }
+        // (Dec 4) the hanging gardens' hedges are leaves, not tiles, starred with flowers that open with the mids
+        { float yp=4.*.85*1.3*(1.-.4*ckS)*(1.+.07*vSMB);
+          if(abs(tyS-6.)<.1&&yt<yp+.05){
+            vec2 lq=vec2(an*max(rk,.3),yt)/.07;float lh=h21(floor(lq)+hb*5.),lod2=smoothstep(.04,.12,pf);
+            vec3 leaf=mix(vec3(.06,.22,.08),vec3(.22,.5,.16),mix(lh,.5,lod2));
+            float fl3=step(.86,lh)*(1.-lod2);vec3 flc=v9GradD(fract(lh*7.+hb));
+            alb=mix(leaf,flc*flc*.8+.05,fl3);met=0.;
+            emi=flc*fl3*(.1+1.*v9Rel(uB1.z)+.7*uO1.z)+leaf*(.02+.06*v9Rel(uB1.z));scC*=0.;gs=0.;
+          }
+        }
         float kr=exp(-v9Sq((hh-gKW*1.4)*4.5))*exp(-gKW*2.3)*kSw;
-        emi+=scC*(.07+.22*v9Rel(uB1.y)+1.8*kr+.32*uP3.w+.75*snF*(1.-lodS*.4)+step(.62,fract(rw*.37+floor(ur)*.71))*(.9*uB2.w+.7*uB2.z+.9*uHat))*(.55+.45*step(sd,0.));
-        emi+=C2*gs*(.1+1.0*uB2.w+.9*uO2.w);
+        // (Dec 8) the tiles no longer glow with the bass in the palette's colours (the windows carry the bass); they catch the kick's rings
+        // (one climbing each roof, one running out over all the roofs) and the snare's quarter; the gilt seams glint in the hats' wave
+        emi+=scC*(.03+1.5*kr+.25*uP3.w+.5*snQ*(1.-lodS*.4))*(.55+.45*step(sd,0.))+mix(C4,C2,.35)*rKk*(1.1+.6*step(sd,0.));
+        emi+=C2*gs*(.08+.8*uB2.w+.9*v9OW+1.6*hWv);
       }else{
         // parapet 8, gilt rim 10, finial 12, bridge 13, portcullis 14, roof walk 15: parameters by arithmetic
         float is8=step(gMat,8.5),is10=step(9.5,gMat)*step(gMat,10.5),is12=step(11.5,gMat)*step(gMat,12.5),is13=step(12.5,gMat)*step(gMat,13.5),is14=step(13.5,gMat)*step(gMat,14.5),is15=step(14.5,gMat)*step(gMat,15.5),is16=step(15.5,gMat);
         float mi=floor(uu*2.+.75),capd=is8*smoothstep(.57-pf,.6+pf,yt),far2=smoothstep(.03,.14,pf),j=clamp(floor(yt/max(Hs,1e-4)),1.,3.),yj=j*Hs;
-        vec3 jc=v9GradD(fract(mi*.19+hb*3.));
+        // (Dec 8) parapets, merlon caps, frieze and the wall-top paving are the building's own dark stone (they were jewel enamel, and from
+        // above every block was ringed with coloured dots on a coloured plot); gilt keeps its gold far away instead of turning to the palette
+        vec3 jc=mix(gJA,gJB,step(.5,fract(mi*.19+hb*3.)));
         { vec2 cq2=vec2(uu,yt)/.13;float cq3=mod(floor(cq2.x)+floor(cq2.y),2.),fz=is8*step(abs(yt-.04),.2)*step(1.9,max(aa.x,aa.y))*(1.-smoothstep(.04,.1,pf));
-          vec3 fzc=mix(v9GradD(fract(hb*7.+.3)),C0*.7,cq3);alb=mix(alb,fzc*.85,fz); }
-        alb=mix(alb,jc*.75+C2*.15,capd);
-        vec3 gld=mix(C2*.85+.08,v9GradD(fract(hb*3.+yt*.05))*.7,far2);
+          vec3 fzc=mix(sT*1.45+.02,sT*.4,cq3);alb=mix(alb,fzc,fz); }
+        alb=mix(alb,sT*1.35+.03,capd);
+        vec3 gld=mix(C2*.85+.08,C2*.6+.03,far2);
         alb=mix(alb,gld,is10+is12);
         // (Nov 22) the portcullises were black iron, and in the mirror their black bars cut across the picture: now gilt bronze, with a
         // jewel lamp at every crossing of the bars from the Medium tier up (bass, the kick's wave)
@@ -986,13 +1331,12 @@ void v9Scene(vec2 p){
         alb=mix(alb,C2*.9,tip+gs);
         vec2 pv=pos.xz*2.,pi2=floor(pv),pf2=fract(pv)-.5;
         float lodP=smoothstep(.03,.12,pf),pl=is15*step(abs(pf2.x)+abs(pf2.y),.5);
-        vec3 pc2=v9GradD(fract(pi2.x*.13+pi2.y*.07+hb));
-        vec3 rfc=v9GradD(fract(hb*3.3+.2));
-        alb=mix(alb,mix(pc2*.8,rfc,lodP),is15*mix(pl,.85,lodP));
+        vec3 pc2=sT*(.45+.3*h11(pi2.x*.13+pi2.y*.71+hb)),rfc=sT*.55;
+        alb=mix(alb,mix(pc2,rfc,lodP),is15*mix(pl,.85,lodP));
         met=capd*.3+(is10+is12)*.9*(1.-far2)+is14*.62+tip+gs;
-        emi=jc*capd*(.08+1.4*v9Band(mod(mi,8.)/8.)+1.1*uO2.w*step(.5,fract(mi*.5))+1.8*uHat*step(.5,fract(mi*.5+hb)))
-           +(C2+.2)*is12*(1.-far2)*(.25+1.2*uB2.w+1.6*uO2.w+2.2*uHat)+C2*tip*(.1+1.4*nearK+.6*uB2.z)
-           +pc2*pl*(1.-lodP)*(.05+1.2*v9Band(mod(pi2.x+pi2.y*3.,8.)/8.))+rfc*is15*lodP*(.35+1.1*v9Band(fract(hb*5.))+1.1*uP3.w*smoothstep(.2,.9,zo));
+        emi=(jc*jc*.9+jc*.1)*capd*(1.-far2)*(.02+.35*v9Band(mod(mi,8.)/8.)+.8*v9OW*step(.5,fract(mi*.5))+1.6*hWv*step(.5,fract(mi*.5+hb)))
+           +(C2+.2)*is12*(1.-far2)*(.25+1.2*uB2.w+1.6*v9OW+2.2*v9HK+1.2*hWv)+C2*tip*(.1+1.4*nearK+.6*uB2.z)
+           +mix(C4,C2,.35)*rKk*is15*.6;
         // (Nov 23) the watch: along every wall walk, just inside the parapet, cloaked figures walk the walls both ways, each with a torch that
         // flares on the beat; seen from the home view among the wall tops
         { float wS=gAc-vW,wl=step(.14,wS)*step(wS,.66)*is15,wdir=step(.5,fract(floor(gQ*.125)*.5+hb*3.))*2.-1.;
@@ -1003,12 +1347,13 @@ void v9Scene(vec2 p){
           float wt=wwho*smoothstep(.055+pf,0.,length(vec2(wf+.08*wdir,wa-.1)));
           emi+=vec3(1.,.55,.18)*wt*(1.2+2.*exp(-uBeat*5.)*(.4+.6*uP3.w)+1.2*v9Rel(uB1.y)); }
         // (Nov 22) braziers: every third merlon of the parapets burns, flickering on its own, fed by the bass
-        { float bz=capd*step(.64,fract(mi*.37+hb*5.)),bzf=.6+.4*sin(uTime*(8.+4.*fract(mi*.53))+mi*3.1)*sin(uTime*5.7+hb*20.+mi);
+        { float bz=capd*step(.8,fract(mi*.37+hb*5.))*(1.-.75*far2),bzf=.6+.4*sin(uTime*(8.+4.*fract(mi*.53))+mi*3.1)*sin(uTime*5.7+hb*20.+mi)+.9*v9HK*step(.5,fract(mi*.71+floor(uTime*4.)*.37))+.5*uB2.z;
           emi=mix(emi,fireC*bzf*(.8+1.8*v9Rel(uB1.y)+1.2*uO1.y+1.6*uP3.w),bz);alb=mix(alb,vec3(.04),bz); }
         // the shared lamp row: on the gilt rims and along the bridges
         lu=an*max(rk,.3);lsp=.24;lv=yt-yj-.12;lr=is10*.03;
         lcol=mix(C2+.15,v9GradD(fract(j*.3+hb)),.7);
-        lon=.4+2.4*uB2.y+2.2*uO2.y+1.2*hw;
+        // (Dec 8) the cornice lamps chase round each drum on the highs, and catch the hats' wave
+        lon=.3+2.*uB2.y+2.*uO2.y+1.2*hw+2.2*smoothstep(.74,1.,fract(lu/(lsp*6.)-uTime*1.6+hb))*(.2+uB2.z+v9OZ)+1.6*hWv;
 #if HD>=1
         // (Nov 22) the portcullis's jewel lamps, one at every crossing of its bars
         { float pyR=(y-vYS-.85+.6*vSMB)/.5;
@@ -1017,15 +1362,60 @@ void v9Scene(vec2 p){
         // the spiral gallery: a chase of lamps runs up it on the highs; bars of the air band and every hat
         { float Pq=1.25+.5*fract(hb*21.),hw3=mod(yt-an/TAU*Pq+Pq*.5,Pq)-Pq*.5,hch=fract(an*max(rk,.3)/1.1-uTime*1.3);
           lu=mix(lu,an*max(rk,.3),is16);lsp=mix(lsp,.2,is16);lv=mix(lv,hw3,is16);lr=mix(lr,.03,is16);
-          lcol=mix(lcol,v9GradD(fract(floor(an*max(rk,.3)/.2)*.07)),is16);lon=mix(lon,.3+2.*uB2.z+2.2*uHat+2.4*smoothstep(.75,1.,hch)*(uB2.z+uB2.w+uO2.z),is16);
+          lcol=mix(lcol,v9GradD(fract(floor(an*max(rk,.3)/.2)*.07)),is16);lon=mix(lon,.3+2.*uB2.z+2.2*v9HK+2.4*smoothstep(.75,1.,hch)*(uB2.z+uB2.w+v9OZ),is16);
           alb=mix(alb,C2*.8+.06,is16);met=mix(met,.75,is16); }
 #endif
 #if HD>=1
         { float brL=max(aa.x,aa.y);
         lu=mix(lu,brL,is13);lsp=mix(lsp,.2,is13);lv=mix(lv,min(aa.x,aa.y)-.3,is13);lr+=is13*.025;
         lcol=mix(lcol,v9GradD(fract(floor(brL/.2)*.09)),is13);
-        lon=mix(lon,.3+2.2*uB2.z+2.*uO2.z+1.5*hw,is13); }
+        lon=mix(lon,.3+2.2*uB2.z+2.*v9OZ+1.5*hw,is13); }
 #endif
+      }
+      // (Dec 8b) THE CITY FROM FAR, A JEWEL BOX AT NIGHT. Smaller than a floor, a building's walls become the glow of its windows on dark
+      // stone: warm fire-light and its glass family (old town ruby or amber, spire quarter sapphire, dome quarter emerald, tower quarter
+      // violet, one building in three its neighbour's). The bass fills each tower with light floor by floor, the snare flashes its quarter's
+      // glass, the hats' wave runs across, the kick's ring crosses the city.
+      { float fF=smoothstep(.1,.22,pf/.68)*step(abs(n.y),.6)*step(gMat,9.5);
+        // (Dec 9b) the glass of the quarter (one building in three its second jewel, one in four its neighbour quarter's), so from far the
+        // city keeps the live version's families: ruby and amber, sapphire, emerald, violet
+        vec3 jw=v9QJ(mod(dkC+step(.75,fract(hb*13.1)),4.),step(.67,fract(hb*7.31)));
+        float fs=.1+.22*fract(hb*11.3),bFu=clamp(v9Rel(uB1.y)*.42+.25*uO1.y,0.,1.)*(3.*Hs/.68+1.),bFc=smoothstep(.5,-.5,yt/.68-bFu);
+        vec3 fE=vec3(1.,.42,.12)*fs*(.7+.5*v9Rel(uB1.z)+1.6*bFc+.6*hWv)+jw*(1.-fs)*(.75+.5*v9Rel(uB1.w)+1.8*snQ+1.3*bFc+.6*hWv+1.6*kQ)+vec3(1.,.85,.7)*rKk*1.2;
+        // (Dec 9) THE FAR CITY AS STONE AND WINDOWS. A far wall is its own dark stone with real windows in it: a window in every bay of every
+        // floor, three in four lit (by window, floor and building) and bright, a faint glow of the building's glass on the stone between, so
+        // the towers burn as brightly as the live version's jewel glow but as rows of windows; only when a window is under about two pixels
+        // does the face take the windows' average. A floor is now and then dark as a whole.
+        float wu=mix(uu,an2*uR,isDr)/.46,wv=yt/.68,px=pf/.46,py=pf/.68;
+        vec2 wf=abs(vec2(fract(wu)-.5,fract(wv)-.5));
+        float wm=smoothstep(.26+px*.7,.26-px*.7,wf.x)*smoothstep(.27+py*.7,.27-py*.7,wf.y);
+        wm=mix(wm,.28,smoothstep(.3,.7,px));
+        float wl2=step(.25,fract(floor(wu)*.73+floor(wv)*.37+hb*7.));
+        wl2=max(wl2,step(.5,fract(floor(wu)*.29+floor(wv)*.61+floor(uTime*4.)*.37))*v9HK);
+        float flL=mix(.9,.35+.65*step(.18,fract(floor(wv)*.618+hb*5.3)),smoothstep(1.1,.5,py));
+        fE*=(.16+wm*wl2*4.4)*flL*(.8+.45*fract(hb*17.9))*(1.15-.4*clamp(yt/max(3.*Hs,1.),0.,1.))*(.6+.4*smoothstep(.05,.4,abs(dot(n,rd))));
+        alb=mix(alb,sT*.8,fF);emi=mix(emi,fE,fF); }
+      // (Dec 9b) THE KINDS' OWN LIGHTS, drawn over the far glow so each kind reads from the Auto Show's framings: the bell tower's open belfry
+      // burns from inside (brighter with the mids, flaring on the snare), the gatehouse's arch is a wide mouth of fire light, the guild
+      // halls' stepped gables are outlined in a line of lamps that the hats run along
+      { float hsL=1.3*(1.-.4*ckS)*(1.+.07*vSMB)*(1.+.45*step(.7,fract(hb*29.3))),h2L=fract(hb*13.7);
+        vec2 qL=mix(blS,blS.yx,step(.5,fract(hb*3.3))),aL=abs(qL);float cL=max(abs(blS.x),abs(blS.y));
+        vec3 fiL=vec3(1.,.46,.14);
+        if(abs(tyS-11.)<.1){
+          float HL=(3.2+2.2*h2L)*hsL,yB=HL*.6;
+          float inB=step(yB-.02,yt)*step(yt,HL-.1)*max(step(cL,.45),step(dot(n.xz,blS),0.)*step(cL,.72));
+          emi=mix(emi,fiL*(1.3+1.4*v9Rel(uB1.z)+2.*snF+.8*hWv)*(.6+.4*smoothstep(HL,yB,yt)),inB);
+        }
+        if(abs(tyS-7.)<.1){
+          float Hc=((2.+.9*h2L)*hsL+.7)*.74,inP=step(aL.x,.42)*step(aL.y,.74)*step(.66,yt)*step(yt,.7+Hc*.42-.25)*(1.-step(gMat,8.5));
+          emi=mix(emi,vec3(1.,.34,.07)*(.55+.8*v9Rel(uB1.y)+.5*uO1.y+1.*kQ)*(.5+.5*smoothstep(.74,0.,aL.y)),inP);
+        }
+        if(abs(tyS-8.)<.1){
+          float Hw=(1.8+.8*h2L)*hsL,Rf=1.35*hsL,sy=ceil(aL.y/.18)*.18,gt=Hw+Rf*(1.-sy/.88)+.14;
+          float dG=min(abs(yt-gt),max(abs(fract(aL.y/.18+.5)-.5)*.18,max(yt-gt,gt-.3*hsL-yt)))+9.*step(.9,aL.y)+9.*step(.16,abs(aL.x-1.4))+9.*step(yt,Hw);
+          float lW=.035+.6*pf,ln=smoothstep(lW,lW*.3,dG)*min(1.,.06/max(pf,.06));
+          emi+=mix(C2+.1,fiL,.5)*ln*(.9+.8*uB2.w+1.6*v9HK*step(.5,fract(floor(aL.y/.18)*.37+floor(uTime*4.)*.29))+1.2*kQ);
+        }
       }
       lu*=sKs;lsp*=sKs;lv*=sKs;lr*=sKs;pf*=sKs;
     }else if(gMat<.5){
@@ -1035,8 +1425,8 @@ void v9Scene(vec2 p){
         // (v11) every bay's glass plays one of the 8 bands (bass to air along the nave, so the windows passing by read
         // as a spectrum analyser): its level lights the glass, its onset flashes it. A rose window blooms on the
         // hi-mid/presence onsets and a ring of light runs out through it on every snare.
-        float rr=length(rc)/max(gRR,1e-4),ring=smoothstep(.18,0.,abs(rr-uP3.z*1.1))*max(1.-uP3.z*.75,0.)*smoothstep(0.,.14,uP3.z);
-        float bf=.25*(uO2.z+uO2.w)+.65*nK+.95*kFill+1.55*snF+1.1*gRest+mix(.58+1.65*v9Rel(bA.x)+.65*bA.y,.85+1.2*(uO2.x+uO2.y)+1.35*uB2.x,rose);
+        float rr=length(rc)/max(gRR,1e-4),ring=smoothstep(.18,0.,abs(rr-gSnA*1.1))*max(1.-gSnA*.75,0.)*smoothstep(0.,.14,gSnA);
+        float bf=.34*(v9OZ+v9OW)+.22*v9HK+.65*nK+.95*kFill+1.75*snF+1.1*gRest+mix(.58+1.8*v9Rel(bA.x)+.65*bA.y,.85+1.2*(uO2.x+uO2.y)+1.35*uB2.x,rose);
         emi=gE*(1.35+.65*uP5.z)*bf*fill*gw*(1.+.4*burst)*(1.+.9*hw)+C4*ring*1.8*rose*gw;
         alb=vec3(.02);
       }else{
@@ -1064,17 +1454,17 @@ void v9Scene(vec2 p){
           pg=mix(pg,C2*.9,t3*dk*smoothstep(.022,.014,length(dgf))); }
 #endif
         float hs=h21(floor(pu)+gLev*.37);
-        float hat=uO2.z+uO2.w,st=min(ka.x*.3+ka.y,ka.y*.3+ka.x)-.11*(.7+.6*hs)*mix(step(.5,hs)*.8,1.,vt)*(1.+.45*hat);
+        float hat=v9OZ+v9OW,st=min(ka.x*.3+ka.y,ka.y*.3+ka.x)-.11*(.7+.6*hs)*mix(step(.5,hs)*.8,1.,vt)*(1.+.45*hat);
         float spx=pf/psc,star=smoothstep(spx,-spx,st)*smoothstep(.2,.07,spx)*vt;
-        float tw=.6+(.6+step(.6,hs))*hat*2.2+uB2.z*(.5+hs)+burst;
+        float tw=.6+(.6+step(.6,hs))*hat*2.2+uB2.z*(.85+1.2*hs)+burst;
         alb=mix(pg,gold,star);met=star;
-        emi=C2*star*tw*mix(.12,.5,vt)+(pg*.06+C0*(.5*uB2.x+.3*uO2.x)*vt)*(1.-star)+fillC*fin*dk*(.06*nH+.14*v9Rel(bA.x)+step(.8,hd2)*(.1+1.6*uHat+1.2*uB2.w+1.5*uO2.w));   // (v13) the painted vault breathes with the hi-mids (large smooth light: no shimmer)
+        emi=C2*star*tw*mix(.12,.5,vt)+(pg*.06+C0*(.5*uB2.x+.3*uO2.x)*vt)*(1.-star)+fillC*fin*dk*(.06*nH+.14*v9Rel(bA.x)+step(.8,hd2)*(.1+1.6*v9HK+1.2*uB2.w+1.5*v9OW));   // (v13) the painted vault breathes with the hi-mids (large smooth light: no shimmer)
         // the snare wave across the vault (v11: the dome's crown oculus, rarely seen, was cut for compile time)
         emi+=C4*vt*hw*.4;
         // tiny lamps along the gallery and clerestory sills, far overhead (the presence band): they set the scale
         float sy=mix(gC0-.05,gT0-.05,step(abs(y-gT0+.05),abs(y-gC0+.05))),up=step(gT0+.5,sy),sm=(1.-vt)*step(.05,s)*step(abs(y-sy),.06);
         lu=q+1./12.;lsp=1./6.;lv=y-sy;lr=.017*sm;lcol=mix(C4,C1,step(.5,fract(floor(q*6.)*.5)));
-        lon=.25+2.4*mix(uB2.x,uB2.y,up)+2.*mix(uO2.x,uO2.y,up)+1.5*hw;
+        lon=.25+2.9*mix(uB2.x,uB2.y,up)+2.4*mix(uO2.x,uO2.y,up)+1.5*hw;
         emi+=C2*smoothstep(.012+pxw,.0,abs(y-sy-.035))*.25*sm;
         // (v18) the triforium gallery glows from within, playing the presence band; the walls overhead catch the snare
         emi+=mix(C1,C4,.4)*step(gT0-.02,y)*step(y,gT1+.02)*smoothstep(.1,.35,s)*(.1+.6*v9Rel(uB2.y)+.9*uO2.y);
@@ -1098,14 +1488,14 @@ void v9Scene(vec2 p){
           float sld=min(abs(fract(sdq.x)-.5),abs(fract(sdq.y)-.5))*.25;sld=mix(sld,abs(smd),step(smd,.04)*step(1.,sty)*step(sty,sTh-1.6));
           float slead=smoothstep(.016+pxw,.006,sld)*(1.-sfar);
           float sfr=smoothstep(.035+pxw,.01,abs(swd+.02)),srib=smoothstep(.05+pxw,.02,.642-abs(sfu));
-          float sch=smoothstep(.85,1.,fract(y*.35+uTime*1.1+sfi*.37))*(.4+1.4*uB2.z+.9*uO2.z);
+          float sch=smoothstep(.85,1.,fract(y*.35+uTime*1.1+sfi*.37))*(.4+1.4*uB2.z+.9*v9OZ);
           float sfall=exp(-v9Sq((pos.y-ro0.y+1.5+gKW*10.)*1.3))*exp(-gKW*1.1)*kSw;
           // the stone between the windows goes down to a dark fire-lit masonry, so the glass carries the shaft
           alb=mix(alb*.8,vec3(.02),sgl);alb=mix(alb,gold,max(sfr,srib)*.9);met=max(met,max(sfr,srib)*.8);
           emi=mix(emi*.55,(sgc*sgc*1.2+sgc*.12)*(1.-.85*slead)*(.62+1.35*v9Rel(sb.x)+.85*sb.y+1.0*sfall+.5*hw),sgl);
           emi+=(C2+.15)*srib*sch+C4*sfall*.9*(1.-sgl);
           lu=sfa*1.55;lsp=.2;lv=sty-.28;lr=.03;lcol=v9Grad(fract(sfs*.125+sti*.25+uTime*.1));
-          lon=.3+1.8*uB2.w+1.6*uO2.w+2.*smoothstep(.8,1.,fract(sfs*.5-uTime*.8));
+          lon=.3+1.8*uB2.w+1.6*v9OW+2.*smoothstep(.8,1.,fract(sfs*.5-uTime*.8));
         }
       }
     }else if(abs(gMat-2.)<.5){
@@ -1185,7 +1575,7 @@ void v9Scene(vec2 p){
       float gl=max(brd,step(by1-.012,y));
       alb=mix(mix(cl0,C2*.82+.05,dvI),vec3(.012),dvL);alb=mix(alb,C2*.8+.05,gl);met=max(gl,dvI)*.8;
       vec2 bB=v9BO(mod(floor(hid*8.),8.));
-      float rp=exp(-v9Sq((clamp((by1-y)/tl,0.,1.)-uP3.z*1.7)*7.))*exp(-uP3.z*1.6);
+      float rp=exp(-v9Sq((clamp((by1-y)/tl,0.,1.)-gSnA*1.7)*7.))*exp(-gSnA*1.6);
       emi=cl0*(.015+.16*v9Rel(bB.x)+.5*bB.y)*(1.-gl)*(1.-dvI)+C2*dvI*(.06+.9*bB.y+.25*v9Rel(bB.x))+C2*gl*(.04+.3*uB2.z)+(C2*.5+C4*.3+.1)*alb*rp*2.4;
     }else if(gMat>6.5){
       // (v18) banners: a jewel-coloured field, gold borders and a gold roundel, each lit by its own band
@@ -1241,7 +1631,7 @@ void v9Scene(vec2 p){
       lv=isT*mix(gBz,dw-dm,fc)+isR*cr+isA*(gAA-.045+step(.6,na));
       lr=mix(mix(.03,.016,isR),.018,isA)*(1.-isT*smoothstep(.3,.1,abs(na-.6)));
       lcol=mix(C2+.1,v9Grad(mix(sn,fract(.5-uP4.w+sv*.35)/.8,isR)),.65);
-      lon=isT*(.18+2.0*lvl*sqrt(max(lvl,0.))+.5*(gMaj-1.))+isR*(.7+uB2.w*(1.+sin(gS*40.+uTime*9.))+1.1*uO2.w)
+      lon=isT*(.18+2.0*lvl*sqrt(max(lvl,0.))+.5*(gMaj-1.))+isR*(.7+uB2.w*(1.+sin(gS*40.+uTime*9.))+1.1*v9OW)
          +isA*(.18+1.8*uB1.z+.95*uO1.z*step(.5,fract(li*.5)))+(1.-isR)*nearK+1.2*hw+burst*(1.-isR);
       // (v11) every transverse arch plays its bay's band (as the glass does): the giant rainbow arches along the nave are a
       // spectrum analyser, the bass arches thumping, the treble arches flickering; light only
@@ -1259,7 +1649,7 @@ void v9Scene(vec2 p){
         vec3 cvC=v9Grad(fract(cvi*.19+floor(q)*.13));
         float cvL=smoothstep(.07+pf*3.,.02,min(fract(cv),1.-fract(cv)))*cvF,cvJ=smoothstep(.05+pf,.03,length(vec2(abs(gBz)*.6,(fract(y/.6)-.5)*.6)))*cvF;
         alb=mix(alb,C2*.85,cvL);alb=mix(alb,cvC*cvC,cvJ);met=max(met,cvL*.8);
-        emi+=cvC*cvJ*(.1+1.6*v9Rel(bA.x)+1.4*bA.y+1.5*uHat); }
+        emi+=cvC*cvJ*(.1+1.6*v9Rel(bA.x)+1.4*bA.y+1.5*v9HK); }
     }
     // (v12) procession: a block of two bays lit at a time runs down every nave, eight bays per bar
     float prc=smoothstep(.7,1.,fract(floor(mix(pos.z,pos.x,step(abs(gUv.y),abs(gUv.x)))+.5)*.125-uBar)),pk=mix(1.,.15+2.8*prc,e1);
@@ -1277,9 +1667,15 @@ void v9Scene(vec2 p){
     // (Nov 23) the colour budget: what a surface reflects (stone, paint, gilt) is held darker and a little greyer than before; what
     // burns (glass, lamps, fire, lit windows, the music's own light) is untouched, so the jewel colour lives in the light sources
     { vec3 rfl=alb*light*(1.-.6*met)+gold*met*(amb*1.5*ao+gspec)*.9+alb*sky*fres*.2*ao;
+      // (Dec 8) every building of the city gets a dark outline where its surface turns away from the eye, so neighbours part on ink
+      rfl*=mix(1.,.2+.8*smoothstep(.04,.42,abs(dot(n,rd))),tpS*step(7.5,gMat));
       rfl=mix(vec3(dot(rfl,vec3(.2126,.7152,.0722))),rfl,mix(.74,.84,tpS))*mix(.8,.86,tpS);
       col=rfl*(1.-bk); }
     col+=emi*(.3+.7*ao);
+    // (Dec 8b) the moon on the city's glazed roofs and spires: a pale glint where the tiles mirror it and a pale edge along each cone
+    col+=vec3(.55,.62,.85)*(pow(max(dot(rf,sunD),0.),5.)*.45+fres*kD*.5)*tpS*step(10.5,gMat)*step(gMat,12.5)*ao;
+    // (Dec 9b) and a cool rim of moonlight down the edges of the towers and walls that face it, so every silhouette is drawn against the night
+    col+=vec3(.42,.5,.85)*(v9Sq(1.-abs(dot(n,rd)))*(.15+.85*kD)*.32)*tpS*step(7.5,gMat)*step(gMat,10.5)*ao;
 #if HD>=2
     if(step(.0001,nRf)>.5){
       vec3 rc=v9RC(rPos,rN,rMat,sunD,rR,rHit,snF);
@@ -1292,7 +1688,9 @@ void v9Scene(vec2 p){
     float hy=max(min(ro0.y-flY,y),0.);
     // (v13) from high above the walls are seen edge-on and their fine glass and mouldings would shimmer as the plan
     // scrolls: the cutaway shows them as calm dusk-lit faces, the plan is drawn by the floors, roofs and outlines
-    float cutFace=smoothstep(.76,.99,zo)*smoothstep(.67,.24,abs(n.y));
+    // (Dec 8) never on the city's buildings: this brick, in the palette's third glass and gold with a joint every .42, was what drew the
+    // towers of the far views as pale yellow stacks of paper; the citadel's own walls take it as plain night stone
+    float cutFace=smoothstep(.76,.99,zo)*smoothstep(.67,.24,abs(n.y))*(1.-step(7.5,gMat)*tpS);
     float joint=abs(fract(hp.y*2.4)-.5);
     vec3 stone=mix(C0*.12,C3*.37,.28+.48*smoothstep(.38,.49,joint));
     stone+=C2*(.055+.18*hw+.08*uB2.y);
@@ -1305,9 +1703,11 @@ void v9Scene(vec2 p){
     float keystone=abs(fract(brick*.78+.5*mod(row,2.))-.5)+joint*.7;
     stone+=C2*(1.-smoothstep(.15,.19,keystone))*(.15+.26*uB1.z)*(1.-smoothstep(.025,.16,hT*gPx))*smoothstep(.5,3.,uDetail);
     stone+=C3*(1.-smoothstep(.022,.094,abs(joint-.42)))*(.045+.14*uB1.w);
+    stone=mix(stone,vec3(.05,.056,.08)*(.45+1.3*kD)+C0*.012+C2*.08*hw,tpS);
     col=mix(col,col*(1.-mix(.39,.12,tpS))+stone,cutFace);
     float fogK=1.-exp(-hT*(.022+.02*grow)*mix(1.,.62,ext)*(1.-.7*zo+.6*smoothstep(.7,.98,zo)*(1.-.75*ext))*(1.-.6*zi)*(.4+.9*exp(-hy*.3)));
-    col=mix(col,haze,fogK*(1.-.8*clamp(length(emi),0.,1.)));
+    // (Dec 8) over the city the far buildings sink into the night's haze before the march ends, so the city has no far edge
+    col=mix(col,haze,max(fogK*(1.-.8*clamp(length(emi),0.,1.)),smoothstep(.42*tmax,.92*tmax,hT)*ext));
   }
   if(max(bounce,sfl)>.5){
     // polished floor: a mirror of the nave (the camera's level) with gold inlay, coloured light pools, the kick runner
@@ -1332,6 +1732,15 @@ void v9Scene(vec2 p){
     vec3 pc=v9Grad(fract(mix(ph,floor(tzf)*.29,inr*(1.-fl))));
     float dtk=step(0.,gsd);dtk=mix(dtk,.5,smoothstep(.03,.08,fpx));
     vec3 fc=mix(mix(gStn*.34,v9Grad(fract(floor(g.x)*.13+floor(g.y)*.29))*.4,.55),C0*.22+.015,dtk)*(.60+.42*uB1.y)+C2*inl*(.16+.42*uB1.y)+pc*step(0.,fal)*(pool*(.42+.52*uB1.w)+run*(.16+.45*uB1.y+(1.55*kw+.45*burst)*(1.-smoothstep(.7,.9,zo))));
+    // (Dec 8) the citadel's courts at night: the paving and its pools sink toward ink, a dark gap between the buildings (the carpet, the
+    // markets' lamps, the torches and the processions still burn on it)
+    float flT=step(-.5,min(floor((fq.y+.01)/vLY),0.))*(1.-step(vCUT,1e3));fc*=1.-.6*flT;
+    // (Dec 8b) the streets at night: a row of lamps down each side of every street, a line of warm light seen from afar; the kick's ring
+    // runs out across them
+    { float sw=.06+fpx,sL=smoothstep(sw,0.,abs(fac-1.55))*step(.3,fal)*sqrt(min(.16/sw,1.));
+      sL*=mix(smoothstep(.3,.12,abs(fract(fal/.5)-.5)),.55,fl);
+      float sK=exp(-v9Sq((length(fq.xz-ro0.xz)-1.5-gKW*24.)*.3))*exp(-gKW*1.3)*smoothstep(0.,.12,gKW);
+      fc+=vec3(1.,.58,.22)*sL*flT*(1.1+.8*uB2.w+.9*v9HK+2.5*sK); }
     // (v25) the cut blocks were blank dark plots from above (a harlequin that only lit with its band). Each is now a roof seen from above: a
     // great rose skylight lit from the hall below, playing the spectrum ring by ring and turning with the rose spin, in a frame of deep
     // tiles with a gilt border and a jewel boss in each spandrel that flashes on the hats. Blocks differ in petals, turn and band range;
@@ -1342,7 +1751,7 @@ void v9Scene(vec2 p){
       vec2 tq=vec2(cbl.x+cbl.y,cbl.x-cbl.y)/.3;
       vec3 spn=mix(C0*.3+C3*.1+.01,C3*.26+C1*.1+.01,step(.5,mod(floor(tq.x)+floor(tq.y),2.))*smoothstep(.09,.04,fpx))*(.8+.6*v9Rel(uB1.z)+2.6*uB1.x+1.8*uB2.x);
       float bo=length(cba-1.62)-.15;
-      spn=mix(spn,v9Grad(fract(chb*2.3+.4))*(.3+1.3*uHat+1.1*uO2.w+.5*hw),smoothstep(fpx,-fpx,bo));
+      spn=mix(spn,v9Grad(fract(chb*2.3+.4))*(.3+1.3*v9HK+1.1*v9OW+.5*hw),smoothstep(fpx,-fpx,bo));
       float gl=max(smoothstep(.035+fpx,.012,abs(cr-rR-.035)),smoothstep(.035+fpx,.012,abs(ce-1.94)))*smoothstep(.1,.04,fpx);
       vec2 cb=v9BO(floor(chb*8.));
       // lit from below as the rose windows are (their own band, onsets, the snare's flash)
@@ -1360,7 +1769,7 @@ void v9Scene(vec2 p){
       vec3 awn=mix(v9Grad(fract(sh2*2.7+gLev*.1))*.75,vec3(.85,.78,.62)*.55,strp*(1.-fFar)*.8);
       fc=mix(fc,awn*(.55+.3*uB1.z),stl);
       float lmp=mk*notC*smoothstep(.06+fpx,.03,length(abs(sl)-vec2(.36,.28)));
-      fc+=vec3(1.,.7,.35)*lmp*(.5+1.6*uB2.z+1.4*uO2.z);
+      fc+=vec3(1.,.7,.35)*lmp*(.5+1.6*uB2.z+1.4*v9OZ);
       float lane=floor((fac-.62)/.5),onL=topF*step(0.,fal)*step(0.,lane)*step(lane,1.5),ldr=mod(lane+fcc.x,2.)*2.-1.;
       float pq2=fal/.62+ldr*uTime*.55+h11(lane+fcc.y*3.)*5.,pi3=floor(pq2),pf3=(fract(pq2)-.5)*.62,pa=fac-.62-(lane+.5)*.5;
       float who=onL*step(.3,h11(pi3*1.7+lane+fcc.x*5.));
@@ -1390,9 +1799,9 @@ void v9Scene(vec2 p){
     float ln=floor(fac*5.),pdr=mod(ln,2.)*2.-1.,pp=fal*4.+pdr*uTime*.5+h11(ln+3.)*3.,pid=floor(pp);
     float pd2=length(vec2((fract(pp)-.5)*.25,(fract(fac*5.)-.5)*.2)),plod=1.-smoothstep(.012,.04,fpx);
     float pil=smoothstep(.03+fpx,.014,pd2)*plod*step(0.,fal)*step(fac,1.92)*step(.35,h11(pid+ln*7.));
-    fc+=(C2*1.3+.35)*pil*(.9+1.8*uB2.z+1.2*uB2.y*h11(pid)+1.4*uO2.w*step(.8,h11(pid*.7)))+(C2+.1)*(1.-plod)*step(0.,fal)*step(fac,1.92)*.07*(.5+1.8*uB2.z);
+    fc+=(C2*1.3+.35)*pil*(.9+1.8*uB2.z+1.2*uB2.y*h11(pid)+1.4*v9OW*step(.8,h11(pid*.7)))+(C2+.1)*(1.-plod)*step(0.,fal)*step(fac,1.92)*.07*(.5+1.8*uB2.z);
     // near grazing the reflected rays run out of steps among the pier bases: blend to the haze there (no speckle)
-    float wM=smoothstep(.72,.86,zo),R=(.38+.5*fres)*(1.-sfl)*(1.-wM),rg=smoothstep(.035,.14,abs(rd0.y))*exp(-fT*.025*(1.-.6*zo));
+    float wM=smoothstep(.72,.86,zo),R=(.3+.45*fres)*(1.-sfl)*(1.-wM),rg=smoothstep(.035,.14,abs(rd0.y))*exp(-fT*.025*(1.-.6*zo));
     col=fc+mix(haze*.3,col,rg)*R;
     col=mix(col,haze,1.-exp(-fT*.012*(1.-.7*zo+1.1*smoothstep(.7,.98,zo))*(1.-.6*zi)*(1.3-.4*max(sfl,wM))));
   }
@@ -1416,17 +1825,20 @@ void v9Scene(vec2 p){
     vec3 ry=cn-ro0;float dz=dot(ry,rd0),dr=length(ry-rd0*dz),sz=gPx*dz*1.5+.003;
     // (Nov 23) chimney smoke and incense over the citadel: a plume rises from about every second block, leaning and curling in the
     // wind, dark and lit warm from below by the fires; sampled at the same points as the sparks (no extra loop)
-    { vec2 sbk=floor(qq.xz*.125);float shh=h21(mod(sbk,16.)+.53),yh=qq.y-gYD-3.5;
-      vec2 scn=sbk*8.+4.+vec2(1.1,-.8)*(shh-.5)+vec2(.3,.12)*max(yh,0.)*(.6+.4*sin(uTime*.25+shh*9.));
+    { vec2 sbk=floor(qq.xz*.125);float shh=h21(mod(sbk,16.)+.53);
+      // (Dec 9) over the guild halls and the house rows the plume rises from the chimney itself
+      float tyP=v9TH(sbk,0.).x,hbP=h21(mod(sbk,16.)+.37),isC=step(abs(tyP-8.5),.6),hhP=fract(sin(hbP*91.7)*4375.85),k9=step(8.5,tyP);
+      vec2 cqP=mix(vec2(.72,.42),vec2(.24*sign(hhP-.5),.28),k9);cqP=mix(cqP,cqP.yx,step(.5,fract(hbP*3.3)));
+      float ctP=mix((1.8+.8*fract(hbP*13.7))*1.3+2.05,(2.+step(.35,hhP)+step(.75,hhP))*.715+(1.+.35*fract(hhP*7.))*1.3+.15,k9),yh=qq.y-gYD-mix(3.5,ctP,isC);
+      vec2 scn=sbk*8.+4.+mix(vec2(1.1,-.8)*(shh-.5),cqP,isC)+vec2(.3,.12)*max(yh,0.)*(.6+.4*sin(uTime*.25+shh*9.));
       float dh=length(qq.xz-scn);
-      smk+=step(.45,shh)*exp(-dh*dh*2.2/(1.+.2*max(yh,0.)))*smoothstep(0.,1.5,yh)*exp(-max(yh,0.)*.07)*(.55+.45*sin(qq.y*1.2-uTime*1.4+shh*30.)); }
-    spk+=v9Grad(fract(hsk*3.1))*step(.55,hsk)*smoothstep(sz*2.2,sz*.4,dr)*step(0.,dz)*(.5+1.8*uB2.w*fract(hsk*17.)+2.5*uO2.w*step(.7,fract(hsk*5.)));
+      smk+=max(step(.45,shh),isC)*exp(-dh*dh*2.2/(1.+.2*max(yh,0.)))*smoothstep(0.,1.5,yh)*exp(-max(yh,0.)*.07)*(.55+.45*sin(qq.y*1.2-uTime*1.4+shh*30.)); }
+    spk+=v9Grad(fract(hsk*3.1))*step(.55,hsk)*smoothstep(sz*2.2,sz*.4,dr)*step(0.,dz)*(.5+1.8*uB2.w*fract(hsk*17.)+2.5*v9OW*step(.7,fract(hsk*5.)));
   }
   col+=spk*(1.-smoothstep(.45,.75,zo));
   col=mix(col,mix(vec3(.03,.026,.03),vec3(.55,.24,.08)*(.4+.5*uB1.y),.3),clamp(smk*.24,0.,.5)*step(-1.,ro0.y)*(1.-smoothstep(.45,.75,zo)));
-  // the far end opens onto the next realm at builds and drops
-  float wr=.08*grow*grow+.1*burst*burst;
-  float win=smoothstep(wr,wr*.75,length(lp))*step(30.,hT+60.*(1.-hit))*step(.004,wr);vec2 wl=lp/max(wr,1e-3);
+  // (Dec 4) the round window onto the next realm that opened at the far end on builds and drops is gone (the owner: a floating
+  // circle showing the next scene, to be got rid of)
   // (v15) chroma lift, weighted toward the mid and dark tones (the v14 lift was a flat 1.06): the interior has more
   // shadow than the old aerial view did, and the briefs require mean saturation not to fall
   // (Nov 23) INK. Shadowed stone sinks toward black (under the eaves, down the streets, where no fire or glass reaches) while lit
@@ -1437,7 +1849,7 @@ void v9Scene(vec2 p){
   // (Nov 22) never too bright: light above about 1.1 is eased down by scaling the whole colour (the hue stays), so the brightest glass
   // and glow never drown the carving round them; the audio still moves everything under it
   col*=1./(1.+.35*max(cl*.9-1.1,0.));
-  fragColor=vec4(max(col,0.),win);fragWin=vec4(wl*.5+.5,1.,1.);
+  fragColor=vec4(max(col,0.),0.);fragWin=vec4(.5,.5,0.,0.);
 }
 void realm(){v9Scene(scr());}
 `;

@@ -5,42 +5,51 @@ const R_CHROMA = `
 // fourteen colour families, each one plant colour: x = base hue, y = hue swing, z = the accent the tips blush toward,
 // w = the flower colour (all in turns). The colours are computed, not looked up: no table is indexed inside a loop
 // (on Direct3D an indexed table read in the leaf loop is slow to compile), only the two families of a formation, once.
+// (Dec 4) a garden palette: greens, blue-greys, dusty pinks and purples, no red or magenta family. y holds the hue swing (fraction)
+// and how muted the family is (whole part: 0 vivid to 3 powdery), so the blue-greys and sages read chalky beside the jades and plums.
 const vec4 CHF[14]=vec4[14](
-  vec4(0.5556,0.0722,0.9167,0.1111)  /* glaucous blue */,
-  vec4(0.4167,0.0667,0.1444,0.1389)  /* jade */,
-  vec4(0.9389,0.0556,0.0694,0.1333)  /* wine */,
-  vec4(0.7556,0.0667,0.9167,0.1444)  /* lavender */,
-  vec4(0.1167,0.0500,0.9722,0.8889)  /* sunburst gold */,
-  vec4(0.5056,0.0556,0.7083,0.1444)  /* deep teal */,
-  vec4(0.8667,0.0611,0.0556,0.1333)  /* plum */,
-  vec4(0.3167,0.0500,0.0417,0.9167)  /* lime */,
-  vec4(0.6278,0.0556,0.8056,0.1389)  /* sapphire */,
-  vec4(0.0222,0.0500,0.1250,0.1444)  /* coral */,
-  vec4(0.0667,0.0389,0.9167,0.8889)  /* copper */,
-  vec4(0.4583,0.0556,0.2917,0.1333)  /* mint */,
-  vec4(0.7083,0.0556,0.8889,0.9444)  /* violet */,
-  vec4(0.9778,0.0389,0.1111,0.1389)  /* crimson */);
+  vec4(0.5600,3.0550,0.9300,0.9300)  /* glaucous blue-grey */,
+  vec4(0.4200,1.0600,0.0800,0.1400)  /* jade */,
+  vec4(0.9550,2.0400,0.7900,0.1300)  /* dusty rose */,
+  vec4(0.7600,2.0550,0.1200,0.1400)  /* lavender */,
+  vec4(0.3000,3.0500,0.0300,0.1200)  /* sage */,
+  vec4(0.4800,1.0500,0.1300,0.9300)  /* deep teal */,
+  vec4(0.8150,1.0500,0.0200,0.1600)  /* plum */,
+  vec4(0.2700,0.0450,0.9000,0.1600)  /* lime */,
+  vec4(0.6200,2.0500,0.0800,0.9300)  /* slate blue */,
+  vec4(0.9700,1.0400,0.7500,0.1400)  /* blush pink */,
+  vec4(0.2200,2.0400,0.0200,0.9300)  /* olive green */,
+  vec4(0.4400,2.0500,0.9300,0.9500)  /* mint */,
+  vec4(0.7200,1.0550,0.1400,0.1500)  /* deep violet */,
+  vec4(0.5000,3.0500,0.0600,0.9000)  /* powder blue-green */);
+// (Dec 8) the accents (z) were nearly all pink, so every tip, glint and highs push blushed pink and most frames read as one
+// pink family: now the greens blush gold, orange or red at the tips, the pinks violet, the purples gold, as real stressed
+// succulents do, and the colours are a little less powdery (the owner: "don't solve the colour thing by making it muted")
 #define CH0 min(int(uTime),0)
 const float CH_GA=.381966011;
 vec2 chMul(vec2 a,vec2 b){return vec2(a.x*b.x-a.y*b.y,a.x*b.y+a.y*b.x);}
 vec2 chDiv(vec2 a,vec2 b){return vec2(a.x*b.x+a.y*b.y,a.y*b.x-a.x*b.y)/max(dot(b,b),1e-9);}
 vec3 chHR(vec3 c,float a){const vec3 k=vec3(.57735);float cs=cos(a);return max(c*cs+cross(k,c)*sin(a)+k*dot(k,c)*(1.-cs),0.);}
 vec4 chFam(int p){return CHF[clamp(p,0,13)];}
+// (Dec 4) two companions per family from the other colour groups (greens, blue-greys, pinks, purples), so one bed is never one colour
+// (Dec 9, the lead: "pink still leads when the palette itself is pink") the pinks' companions are now a vivid lime and a slate blue
+// or deep violet, so a pink bed always shows pink, its green or blue partner and two more hue families, over dark soil
+const ivec2 CHC[14]=ivec2[14](ivec2(2,6),ivec2(0,12),ivec2(7,8),ivec2(0,4),ivec2(12,2),ivec2(9,4),ivec2(11,0),ivec2(8,13),ivec2(4,1),ivec2(7,12),ivec2(3,5),ivec2(6,0),ivec2(4,13),ivec2(9,1));
 // hue, saturation, value to linear colour (the square-ish curve stands in for the sRGB decode)
 vec3 chHSV(float h,float s,float v){vec3 k=clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.);vec3 c=v*mix(vec3(1.),k,s);return c*c*(.6+.4*c);}
 // the family's ramp: one cycle every six steps, from a deep saturated tone to a light one, the hue swinging a little
 vec3 chRamp(vec4 F,float t){
-  float a=TAU*t/6.,c=cos(a-1.9);
-  return chHSV(F.x+1.3*F.y*sin(a),.87-.13*c,.85+.14*c);
+  float a=TAU*t/6.,c=cos(a-1.9),mu=floor(F.y);
+  return chHSV(F.x+1.3*fract(F.y)*sin(a),(.54-.1*c)*(1.-.17*mu),(.85+.13*c)*(1.+.04*mu));
 }
-vec3 chAcc(vec4 F){return chHSV(F.z,.82,1.);}
-vec3 chFlw(vec4 F){return chHSV(F.w,.85,1.);}
+vec3 chAcc(vec4 F){return chHSV(F.z,.58,1.);}
+vec3 chFlw(vec4 F){return chHSV(F.w,.62,1.);}
 // mix two colours keeping their chroma: a linear mix loses up to half its chroma half way between two hues,
 // so the deviation from grey is pushed back out (a green leaf blushing red passes through gold, never through mud)
 vec3 chMixC(vec3 a,vec3 b,float f){
   vec3 m=mix(a,b,f);
   float lm=dot(m,vec3(.3333));
-  return max(lm+(m-lm)*(1.+1.6*f*(1.-f)),0.);
+  return max(lm+(m-lm)*(1.+.9*f*(1.-f)),0.);
 }
 vec2 chLog(vec2 d){return vec2(.5*log(max(dot(d,d),1e-12)),atan(d.y,d.x));}
 // the conformal maps. Every one is the logarithm of a Mobius map (of z, or of exp(iz)), so its derivative is never zero and it has no pole:
@@ -71,9 +80,24 @@ ChSpecies chSpecies(int kind){
   if(kind==1)return ChSpecies(47,vec2(1.04,.81),.54,.02,1.16); // sempervivum
   if(kind==2)return ChSpecies(23,vec2(.91,1.23),.64,.86,1.08); // graptopetalum
   if(kind==3)return ChSpecies(13,vec2(1.24,.88),.35,.00,.88); // haworthia
-  if(kind==4)return ChSpecies(55,vec2(.86,.78),.73,.57,.42);  // aeonium
+  if(kind==4||kind==16)return ChSpecies(55,vec2(.86,.78),.73,.57,.42);  // aeonium (16: the near-black glossy aeonium)
+  // (pass 28 Nov) five more real kinds: agave and the spiral aloe (Aloe polyphylla) have long pointed blades on the golden angle,
+  // pachyphytum fat powdered "moonstones", crassula leaves in crossed pairs (decussate, not the golden angle), dudleya chalk-white straps
+  if(kind==6)return ChSpecies(21,vec2(1.42,.66),.30,.00,.72); // agave
+  if(kind==7)return ChSpecies(34,vec2(1.12,.96),.28,.00,.95); // spiral aloe
+  if(kind==8)return ChSpecies(19,vec2(.80,1.06),.50,1.0,1.22); // pachyphytum
+  if(kind==9)return ChSpecies(14,vec2(.74,1.26),.46,.88,.62); // crassula
+  if(kind==10)return ChSpecies(31,vec2(1.32,.74),.44,.30,.96); // dudleya
+  // (Dec 5) more real kinds: the paddle plant (Kalanchoe thyrsiflora: big round flat paddles in crossed pairs, red margins)
+  // and Haworthia cooperi (fat rounded leaves with glassy windows at the tips); 11, 12 and 15 are drawn by chOdd
+  if(kind==13)return ChSpecies(16,vec2(.80,1.85),.55,1.0,.25); // paddle plant
+  if(kind==14)return ChSpecies(26,vec2(.76,1.08),.64,1.0,1.35); // haworthia cooperi
   return ChSpecies(35,vec2(1.,1.),.60,.00,1.);                 // echeveria
 }
+
+// (pass 28 Nov) the rosette kinds in one list: 0-4 as before, 5 is the cactus, so 5-15 map to the kinds 6-16
+// (Dec 5: sixteen kinds; 11 lithops, 12 string of pearls, 13 paddle plant, 14 haworthia cooperi, 15 euphorbia columns, 16 black aeonium)
+int chK(int i){i=i%16;return i<5?i:i+1;}
 
 // Return signed edge distance, base-to-tip position and width at that position.
 vec3 chLeaf(vec2 q,ChSpecies sp,float blade){
@@ -119,34 +143,43 @@ vec3 chShade(vec2 q,vec3 leaf,float px,vec4 pal,vec3 acc,float t,vec3 light,
   vec3 bloomTone=mix(wax,vec3(dot(wax,vec3(.2126,.7152,.0722))),.26);
   wax=wax*face+bloomTone*(.35*sheen+.11*wall*mature);
   wax*=(.91+.69*uP3.y)*(1.+1.1*wave)*(.89+.40*band*band);
-  wax*=(1.+snare*mix(-.86,.51+1.28*tip,alternate))*(1.-.26*snare*snare);
+  wax*=(1.+snare*mix(-.92,1.+1.7*tip,alternate))*(1.-.26*snare*snare);
   wax=mix(wax,mix(blush,body,.18)*(1.05+.65*tip),snare*alternate*tip*.68);
   float raking=smoothstep(-.71,.71,light.y+.58*across);
   float mids=smoothstep(.06,.63,uP4.z);
-  wax=chHR(wax,mids*mix(-.62,.12,raking));
-  wax*=1.+mids*(.53*raking-.30*keel+.105);
+  wax=chHR(wax,mids*mix(-.5,.16,raking)+.75*snare*(2.*alternate-1.));
+  wax*=1.+mids*(.9*raking-.30*keel+.2);
   float presence=smoothstep(.1,.72,uP4.w);
-  wax*=1.+(.45*hi+.46*presence)*mix(-.74,.87,wall);
+  wax*=1.+(1.3*hi+.6*presence)*mix(-.74,.87,wall);
   // highs: the leaves blush toward their accent from the walls in, and the accent itself brightens
-  wax=mix(wax,acc*(.5+.6*tip)*(.7+.3*mature),hi*(.28+.36*mature)*(.5+.5*wall));
+  // (pass 2 Dec) the highs push the colour toward the accent only at the tips (they used to turn whole leaves red, and a
+  // loud garden became one red carpet); instead they light a wet specular streak along the raking wall, which glows
+  wax=mix(wax,acc*(.85+.8*tip)*(.7+.3*mature),hi*(.3+.45*tip)*(.5+.5*wall));
+  wax=chHR(wax,.45*hi*(2.*alternate-1.));
+  wax+=mix(body,vec3(1.,.97,.9),.55)*sheen*hi*(1.6+2.*wall)*mature;
   float glintTravel=.91*s+.14*smoothstep(-.32,.32,across)-.78*uP5.w;
   float reflected=.5+.5*cos(TAU*(glintTravel-.19+.16*side));
   float fire=max(hats,hatAfterglow*.8)*(.36+.64*reflected);
   wax*=1.+fire*mix(-.69,.81,alternate);
   wax=mix(wax,blush*(.39+.50*mature),fire*(.38+.39*wall));
-  wax*=1.+hatAfterglow*mix(-.55,.52,reflected);
+  wax*=1.+hatAfterglow*mix(-.72,.75,reflected);
   // Farina collects in the broad part of the leaf. A transient wipes the
   // dust off that part of the lamina before it fades back in.
   float dustFold=.55+.17*sin(9.*s-2.3*across)+.16*sin(5.7*across+1.1);
   float scrub=smoothstep(.0,.92,s+.33*side)*(1.-.74*wave)*(1.-.66*hi);
-  float farina=(.18+.27*float(kind==2))*dustFold*scrub*(1.-.78*tip);
-  vec3 powderColour=mix(wax*1.18,vec3(.39,.47,.53),.43+.19*float(kind==2));
+  float farina=(.18+.27*float(kind==2)+.22*float(kind==8)+.42*float(kind==10))*dustFold*scrub*(1.-.78*tip);
+  vec3 powderColour=mix(wax*1.18,vec3(.39,.47,.53),.43+.19*float(kind==2||kind==10));
   wax=mix(wax,powderColour,farina);
   float teeth=1.-smoothstep(.08,.23,abs(fract(s*17.)-.5));
   float stipple=(1.-smoothstep(.08,.30,abs(fract(4.*side+s*7.)-.5)))*teeth;
-  float aloe=float(kind==3)*(1.-smoothstep(.025,.083,px));
+  float aloe=float(kind==3||kind==7)*(1.-smoothstep(.025,.083,px));
   float edgeTeeth=smoothstep(.78,.99,side)*teeth;
-  wax=mix(wax,mix(blush,vec3(.67,.77,.47),.59),aloe*(.32*stipple+.53*edgeTeeth));
+  wax=mix(wax,mix(blush,vec3(.67,.77,.47),.59),aloe*(.32*stipple*float(kind==3)+.53*edgeTeeth));
+  // (pass 28 Nov) the agave's dark hooked teeth down both margins and its long terminal spine
+  { float tooth=smoothstep(.70,.96,side)*(1.-smoothstep(.12,.38,abs(fract(s*9.)-.5)))*smoothstep(.18,.38,s),spine=smoothstep(.88,.99,s)*(1.-smoothstep(.12,.55,side));
+    wax=mix(wax,ink*2.2+blush*.22,float(kind==6)*clamp(.85*tooth+.95*spine,0.,1.)*(1.-smoothstep(.03,.09,px))); }
+  // (Dec 5) Haworthia cooperi: the tip of every fat leaf is a clear window, lit through by the highs and the kick's swell
+  wax=mix(wax,body*.42*(.8+1.9*hi+.9*wave)+vec3(.11,.19,.17),float(kind==14)*smoothstep(.42,.72,s)*.86);
 
   {
   // Dew: a few clear drops sit in the trough. On hats and highs their glints flare
@@ -155,7 +188,7 @@ vec3 chShade(vec2 q,vec3 leaf,float px,vec4 pal,vec3 acc,float t,vec3 light,
     vec2 wv=q*vec2(3.1,3.6)+vec2(.37,.11);
     float dh=h21(floor(wv)+seed*.37);
     float starVis=1.-smoothstep(.07,.22,px);
-    if(min(min(dh-.80,starVis-.01),min(.78-side,min(s-.22,.90-s)))>0.){
+    if(min(min(dh-.72,starVis-.01),min(.78-side,min(s-.22,.90-s)))>0.){
       vec2 du=(fract(wv)-.5-.30*(vec2(fract(dh*13.1),fract(dh*7.7))-.5))/vec2(3.1,3.6);
       float dr=.042+.03*fract(dh*29.3);
       float dd=length(du*vec2(1.,1.15));
@@ -176,7 +209,7 @@ vec3 chShade(vec2 q,vec3 leaf,float px,vec4 pal,vec3 acc,float t,vec3 light,
   }
 
   // the keel: a crisp crease down the middle of every leaf on every tier, so the big leaves of a close view have a line to read by
-  float keelC=(1.-smoothstep(.006,.006+px*1.5,abs(q.y)))*smoothstep(.15,.4,s)*(1.-smoothstep(.78,.93,s))*(1.-float(kind==3));
+  float keelC=(1.-smoothstep(.006,.006+px*1.5,abs(q.y)))*smoothstep(.15,.4,s)*(1.-smoothstep(.78,.93,s))*(1.-float(kind==3||kind==8||kind==9||kind==13||kind==14));
   wax*=1.-.32*keelC*(1.-smoothstep(.012,.04,px));
 #if HD>=1
   float fine=(1.-smoothstep(.004,.022,px))*smoothstep(.5,1.7,uDetail);
@@ -217,13 +250,15 @@ vec3 chShade(vec2 q,vec3 leaf,float px,vec4 pal,vec3 acc,float t,vec3 light,
   float glint=smoothstep(0.,.035,glintAt)*(1.-smoothstep(.04,.26,glintAt));
   vec3 lip=mix(body,blush,.25+.58*tip)*(1.06+.36*light.y*across+.25*tip);
   float rolled=1.-smoothstep(.012,.061,abs(margin-.043));
-  lip*=.89+.28*rolled+1.59*hats*glint+.42*uP4.w+.50*snare*alternate+.8*hi;
+  // (Dec 8) the kick's swell and the bass also light the rolled lip of every leaf: a bright edge on the beat parts the forms
+  lip*=.89+.28*rolled+2.2*hats*glint+.42*uP4.w+.60*snare*alternate+1.5*hi+1.6*wave+1.2*min(uP3.y,1.)+.8*mids;
   vec3 trans=mix(wax*1.11,lip*(.95+.32*wall),.73);
   wax=mix(wax,trans,rim*min(1.,.080/px));
   float snap=snare*snare;
   vec3 strike=mix(body*.07,blush*(1.17+.71*tip),alternate);
   wax=mix(wax,strike,snap*(.62+.3*tip+.27*rim));
-  float line=(1.-smoothstep(.016-px,.016+px,margin))*min(1.,.038/px);
+  // (Dec 8) the ink outline at least about 1.5 px wide at the plant sizes of a home view (it fades out far off, never a flood of ink)
+  float lwI=max(.016,.7*px),line=(1.-smoothstep(lwI-px,lwI+px,margin))*min(1.,.06/px);
   return mix(wax,ink,line*.94);
 }
 
@@ -432,6 +467,397 @@ vec4 chCactus(vec2 p,float px,float phase,vec4 pal,float t,vec3 light,float hi,f
   return vec4(col/max(A,.002),A);
 }
 
+// (Dec 5, owner: "more variety on the succulents themselves, use actual succulents as inspiration") three kinds that are not
+// whorls of leaves: 11 lithops (living stones), 12 string of pearls, 15 a clump of euphorbia columns. pos is in plant radii.
+// Returns the colour and its cover; sh is the contact shadow on what lies below. One call site (chRosette).
+vec4 chOdd(vec2 pos,float px,float phase,vec4 pal,float t,vec3 light,float hi,float hats,float band,vec2 wv,float seed,float lag,int kind,out float sh){
+  float breathe=min(uP3.y,1.);
+  vec2 sn2=clamp(uP4.xy/.05,0.,1.)*exp(-uP4.xy*3.24);
+  float snr=max(sn2.x,sn2.y);
+  vec3 body=chRamp(pal,t+wv.y),acc=chAcc(pal),ink=body*.03+vec3(.006,.004,.006);
+  vec3 col=vec3(0.);float A=0.;sh=0.;
+  float hs=fract(seed*.7548777+.31);
+  vec3 hl=normalize(light+vec3(0.,0.,1.));
+  // (Dec 8) the chicks are drawn by chRing now (in the plant loop, never clipped)
+  if(kind==11){
+    // Lithops: three to six stones pressed together in a clump, each split across by its fissure. The top of a stone is a
+    // dark translucent window broken by opaque islands, with rust-red channels on some, the margin marbled stone.
+    // Music: the kick's wave swells the stones and lights the windows from within, the highs make the windows glow,
+    // a snare flashes the fissures of alternate stones, hats glint on the islands, and on a drop a daisy opens in every fissure.
+    float n=3.+floor(hs*4.);
+    float best=9.,second=9.,bk=0.,bR=.4;vec2 bv=vec2(0.);
+    for(int k=CH0;k<6;k++){
+      float fk=float(k);
+      if(fk>=n)break;
+      float hk=fract(hs*13.1+fk*.618);
+      float ak=phase+fk*2.39996,dk=.6*sqrt((fk+.35)/n);
+      float Rk=(.36+.12*hk)*(1.33-.06*n)*(1.+.08*wv.x+.05*breathe);
+      vec2 v=pos-dk*vec2(cos(ak),sin(ak));
+      float dn=length(v)/Rk;
+      sh=max(sh,1.-smoothstep(1.,1.35,dn));
+      if(dn<best){second=best;best=dn;bk=fk;bR=Rk;bv=v;}else second=min(second,dn);
+    }
+    float pe=px/bR;
+    A=1.-smoothstep(1.-pe,1.+pe,best);
+    if(A>0.){
+      float hk=fract(hs*13.1+bk*.618);
+      vec2 w=rot(phase*1.7+bk*1.9)*bv/bR;     // the stone's own frame: the fissure runs along x
+      float rr=min(length(w),1.),fd=abs(w.y);
+      float hgt=sqrt(max(1.-rr*rr,0.));
+      // the two lobes roll down into the fissure and round off at the sides
+      vec3 nrm=normalize(vec3(w*.9+vec2(0.,(w.y<0.?-.6:.6)*(1.-smoothstep(0.,.32,fd))),hgt+.3));
+      float lit=.32+.85*max(dot(nrm,light),0.);
+      vec3 stoneC=mix(body,vec3(.46,.41,.34)*(.85+.3*hk),.68-.2*hk);   // tan, ochre, grey or olive stone with a trace of the family's tint
+      vec3 c=stoneC*lit*(.78+.3*hgt);
+      // the window, with islands of opaque stone in it
+      vec2 wc=w*4.2+vec2(seed,bk*3.7);
+      vec2 wi=floor(wc),wf=fract(wc)-.5;
+      float ih=h21(wi+bk*7.1),ir=.13+.15*fract(ih*3.3);
+      float isl=(1.-smoothstep(ir-pe*4.2,ir+pe*4.2,length(wf-.3*(vec2(ih,fract(ih*7.))-.5))))*step(.38,ih);
+      float win=(1.-smoothstep(.58,.82,rr+.09*sin(w.x*5.+seed)*sin(w.y*4.)))*smoothstep(.05,.13,fd)*(1.-isl);
+      vec3 glow=chMixC(chRamp(pal,t+3.)*vec3(.45,.6,.55),acc,.2)*(.28+1.5*hi+1.1*wv.x+.25*band);
+      c=mix(c,glow*(.55+.5*lit),win*.9);
+#if HD>=1
+      // rust channels on half the stones (Native up)
+      float cl=abs(sin(w.x*6.5+2.2*sin(w.y*5.+seed*3.)+bk));
+      float chan=(1.-smoothstep(.07,.07+pe*9.,cl))*step(.5,hk)*(1.-smoothstep(.5,.8,rr))*(1.-smoothstep(.04,.12,px));
+      c=mix(c,acc*vec3(.75,.42,.32)*lit,chan*.75);
+#endif
+      c+=vec3(1.,.95,.85)*isl*step(.72,fract(ih*5.3+floor(uP5.w*3.)*.31))*hats*.9;
+      c+=vec3(.9,.9,.85)*pow(max(dot(nrm,hl),0.),18.)*(.25+.5*hi);
+      c*=1.-.45*smoothstep(.72,1.,rr);
+      // the fissure, and the crease where two stones press together
+      float fis=1.-smoothstep(.03,.03+pe*1.5,fd);
+      c=mix(c,mix(ink,acc*1.5,snr*mod(bk,2.)),fis*.95);
+      c=mix(c,ink,(1.-smoothstep(0.,.07+pe,second-best))*.9);
+      c=mix(c,ink,(1.-smoothstep(0.,1.8*pe,1.-best))*.85);
+      // on a drop a daisy opens out of the fissure, white or gold
+      float fo=uP5.z;
+      if(fo>.02){
+        float fr=length(w)/(.56*fo),fa=atan(w.y,w.x+1e-7);
+        float pet=.62+.38*sqrt(abs(cos(fa*7.+bk)));
+        float fl=1.-smoothstep(pet-pe/fo,pet+pe/fo,fr);
+        vec3 fc=mix(vec3(1.,.97,.9),vec3(1.,.78,.28),step(.5,hk))*(.65+.35*lit)*(.8+.3*pet);
+        fc=mix(fc,vec3(.95,.55,.12),1.-smoothstep(.16,.24,fr));
+        c=mix(c,fc,fl);
+      }
+      col=c;
+    }
+  }
+  else if(kind==12){
+    // String of pearls: a mound of green pearls packed in the middle and seven strands trailing out in loose spirals,
+    // each pearl with its clear window stripe and a small point. Music: the mids sway the strands, the bass swells the
+    // pearls, the kick's wave runs out along the strands pearl by pearl, a snare flashes alternate strands, the highs
+    // light the windows, hats glint.
+    float r=length(pos);
+    float pr=.13*(1.+.14*breathe+.1*wv.x);
+    vec2 lv=vec2(9.),dir=vec2(1.,0.);float ps=pr,rj=0.,sid=0.,stem=0.;
+    if(r<.8){
+      vec2 hx=vec2(.29,.5023);
+      vec2 c1=hx*floor(pos/hx+.5),c2=hx*floor((pos-.5*hx)/hx+.5)+.5*hx;
+      vec2 pc=dot(pos-c1,pos-c1)<dot(pos-c2,pos-c2)?c1:c2;
+      if(length(pc)<.62){lv=pos-pc;dir=pc/max(length(pc),1e-3);rj=length(pc);sid=h21(pc*9.+seed);}
+    }
+    {
+      const float K=1.1,NS=6.,SK=1.4866;
+      float th=atan(pos.y,pos.x+1e-7);
+      float wig=(.04+.16*uP4.z)*sin(1.2*r-2.*uP2.y+hs*6.);   // a gentle sway (a steep one would shear the pearls)
+      float u=(th-phase-wig-K*log(max(r,.05)))*NS/TAU;
+      float si=floor(u+.5),fu=u-si,sm=mod(si,NS);
+      float hS=h21(vec2(sm,seed)),Ls=1.1+.4*hS;
+      float across=fu*TAU/NS*r/SK,s0=r*SK+fu*TAU/NS*r*K/SK,spc=2.25*pr;
+      float jj=floor(s0/spc+.5+.5*hS),sj=(jj-.5*hS)*spc,rr2=sj/SK;
+      float taper=1.-.4*smoothstep(Ls-.45,Ls,rr2);
+      vec2 l2=vec2(s0-sj,across);
+      stem=(1.-smoothstep(.012,.012+px,abs(across)))*step(.6,r)*step(r,Ls);
+      if(rr2>.7&&rr2<Ls&&length(l2)/taper<length(lv)/ps){lv=l2;ps=pr*taper;rj=rr2;sid=sm+.5;dir=vec2(1.,0.);}
+    }
+    float pe=px/ps;
+    float d=length(lv)/ps;
+    sh=max(1.-smoothstep(1.,1.45,d),.6*stem);
+    A=max(1.-smoothstep(1.-pe,1.+pe,d),stem*.9);
+    if(A>0.){
+      vec3 c=mix(vec3(.04,.07,.03),body*.3,.5);   // the thread
+      float pa=1.-smoothstep(1.-pe,1.+pe,d);
+      vec2 n2=lv/ps;
+      vec3 nrm=vec3(n2,sqrt(max(1.-dot(n2,n2),0.)));
+      float lit=.3+.9*max(dot(nrm,light),0.);
+      float wk=chWave(lag+.3*rj).x;
+      vec3 pc=chMixC(body,vec3(.32,.56,.26),.55)*lit*(.85+.25*nrm.z)*(1.+1.3*wk+.3*band);
+      float alt=mod(floor(sid),2.);
+      pc*=1.+snr*mix(-.5,1.1,alt);
+      // the window: a clear stripe across each pearl, glowing with the highs
+      vec2 ld=vec2(dot(n2,dir),dot(n2,vec2(-dir.y,dir.x)));
+      float wn=(1.-smoothstep(.07,.07+pe,abs(ld.y+.15*ld.x)))*(1.-smoothstep(.7,.85,d));
+      pc=mix(pc,chMixC(body*.35,acc,.3)*(.6+1.8*hi),wn*.8);
+#if HD>=1
+      pc=mix(pc,ink,(1.-smoothstep(.09,.09+pe,length(ld-vec2(.86,0.))))*.8);
+#endif
+      pc+=vec3(1.,.97,.9)*pow(max(dot(nrm,hl),0.),22.)*(.35+1.6*hats*step(.55,fract(rj*3.7+sid*.37+floor(uP5.w*3.)*.29)));
+      pc=mix(pc,ink,(1.-smoothstep(.0,.16+pe,1.-d))*.7);
+      col=mix(c,pc,pa);
+    }
+  }
+  else{
+    // Euphorbia: a clump of four to seven columns of three, four or five angles seen from above, the taller over the
+    // shorter, each casting its shadow. Pale chevrons band the ribs, paired thorns run down the crests and a tuft of small
+    // leaves sits at the tip. Music: the kick's wave lights the chevrons from the tip outward, the bass swells the columns,
+    // a snare flashes the thorns of alternate columns, hats run glints up the crests, the highs light the leaf tufts.
+    float n=3.+floor(hs*3.);
+    float bH=-1.,bk=0.,bu=0.,bRr=0.,bN=4.,bD=1.,bL=1.;vec2 bv=vec2(0.);
+    for(int k=CH0;k<7;k++){
+      float fk=float(k);
+      if(fk>=n)break;
+      float hk=fract(hs*11.3+fk*.618);
+      float ak=phase+fk*2.39996,dk=.68*sqrt((fk+.2)/n);
+      float Rk=(.3+.15*hk)*(1.+.05*breathe+.06*wv.x);
+      float hgt=.35+.65*fract(hk*7.1);
+      vec2 v=pos-dk*vec2(cos(ak),sin(ak));
+      float nr=3.+floor(fract(hk*3.7)*3.);
+      float u=(atan(v.y,v.x+1e-7)-phase-fk)*nr/TAU,fu=fract(u)-.5;
+      float af=2.*abs(fu),prof=Rk*(1.-.58*af);
+      float lv=length(v),d=lv-prof;
+      sh=max(sh,1.-smoothstep(0.,.14,length(v+light.xy*.2*hgt)-prof));
+      if(d<px&&hgt>bH){bH=hgt;bk=fk;bv=v;bu=u;bRr=lv/prof;bN=nr;bD=d;bL=lv;}
+    }
+    if(bH>0.){
+      A=1.-smoothstep(-px,px,bD);
+      float fu=fract(bu)-.5,rr=clamp(bRr,0.,1.);
+      vec2 rad=bv/max(bL,1e-5),tg=vec2(-rad.y,rad.x);
+      float facet=sin(TAU*fu);
+      vec3 nrm=normalize(vec3(rad*(.25+.75*rr)-tg*facet*.7*smoothstep(.05,.3,rr),1.));
+      float lit=(.28+.95*max(dot(nrm,light),0.))*(1.15-.45*rr);
+      vec3 skin=chRamp(pal,t-1.2)*lit;
+      // chevrons: pale bands pointing out along the ribs; the kick's wave lights them band by band from the tip
+      float cv=rr*3.4-1.5*abs(fu),ci=floor(cv),cf=fract(cv);
+      float chev=smoothstep(.05,.16,cf)*(1.-smoothstep(.34,.48,cf))*smoothstep(.15,.3,rr)*(1.-smoothstep(.02,.06,px));
+      float cw=chWave(lag+.12*ci).x;
+      skin=mix(skin,chMixC(vec3(.72,.76,.6),body,.3)*lit*(.85+1.3*cw),chev*.75);
+      // a bright crest line on every angle, an ink valley between
+      float arc=fu*TAU*bL/bN;
+      float crest=1.-smoothstep(0.,.008+1.5*px,abs(arc));
+      float run=.5+.5*cos(TAU*(2.2*rr-1.3*uP5.w+bk*.37));
+      skin+=mix(body,vec3(1.,.95,.85),.5)*crest*(.25+1.4*hats*run*run*run)*smoothstep(.2,.4,rr);
+      float vd=(.5-abs(fu))*TAU*bL/bN;
+      skin=mix(skin,ink,(1.-smoothstep(.004,.004+1.5*px,vd))*smoothstep(.1,.3,rr)*.9);
+#if HD>=1
+      // paired thorns down each crest (Native up)
+      float ta=bL/.085,tj=floor(ta)+.5;
+      vec2 td=vec2((ta-tj)*.085,abs(arc)-.022);
+      float th=(1.-smoothstep(.011-px,.011+px,length(td)))*step(.25,rr)*(1.-smoothstep(.03,.08,px));
+      skin=mix(skin,mix(vec3(.08,.03,.02),acc*1.6,snr*mod(bk,2.)),th*.95);
+#endif
+      // the leaf tuft at the tip
+      float tuft=1.-smoothstep(.1,.18+px,rr+.05*cos(bu*TAU*2.));
+      skin=mix(skin,chMixC(vec3(.4,.62,.22),acc,.3)*(.7+.5*lit)*(1.+1.3*hi),tuft);
+      skin=mix(skin,ink,(1.-smoothstep(0.,2.*px,-bD))*.92);
+      col=skin;
+    }
+  }
+  return vec4(col,A);
+}
+
+// (Dec 9, the lead: "the little flowers are flat cartoon shapes next to richly shaded succulents") one petal of a small flower:
+// x signed distance to its edge, y throat (0) to tip (1), z across (-1..1), w the distance from the midrib. The width runs from
+// an ellipse (a round petal) to a lance (a pointed one). la is the light in the petal's own frame (along, across).
+vec4 chPet(vec2 f,float ai,float r0,float W,float pnt,out vec2 la,vec3 light){
+  vec2 d=vec2(cos(ai),sin(ai)),pp=vec2(-d.y,d.x);
+  float al=dot(f,d),ac=dot(f,pp),s=(al-r0)/(1.-r0),sc=clamp(s,0.,1.),s2=min(sc+.03,1.);
+  float w=W*mix(2.*sqrt(max(sc*(1.-sc),0.)),2.6*sqrt(sc)*(1.-sc),pnt);
+  float w2=W*mix(2.*sqrt(max(s2*(1.-s2),0.)),2.6*sqrt(s2)*(1.-s2),pnt);
+  float dw=clamp((w2-w)/(.03*(1.-r0)),-5.,5.);
+  la=vec2(dot(light.xy,d),dot(light.xy,pp));
+  return vec4(max((abs(ac)-w)*inversesqrt(1.+dw*dw),max(r0-al,al-1.)),s,ac/max(w,1e-3),ac);
+}
+// its colour: throat to tip, cupped (the side toward the light lit, the base in the cup's shade), a midrib vein, fine
+// striations close up, a lighter rolled tip, a thin ink edge of its own so overlapping petals part
+vec3 chPetC(vec4 p,float pe,vec3 cT,vec3 cP,vec2 la){
+  float s=clamp(p.y,0.,1.),x=clamp(p.z,-1.,1.),fine=1.-smoothstep(.02,.06,pe);
+  vec3 c=chMixC(cT,cP,smoothstep(.02,.72,s));
+  c*=(.82+.34*x*la.y+.16*(s-.4)*la.x-.14*(1.-x*x))*(.55+.45*smoothstep(0.,.32,s));
+  c*=1.+.3*smoothstep(.62,.95,s)*(1.-abs(x));
+  float vein=(1.-smoothstep(.012,.012+1.2*pe,abs(p.w)))*smoothstep(.06,.25,s)*(1.-smoothstep(.6,.92,s))*(1.-smoothstep(.05,.12,pe));
+  c=mix(c,cT*.45,vein*.7);
+  c*=1.-.16*fine*(1.-smoothstep(.1,.32,abs(fract(x*2.+.5)-.5)*2.))*smoothstep(.15,.4,s);
+  float lw=max(.02,1.1*pe);
+  return mix(c,cT*.07,(1.-smoothstep(lw-pe,lw+pe,-p.x))*.85*(1.-smoothstep(.1,.2,pe)));
+}
+// two neighbouring petals of one whorl: the earlier lies over the later (a pinwheel, as real five-petalled flowers fold), and
+// casts a soft cupped shadow on it. Returns the colour and the cover; dS the whorl's signed edge distance.
+vec4 chWhorl(vec2 f,float n,float sp,float r0,float W,float pnt,float pe,vec3 cT,vec3 cP,vec3 light,out float dS){
+  float u=(atan(f.y,f.x+1e-7)+sp)*n/TAU,i0=floor(u);
+  vec2 lA,lB;
+  vec4 pA=chPet(f,i0*TAU/n-sp,r0,W,pnt,lA,light),pB=chPet(f,(i0+1.)*TAU/n-sp,r0,W,pnt,lB,light);
+  float aA=1.-smoothstep(-pe,pe,pA.x),aB=1.-smoothstep(-pe,pe,pB.x);
+  vec3 cB=chPetC(pB,pe,cT,cP,lB)*(1.-.5*(1.-smoothstep(0.,.16,pA.x)));
+  dS=min(pA.x,pB.x);
+  return vec4(mix(cB,chPetC(pA,pe,cT,cP,lA),aA),max(aA,aB));
+}
+// (Dec 8) one small flower or chick, f in its own radius units. (Dec 9) shaded like the garden around it, in six kinds:
+// 0 a chick (two whorls of pointed leaves), 1 a five-pointed star flower with a dark eye and five stamens, 2 a daisy of two
+// whorls of rays round a domed gold disc of florets, 3 a cluster of bells (round buds that open into five-lobed bells with a dark
+// throat on the snare), 4 a cactus bloom (two whorls of glossy pointed petals, a pale throat, a tuft of stamens round a green
+// star stigma), 5 an ice-plant fringe (two whorls of fine rays round a white throat and a ring of yellow stamens).
+// Every petal has a gradient from throat to tip, a midrib, a cupped shadow where it lies under its neighbour and its own thin ink
+// edge; the flower has an ink outline at least about 1.5 px wide, a small cast shadow (sh) and, on some, a dew drop that flares
+// into a four-point star on the hats. Fine cuts fade out when the flower is only a few pixels across (no speckle far out).
+vec4 chBloom(vec2 f,float pe,int k,vec3 c1,vec3 c2,vec3 light,float open,float spark,float spin,out float sh){
+  float r=length(f),a=atan(f.y,f.x+1e-7)+spin,dl=1.-smoothstep(.07,.18,pe);
+  vec3 col=c1,ink=vec3(.006,.004,.007);
+  vec2 lr=f/max(r,1e-5);
+  float dS=r-1.,A=0.;
+  if(k==0){
+    float R=1.;
+    float l1=fract(a*9./TAU)-.5,l2=fract(a*9./TAU+.5)-.5;
+    float e1=1.-.84*abs(l1)*dl,e2=.62*(1.-.84*abs(l2)*dl);
+    R=e1;
+    float inner=1.-smoothstep(e2-pe,e2+pe,r);
+    vec3 cc1=mix(c1*.5,c2,smoothstep(.55,1.,r/e1))*(.8+.3*cos(TAU*l1));
+    vec3 cc2=mix(c1*1.05,c2*1.1,smoothstep(.5,1.,r/e2))*(.85+.25*cos(TAU*l2));
+    col=mix(cc1,cc2,inner)*(.8+.3*dot(lr,light.xy)*smoothstep(.1,.9,r));
+    col=mix(col,c1*.06,(1.-smoothstep(0.,1.6*pe,abs(r-e2)))*.7*dl);
+    col=mix(col,c1*.06,(1.-smoothstep(.0,.05+pe,abs(abs(l1)-.5)*r*1.5))*step(e2,r)*.7*dl);
+    dS=(r-R)*.8;
+  } else if(k==3){
+    // seven bells: the nearest of the middle one and the six round it
+    float b=floor(a*6./TAU+.5),ba=b*TAU/6.;
+    vec2 bc=.56*vec2(cos(ba),sin(ba)),fr=vec2(cos(spin)*f.x-sin(spin)*f.y,sin(spin)*f.x+cos(spin)*f.y);
+    vec2 d1=(fr-bc)/.4,d0=fr/.42;
+    bool ctr=dot(d0,d0)<dot(d1,d1);
+    vec2 dv=ctr?d0:d1;
+    float dd=length(dv),th=atan(dv.y,dv.x+1e-7)+3.*b;
+    float op=smoothstep(.45,.95,open),lob=1.-.1*op*(1.-cos(5.*th))*dl,bpe=pe/.4;
+    vec3 n=vec3(dv,sqrt(max(1.-dd*dd,0.)));
+    vec3 bcol=ctr?c2:c1;
+    vec3 bud=bcol*(.32+.9*max(dot(n,light),0.))+vec3(1.,.97,.9)*pow(max(dot(n,normalize(light+vec3(0.,0.,1.))),0.),20.)*.8;
+    // the open bell from above: the lit lobes of the rim, ribs between them, a dark throat, a pale stamen in the heart
+    float q=dd/lob;
+    vec3 bell=chMixC(bcol*.12,bcol*1.15,smoothstep(.12,.8,q))*(.75+.35*dot(normalize(dv+1e-5),light.xy)*smoothstep(.4,1.,q));
+    bell=mix(bell,bcol*.25,(1.-smoothstep(.0,.09+bpe,abs(fract(th*5./TAU)-.5)*q*1.4))*smoothstep(.3,.6,q)*dl*.6);
+    bell=mix(bell,vec3(1.,.93,.7),(1.-smoothstep(.1,.16+bpe,dd))*dl);
+    col=mix(bud,bell,op);
+    dS=(dd-lob)*.4;
+    // a fine ink seam between the bells
+    col=mix(col,ink,(1.-smoothstep(.0,1.5*bpe,abs(length(d0)-length(d1))*.5))*.6*dl);
+  } else {
+    // the petal flowers: n petals per whorl, petal half width W, 0 round to 1 pointed, disc radius rc, the inner whorl's size
+    float n=5.,W=.42,pnt=.72,rc=.2,in2=0.,ns=5.,rs=.36;
+    vec3 cT=chMixC(c2*.5,c1*.6,.3),cP=c1*1.1;
+    if(k==2){n=13.;W=.14;pnt=.12;rc=.3;in2=.86;ns=0.;cT=mix(vec3(1.,.97,.92),c1,.62)*.62;cP=mix(vec3(1.,.97,.92),c1,.3)*1.1;}
+    if(k==4){n=9.;W=.3;pnt=.55;rc=.17;in2=.66;ns=13.;rs=.3;cT=chMixC(vec3(1.,.9,.62),c1,.35);cP=c1*1.15;}
+    if(k==5){n=21.;W=.09;pnt=.3;rc=.2;in2=.7;ns=13.;rs=.24;cT=vec3(.95,.93,.86);cP=c1*1.15;}
+    float sz=.74+.26*open,fp=1.-smoothstep(2.,4.,.55*TAU/n/max(pe,1e-4));
+    vec2 g=f/sz;
+    float pg=pe/sz,d1,d2=1.;
+    vec4 o=chWhorl(g,n,spin,rc*.6,W,pnt,pg,cT,cP,light,d1);
+    if(in2>0.){
+      vec4 o2=chWhorl(g/in2,n,spin+PI/n,rc*.6/in2,W*1.1,pnt,pg/in2,chMixC(cT,cP,.25),cP*1.08,light,d2);
+      o.rgb=mix(o.rgb*(1.-.45*(1.-smoothstep(0.,.14,d2*in2))),o2.rgb,o2.a);
+      o.a=max(o.a,o2.a);d1=min(d1,d2*in2);
+    }
+    // seen small, a whorl of fine petals blends to its average: a disc with a scalloped edge, never speckle
+    float avgR=.86-.08*pnt;
+    o=mix(o,vec4(chMixC(cT,cP,.6)*(.85+.25*dot(lr,light.xy)*r),1.-smoothstep(avgR-pg,avgR+pg,length(g))),fp);
+    d1=mix(d1,length(g)-avgR,fp);
+    col=o.rgb;dS=d1*sz;A=o.a;
+    // the dark eye of the star flower; the domed centre: lit from the light, with florets in crossing spirals close up
+    if(k==1)col=mix(col,c2*.16,(1.-smoothstep(rc*1.15,rc*1.6+pe,r))*smoothstep(rc*.9,rc*1.2,r));
+    vec3 dn=normalize(vec3(f/rc*.85,sqrt(max(1.-r*r/(rc*rc),.05))));
+    vec3 discC=(k==2?vec3(1.,.68,.14):(k==4?vec3(.55,.8,.3):(k==5?vec3(1.,.86,.2):c2*.5)))*(.35+.95*max(dot(dn,light),0.));
+    float flor=(.5+.5*cos(8.*a+TAU*r/rc*3.))*(.5+.5*cos(13.*a-TAU*r/rc*3.));
+    discC*=1.-.4*(1.-flor)*(1.-smoothstep(.015,.04,pe));
+    discC+=vec3(1.,.97,.85)*pow(max(dot(dn,normalize(light+vec3(0.,0.,1.))),0.),24.)*.6;
+    float inD=1.-smoothstep(rc-pe,rc+pe,r);
+    col=mix(col,discC,inD);
+    A=max(A,inD);dS=min(dS,r-rc);
+    col=mix(col,ink,(1.-smoothstep(.0,1.4*pe,abs(r-rc)))*.75*dl);
+    // stamens: a filament out from the disc to a pollen-gold anther, on the star flower, the cactus bloom and the ice plant
+    if(ns>0.){
+      float sa=fract(a*ns/TAU+.5)-.5,sx=abs(sa)*TAU/ns*r;
+      float fil=(1.-smoothstep(.012,.012+pe,sx))*step(rc*.8,r)*step(r,rs)*float(k!=5);
+      float an=1.-smoothstep(.045,.045+pe,length(vec2(sx,r-rs)));
+      col=mix(col,vec3(.95,.9,.7),fil*.8*dl);
+      col=mix(col,mix(vec3(1.,.8,.2),vec3(.3,.15,.02),smoothstep(.02,.05,length(vec2(sx,r-rs)))),an*dl);
+      if(k==4){float st=abs(fract(a*5./TAU)-.5)*2.;col=mix(col,vec3(.4,.85,.35),(1.-smoothstep(.06+.05*st,.08+.05*st+pe,r))*dl);}
+    }
+  }
+  if(k==0||k==3)A=1.-smoothstep(-pe,pe,dS);
+  // the outline
+  col=mix(col,ink,(1.-smoothstep(.9*pe,1.9*pe,-dS))*.92);
+  // dew: a clear drop on one petal of some flowers; the hats flare it into a white four-point star
+  vec2 dc=.6*vec2(cos(spin*.37+2.1),sin(spin*.37+2.1));
+  vec2 dq=(f-dc)/.12;
+  float dd=length(dq),dewOn=step(.45,fract(spin*3.7))*step(dd,1.2)*dl;
+  if(dewOn>0.){
+    float bead=1.-smoothstep(1.-pe/.12,1.+pe/.12,dd);
+    vec3 drop=col*(.7+.5*smoothstep(.2,1.,dd))+vec3(.25,.3,.35)*smoothstep(.6,1.,dd);
+    drop=mix(drop,vec3(1.,.98,.92)*1.4,1.-smoothstep(.15,.4,length(dq-vec2(-.35,.35))));
+    col=mix(col,mix(drop,col*.3,(1.-smoothstep(.0,.25,abs(dd-1.)))*.5),bead*A);
+  }
+  float st=(1.-smoothstep(.0,.03+pe,abs(f.x-dc.x)))*(1.-smoothstep(.0,.8*spark,abs(f.y-dc.y)))+(1.-smoothstep(.0,.03+pe,abs(f.y-dc.y)))*(1.-smoothstep(.0,.8*spark,abs(f.x-dc.x)));
+  col=mix(col,vec3(1.,.98,.9)*1.7,clamp(max(st,1.-smoothstep(.0,.16,length(f-dc)))*spark*A,0.,1.));
+  // a small cast shadow on the ground, away from the light
+  sh=(1.-smoothstep(.75,1.3,length(f+light.xy*.28)))*1.25;
+  return vec4(col,A);
+}
+
+// (Dec 8, owner: "it has these little flowers going around it. Make sure those don't get cut off... maybe a bit more variety")
+// The companions round a plant: the chicks round every sempervivum and, round the mother plant, a ring of small flowers and
+// chicks in one of four arrangements (a ring of two alternating kinds, a garland of big and small on a zigzag, pairs, or mixed
+// sizes). v is in the parent's radius units. Each companion is held inside its own sector and inside the plant's reach, so it is
+// never cut by a neighbour or a cell. Music: the kick's swell runs round the ring companion by companion, the bass breathes them,
+// a snare pops alternate ones open and flicks them round, hats sparkle a new third each time, the ring turns against the mother.
+vec4 chRing(vec2 v,float pr,float phase,vec4 pal,vec4 palB,vec3 light,float hi,float hats,float lag,float seed,float t,float hero,out float sh){
+  sh=0.;
+  float hs=fract(seed*.7548777+.31);
+  float N=hero>.5?8.+floor(hs*5.):5.+floor(hs*3.);
+  float sty=hero>.5?floor(fract(hs*7.13)*4.):0.;
+  float ph=phase-2.*hero*uP2.y;
+  float u=(atan(v.y,v.x+1e-7)-ph)*N/TAU,si=floor(u+.5),fu=u-si;
+  float sub=sty==2.?sign(fu+1e-5):0.;
+  float hc=h21(vec2(mod(si,N)*2.+sub,seed)),alt=mod(si,2.);
+  float ca=ph+(si+.3*sub)*TAU/N;
+  float Rr=hero>.5?1.62+(sty==1.?.1*(2.*alt-1.):0.)+.05*hc:1.42+.08*hc;
+  float cr=hero>.5?(sty==1.?mix(.27,.17,alt):(sty==3.?mix(.16,.27,hc):(sty==2.?.19:.23))):.2+.07*hc;
+  cr=min(cr,(sty==2.?.19:.46)*TAU*Rr/N/1.3);
+  vec2 wv=chWave(lag+.35*fract(si/N));
+  vec2 sn=clamp(uP4.xy/.05,0.,1.)*exp(-uP4.xy*3.24);
+  float pop=max(sn.x,sn.y)*alt;
+  cr*=1.+.22*wv.x+.07*min(uP3.y,1.);
+  vec2 cd=vec2(cos(ca),sin(ca));
+  vec2 f=(v-Rr*cd)/cr;
+  int k=0;
+  vec3 c1,c2;
+  if(hero>.5){
+    float kA=floor(hs*6.),kB=mod(kA+1.+floor(fract(hs*5.3)*5.),6.);   // (Dec 9) six kinds
+    float kk=sty==0.?mix(kA,kB,alt):(sty==1.?mix(kA,3.,alt):(sty==2.?mix(kA,kB,step(0.,sub)):floor(hc*6.)));
+    // (Dec 9) a sempervivum in the middle (hero 2) keeps its offsets: every other companion is a chick on a stolon
+    if(hero>1.5)kk=mix(kk,0.,alt);
+    k=int(kk);
+    float cp=fract(hc*3.1+hs);
+    c1=cp<.3?chHSV(pal.w,.78,1.):(cp<.55?chHSV(palB.w+.04,.75,1.):(cp<.75?vec3(.95,.92,.86):chHSV(fract(pal.x+.5),.7,1.)));
+    c2=chHSV(cp<.55?palB.z:pal.w,.75,.9);
+    if(k==0){c1=chRamp(pal,t+.4);c2=chMixC(c1,chAcc(pal),.55);}
+  } else {
+    k=hc<.22?(hc<.08?4:(hc<.15?5:1)):0;
+    c1=chRamp(pal,t+.4);c2=chMixC(c1,chAcc(pal),.55);
+    if(k==1){c1=chHSV(pal.w,.72,1.);c2=c1;}
+  }
+  float spark=hats*step(.62,fract(hc*7.7+floor(uP5.w*3.)*.37));
+  float bsh;
+  vec4 b=chBloom(f,pr/cr,k,c1,c2,light,.55+.45*max(pop,smoothstep(.2,.8,wv.x)),spark,hc*6.+1.2*pop+.6*wv.x,bsh);
+  b.rgb*=(1.+.5*wv.x+.45*hi)*(1.+.6*pop);
+  // the chicks hang on runners from their mother
+  float runner=0.;
+  if(hero<.5||(hero>1.5&&k==0)){
+    runner=(1.-smoothstep(.022-pr,.022+pr,length(v-cd*clamp(dot(v,cd),.8,Rr))))*step(length(f),4.);
+    b.rgb=mix(mix(c1*.3,vec3(.2,.1,.06),.5),b.rgb,b.a);
+    b.a=max(b.a,runner*.9);
+  }
+  sh=.5*bsh;
+  return b;
+}
+
 // Draw youngest first. Transmission carries the edge coverage and contact
 // shadow down to older leaves, and an opaque leaf hides the rest of the bowl.
 vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
@@ -439,44 +865,87 @@ vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
                float tone,int kind,float armBand,bool flowering,float lag,float mother){
   vec2 pos=p/radius;
   float r=length(pos), pixel=px/radius;
+  // (Dec 9) a haworthia as the centre plant is the window haworthia (fat leaves with glassy tips)
+  if(mother>.5&&kind==3)kind=14;
   ChSpecies sp=chSpecies(kind);
-  float last=float(sp.count-1),blade=float(kind==3);
+  // (Dec 8, owner: "the succulent in the center part, make that one better, make it way better") the mother plant is the hero:
+  // twice the leaves (narrower) in the same golden spiral, so many tiers read; heart, middle and rim in three colour families;
+  // a lit ridge, a darker cupped base, a crisp coloured margin inside an ink outline at least 1.5 px wide, an accented tip and
+  // fine stipple close up; deep contact shadows so every leaf parts from the one below; a faceted jewel in the heart.
+  bool hero=mother>.5&&kind!=5;
+  // (Dec 9, the lead: "reads a little like a dahlia close up") fleshier: fewer, broader leaves with a rounded-triangular tip
+  int cnt=hero?min(int(float(sp.count)*1.3),89):sp.count;
+  float blade=float(kind==3||kind==6||kind==7);
+  if(hero){sp.proportion.y*=1.14;sp.roundness=max(sp.roundness,.42*(1.-blade));sp.cup*=.8;}
+  float last=float(cnt-1);
   float bu=uP3.y,breathe=min(bu,1.),shut=clamp(uP3.w,0.,1.);
   float spectrum=uM2[int(armBand/3.)][int(mod(armBand,3.))];
   float keyHat=smoothstep(.02,.34,uM1[2][2]);
   float wash=tone+.35*max(uP3.x,0.)+.25*keyHat;
   vec3 pigment=vec3(0.);
   float through=1.;
+  if(hero){
+    // the jewel: a faceted drop in the family's flower colour; the kick swells it, the highs light it, hats flash its facets
+    vec2 jw=chWave(lag);
+    float jr=.1*(1.+.3*jw.x+.1*breathe),jd=r/jr,jp=pixel/jr;
+    float jv=(1.-smoothstep(.3,.6,jp))*blendOrigin;
+    if(jd<1.5&&jv>0.){
+      float th=atan(pos.y,pos.x+1e-7)-1.5*phase;
+      float fs=fract(th*8./TAU)-.5,fa=(floor(th*8./TAU)+.5)*TAU/8.+1.5*phase;
+      float crown=smoothstep(.44,.5,jd);
+      vec3 nrm=normalize(vec3(vec2(cos(fa),sin(fa))*.9*crown,1.));
+      vec3 jc=chHSV(pal.w,.9,1.);
+      vec3 col=jc*(.3+max(dot(nrm,light),0.))*(1.+.8*jw.x+.5*hi)*(1.-.35*crown*step(0.,fs));
+      col+=vec3(1.,.97,.9)*pow(max(dot(nrm,normalize(light+vec3(0.,0.,1.))),0.),30.)*(.6+1.2*hats);
+      col=mix(col,jc*.08,(1.-smoothstep(.0,1.3*jp,(.5-abs(fs))*TAU/8.*jd))*crown*.8);
+      col=mix(col,jc*.08,(1.-smoothstep(.0,1.3*jp,abs(jd-.47)))*.8);
+      vec2 sq=pos/jr+vec2(.3,-.3);
+      float star=(1.-smoothstep(.0,.06+jp,abs(sq.x)))*(1.-smoothstep(0.,.9,abs(sq.y)))+(1.-smoothstep(.0,.06+jp,abs(sq.y)))*(1.-smoothstep(0.,.9,abs(sq.x)));
+      col=mix(col,vec3(1.,.98,.92)*1.7,clamp(star*hats,0.,1.));
+      col=mix(col,vec3(.006,.004,.008),(1.-smoothstep(.9*jp,1.9*jp,1.-jd))*.95);
+      float ja=(1.-smoothstep(1.-jp,1.+jp,jd))*jv;
+      pigment=col*ja;
+      through=(1.-ja)*(1.-.7*(1.-smoothstep(1.,1.4,jd))*jv);
+    }
+  }
   if(flowering&&min(min(uP5.y-.06,.037-pixel),1.57-r)>0.){
     vec4 stalk=chFlowers(pos,pixel,phase,pal,blendOrigin*smoothstep(.05,.25,uP5.y));
-    pigment=stalk.rgb;
-    through=stalk.a;
+    pigment+=through*stalk.rgb;
+    through*=stalk.a;
   }
   if(kind==5){
     vec4 cc=chCactus(pos,pixel,phase,pal,wash+.5*spectrum,light,hi,hats,spectrum,chWave(lag),1.,tone*7.13+armBand*.37,mother);
     float ca=cc.a*blendOrigin,csh=(1.-smoothstep(.98,1.25,r/1.32))*blendOrigin;
     pigment=cc.rgb*ca;
     through=(1.-ca)*(1.-.5*csh*(1.-ca));
-    sp.count=0;
+    cnt=0;
   }
   // Younger leaves cannot reach beyond this conservative radial bound.
   float inner=max((r/1.3-.47)/2.08,0.);
   int first=int(floor(inner*inner*last));
   vec3 accA=chAcc(pal),accB=chAcc(palB);   // the tip accents, once per plant rather than once per leaf
-  for(int i=CH0;i<55;i++){
+  float hcut=hero?.3:.2;
+  for(int i=CH0;i<89;i++){
     int index=first+i;
-    if(max(float(index-sp.count)+.5,.001-through)>0.)break;
-    float n=float(index),age=n/last;
+    if(max(float(index-cnt)+.5,.001-through)>0.)break;
+    bool dcs=kind==9||kind==13;
+    float n=float(index),nd=dcs?floor(n*.5)*2.:n,age=nd/last;
     float born=(.017+.49*sqrt(age)+.493*age)*mix(1.,.87,blade);
     float size=(.205+.37*born)*mix(1.,1.24,blade);
     if(abs(r-born)>1.8*size+.3*born+.16)continue;
-    float angle=phase+2.39996323*n;
+    float angle=phase+(dcs?floor(n*.5)*1.5707963+mod(n,2.)*3.1415927:2.39996323*n);
+    // the hero: the mids wind the young tiers of the spiral round against the old ones and let them go
+    if(hero)angle+=(1.-age)*(.2+.5*uP4.z)*sin(uP2.y);
     vec2 dir=vec2(cos(angle),sin(angle));
     float along=dot(pos,dir),across=dot(pos,vec2(-dir.y,dir.x));
     if(max(abs(across)-1.05*size*sp.proportion.y-pixel,max(born*.7-.91*size*sp.proportion.x-along,along-born*1.3-1.9*size*sp.proportion.x))>0.)continue;
     vec2 wave=chWave(.33*age+lag);
     float rolling=uP4.z*sin(TAU*age-2.*uP2.y);
-    float open=(1.+.52*wave.x+.26*breathe+.16*spectrum*age+.18*rolling)*(1.-.30*shut*age);
+    // (Dec 9) the bass opens and closes the rosettes in a wave that travels out through the garden, bed to bed, once a beat
+    float bw=breathe*(.55+.45*cos(TAU*(uBeat-1.3*lag-.25*age)));
+    float open=(1.+.52*wave.x+.20*breathe+.42*bw+.16*spectrum*age+.18*rolling)*(1.-.30*shut*age);
+    vec2 hit=clamp((uP4.xy-.06*age)/.05,0.,1.)*exp(-max(uP4.xy-.06*age,0.)*2.3);
+    open*=1.+.22*max(hit.x,hit.y)*(.5+.5*age);
     float root=born*(1.+.10*wave.x+.10*breathe+.05*spectrum+.07*rolling)*(1.-.34*shut*(1.-.4*age));
     float psi=length(origin+dir*(root*radius))*max(uZoom,.05)*1.1;
     float grow=1.-smoothstep(0.,.13,wipe*1.4-psi);
@@ -485,31 +954,74 @@ vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
     vec2 scale=size*sp.proportion*grow*vec2(open,1.09+.09*wave.x+.10*breathe);
     scale.x=min(scale.x,max(.32,(1.79-root)/.75));
     vec2 q=vec2(along-root,across)/scale;
+    // the hero: a snare flicks the tips, alternate leaves the other way
+    if(hero)q.y-=.4*max(hit.x,hit.y)*(2.*mod(n,2.)-1.)*max(q.x,0.)*max(q.x,0.);
     vec3 leaf=chLeaf(q,sp,blade);
     float d=leaf.x,pg=pixel/min(scale.x,scale.y);
-    if(d>.16+pg)continue;
-    float shadow=1.-smoothstep(-.033,.16+pg,d);
+    if(d>hcut+pg)continue;
+    float shadow=1.-smoothstep(-.033,hcut+pg,d);
     float a=(1.-smoothstep(-pg,pg,d))*blendOrigin;
     float weight=through*a;
-    through*=(1.-a)*(1.-(.49+.17*sp.cup)*shadow*shadow*blendOrigin);
+    through*=(1.-a)*(1.-(hero?.8:.62+.17*sp.cup)*shadow*shadow*blendOrigin);
     if(a<=0.)continue;
-    float gradient=1.36*age+.20*rolling;
+    // (Dec 9) a plant only a few pixels across loses its own heart-to-rim contrast: it reads as one rosette of colour, so a drift
+    // of them reads as one patch from far away instead of speckle
+    float gradient=(1.36*age+.20*rolling)*(1.-.75*smoothstep(.015,.05,pixel));
     float t=wash+gradient+wave.y-2.+.46*wave.x;
-    vec2 hit=clamp((uP4.xy-.06*age)/.05,0.,1.)*exp(-max(uP4.xy-.06*age,0.)*3.24);
     vec4 palNow=pal;vec3 accNow=accA;
-    if(uP5.x>=0.&&psi<uP5.x){palNow=palB;accNow=accB;}
+    bool swap=uP5.x>=0.&&psi<uP5.x;
+    if(hero){
+      // heart, middle and rim: the heart's tiers in the family's own flower colour, the middle in the family, the rim in the partner
+      bool outer=(age>.5)!=swap;
+      palNow=outer?palB:pal;accNow=outer?accB:accA;
+      if(age<.14){palNow=vec4(pal.w,.06,pal.z,pal.w);accNow=accA;}
+    }
+    else if(swap){palNow=palB;accNow=accB;}
     vec3 localLight=vec3(dot(light.xy,dir)+.42*wave.x,dot(light.xy,vec2(-dir.y,dir.x)),light.z);
-    vec3 wax=chShade(q,leaf,pg,palNow,accNow,t,localLight,spectrum,wave.x,max(hit.x,hit.y),mod(n,2.),hi,hats,kind,sp.cup,n+floor(phase*71.));
+    vec3 wax=chShade(q,leaf,pg,palNow,accNow,t,localLight,spectrum,wave.x,max(hit.x,hit.y),hero?.75:mod(n,2.),hi,hats,kind,sp.cup,n+floor(phase*71.));
+    // (Dec 5) the black aeonium: the older leaves near-black plum (the leaf's own sheen stays as gloss), a green heart
+    if(kind==16)wax*=mix(vec3(1.),vec3(.27,.19,.33),smoothstep(.1,.4,age));
+    if(hero){
+      float s=leaf.y,ac=clamp(q.y/leaf.z,-1.,1.),mg=-d;
+      // (Dec 9) flesh: the upper face is a low plump dome across the leaf, lit on the side toward the light and darker in the cupped
+      // base; a broad soft matte highlight (the waxy bloom, a little cool); a blush of the margin colour creeping in from the edge
+      float lx=localLight.y,dome=sqrt(max(1.-ac*ac,0.)),tk=smoothstep(.55,.85,s);
+      wax*=(.52+.48*smoothstep(.0,.45,s))*(.68+.34*ac*lx+.32*dome);
+      float bh=exp(-4.5*(ac-.42*lx)*(ac-.42*lx))*smoothstep(.18,.5,s)*(1.-smoothstep(.78,.97,s));
+      wax=mix(wax,vec3(dot(wax,vec3(.3333)))*1.3+vec3(.035,.045,.06),bh*.36);
+      float fo=1.-smoothstep(.1,.25,pg);
+      float lw=max(.024,1.05*pg),wallW=(.05+.13*tk)*fo+lw;
+      wax=chMixC(wax,accNow*(.8+.5*s),.26*(1.-smoothstep(wallW,wallW+.05,mg))*smoothstep(.45,.9,s));
+      // the keel of the underside meets the tip: a soft V crease on the face where the leaf folds toward it
+      wax*=1.-.35*fo*(1.-smoothstep(.0,.03+1.5*pg,abs(q.y)))*smoothstep(.72,.95,s);
+      // the leaf's thickness: past a lit lip line, its rounded side wall shows as a band hugging the margin, widest at the tip,
+      // in the blushed margin colour, lit where it faces the light; the kick's swell lights these walls tier by tier
+      float nl=mix(sign(ac)*lx,localLight.x,tk);
+      vec3 edgeC=chMixC(chRamp(palNow,t+1.)*.75,accNow,.1+.25*tk)*(.55+.6*max(nl,0.))*(1.+1.7*wave.x+.8*hi+.5*breathe);
+      float sideB=fo*(1.-smoothstep(wallW-pg,wallW+pg,mg))*smoothstep(.1,.3,s);
+      wax=mix(wax,edgeC,sideB);
+      wax=mix(wax,wax*1.25+edgeC*.35+.04,fo*(1.-smoothstep(.0,1.3*pg+.01,abs(mg-wallW)))*smoothstep(.2,.5,s)*.8);
+      float ew=wallW-lw;
+      // dew along the margins: hats light a new third of the beads each time
+      float dk=floor(s*6.),dhh=h21(vec2(dk,n));
+      vec2 dv=vec2((fract(s*6.)-.5)/6.*1.29*scale.x/scale.y,mg-wallW-.045);
+      float dr=max(.045,1.3*pg),dew=fo*(1.-smoothstep(dr-pg,dr+pg,length(dv)))*step(.5,dhh)*smoothstep(.2,.35,s)*(1.-smoothstep(.85,.92,s));
+      wax=mix(wax,mix(edgeC,vec3(1.,.98,.92)*1.6,clamp(hats*step(.55,fract(dhh*7.+floor(uP5.w*3.)*.37))+.25,0.,1.)),dew);
+      // fine stipple close up (fades before it could speckle)
+      float stp=1.-smoothstep(.012,.03,pg);
+      if(stp>0.){vec2 sg=q*vec2(24.,34.);float sh2=h21(floor(sg)+n);wax*=1.-stp*.3*(1.-smoothstep(.15,.28,length(fract(sg)-.5)))*step(.5,sh2)*smoothstep(.25,.6,s)*(1.-sideB);}
+      wax=mix(wax,vec3(.004,.003,.006),(1.-smoothstep(lw-pg,lw+pg,mg))*.96*fo);
+    }
     // the outer, older leaves lie lower and in the shade of the younger ones: each rosette darkens toward its rim,
     // so neighbouring plants are parted by depth and ink, not only by hue
-    pigment+=wax*weight*(1.-.16*smoothstep(.5,1.,age));
+    pigment+=wax*weight*(1.-(hero?.3:.24)*(1.-.7*smoothstep(.015,.05,pixel))*smoothstep(.45,1.,age))*(1.+.5*bw*(.4+.6*age));
   }
   return vec4(pigment,through);
 }
 
 // Bead leaves sit on a stem that follows the mapped row. Small pebbles in the
 // open soil have the same footprint fade as the finest beads.
-vec3 chGround(vec2 z,vec2 g,float pg,float px,vec4 pal,float t,vec3 under,float visible,vec2 zc,float carpet){
+vec3 chGround(vec2 z,vec2 g,float pg,float px,vec4 pal,float t,vec3 under,float visible,vec2 zc,float carpet,float bed){
   vec2 grit=z*10.;
   vec2 stoneId=floor(grit),stone=fract(grit)-.5;
   float speck=h21(stoneId);
@@ -518,8 +1030,8 @@ vec3 chGround(vec2 z,vec2 g,float pg,float px,vec4 pal,float t,vec3 under,float 
   // pebbles of different sizes and shapes, not a grid of dots
   float prad=.1+.17*fract(speck*7.3);
   float pr=length((rot(speck*9.)*stone)*vec2(1.,1.2+.5*fract(speck*3.1)));
-  float pebble=(1.-smoothstep(prad,prad+.03+px*10.,pr))*step(.62,speck)*(1.-smoothstep(.1,.4,px*10.));
-  float pshade=(1.-smoothstep(prad,prad+.14,pr))*step(.62,speck);
+  float pebble=(1.-smoothstep(prad,prad+.03+px*10.,pr))*step(.62,speck)*(1.-smoothstep(.1,.4,px*10.))*(1.-bed);
+  float pshade=(1.-smoothstep(prad,prad+.14,pr))*step(.62,speck)*(1.-bed);
   vec3 soil=vec3(.035,.022,.016)*(1.+.28*speck)*(1.-.6*pshade);
   float y=g.y-.24*cos(PI*g.x);
   float stem=fract(y+.5)-.5;
@@ -530,26 +1042,35 @@ vec3 chGround(vec2 z,vec2 g,float pg,float px,vec4 pal,float t,vec3 under,float 
   float beadR=length(b*vec2(.92,1.25));
   float bead=1.-smoothstep(hold-pg,hold+pg,beadR);
   float recess=(1.-smoothstep(hold,hold+.065,beadR))*(1.-bead);
-  float tiny=1.-smoothstep(.044,.13,pg);
+  float tiny=(1.-smoothstep(.044,.13,pg))*(1.-bed);
   vec3 shoot=chRamp(pal,t);
   soil=mix(soil,mix(vec3(.36,.32,.27),shoot*.4,.2)*(.7+.5*fract(speck*5.7))*(1.-.5*smoothstep(.0,prad,length(stone+vec2(.3,-.25)*prad))),pebble);
   float roundness=sqrt(max(1.-pow(min(beadR/hold,1.),2.),0.));
   float slash=1.-smoothstep(.035,.16,abs(b.x+.28*b.y+.017));
   float glint=clamp(uHat+uM1[2][2],0.,1.);
-  vec3 pea=shoot*(.22+.57*roundness+.21*slash)*(1.+.36*uP3.y+.45*glint*slash);
+  vec3 pea=shoot*(.22+.57*roundness+.21*slash)*(1.+.55*uP3.y+.45*glint*slash);
   soil*=1.-.62*recess*tiny;
   soil=mix(soil,mix(shoot*.37,vec3(.17,.095,.033),.40),stemMask*.73*tiny);
   soil=mix(soil,pea,bead*tiny);
   // far out the under-garden is finer than a pixel: the ground takes its average colour, cell by cell,
   // so the gaps of a wide view read as a dense carpet of small plants, never as black voids
   float ch=h21(floor(zc)),ch2=fract(ch*7.13);
-  vec3 rug=shoot*mix(1.,.6,step(.6,ch2))*(.42+.38*ch)*(1.+.5*uP3.y);
+  vec3 rug=shoot*mix(1.,.6,step(.6,ch2))*(.42+.38*ch)*(1.+.75*uP3.y);
   soil=mix(soil,rug,carpet*.9);
+  // (Dec 5) the gaps are dark and nearly neutral so the plants stand out (the brief): the carpet and stems keep a trace of their family's hue
+  soil=mix(vec3(dot(soil,vec3(.3,.5,.2))),soil,.7)*mix(1.,.9,max(carpet,stemMask*tiny));
   // the kick's swell runs through the ground too, and a snare lifts the beads: the soil between plants is never dead
   vec2 gw=chWave(.1*sqrt(length(z)));
   vec2 gs2=clamp(uP4.xy/.05,0.,1.)*exp(-uP4.xy*3.24);
-  soil*=1.+.8*gw.x+.6*max(gs2.x,gs2.y)*bead*tiny;
-  soil+=shoot*.24*gw.x;   // the swell itself shows as a ring of the family's colour running out across the ground
+  soil+=vec3(dot(shoot,vec3(.3,.5,.2)))*.05*uP3.y*(1.-carpet);   // (Dec 5) the dark gaps lift faintly with the bass, grey not olive
+  float vine=max(stemMask,bead)*tiny*(1.-carpet);
+  soil*=1.+.6*gw.x*(1.-.75*vine)+.6*max(gs2.x,gs2.y)*bead*tiny;
+  // (Dec 5, round 5: a wash of the family's colour on every kick turned the ground dark olive in loud passages) the swell now
+  // lights the grit instead: about half the small stones of the soil flash a cool grey and the rest stays dark
+  float grit2=step(.42,fract(speck*13.7))*(1.-smoothstep(.2,.36,length(stone)))*(1.-pebble)*(1.-bed);
+  soil+=vec3(.27,.27,.26)*gw.x*grit2*(1.-carpet)+vec3(dot(shoot,vec3(.3,.5,.2)))*.05*gw.x;
+  // on loud kicks the vines and beads in the gaps hold their colour but drain toward grey, so the gaps never go khaki
+  soil=mix(soil,vec3(dot(soil,vec3(.3,.5,.2))),.35*clamp(gw.x,0.,1.)*vine);
   return mix(under,soil,visible);
 }
 
@@ -573,18 +1094,51 @@ vec4 chPotAt(vec2 c,float al){
 // against each other. Both draw inner plants over outer ones in one global order.
 // A pot's outline in this pixel: x = rim distance (1 at the rim; tilted pots are ellipses), y = side-wall
 // distance (the body shows below the rim, more for a taller pot), z = the pot's size with the kick's punch.
+// (Dec 4 round 3) pots of five shapes: round, a rounded square, a hexagon, a fluted round and an octagon, each turned its own way.
+// The mother pot in the middle stays round. The measure is 1 on the rim for every shape, so rim, ornament and soil follow it.
+float chPotM(vec2 d,float h,float R){
+  float k=floor(fract(h*23.7)*5.);
+  if(R>.5||k<.5)return length(d);
+  d=rot(fract(h*31.1)*TAU)*d;
+  vec2 a=abs(d);
+  if(k<1.5)return pow(pow(a.x,4.)+pow(a.y,4.),.25)*1.06;
+  if(k<2.5)return max(a.x*.866+a.y*.5,a.y)*1.05;
+  if(k<3.5)return length(d)*(1.+.045*cos(12.*atan(d.y,d.x+1e-9)));
+  return max(max(a.x,a.y),(a.x+a.y)*.7071)*1.04;
+}
 vec3 chPotGeo(vec2 z,vec2 c,float R,float h,out vec2 d,out vec2 off){
   float hgt=fract(h*13.3),S=R*(1.+.045*chWave(.1*sqrt(length(c))).x);
   off=vec2(.42,-.9)*mix(min(R*(.1+.28*hgt),max(.37-R,0.)+.03),.1,step(.5,R));
   d=z-c;
   if(fract(h*3.3)>.8&&R<.5){d=rot(h*TAU*7.)*d;d.y/=.84;}
-  return vec3(length(d)/S,length(z-c+off)/S,S);
+  return vec3(chPotM(d,h,R)/S,chPotM(z-c+off,h,R)/S,S);
 }
 
+// (Dec 4 round 2) garden paths: in the golden bed two, in the ringed bed three, curving out from the centre like the arms of a
+// slow spiral. x is the signed distance to the nearest path's middle line, y the distance along it, z the path's half width (0 off the path)
+vec3 chPath(vec2 z,int lay,float al){
+  if(lay!=4&&lay!=5)return vec3(9.,0.,0.);
+  float r=length(z),th=atan(z.y,z.x+1e-9),k=lay==4?2.:3.,c=lay==4?-1.7:1.2;
+  float s=(th*k+c*log(max(r,.04)))/TAU+al*3.1;
+  float f=fract(s+.5)-.5;
+  float d=r*f*TAU/k/sqrt(1.+c*c/(k*k));   // signed: the two sides of the path
+  float w=(lay==4?.15:.13)*smoothstep(.38,.8,r);
+  return vec3(d,r*sqrt(1.+c*c/(k*k))/(lay==4?.21:.19)+7.*floor(s+.5),w);
+}
+// (Dec 8) the display garden's bed at a point: xy its centre, z its half size (.6 a whole bed, .3 a half, .15 a quarter).
+// Every bed edge lies on the .3 grid, so the little flowers on the kerbs can ask which beds meet at a grid point.
+vec3 chBedAt(vec2 z,float al){
+  vec2 cl=floor(z/1.2+.5),c=cl*1.2;float hf=.6;
+  if(dot(cl,cl)>.5&&h21(cl+floor(al*17.)+.5)<.68){
+    hf*=.5;c+=(step(c,z)-.5)*2.*hf;
+    if(h21(c*7.3+floor(al*17.))<.4){hf*=.5;c+=(step(c,z)-.5)*2.*hf;}
+  }
+  return vec3(c,hf);
+}
 vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
   int c0=int(M.x+.5);
   int lay=c0&7,pal=(c0>>12)&15,spiral=((c0>>16)&3)-1,bandK=1+((c0>>18)&3),armI=(c0>>20)&3;
-  int poleKind=((c0>>3)&7)%5,motherKind=((c0>>3)&7)==5?5:poleKind;
+  int poleKind=((c0>>3)&7)%5,mK=(c0>>3)&7,motherKind=mK==5?7:(mK==6?6:(mK==7?10:poleKind));   // (pass 28 Nov) no plain barrel dome as the mother: the spiral aloe, the agave or the dudleya instead
   float H=.433,zm=max(uZoom,.05),ang=M.z,al=M.w;
   int palB=int(M.y/16.)&15;
   vec4 FA=chFam(pal),FB=chFam(palB);
@@ -652,8 +1206,24 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
     // the plants of the two nearest pots, in one global order (higher hash first)
     if(pB.w>pA.w){vec4 tq=pA;pA=pB;pB=tq;}
   }
+  // (Dec 5, owner: "another pattern for it to go off of") the display garden: a grid of stone-kerbed beds split like a quilt
+  // into large beds, halves and quarters, each bed planted in rows with ONE kind of succulent (now and then two in a
+  // checker), so every kind reads on its own; the mother plant has the middle bed. Far out it is a patchwork of colours.
+  float bedH=0.,bedHalf=.6,bedN=1.,bedSp=1.,bedLv=0.;vec2 bedC=vec2(0.),bedMin=vec2(0.);
+  if(lay==7){
+    vec3 bb=chBedAt(z,al);
+    bedC=bb.xy;bedHalf=bb.z;bedLv=bedHalf<.2?2.:(bedHalf<.4?1.:0.);
+    bedH=h21(bedC*3.1+floor(al*17.)+.7);
+    bedN=bedLv<.5?4.:(bedLv<1.5?2.+step(.5,bedH):1.+step(.7,bedH));
+    float inner=bedHalf-.05;
+    bedSp=2.*inner/bedN;bedMin=bedC-inner;
+  }
   vec3 pigment=vec3(0.);
   float through=1.;
+  // (Dec 5) lithops, string of pearls and euphorbia are drawn once per pixel after the plant loop (a deferred job: the
+  // candidate nearest its own middle is kept with what lay above it, and laid back in its place in the order); far cheaper
+  // to compile than a third kind of plant inside the loop
+  float oM=1e9,oR=1.,oPx=1.,oPh=0.,oTone=0.,oBand=0.,oLag=0.,oVis=0.,oT=1.,oLift=1.;vec2 oQ=vec2(0.);vec4 oF=vec4(0.);vec3 oP=vec3(0.);int oKind=-1;
   // Work youngest/highest plants first. The two candidates on each side of a
   // staggered row remain in the search across its seam, including during kicks.
   // The under-garden: a lit carpet of medium rosettes and small pups seen in the gaps. It is further away,
@@ -664,10 +1234,11 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
   for(int i=CH0;i<14;i++){
     if(min(through,cover)<.001)break;
     if(lay==5&&i>6&&i<10)continue;
+    if(lay==7&&i>4)continue;
     vec2 q=z-origin,center=origin;
     float radius=garden?(lay==6?.42:.31):.41,pixel=px,phase=al+.30*float(spE);
     float tone=.86+.23*al,armBand=mod(floor(al*7.),8.),spin=1.,lag=0.,lift=1.,alt=0.;
-    float visible=cover;
+    float visible=cover,dH=-1.,dF=-1.;
     bool flowering=true;
     int kind=motherKind;
     if(i>=10){
@@ -684,7 +1255,7 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       center=site/zbS;
       radius=(.36+.10*h2)*sc/zbS;
       q=z-center;
-      kind=(int(floor(h2*5.))+poleKind+2)%5;
+      kind=chK(int(floor(h2*16.))+poleKind+2);
       if(fract(h*7.31)<.16)kind=5;
       phase=h*TAU;
       tone=3.+1.6*h+.35*floor(length(site)*2.2)-1.4*gB;
@@ -705,20 +1276,50 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       {
         float h=pp.w,h2=fract(h*17.37);
         center=pp.xy;q=z-center;
-        kind=(int(floor(h2*5.))+poleKind)%5;
+        kind=chK(int(floor(h2*16.))+poleKind);
         if(fract(h*7.31)<.28)kind=5;
         // the plant spills over its rim (leaves reach past the pot onto the neighbours)
         radius=pp.z*.6*(.85+.35*h2);
         float pring=floor(length(center)/1.55+.35);
         phase=h*TAU;tone=1.25*pring+.9*fract(h*3.1)+2.;alt=step(.5,fract(h*2.9));armBand=mod(floor(h*8.),8.);
-        spin=mix(1.,-1.,alt);lag=.1*sqrt(length(center));flowering=h>.8;
+        spin=mix(1.,-1.,alt);lag=.1*sqrt(length(center));flowering=h>.7;
         visible*=1.-smoothstep(.15,.50,pixel/radius);
         if(max(dot(q,q)-3.7249*radius*radius,.002-visible)>0.)continue;
       }
     }
+    else if(i>0&&lay==7){
+      // the four plants round this pixel (a plant reaches less than one grid step), in one fixed order by the parity of
+      // their grid cell, so a leaf lies over or under its neighbour the same way in every pixel
+      float m=float(i-1);
+      vec2 b0=floor((z-bedMin)/bedSp-.5);
+      vec2 gi=b0+mod(vec2(mod(m,2.),floor(m*.5))-b0,2.);
+      if(min(min(gi.x,gi.y),bedN-1.-max(gi.x,gi.y))<0.)continue;
+      center=bedMin+(gi+.5)*bedSp;
+      if(length(center)<.3)continue;   // the mother plant's place
+      float h=h21(gi+bedC*5.7+floor(al*17.)),h2=fract(h*17.37);
+      kind=chK(int(floor(bedH*16.)+7.*step(fract(bedH*9.1),.3)*mod(gi.x+gi.y,2.)));
+      // music: every kick turns the plants of a bed one leaf on (alternate beds the other way); a snare punches the plants
+      // of alternate beds open
+      float bA=mod(floor(bedC.x*4.+.5)+floor(bedC.y*4.+.5),2.);
+      vec2 snb=clamp(uP4.xy/.05,0.,1.)*exp(-uP4.xy*3.24);
+      radius=bedSp*mix(.43,.4,step(bedN,1.5))*(.92+.16*h2)*(1.+.12*mix(snb.x,snb.y,bA));
+      // (Dec 8) a plant at the side of its bed is kept small enough that its leaves and chicks stop short of the bed's edge:
+      // the pixels of the next bed never draw it, so a larger plant was cut off straight along the kerb
+      { vec2 ce=abs(center-bedC);radius=min(radius,(bedHalf-max(ce.x,ce.y)-.006)/1.86); }
+      q=z-center;
+      phase=h*TAU+.8*uP2.x*mix(1.,-1.,bA);
+      tone=2.+1.1*bedLv+1.7*fract(bedH*5.3)+.3*h2;
+      alt=step(.5,fract(bedH*7.3));
+      armBand=mod(gi.x+3.*gi.y,8.);
+      spin=mix(1.,-1.,mod(gi.x+gi.y,2.));
+      lag=.10*sqrt(length(center));
+      flowering=h>.75;
+      visible*=1.-smoothstep(.15,.50,pixel/radius);
+      if(max(dot(q,q)-3.7249*radius*radius,.002-visible)>0.)continue;
+    }
     else if(i>0&&garden){
       // one global order: inner plants first, so a leaf is over or under its neighbour the same way in every pixel
-      float h,ringKind=-1.;
+      float h,ringKind=-1.,ringSet=0.;
       if(lay==4){
         float m=float(i-1);
         float di,dj;
@@ -771,18 +1372,18 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
         radius=(.40*rd)*(1.-.16*mod(j,2.));
         tone=1.45*k+.55*mod(j,2.);
         alt=step(.5,fract(k*.618+.3));   // the two families fall on the rings irregularly, never a plain stripe pattern
-        ringKind=mod(k*3.+mod(j,2.)*2.*step(4.,k),6.);
+        ringKind=mod(k*3.+mod(j,2.)*2.*step(4.,k),6.);ringSet=mod(floor(k*.5),2.);
         armBand=mod(k,8.);
         spin=dir;
         lag=.10*sqrt(R);
       }
       float h2=fract(h*17.37);
-      kind=(int(floor(h2*5.))+poleKind)%5;
+      kind=chK(int(floor(h2*16.))+poleKind);
       if(fract(h*7.31)<.18)kind=5;
-      if(ringKind>=0.)kind=ringKind>4.5?5:(int(ringKind)+poleKind)%5;
+      if(ringKind>=0.)kind=ringKind>4.5?5:chK(int(ringKind)+poleKind+5*int(ringSet));
       else{if(h<.20)radius*=.66;
       if(h>.86)radius*=1.12;}
-      flowering=h>.86;
+      flowering=h>.8;
       q=z-center;
       phase=h*TAU;
       visible*=1.-smoothstep(.15,.50,pixel/max(radius,1e-4));
@@ -795,40 +1396,181 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       vec2 id=vec2(mod(row,16.),mod(j,N/pitch.y));
       float h=h21(id+floor(al*17.));
       float h2=fract(h*17.37);
-      kind=(int(floor(h2*5.))+poleKind)%5;
-      if(fract(h*7.31)<.15)kind=5;
+      // (Dec 9, the lead: "at distance the beds should resolve into designed drifts of colour with dark soil paths between")
+      // the rows are planted in drifts of four rows by three plants, one kind and one colour family to a drift, with a path of
+      // dark soil (an unplanted column) between neighbouring drifts and smaller plants on the drift's outer row; inside a drift
+      // the colour runs light at its heart to deep at its rim, so far off each drift reads as one big rosette
+      vec2 dI=floor(id/vec2(4.)),dl=mod(id,vec2(4.));
+      if(dl.y>2.5)continue;
+      dH=h21(dI+floor(al*17.)+.5);
+      kind=chK(int(floor(dH*16.))+poleKind);
+      if(fract(dH*7.31)<.12)kind=5;
+      if(h<.15)kind=chK(int(floor(h2*16.))+poleKind);
       vec2 site=vec2(row,j+offset)+vec2(h-.5,h2-.5)*.16;
       q=(g-site)*pitch;
       radius=1.66+.55*h2;   // a little smaller than the row pitch, so dark soil and bead stems show between the plants
-      if(h<.23)radius*=.61;
+      if(h<.23)radius*=.8;
       if(h>.86)radius*=1.065;
+      float farD=1.-smoothstep(.2,.5,zm);
+      if(dl.x>2.5)radius*=.7-.15*farD;
+      radius*=1.-.2*farD*step(.5,abs(dl.y-1.));   // far off, the plants beside a path stand back from it so the path reads
       if(kind==3)radius=min(radius,2.30);
-      flowering=h>.86;
+      flowering=h>.8;
       pixel=pxw;
       visible*=1.-smoothstep(.15,.50,pixel/radius);
       if(max(dot(q,q)-3.7249*radius*radius,.002-visible)>0.)continue;
       vec2 d=chDiv(vec2(side*q.x,q.y),fp);d.y*=flp;
       center=z-d;
       phase=.9*al+h*TAU;
-      tone=reg*id.x/16.+around*id.y*pitch.y/N+.24*h2;
-      alt=mod(floor(id.x/2.),2.);
+      float dc=length((dl-vec2(1.5,1.))/vec2(1.5,1.));
+      tone=6.*fract(dH*3.7)+(1.5+2.5*farD)*dc+.2*h2*(1.-farD)+.15*(reg*id.x/16.+around*id.y*pitch.y/N);
+      lift=1.-.5*farD*smoothstep(.5,1.3,dc);
+      // the families rotate over neighbouring drifts (two in five the bed's family, two its partner, one a companion), never by chance,
+      // so no stretch of beds is all one colour
+      float fi=mod(dI.x+2.*dI.y,5.);
+      alt=step(1.5,fi)*step(fi,3.5);
+      dF=step(3.5,fi);
       armBand=mod(id.x,8.);
       spin=mix(1.,-1.,mod(id.x+id.y,2.));
       lag=.06*length(id-vec2(8.,0.));
     }
     // a mother barrel cactus stands smaller than a mother rosette: a cactus that size is one plain dome filling the view
     if(i==0&&kind==5)radius*=.62;
-    if(dot(q,q)>3.7249*radius*radius)continue;
+    // (pass 28 Nov) the owner's word: no plant taller than a third of the frame at home (zoom .6, where the frame is 1.67 garden units tall):
+    // a plant's leaves reach about 1.85 radii, so no plant's radius is over .15 garden units (its place in the bed stays where it was)
+    // and the cacti (seen from above, a large one is a plain striped dome) stay small: a plant set to be a cactus larger than about
+    // a twentieth of the frame grows as one of the new detailed kinds instead
+    { float zr=radius*px/max(pixel,1e-9),zc=i==0?.175:.15;if(zr>zc)radius*=zc/zr;   // (Dec 8) the hero a little larger
+      if(kind==5&&zr>.07&&!(i==0&&lay==6))kind=chK(int(fract(phase*.731)*5.)+5); }
+    if(dot(q,q)>(i==0?4.8:3.7249)*radius*radius)continue;
+    if(i>0){vec3 pc=chPath(center,lay,al);if(abs(pc.x)<pc.z+.3*radius)continue;}
     vec4 fA=mix(FA,FB,alt),fB=mix(FB,FA,alt);
-    vec4 plant=chRosette(q,radius,pixel,phase+spin*uP2.y,fA,fB,light,hi,hh,center,wipe,visible,tone,kind,armBand,flowering,lag,float(i==0));
-    pigment+=through*plant.rgb*lift;
-    through*=plant.a;
+    { float cq=fract((lay==7?bedH*9.7:phase)*.6180339+.37);ivec2 cc=CHC[clamp(alt>.5?palB:pal,0,13)];
+      if(dF>=0.)cq=dF>.5?mix(.1,.3,step(.5,fract(dH*5.3))):.9;
+      if(i>0&&cq<.42)fA=chFam(cq<.21?cc.x:cc.y); }
+    if(kind==11||kind==12||kind==15){
+      float mtr=dot(q,q)/(radius*radius);
+      if(mtr<oM){oM=mtr;oKind=kind;oQ=q;oR=radius;oPx=pixel;oPh=phase+spin*uP2.y;oF=fA;oTone=tone;oBand=armBand;oLag=lag;oVis=visible;oP=pigment;oT=through;oLift=lift;}
+      continue;
+    }
+    float mtr=dot(q,q)/(radius*radius);
+    if(i>0||mtr<3.42){
+      vec4 plant=chRosette(q,radius,pixel,phase+spin*uP2.y,fA,fB,light,hi,hh,center,wipe,visible,tone,kind,armBand,flowering,lag,float(i==0));
+      pigment+=through*plant.rgb*lift;
+      through*=plant.a;
+    }
+    // (Dec 8) the companions: a sempervivum's chicks and the mother plant's ring of small flowers, drawn right under the plant's own
+    // leaves and over everything below it, in every pixel they cover (they were a deferred job that a stone or a pearl nearby
+    // could win, which cut them off)
+    if((kind==1||i==0)&&mtr>.81&&through>.002&&visible>.002){
+      float rsh;
+      vec4 rg=chRing(q/radius,pixel/radius,phase+spin*uP2.y,fA,fB,light,hi,hh,lag,tone*7.13+armBand*.37+float(i==0)*al*3.1,tone,float(i==0)*(1.+float(kind==1)),rsh);
+      float ra=rg.a*visible;
+      pigment+=through*rg.rgb*ra*lift;
+      through*=(1.-ra)*(1.-.5*rsh*visible*(1.-ra));
+    }
   }
   if(through>.001){
     float t=baseTone+uP2.z+.9*uP3.y;
     vec4 gF=FA;
     if(uP5.x>=0.&&psi<uP5.x)gF=FB;
-    target=chGround(z,g,pxw/pitch.y,px,gF,t,target,cover,zb/(sb*vec2(1.,1.732)),smoothstep(.05,.2,px*zbS/.07));
+    target=chGround(z,g,pxw/pitch.y,px,gF,t,target,cover,zb/(sb*vec2(1.,1.732)),lay==7?0.:smoothstep(.05,.2,px*zbS/.07)*(lay<4?.35:1.),float(lay==7));   // (Dec 9) in the flowing beds the far carpet stays dark, so the paths between drifts read
+    if(lay==7){
+      // the beds: two in three are top-dressed with grey grit or blue-grey crushed slate (dark, so the plants stand out),
+      // and every bed has a kerb of bevelled slate blocks with inked joints. The kick's wave lights grit and kerbs ring by
+      // ring from the middle, a snare flashes the kerbs of alternate beds, the highs wet the stone, hats glint in the mica.
+      vec2 lb=z-bedC;
+      float e=bedHalf-max(abs(lb.x),abs(lb.y)),kw=.045;
+      vec2 kwv=chWave(.1*sqrt(length(z)));
+      float dress=fract(bedH*4.7);
+      if(dress>.2&&e>kw-px){
+        vec2 gq=z*55.;float gh=h21(floor(gq));
+        float gv=(1.-smoothstep(.12+.2*fract(gh*5.1),.3+.2*fract(gh*5.1),length(fract(gq)-.5-.4*(vec2(gh,fract(gh*7.))-.5))))*step(.35,fract(gh*3.3));
+        vec3 grit=mix(vec3(.12,.12,.11),vec3(.08,.085,.11),step(.6,dress))*(.55+.9*gh)*(1.+.9*kwv.x+.3*uP3.y+1.2*hi);
+        grit+=vec3(.75,.8,.85)*step(.78,fract(gh*11.3+floor(uP5.w*3.)*.37))*clamp(uHat,0.,1.);   // hats glint in the grit, a new third each time
+        target=mix(target,target*.6+grit*mix(gv,.4,smoothstep(.25,.6,px*55.)),cover);
+      }
+      if(e<kw+px){
+        float alongK=abs(lb.x)>abs(lb.y)?lb.y:lb.x;
+        float blk=floor(alongK/.13+.5),bf=alongK-blk*.13;
+        float hb=h21(vec2(blk,bedH*31.));
+        float jd=min(min(e,kw-e),.065-abs(bf));
+        vec3 kc=mix(vec3(.05,.055,.065),vec3(.08,.075,.07),hb)*(.7+.5*smoothstep(0.,.018,jd));
+        vec2 sn3=clamp(uP4.xy/.05,0.,1.)*exp(-uP4.xy*3.24);
+        float bAlt=mod(floor(bedC.x*4.+.5)+floor(bedC.y*4.+.5),2.);
+        kc*=1.+.8*kwv.x+.4*uP3.y+2.4*mix(sn3.x,sn3.y,bAlt)+1.6*hi*smoothstep(-.02,.03,(lb.x+lb.y)*.3+jd);
+        kc*=1.2/(1.+1.4*max(kc.r,max(kc.g,kc.b)));
+        kc+=vec3(.9,.95,1.)*step(.985,h21(floor(z*240.)))*clamp(.5*hi+uHat,0.,1.)*.7;
+        kc=mix(kc,vec3(.008,.007,.006),(1.-smoothstep(.3*px,1.5*px,jd))*.9);
+        target=mix(target,kc,(1.-smoothstep(kw-px,kw+px,e))*cover);
+      }
+      // (Dec 8) little flowers on the kerbs: on the points of a .15 grid that lie on a kerb (where the beds on either side differ),
+      // in four arrangements chosen per stretch of garden: flowers at the corners only, a garland at every point (big at the
+      // corners, alternating kinds between), spaced flowers, or a close ring of small buds. Each flower stays inside its own
+      // grid square, and both beds of a kerb draw the same flower, so none is cut off. Music: the kick's wave swells them ring by
+      // ring from the middle, the bass breathes them, a snare pops alternate ones open, hats sparkle a third, the mids turn them.
+      {
+        vec2 mi=floor(z/.15+.5),M=mi*.15,par=mod(mi,2.);
+        if(par.x*par.y<.5&&length(z-M)<.075){
+          vec3 b1=chBedAt(M+vec2(.01,.01),al),b2=chBedAt(M+vec2(-.01,.01),al),b3=chBedAt(M+vec2(.01,-.01),al),b4=chBedAt(M+vec2(-.01,-.01),al);
+          float onK=step(.001,length(b1-b2)+length(b1-b3)+length(b1-b4));
+          float junc=(1.-par.x)*(1.-par.y),ai=par.x>.5?mi.x:mi.y;
+          float hst=h21(floor(mi/8.)+floor(al*17.)+3.3),sty=floor(hst*4.),hk=h21(mi+floor(al*17.)*.37);
+          float show=onK*(sty<.5?junc:(sty>1.5&&sty<2.5?max(junc*.0,step(mod(ai,4.),1.5)*(1.-junc)):1.));
+          if(show>.5){
+            float sz=junc>.5?.05:(sty<1.5?mix(.039,.03,step(2.,mod(ai,4.))):(sty<2.5?.04:.029));
+            float kq=floor(hk*4.),kf=sty<.5?kq+1.+step(1.5,kq):(sty<1.5?(junc>.5?mix(1.,4.,step(.5,hst)):mix(mix(2.,5.,step(.5,fract(hst*3.3))),3.,step(2.,mod(ai,4.)))):(sty<2.5?2.*floor(hk*2.99):mix(3.,5.,mod(ai+mi.x+mi.y,2.))));   // (Dec 9) six kinds
+            vec2 fw=chWave(.1*sqrt(length(M)));
+            vec2 fsn=clamp(uP4.xy/.05,0.,1.)*exp(-uP4.xy*3.24);
+            float falt=mod(mi.x+mi.y,4.)<1.5?1.:0.,fpop=max(fsn.x,fsn.y)*falt;
+            sz*=1.+.22*fw.x+.06*min(uP3.y,1.);
+            float cp=fract(hk*5.3+hst);
+            vec3 c1=cp<.3?chHSV(FA.w,.78,1.):(cp<.55?chHSV(FB.w+.05,.75,1.):(cp<.75?vec3(.95,.93,.88):chHSV(fract(FA.x+.5),.7,1.)));
+            vec3 c2=chHSV(FB.z,.75,.9);
+            if(kf<.5){c1=chRamp(FB,2.+3.*hk);c2=chMixC(c1,chAcc(FB),.55);}
+            float bsh;
+            vec4 bl=chBloom((z-M)/sz,px/sz,int(kf),c1,c2,light,.6+.4*max(fpop,fw.x),hh*step(.66,fract(hk*7.7+floor(uP5.w*3.)*.37)),hk*6.+uP2.y*mix(1.,-1.,falt)+fpop,bsh);
+            bl.rgb*=(1.+.5*fw.x+.4*hi)*(1.+.6*fpop);
+            float fv=(1.-smoothstep(.16,.36,px/sz))*cover;
+            target=mix(target*(1.-.5*bsh*fv),bl.rgb,bl.a*fv);
+          }
+        }
+      }
+    }
+    { vec3 pt=chPath(z,lay,al);
+      if(pt.z>0.&&abs(pt.x)<pt.z+6.*px){
+        // flagstones laid along the path in pale weathered stone, fine gravel in the joints, an inked kerb on each side
+        float ac=pt.x/max(pt.z,1e-4),u=pt.y;
+        float row=floor(u),fu=fract(u)-.5,hs=h21(vec2(row,floor(al*17.)));
+        // some rows are one broad slab, others two smaller stones side by side, each a little turned and of its own size
+        float two=step(.4,hs),sideS=two*sign(ac+1e-5);
+        float hk=h21(vec2(row,sideS+floor(al*17.)+5.));
+        vec2 sq=vec2(fu-(hk-.5)*.08,ac*.5-sideS*.24-(hs-.5)*.1);
+        sq=rot((hk-.5)*.25)*sq;
+        vec2 sw=abs(sq)-mix(vec2(.33+.08*hs,.38),vec2(.27+.12*hk,.15+.05*hk),two);float sd=length(max(sw,0.))+min(max(sw.x,sw.y),0.)-.09;
+        sd*=pt.z*1.6;
+        float flag=1.-smoothstep(-px,px,sd+.012*pt.z);
+        float gr=h21(floor(z*240.)),gr2=h21(floor(z*240.)+3.1);
+        vec2 gw2=chWave(.1*sqrt(length(z)));
+        // slate and blue-grey flags with now and then a warm sandstone one, mottled, each with a lit and a shaded bevel
+        float sk=fract(hs+hk*1.7);
+        vec3 stoneC=mix(mix(vec3(.13,.14,.16),vec3(.19,.19,.20),sk),vec3(.22,.18,.14),step(.82,fract(hk*5.3)));
+        stoneC*=.88+.14*sin(z.x*53.+3.*sin(z.y*41.))*sin(z.y*47.+hk*9.);
+        float bev=smoothstep(-.06*pt.z,0.,sd),lit=dot(normalize(sq+1e-5),vec2(-.6,.8));
+        stoneC*=(1.+bev*(.9*lit-.15))*(1.+.9*gw2.x+.8*uP3.y);
+        // a snare lights every other row of stones in turn, the highs wet the stone (a cool sheen across each slab), the hats glint in the mica
+        vec2 sn2=clamp(uP4.xy/.05,0.,1.)*exp(-uP4.xy*3.24);
+        stoneC*=1.+3.6*mix(sn2.x,sn2.y,mod(row,2.))+2.8*hi*(.4+.6*smoothstep(-.3,.4,sq.x+sq.y));
+        stoneC*=1.5/(1.+1.1*max(stoneC.r,max(stoneC.g,stoneC.b)));   // a loud passage lights the stones, never to white
+        stoneC+=vec3(.9,.95,1.)*step(.97-.06*hi,gr)*flag*clamp(hi+uHat,0.,1.)*.8;
+        vec3 gravel=mix(vec3(.035,.035,.03),vec3(.05,.10,.04),step(.6,gr))*(.6+.8*gr)*(1.+.6*gw2.x)+vec3(.2,.24,.17)*(.04+.22*uP3.y+.2*gw2.x+.7*max(sn2.x,sn2.y)+.3*hi)*(.5+gr)+vec3(.6,.65,.7)*step(.93,gr2)*clamp(hi*1.3,0.,1.)*.35;
+        vec3 pathC=mix(gravel,stoneC,flag);
+        float edge=1.-smoothstep(.6*px,1.8*px,abs(abs(pt.x)-pt.z));
+        float inP=1.-smoothstep(pt.z-px,pt.z+px,abs(pt.x));
+        target=mix(target,pathC,inP*cover);
+        target=mix(target,vec3(.008,.007,.006),edge*cover*.85);
+      }
+    }
     if(lay==6){
       // the pot: a glazed rim with painted ornament that ticks round one motif per kick, the inner wall, the soil
       vec2 d,potOff;
@@ -845,7 +1587,7 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
         float potAlt=mod(ring+sec,2.),potT=1.25*ring+.9*fract(sec*.618)+.2*potH;
         vec4 gp=mix(FA,FB,potAlt);
         float gt=potT+potW.y+.4*potW.x;
-        vec3 glaze=chRamp(gp,gt)*(.8+.45*uP3.y+.6*potW.x),paint=mix(chFlw(gp),chAcc(gp),step(.5,fract(potH*9.1)))*(.75+.25*fract(potH*5.7));
+        vec3 glaze=chRamp(gp,gt+3.)*(.8+.45*uP3.y+.6*potW.x),paint=mix(chFlw(gp),chAcc(gp),step(.5,fract(potH*9.1)))*(.75+.25*fract(potH*5.7));glaze=mix(vec3(dot(glaze,vec3(.3333))),glaze,.55);
         vec2 rad=d/max(length(d),1e-6);
         float rimP=clamp((rr-.76)/.24,0.,1.);
         vec3 n=normalize(vec3(rad*(-cos(PI*rimP)),.25+sin(PI*rimP)));
@@ -883,14 +1625,29 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
         float wallL=.12+.42*max(dot(-rad,light.xy),0.);
         vec3 wall=glaze*wallL*(.5+.5*smoothstep(.62,.76,rr));
         vec3 soil=vec3(.04,.022,.014);
-#if HD>=1
-        // soil with a top dressing of coloured grit
-        vec2 gg=d/potS*15.,gf=fract(gg)-.5;
-        float gh=h21(floor(gg)+potH*31.);
-        float peb=(1.-smoothstep(.22,.42,length(gf)))*step(.45,gh)*(1.-smoothstep(.05,.14,ppx*15.));
-        soil*=.85+.5*gh;
-        soil=mix(soil,mix(paint,glaze,gh)*.3*(.6+.6*gh),peb);
-#endif
+        { // pass 1 Dec (owner: "much more spectacular"): the soil of every pot is a top dressing of polished glass pebbles laid
+          // in rings round the plant, the two inks of the pot set in spiral arms (a mosaic mandala in each pot, where a dark
+          // disc was). Each pebble is a lit dome with a highlight, dark grout between. The music: the mids turn alternate rings
+          // against each other, the bass swells the pebbles, the kick's wave lights them ring by ring from the plant outward,
+          // the snare flashes alternate rings, the hats glint a few
+          float K=9.,rw=.62/K,rk=floor(rr/rw),rc=(rk+.5)*rw;
+          float Nk=max(floor(TAU*rc/rw*.92),5.),dirK=mod(rk,2.)*2.-1.;
+          float ua=th/TAU*Nk+dirK*uP2.x*.6/(1.+.2*rk)+.5*mod(rk,2.)+potH*7.,ui=floor(ua);
+          vec2 pq=vec2((fract(ua)-.5)*TAU*rc/Nk,rr-rc)/rw;
+          float pbr=.42*(1.+.12*uB1.y+.08*uB1.x),pd=length(pq);
+          float pe=1.-smoothstep(pbr-ppx/rw,pbr+ppx/rw,pd);
+          float arms=3.+2.*floor(fract(potH*4.3)*3.),arm=mod(ui*arms/Nk+rk*.38+potH*5.,1.);
+          vec3 pcol=chMixC(glaze,paint,step(.5,arm));
+          pcol=chMixC(pcol,chRamp(gp,gt+.5+rk*.17),.35*step(.82,fract(arm*3.)));
+          vec3 pn=normalize(vec3(pq/pbr*.8,sqrt(max(1.-pd*pd/(pbr*pbr),0.))));
+          float pl=.25+.95*max(dot(pn,light),0.),ps=pow(max(dot(pn,normalize(light+vec3(0.,0.,1.))),0.),24.);
+          float pk=chWave(.1*sqrt(length(potC))+.22*rr).x;
+          float sn=max(clamp(uP4.x/.05,0.,1.)*exp(-uP4.x*3.24),clamp(uP4.y/.05,0.,1.)*exp(-uP4.y*3.24))*mod(rk,2.);
+          float hg=hh*step(.86,fract(ui*.618+rk*.31+floor(uP5.w*4.)*.27));
+          vec3 pv=pcol*pl*(.55+.9*pk*smoothstep(.15,0.,abs(fract(rk*.37-uP3.y)-.5)-.2)+.7*pk+.8*sn)+vec3(1.,.96,.9)*(ps*(.5+1.2*hh)+1.4*hg*exp(-pd*pd*20.));
+          soil=mix(soil*(.7+.3*smoothstep(.4,.6,pd)),pv,pe*(1.-smoothstep(.06,.12,ppx/rw*.3)));
+          soil=mix(soil,pcol*.22,smoothstep(.06,.12,ppx/rw*.3));   // far out: the pebbles' average colour, no shimmer
+        }
         soil*=.45+.55*smoothstep(.62,.40,rr);
         vec3 pc=mix(soil,wall,smoothstep(.62-ppx,.64+ppx,rr));
         pc=mix(pc,rim,smoothstep(.76-ppx,.76+ppx,rr));
@@ -906,9 +1663,45 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
     }
   }
   vec3 col=pigment+through*target;
+  if(oKind>0){
+    float osh,spec=uM2[int(oBand/3.)][int(mod(oBand,3.))];
+    float wash=oTone+.35*max(uP3.x,0.)+.25*smoothstep(.02,.34,uM1[2][2]);
+    // the stones, pearls and columns swell on the kick's wave and with the bass, and punch on a snare, as the rosettes do
+    // (not the chicks, which sit at the edge of their mother's reach)
+    vec2 owv=chWave(oLag),osn=clamp(uP4.xy/.05,0.,1.)*exp(-uP4.xy*3.24);
+    float oS=oR*(1.+(1.-float(oKind==1)-.7*float(oKind==12))*(.13*owv.x+.07*min(uP3.y,1.)+.08*max(osn.x,osn.y)));   // pearl strands reach far: less
+    vec4 oc=chOdd(oQ/oS,oPx/oS,oPh,oF,wash+.5*spec,light,hi,hh,spec,owv,oTone*7.13+oBand*.37,oLag,oKind,osh);
+    float ca=oc.a*oVis;
+    col=oP+oT*oc.rgb*ca*oLift+(1.-ca)*(1.-.55*osh*oVis*(1.-ca))*(col-oP);
+  }
+  { // pass 1 Dec (owner: "much more spectacular"): dappled light, as through leaves overhead, drifts slowly over the whole garden;
+    // the bass (smoothed) deepens the dapple, so the light pools and breathes with it
+    vec2 cz=z*4.2+vec2(uTime*.09,-uTime*.07);
+    float c1=sin(cz.x*1.7+sin(cz.y*2.1+uTime*.21))+sin(cz.y*1.9+sin(cz.x*1.3-uTime*.17));
+    float dap=smoothstep(.5,1.9,c1);
+    // (pass 2 Dec) real sun and shade: between the pools the garden falls into cool shade, in the pools it is sunlit and
+    // warm, so the flat carpet gets light, depth and a place for the eye to go
+    float pool=smoothstep(-1.2,1.1,c1+.6*sin(cz.x*.37-cz.y*.29+uTime*.05));
+    // the music breaks the sun through: the bass and the kick lift the shade toward full light, the mids a little
+    float lift=clamp(.95*uB1.y+1.3*uKick+1.*uB1.z+.5*uB1.x+.5*uB2.z+.4*uB2.x+.9*uHit+.5*uHat,0.,.6);
+    lift=max(lift,smoothstep(.4,.95,dot(col,vec3(.3333))));   // what glows white-hot (blooms, wax highlights) is its own light: the shade passes it by (2 Dec round 4: by mean channel, so a saturated red or green leaf no longer counts as a glow and slips the shade)
+    col*=mix(mix(vec3(.6,.66,.62),vec3(1.05),lift),vec3(1.2,1.1,.98)*(1.+1.*uKick+.25*uB1.y+.25*uB1.z+.5*uHit+.4*uHat),pool)*(1.+(.12+.45*uB1.y+.5*uKick)*dap);
+  }
   float lum=dot(col,vec3(.2126,.7152,.0722));
-  col=max(lum+(col-lum)*1.18,0.);
-  return col/max(1.,max(col.r,max(col.g,col.b)));
+  // (pass 2 Dec) far off the plants melt into one sheet of colour: deepen the gaps between them back toward ink, more the
+  // further out the view, so the carpet keeps its clumps and its dark between them (the lit parts are untouched)
+  col*=mix(1.,.3+.7*smoothstep(.03,.32,lum),smoothstep(.55,.2,uZoom));
+  // (Dec 8, owner: "it's all just blending together into the same blah") at every zoom the half-lit gaps between plants sink
+  // toward ink, and the bright, loud parts get their chroma back instead of lightening to pastel (no muting)
+  // the music lifts the ink a little on the beat (the kick and the low end most, the mids and highs some), so the gaps breathe
+  float gk=clamp(.9*uKick+.75*uB1.y+.55*uB1.x+.5*uB1.w+.4*uB1.z+.45*uB2.z+.45*uHat+.6*uHit,0.,1.);
+  col*=mix(1.,.45+.55*smoothstep(.05,.24,lum),.5*(1.-.65*gk));
+  lum=dot(col,vec3(.2126,.7152,.0722));
+  col=max(lum+(col-lum)*(1.04+.32*smoothstep(.3,.75,lum)),0.);
+  // (pass 2 Dec) a soft shoulder instead of a hard clamp at 1: lit sheen, dew and tips may now rise to about 1.8, so the
+  // engine's bloom makes them glow and the garden gets real highlights instead of a flat ceiling
+  float mxc=max(col.r,max(col.g,col.b));
+  return col*(mxc>1.?(1.+.8*(mxc-1.)/(1.+mxc-1.))/mxc:1.);
 }
 
 // Moths: pollinators flying through the garden in lanes, alternate lanes the other way. On every beat each
@@ -994,6 +1787,42 @@ vec3 chMoths(vec2 p,vec3 col,vec4 pal,vec4 palB){
   return col;
 }
 
+// pass 1 Dec (owner: "keep making it more spectacular"): fireflies over the garden. Two layers of glowing motes drift above
+// the plants (the far layer smaller, slower and less moved by the zoom, so the garden gains depth). Each mote breathes on its own;
+// the bass and the kick swell them, the highs brighten them all, and every hat flashes a different third of them.
+vec3 chMotes(vec2 p,vec3 col,vec4 pal,vec4 palB){
+  float zm=max(uZoom,.05),t=mod(uMT,3600.);
+  vec3 add=vec3(0.);
+#if HD>=1
+  const int NL=2;
+#else
+  const int NL=1;
+#endif
+  for(int L=CH0;L<NL;L++){
+    float fl=float(L),zl=pow(zm,mix(1.,.6,fl)),sc=mix(3.2,5.2,fl);
+    float px=sc/(uRes.y*zl),lf=smoothstep(.07,.03,px);   // pulled far out the motes thin away (never speckle)
+    vec2 z=rot(uSeed.y*TAU+1.3+fl*2.1)*p/zl*sc+vec2(t*.05,t*.031)*(1.-.4*fl)+vec2(.35*uP2.z,0.);
+    vec2 b=floor(z-.5);
+    for(int i=CH0;i<2;i++)for(int j=CH0;j<2;j++){
+      vec2 c=b+vec2(float(i),float(j));
+      float h=h21(c+fl*41.7+uSeed.zw*19.);
+      if(h<.3){   // (pass 2 Dec) half as many, finer: they had become a pink haze over everything
+        float h2=fract(h*17.3),h3=fract(h*29.1);
+        vec2 mc=c+.5+.15*vec2(sin(t*(.5+.6*h2)+h*TAU),cos(t*(.4+.5*h3)+h2*TAU));
+        float d=length(z-mc);
+        float r=.032*(1.+.6*uB1.x+.8*uKick)*(.7+.6*h3);
+        float fh=step(.66,fract(h*7.7+floor(uMT*4.)*.37))*uHat;
+        float tw=.5+.5*sin(t*(1.1+h2)+h*20.);
+        float br=(.5+.6*tw)*(1.+2.*uB2.z+3.*fh+1.2*uKick)*mix(1.,.65,fl);
+        float core=exp(-d*d/(r*r*.4+px*px*.6)),halo=exp(-d/(r*1.4))*smoothstep(.22,.1,d);
+        vec3 mcol=mix(chFlw(h2<.5?pal:palB),vec3(1.,.97,.85),.45);
+        add+=mcol*br*(2.4*core+.45*halo)*lf;
+      }
+    }
+  }
+  return col+add*(1.-.6*clamp(col,0.,1.));
+}
+
 void realm(){
   vec2 p=scr();
   vec4 MA=vec4(uM1[0][0],uM1[0][1],uM1[0][2],uM1[1][0]),MB=vec4(uM1[1][1],uM1[1][2],uM1[2][0],uM1[2][1]);
@@ -1024,7 +1853,7 @@ void realm(){
     col=chWall(p,(k==0&&nP>1)?MB:MA,col,k==0?0.:wp);
   }
 #endif
-  {int c0=int(MA.x+.5);col=chMoths(p,col,chFam((c0>>12)&15),chFam(int(MA.y/16.)&15));}
+  {int c0=int(MA.x+.5);col=chMoths(p,col,chFam((c0>>12)&15),chFam(int(MA.y/16.)&15));col=chMotes(p,col,chFam((c0>>12)&15),chFam(int(MA.y/16.)&15));}
 #if HD>=1
   // averaging fine wire, ink and enamel inside a pixel greys it a little: give the chroma back so the detail tiers stay as saturated as High
   {float lm=dot(col,vec3(.2126,.7152,.0722));col=max(lm+(col-lm)*(HD>=2?1.12:1.07),0.);float mx=max(col.r,max(col.g,col.b));col*=mx>1.?1./mx:1.;}

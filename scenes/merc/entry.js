@@ -6,7 +6,7 @@
     const r=boomRng(s[0]*.731+s[1]*.193+s[2]*.057+s[3]*.011+.0123);
     const fam=[0,1,2,0,1,2,3][Math.floor(s[1]*7)%7],A={fam,vs:r()*.98},pid=Math.floor(s[2]*boomNP)%boomNP;
     return {r,A,B:A,wipe:2,wspd:1,wty:0,bars:0,pd:0,k:0,b:[0,0,0,0,0,0,0,0],mo:0,build:0,brk:0,df:0,csN:0,ramp:-1,sn:0,
-      ev:0,evS:0,evD:8,evQ:0,trk:-1,tki:0,ext:0,spin:0,lt:-1,pid,pal:boomPals[pid].map(c=>c.slice()),palT:1};
+      ev:0,evS:0,evD:8,evQ:0,gm:null,gNext:4+Math.floor(r()*8),trk:-1,tki:0,ext:0,spin:0,lt:-1,pid,pal:boomPals[pid].map(c=>c.slice()),palT:1};
   },
   frame(V,F,dt){
     const c=V.c,ez=(x,t,k)=>x+(t-x)*Math.min(1,dt*k);
@@ -28,8 +28,19 @@
       c.bpk=Math.max(bon,(c.bpk||.35)-d*.12,.3);
       c.bp=Math.max((c.bp||0)*Math.exp(-d*6.5),Math.min(1,1.15*(bon/c.bpk-.33)/.67));
       c.mp=Math.max((c.mp||0)*Math.exp(-d*5.5),Math.min(1,mon*1.15));
-      if(mon>.45&&!c.mArm){c.ms=((c.ms||0)+1)%16;c.mArm=1;} else if(mon<.2)c.mArm=0; }
+      if(mon>.45&&!c.mArm){c.ms=((c.ms||0)+1)%16;c.msu=(c.msu||0)+1;c.mArm=1;} else if(mon<.2)c.mArm=0;
+      // (27 Nov) the 3D machines: THE THROW as a spring (about 3 Hz, damping .42): out of the wall in about 80 ms, a small
+      // overshoot back past the rest pose, settled within the beat; and the mid step eased (about 60 ms), so reels and keys move
+      // on the step instead of jumping. Two half steps per frame keep the spring stable at any frame rate.
+      { const w=2*Math.PI*3,z=.42,hh=Math.min(.05,d)*.5;
+        for(let k=0;k<2;k++){c.tv=(c.tv||0)+(w*w*((c.bp||0)-(c.th||0))-2*z*w*(c.tv||0))*hh;c.th=Math.max(-.4,Math.min(1.3,(c.th||0)+c.tv*hh));}
+        c.mse=(c.mse||0)+((c.msu||0)-(c.mse||0))*Math.min(1,d*16);
+        if(c.msu>4096){c.msu-=4096;c.mse-=4096;} } }
     c.k=F.kick>c.k?ez(c.k,F.kick,ka):ez(c.k,F.kick,kr);
+    // (10 Dec) how quiet it is (1 = silence): the shader lifts the studio light in quiet passages so the wall stays readable;
+    // it falls fast when the music comes in and rises slowly as it fades
+    { const lv=Math.max(.5*(c.b[0]+c.b[1]),.5*(c.b[2]+c.b[3]),.5*(c.b[4]+c.b[5]),.9*c.k),qt=1-Math.min(1,Math.max(0,(lv-.06)/.34));
+      c.qt=c.qt==null?qt:(qt<c.qt?ez(c.qt,qt,3):ez(c.qt,qt,.5)); }
     c.build=ez(c.build,F.build,2.5);c.brk=ez(c.brk,F.breakdown||0,1.5);
     // singing: the lead range (mid / hi-mid) opens the mouths
     const voc=Math.max(L[3]||0,L[4]||0,.8*(L[5]||0)),mt=Math.min(1,Math.max(0,(voc-.15)*1.6))*(1-.5*c.brk);
@@ -50,17 +61,23 @@
     if(c.ramp>=0){c.ramp+=dt*2.4;if(c.ramp>=2){c.csN=(c.csN+1)%6;c.ramp=-1;}}
     // drop: a new formation bursts in, new palette, light flash; often a giant boombox or a stadium wave follows
     const drop=F.onDrop||F.drop>c.pd+.4;c.pd=F.drop;
-    if(drop){boomNext(c,true,true);c.df=1;if(!c.ev&&c.r()<.6)c.evQ=[3,1,2][Math.floor(c.r()*3)];}
+    if(drop){if(!c.gm){boomNext(c,true,true);if(!c.ev&&c.r()<.6)c.evQ=[3,1,2][Math.floor(c.r()*3)];}c.df=1;}
+    // (9 Dec) THE GAME comes round as a part of the show: first after 4 to 11 bars of the wall, then every 40 to 64 bars, for two or three games
+    if(dt>0&&dtr>=0)c.bps=ez(c.bps||2,Math.min(6,dtr/dt),.5);   // beats a second, for fitting a game in the time left
+    if(c.gm)boomGame(c,V,F,dtr,drop);
     if(c.ev&&(V.trav-c.evS)/c.evD>=1){c.ev=0;}
     // (v27) THE TRICK: on a drop, a strong arrival or a new section every machine does a trick (spin, card flip, jump with a twist),
     // running out from the centre as a wave; about 0.9 s, eased at both ends, so it starts and ends on the machine's rest pose
     if((drop||(F.onImpact&&(F.impactStrength||0)>=.45)||F.onSection)&&!((c.trk??-1)>=0)){c.trk=0;c.tki=((c.tki||0)+1+Math.floor(c.r()*2))%3;}
     if(c.trk>=0){c.trk+=dt*1.1;if(c.trk>=1)c.trk=-1;}
-    if(!c.ev&&c.build>.55&&c.wipe>=2)boomStartEv(c,4,V.trav);
-    if(!c.ev&&c.evQ&&c.wipe>=2){boomStartEv(c,c.evQ,V.trav);c.evQ=0;}
+    if(!c.ev&&!c.gm&&c.build>.55&&c.wipe>=2)boomStartEv(c,4,V.trav);
+    if(!c.ev&&!c.gm&&c.evQ&&c.wipe>=2){boomStartEv(c,c.evQ,V.trav);c.evQ=0;}
     if(F.onBar){c.bars++;
-      if(!c.ev&&c.bars%8===5&&c.r()<.65)boomStartEv(c,boomEvPool[Math.floor(c.r()*boomEvPool.length)],V.trav);
-      if(c.bars%8===0)boomNext(c,c.bars%16===0,false);}
+      const gi=!c.gm&&c.bars>=c.gNext&&c.wipe>=2?boomGPick(c,V,-1):-1;
+      if(gi>=0){c.ev=0;c.gm={gid:gi,n:0,f:0,games:2+(c.r()<.4?1:0),wait:0,wb:0,fast:0};
+        c.A=c.B;c.B={fam:4,vs:c.gm.gid*64/1024};c.wipe=0;c.wspd=.75;c.wty=Math.floor(c.r()*3);}
+      if(!c.ev&&!c.gm&&c.bars%8===5&&c.r()<.65)boomStartEv(c,boomEvPool[Math.floor(c.r()*boomEvPool.length)],V.trav);
+      if(c.bars%8===0&&!c.gm)boomNext(c,c.bars%16===0,false);}
     if(c.wipe<2)c.wipe=Math.min(2,c.wipe+dt*c.wspd);
     if(c.wipe>=2)c.A=c.B;
     c.df*=Math.exp(-dt*1.8);
@@ -73,8 +90,11 @@
     V.p4=[A.fam+A.vs,B.fam+B.vs,Math.min(c.wipe,1.9995)+4*c.wty+(c.wipe>=2?.0005:0)+16*((c.trk>=0?Math.floor(Math.min(c.trk,.999)*255):0)+256*(c.tki||0)),Math.min(c.mo,.999)+2*Math.floor(Math.min(c.hop,.99)*64)+256*Math.floor(Math.min(c.hte,.99)*64)];
     V.p5=[Math.min(c.build,.999)+2*Math.min(479,Math.floor(c.kAge*240))+1024*Math.floor(Math.min(c.bp||0,.999)*32),
       Math.min(Math.max(c.brk,0),.999)+2*Math.min(255,Math.floor(c.sAge*120))+512*Math.floor(Math.min(c.mp||0,.999)*32),
-      Math.min(Math.max(c.df,0),.999)+2*Math.floor(c.grv*2048),(c.ev?c.ev+evp:0)+8*(c.ms||0)];
-    V.m1=new Float32Array([...pl[0],...pl[1],...pl[2]]);
-    V.m2=new Float32Array([...pl[3],...pl[4],...pl[5]]);
+      Math.min(Math.max(c.df,0),.999)+2*Math.floor(c.grv*2048)+4096*boomFlashQ(),(c.ev?c.ev+evp:0)+8*(c.ms||0)+128*Math.round(Math.min(1,Math.max(0,c.qt||0))*31)];
+    // (27 Nov) the throw spring and the eased mid step ride in the integer part of the last palette channel of each matrix
+    // (colour channels stay below 4, so mod(x,4.) in the shader gives the colour back unchanged)
+    const thq=Math.round(Math.min(1,Math.max(0,((c.th||0)+.4)/1.7))*1023),msq=Math.floor((((c.mse||0)%16)+16)%16*32);
+    V.m1=new Float32Array([...pl[0],...pl[1],pl[2][0],pl[2][1],Math.min(3.99,pl[2][2])+4*msq]);
+    V.m2=new Float32Array([...pl[3],...pl[4],pl[5][0],pl[5][1],Math.min(3.99,pl[5][2])+4*thq]);
   }
   },

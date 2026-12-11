@@ -1,10 +1,10 @@
 {
   "key": "ech0",
   "name": "ECH0",
-  "description": "Neon waveform emblem fed back into itself: a tunnel of its own echoes with ten warp shapes, in a crisp world of rings",
+  "description": "Three flower dancers in front of a great rose-window flower, their silhouette echoing outward on every beat in many-coloured enamel bands that spiral, fold and bloom",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
-  "show": "{ z: [.3, .55, 1.1], c: .35, w: .6, k: { p: .3, s: [6, 8], o: [12], z: .9 } }",
-  "auto": "{ tier: 3, kind: 'tunnel', kal: [0, 6, 8], bars: 32, tr: ['dissolve', 'portal'], fx: { trails: 0.5, warp: 0.08, bloom: 0.55, chroma: 0.15 } }"
+  "show": "{ z: [.15, .55, 2.2], c: .35, w: .6, k: { p: .3, s: [6, 8], o: [12], z: .9 } }",
+  "auto": "{ tier: 3, kind: 'tunnel', kal: [0, 6, 8], bars: 32, tr: ['dissolve', 'portal'], fx: { trails: 0.2, warp: 0.04, bloom: 0.35, chroma: 0.1 } }"
 }

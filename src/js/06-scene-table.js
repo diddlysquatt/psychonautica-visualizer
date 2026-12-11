@@ -1,5 +1,6 @@
 const REALMS = [
 //@scene entry mandala
+//@scene entry ech0
 //@scene entry gate
 //@scene entry lattice
 //@scene entry cathedral
@@ -19,7 +20,6 @@ const REALMS = [
 //@scene entry optik
 //@scene entry hypr
 //@scene entry cyma
-//@scene entry abyss
 //@scene entry marbl
 //@scene entry eschr
 //@scene entry umi

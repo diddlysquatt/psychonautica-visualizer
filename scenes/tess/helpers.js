@@ -1,9 +1,8 @@
 // TESS4 polytope sets [hero, inner, satellites]: 0 tesseract, 1 16-cell, 2 24-cell, 3 6-6 duoprism, 4 5-cell,
-// 7 600-cell Hopf decagons, 8 Hopf keyrings, 9 8-8 duoprism (a tesseract hero can unfold into its net)
-const tessSets=[[0,2,1],[2,0,1],[3,0,4],[0,1,4],[2,1,0],[0,4,1],[0,2,4],[1,2,0],[0,3,1],[2,4,0],[7,0,1],[7,2,4],[8,1,0],[8,0,4],[9,1,0],[9,4,1],[0,7,1],[2,8,4],[0,9,4],[3,2,1],[9,2,4],[8,3,1],[2,9,0]];
-// TESS4 palette weights: 0 synth, 1 acid, 2 ember, 3 ice, 4 toxic, 5 infra, 6 aurora, 7 tropic, 8 rainbow, 9 solar, 10 prism
-// (warm and full-spectrum palettes come up most; the cool ice/aurora pair is rarer)
-const tessPalW=[0,1,2,4,7,8,8,9,9,10,10,6,3,5,1,2,4,7];
+// 5 (3,5) torus knot, 6 two linked (2,5) torus knots (5 Dec), 11 3-12 duoprism, 12 (4,7) torus knot (6 Dec), 7 600-cell Hopf decagons, 8 Hopf keyrings, 9 8-8 duoprism (a tesseract hero can unfold into its net)
+const tessSets=[[0,2,1],[2,0,1],[3,0,4],[0,1,4],[2,1,0],[0,4,1],[0,2,4],[1,2,0],[0,3,1],[2,4,0],[7,0,1],[7,2,4],[8,1,0],[8,0,4],[9,1,0],[9,4,1],[0,7,1],[2,8,4],[0,9,4],[3,2,1],[11,1,0],[12,2,4],[2,11,4],[0,12,1],[11,5,4],[12,0,1],[11,2,0],[12,11,4],[9,2,4],[8,3,1],[2,9,0],[5,2,1],[6,0,4],[2,5,1],[5,6,0],[6,1,4],[0,5,1],[9,6,4]];   // 5 Dec: 5 a (3,5) torus knot, 6 two linked (2,5) torus knots
+// TESS4 palette weights (9 Dec: ten designed jewel palettes, all equally likely)
+const tessPalW=[0,1,2,3,4,5,6,7,8,9];
 // TESS4 4D rotation choreographies: rates (radians per beat) on the planes [XY, XZ, XW, YZ, YW, ZW] and the two planes kicks push
 const tessModes=[
   {r:[0,0,.3,.2,0,0],k:[2,3]},        // double rotation XW + YZ: the classic tesseract turning inside out
@@ -30,13 +29,15 @@ function tessOrtho(M){
     let l=0;for(let r=0;r<4;r++)l+=M[i*4+r]*M[i*4+r];l=Math.sqrt(l)||1;for(let r=0;r<4;r++)M[i*4+r]/=l;
   }
 }
-// TESS4 hand-curated palettes, four colours each, neighbours chosen to blend without greying; v26: every palette holds a
-// warm and a cool family (ice, aurora and solar were one family each and flooded the frame):
-// synth, acid, ember, ice, toxic, infra, aurora, tropic, rainbow, solar, prism
-const tessPals=[[0xff2a9d,0x9b45ff,0x22d8ff,0xffb020],[0xc6ff1a,0x1affc6,0x2a7bff,0xff2fae],[0xffcf3a,0xff4f1f,0xff2d8a,0x2ee8ff],
-  [0x4ff0ff,0x2f6bff,0xb04dff,0xffa02a],[0x3dff7a,0xf2ff3a,0xff3a8c,0x3ad1ff],[0xff5a5a,0xff3df0,0x5b3dff,0x3dffd9],
-  [0x2affb8,0x18c8ff,0x6a3dff,0xff5a3a],[0xff3d6e,0xffa31a,0x19e3c8,0x7a4dff],
-  [0x30ff6a,0xffc81a,0xff3050,0x3a7aff],[0xffd21a,0xff8a1a,0xff3a7a,0x1ab8ff],[0x7a5cff,0xff3df2,0xffe03a,0x3affd8]];
+// TESS4 (9 Dec) designed jewel palettes: [outer A, outer B, inner A, inner B]. The hero's outer structure (the part nearer the
+// 4D eye) takes the first family, its inner structure the second, so the two cubes of a tesseract read in two clear families;
+// the troupe's three groups take three more jewel hues (tessRoleH, degrees), chosen per palette to stand apart from both.
+// imperial, rubellite, tanzanite, peacock, ember-ice, citrine, garnet, opal, emerald-amethyst, sapphire-gold
+const tessPals=[[0xffb21e,0xff6a1f,0x2f6bff,0x22d3e6],[0xff2d64,0xff6fb4,0x1fe08c,0xb8ec3a],[0x8a4dff,0xd64dff,0x2ef0c8,0x2ab8ff],
+  [0x10d8c0,0x22a8ff,0xff3d8a,0xff8a3d],[0xff5a1f,0xffb52e,0x5aa8ff,0x8a6bff],[0xe6d82e,0x9ee63a,0xa64dff,0xff4dc8],
+  [0xe8283f,0xff7a2e,0x2ee0a0,0x2ac8ff],[0xff5fae,0xffa25a,0x3fd0ff,0x5af0b4],[0x1fe07a,0x2ee0d0,0xb04dff,0xff3d9a],
+  [0x3d5cff,0x7a4dff,0xffc22e,0xff7a2e]];
+const tessRoleH=[[335,150,280],[45,200,268],[42,20,100],[50,275,105],[155,320,185],[200,25,165],[48,270,215],[275,50,140],[45,20,215],[155,335,190]];
 // TESS4 colour k of the cross-fade from palette a to b (m 0..1), hue-turned by hr, packed as a 24-bit int (gamma 2 on the wire)
 function tessCol(a,b,m,k,hr){
   const un=(h)=>[((h>>16)&255)/255,((h>>8)&255)/255,(h&255)/255].map(x=>x*x);
@@ -59,3 +60,6 @@ function tessUntwist(M,f){
 }
 // TESS4 exact critically damped spring step (closed form, stable at any dt): c[k] follows target tg at angular rate w
 function tessSpring(c,k,tg,w,dt){const v=c[k+'v']||0,x=(c[k]||0)-tg,e=Math.exp(-w*dt),j=v+w*x;c[k]=tg+(x+j*dt)*e;c[k+'v']=(v-w*j*dt)*e;}
+// TESS4 (8 Dec) role hues: the troupe's three groups each take one clear hue far from the hero's colours. (9 Dec) per palette from
+// the designed table above (the shader turns each hue into a jewel colour, never a plain red, green or blue)
+function tessRoleHues(p){return tessRoleH[p%tessRoleH.length].map(x=>x/360);}

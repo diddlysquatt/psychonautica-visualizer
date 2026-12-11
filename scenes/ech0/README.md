@@ -1,96 +1,78 @@
 # ECH0
 
-What it is: our take on the effect classic music visualizers are remembered for, the picture feeding back into
-itself. A crisp neon emblem traced live from the music's waveform sits on a "well"; the past is pulled into the well
-as a tunnel of its own earlier copies, each a step further round the colour wheel, ink black between the lines.
-Around it lies a crisp live world: a stack of rings, one every factor 1.55 of radius, repeating in a cycle of four
-(the waveform emblem with gliding pearls, a crown of spectrum bars, a rosette of small emblems, a graticule with a
-compass star at every lobe tip), an engraved astrolabe plate of fine spokes and bead circles between the rings, and
-star motes drifting inward. Counts double every four rings out, so zooming out shows more of the world.
+What it is: three little flower figures dance side by side in front of a great rose-window flower, and their image
+echoes outward. Every beat the silhouette of the flower and the dancers, in the pose they struck on that beat, is
+born as a thick enamel band that grows out from them, so the whole frame is the last twenty beats of the dance rippling
+away in many-coloured bands with deep black between: the scene's name.
 
-The feedback is a machine with ten warp "presets" and five "layouts", and the music's sections move it from one to
-the next, so minutes of watching keep drawing new pictures.
+Rebuilt on 10 Dec 2026. The owner remembered the MilkDrop-style version of 2 Dec (commits 35f6e3e, f2795bb) for "three
+little flower things dancing back and forth in the center" inside wild many-coloured echoes, and found the tunnel of
+seven worlds that followed it (8 to 9 Dec, commits 64dc085 to 7e482bb) a mess. This version brings back that heart and
+draws it much bolder: the dancers are characters with thick black keylines, the echoes are drawn (not fed back), so
+every band stays crisp at any zoom.
 
-## Two modes
+## The dancers
 
-- **Full frame** (the engine's full-frame nest: `fragWin.z >= 2`, see `docs/SCENE-CONTRACT.md` section 3; the
-  scene checks the engine constant `FB_WIN_FULL`): the whole screen feeds back. Up to three wells pull
-  the past in, the hero emblem sits on each one, and the live world everywhere leaves trails that flow into them:
-  near layer = the live rings, middle = their recent copies, far = the deep tunnel in each well. Echoes are deepest
-  round the wells and shorter further out (the bass carries them out over the frame), so the outer world stays crisp.
-  The fade and the hue turn of each copy follow the frame time, so the speed and depth are the same at 30, 60 and
-  144 Hz.
-- **Disc** (any engine without the patch): the engine only fetches the middle of the previous frame, so the tunnel
-  lives inside the hero emblem in the middle of the screen (the aperture), with a narrow inverted halo outside it and
-  the live world around. Layouts there: centre and "ring world takes over". Above 60 fps the tunnel runs about 1.4x
-  faster than at 60 (engine limit).
+- Each is a flower head on a bending stem, with two leaf arms and two little shoes. Heads have six, eight and seven
+  petals (two-tone, a light enamel lip, a midrib, fine veins close up), an inner ring of petals in the complementary
+  hue, and a seed disc whose two families of spirals cross into a lattice of seeds.
+- **The beat:** they lean back and forth, hitting each lean on the beat; the stem bends, the head tilts, the leaf arms
+  swing against the lean and the feet step in turn. Bass and kick make the sway bigger; the kick bobs them down.
+- **The snare:** a hop (feet tucked), both arms fly up, and the heads twirl a step.
+- **The hats:** the petals and leaves flutter.
+- **Routines** (changed on sections): unison; mirror (the outer pair lean away from each other while the middle one
+  bobs); canon (each a third of a beat after the last).
 
-The scene picks the mode itself (`typeof FB_WIN_FULL`). It never writes the full-frame flag to an engine that lacks it.
+## The flower
 
-## How the feedback works
+Behind them, radius about a fifth of the frame at home: a jewel ground with engraved spokes, twelve outer petals and
+twelve between them turning slowly against each other, eight inner petals, a toothed ring counter-rotating round an
+eight-point star heart with a jewel, and a rim of forty beads. The petals open with the mids; the rings turn faster
+with the highs and the beads light with them (and twinkle on the hats). **Every kick sends a pulse of light out of the
+heart, through the petal rings, and on out along the echoes.**
 
-Where the shader writes alpha > 0 the compose pass shows a copy of the previous frame fetched at `T(p)`. Full frame:
-`fragWin = (T, 2 + hue turn, 1)`, the copy's fade is in the alpha. Disc: `fragWin.xy = rot(-ea) T + .5` (undoing the
-engine's own turn), fade .9 and hue .5 per frame by the engine. The live lines write alpha 0, so they sit on top.
+## The echoes
 
-- `T(p)` per well: zoom with a twist (alternating direction between wells); a star pull; a vortex; a ripple along log
-  radius; a crinkle on the hats; a kaleidoscope fold applied to every copy; then a liquid current over the frame. With
-  several wells the pulls are blended by distance (smoothly, no seams). Each preset is one mix of these; the fields
-  glide into the next preset over about 1.2 s (faster on a big arrival). Lobe counts of the star pull and the fold
-  fade out, change and fade back in, so nothing jumps.
-- Layouts (full frame): centre; off-centre (the well and the hero walk to one side on bar lines); twin wells turning
-  round each other; three wells; the ring world takes over (small hero, short echoes). Wells slide apart or together
-  and heroes grow or shrink over about a second.
-- Sharpness: the fetch point is pulled 80% of the way to the nearest texel centre, so the deep copies stay crisp lines.
-  Inside the hero the live world keeps to fine line work (filled dots and thick lines would pile up into blobs); each
-  well has a small black core.
-- Crossfades: the compose pass reads window coordinates from the outgoing scene while the mix is below one half and
-  from the incoming one above it; ECH0 closes its window over exactly that half (reading `D.cur / D.nxt / D.mix`).
+- One echo per beat (the engine's beat clock; a slow clock from the mids in music without drums, so they never stop).
+  Echo n is the silhouette of the flower and the dancers in the pose of its beat, scaled up by its age: the newest
+  hugs the dancers, the oldest have left past the corners. Each keeps its own hue (the palette marches a step per
+  echo), so five or more hue families stand in separate bands.
+- **Dress:** black keylines at both edges, a light enamel lip on the inner side, a two-tone body, a dark pinstripe, and
+  an inlaid ornament row in the complementary hue chosen by the beat: beads (kick), teeth (snare), scallops (bass with
+  kick), a twisted cord (no drums). Hats glitter along the ornament; close up, the dark side is engraved.
+- **Behaviours** (how the echoes move; a new one on a section or a strong arrival, at most every 12 s, at least every
+  40 s). Each echo carries the behaviour of its birth, so the new one flows out from the dancers while the old one is
+  carried away, and no band ever changes shape on screen:
 
-## The presets (chosen on each section to suit what it sounds like; never one of the last two)
+| behaviour | what the echoes do |
+| --- | --- |
+| BLOOM | grow straight out, a plain ripple of the dancers' silhouette |
+| SPIRAL | each turns a step more than the last: the dancers' heads and feet wind into spiral arms |
+| MANDALA | folded six ways: a mandala of dancers |
+| BLOSSOM | each blooms into seven petal waves |
+| SWING | each is pushed aside by the dance of its beat: a snake of echoes swinging back and forth |
+| TRIAD | folded three ways and turning the other way, one arm per dancer |
 
-tunnel (plain spiral), star bloom, vortex, kaleido (every copy folded into a snowflake), ripple, liquid, wander
-(the vanishing point walks on bar lines), square (four-way pull), snowflake vortex, drift (three-way pull with a
-sideways current). Each also sets how strongly the orbiters, the spectrum spokes and the glitter feed the tunnel.
-Bass-heavy sections lean to tunnel / vortex / wander, bright ones to star / kaleido / ripple, dense ones to liquid /
-square / snowflake.
+- The field breathes with the bass, turns slowly (faster with the highs), and the snare kicks it round.
+
+## Zoom
+
+- Far (0.15): the dancers small in the middle of one great bloom of echoes to the corners.
+- Home (0.55): the dancers and the flower with the nearest echoes round them.
+- Close (2.2 in the show, 2.5 on the wheel): the camera drifts very slowly between the flower's heart and the
+  dancers' heads; enamel lips, midribs and veins on the petals, the seed lattice, engraving in the echoes.
+- The echoes grow round the middle of the group (just below the flower's heart), which is also the screen centre at
+  home, so kaleidoscope folds centre on it. A folded echo (MANDALA, TRIAD) shows only its outer ring.
 
 ## Music map
 
-- Waveform: 16 points of the live trace, auto-gained and eased, shape the emblems; in near silence a slow breath of
-  three sines keeps them alive.
-- Bass and sub: the hero and the whole ring world swell, the tunnel pulls faster, the echo runs deeper and (full
-  frame) spreads out over the frame.
-- Kick: everything punches in size (attack 50 ms, release 180 ms), the hero line thickens, every ring stamps an
-  outline that travels down the tunnel, a ring is born on the emblem and runs out through the whole world, the tunnel
-  surges.
-- Snare: a burst of straight rays shoots out from the hero's lobe tips across the frame, a crossfire of chords flashes
-  inside it, the hero steps half a lobe one way and every ornament ring half a lobe the other, the colours step, and
-  the echo field gets a twist kick (alternating direction).
-- Mids: the waveform's reach and the depth of every lobe, the spectrum crowns and the crowns inside the satellites,
-  the orbiters' radius.
-- Highs: light the engraved plate between the rings, sparks along the rings and the hero.
-- Hats: sparkle across the frame (full frame) or inside the tunnel (disc), the star motes twinkle and grow, the
-  graticule ticks flash, the newest copies crinkle.
-- Beats: the ornament rings, the orbiters and the wells step round on every beat; with no beat they keep moving.
-- Section, or an arrival of 0.45 and up: the lobes close and open on a new emblem family, the twist reverses, the
-  feedback glides into a new preset and a new layout; strong arrivals also change the palette and make the tunnel
-  lurch forward. A phrase line sometimes changes the preset on its own. A build holds the tunnel back and winds the
-  twist up; the arrival releases it.
-
-Variety per visit (seed): emblem family, palette (seven three-hue sets or the engine palette), starting preset and
-layout, twist direction.
-
-## Camera
-
-No travel of its own: the camera is the zoom. Framings: far 0.3, home 0.55, close 1.1 (`show` in scene.json). Zoom
-moves through the ring world as a camera in one world and scales the hero by about 0.7x (out) to 1.12x (in). Folds:
-6 and 8 (12 acceptable), framed 10% wider.
-
-Check numbers (25 Nov, Direct3D, 480x270): full frame compile 2.2 s (HD 0) / 2.3 s (HD 1), ink 54%, pale 0.3%; disc
-compile 1.9 s / 2.4 s, ink 66%, pale 0.7%.
-
-Known weak points: in loud passages the twin and three-well layouts can tangle (trails of the moving ring world cross
-between wells); the deep copies near a well can pile toward pastel; bass and snare change less of the picture than in
-the 22 Nov version (whose magnified outer echo covered the whole frame in light); in the disc mode the frame is
-emptier and the 144 Hz speed-up remains.
+| music | what it does |
+| --- | --- |
+| beat | the dancers lean; a new echo is born in their pose |
+| kick | a pulse runs out of the heart and along the echoes; the dancers bob; the flower punches; bead ornament on its echo |
+| snare | hop, arms up, heads twirl; the echo field is kicked round; teeth ornament on its echo |
+| bass, sub | bigger sway; the echo field breathes; bands swell; the flower's petals light |
+| mids | the flower's petals open; the echoes come faster |
+| highs | the flower's rings turn faster and its beads light; the echo field turns faster; the bands' lips brighten |
+| hats | petals and leaves flutter; glitter along the echo ornament; the flower's beads twinkle |
+| section, strong arrival, drop | a new echo behaviour, dance routine and palette step |

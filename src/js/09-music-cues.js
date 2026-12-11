@@ -653,6 +653,18 @@ const AU = {
     el.addEventListener('error', () => { if (this.mode === 'file' && this.pl === el && el.src) this.useBuffer(this.list[this.idx]); }); // v21: per track (one odd file no longer switches the whole queue to in-memory decoding)
     el.addEventListener('playing', () => { this.fails = 0; });
     this.pl = el;
+    // MOBILE/iOS: the first song often starts only after the scene has compiled, long after the tap, and Safari lets an
+    // <audio> element play later only if it was started inside a tap once. Start it here (init runs in the tap) on a
+    // silent clip; a song set meanwhile is never paused by this.
+    if (MOBILE) try {
+      const n = 64, b = new Uint8Array(44 + n * 2), v = new DataView(b.buffer), w = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+      let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+      const silent = 'data:audio/wav;base64,' + btoa(s);
+      el.src = silent;
+      const r = el.play(); if (r && r.then) r.then(() => { if (el.src === silent) { el.pause(); el.removeAttribute('src'); el.load(); } }, () => {});
+    } catch (e) { /* nothing to unlock */ }
     this.bp = makeBufferPlayer(ctx, [this.input, this.out], () => { if (this.mode === 'file') this.nextTrack(1, true); });
     return true;
   },

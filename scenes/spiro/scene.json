@@ -1,9 +1,9 @@
 {
   "key": "spiro",
   "name": "GUILL0",
-  "description": "Engraved neon banknotes: smiling sun-within-a-sun medallions, woven security threads, ticking serials and holographic foil",
+  "description": "Engraved neon banknotes: medallions holding floating 3D emblems (a swirling sun, a peeling globe, a star that bursts into plates), ticking serials and holographic foil",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
   "show": "{ z: [.35, .5, .95], c: .5, w: .3, k: { p: .7, a: 1, s: [4, 8, 6], o: [12, 16, 2], z: .95 } }",
   "auto": "{ tier: 2, kind: 'flat', kal: [0, 6, 8, 12], kalCycle: true, bars: 32, tr: ['kaleido', 'vortex'], fx: { trails: .25, warp: 0, bloom: .45, chroma: .1 } }"

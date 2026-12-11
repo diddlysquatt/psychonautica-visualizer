@@ -70,3 +70,8 @@ function gateSmooth(cur, tgt, dt, tauUp, tauDn) {
   const tau = Math.max(1e-3, t > cur ? tauUp : tauDn);
   return cur + (t - cur) * (1 - Math.exp(-dt / tau));
 }
+// (8 Dec) each bloom's throat: its depth (crown spacing: below 1 a deep, crowded throat, above 1 a wide open bloom) and spiral twist
+function gateEpShape(ep) {
+  const f = (x) => x - Math.floor(x), a = f(Math.sin(ep * 12.9898 + 4.1) * 43758.5453), b = f(Math.sin(ep * 78.233 + 1.7) * 24634.6345);
+  return { Dm: 0.8 + 0.5 * a, twO: (b - 0.5) * 0.36 };
+}

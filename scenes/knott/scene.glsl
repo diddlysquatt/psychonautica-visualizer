@@ -44,12 +44,47 @@ float knB(float x){
 // medallion lattice in lens space u (screen units at zoom 1): a hex lattice of spacing uP5.z; the centre site is the
 // focal lens, the others are smaller medallions that open in a ripple (uP5.w) on about 60% of the sites. Each frames
 // one knot of the tapestry at about 1.3x scale. Returns the lens radius (0 = closed), lv = offset from the site.
-float knLens(vec2 u,out vec2 lv,out vec2 lid){
-  float D=max(uP5.z,.5);vec2 hs=vec2(1.,1.7320508)*D,a=mod(u,hs)-.5*hs,b=mod(u-.5*hs,hs)-.5*hs;
-  lv=dot(a,a)<dot(b,b)?a:b;lid=floor((u-lv)/(D*vec2(.5,.8660254))+.5);
-  float h=h21(lid*.731+3.1),so=clamp(uP5.w*1.7-h*.7,0.,1.);
-  so=so*so*(3.-2.*so)*step(h,.5);
-  return dot(lid,lid)<.5?(.17+.01*sin(uMT*.37))*fract(uP2.y)/.9:(.15+.12*h)*so*min(D/1.25,1.);
+// (5 Dec, owner: "way more of the magnifying things going round showing the detail") nearly every site opens now, the lattice
+// turns slowly round the focal lens and each lens orbits its own site (alternate ones the other way) as far as its cell allows,
+// at a pace set by the motion clock (faster with loud music); the kick swells them.
+vec2 knSite;   // (6 Dec) the lens's fixed anchor (screen units): its window rides with it
+// (8 Dec, owner: "too many of the magnifying glass things when you zoom out all the way. Just keep five or six max, and have
+// them kind of get a bit bigger") the lens lattice (about 20 lenses far out) is now a fixed set of five big lenses placed in
+// SCREEN units, so the count never grows as the view pulls back: three spaced layouts (taken on drops), each lens circling its
+// own anchor slowly. Under a kaleidoscope fold (the fold count comes from JS in uP5.z) the lenses sit where the fold multiplies
+// them least: on the wedge's mirror line (n copies) or, for 7 folds and up, one lens on the fold centre.
+// Returns the lens radius (0 = closed); lv = screen offset from the lens centre; lid.x = lens index.
+const vec2 KN_LA[15]=vec2[15](vec2(.642,.265),vec2(-.052,-.223),vec2(-.408,.303),vec2(.648,-.354),vec2(-.708,-.21),
+  vec2(.561,.298),vec2(.458,-.301),vec2(-.04,.224),vec2(-.704,.27),vec2(-.102,-.335),
+  vec2(-.229,-.265),vec2(.104,.287),vec2(-.69,.194),vec2(.503,-.296),vec2(.723,.317));
+const float KN_LR[15]=float[15](.19,.165,.15,.14,.13,.18,.17,.155,.145,.135,.2,.16,.15,.14,.125);
+float knLens(vec2 s,out vec2 lv,out vec2 lid){
+  float lay=mod(uP5.z,64.),fo=mod(lay,8.),va=min(floor(lay/8.),2.),best=1e3,R=0.;
+  lv=vec2(9.);lid=vec2(0.);knSite=vec2(0.);
+  for(int i=min(int(uTime),0);i<5;i++){
+    float fi=float(i),h=fract(fi*.618034+.31+va*.37);
+    int ix=i+5*int(va);
+    vec2 a=KN_LA[ix];float r=KN_LR[ix];
+    float oa=uMT*(.1+.06*h)*(mod(fi,2.)<.5?1.:-1.)+h*6.2832,br=.02*sin(uMT*.05+fi*2.1);
+    vec2 c=a+.08*vec2(cos(oa),sin(oa));
+    // fold layouts (source wedge: angle 0 .. pi/n from the +x axis): the lenses ride the mirror lines and only breathe along them
+    if(fo>.5){
+      r=0.;
+      if(fo<1.5){c=vec2(0.,(i==0?.26:-.27)+br);r=i==0?.18:(i==1?.16:0.);}   // the left-right mirror: two lenses on the mirror line (side pairs read as eyes)
+      else if(fo<2.5){c=i==0?vec2(.52+br,0.):vec2(0.);r=i==0?.19:(i==1?.14:0.);}
+      else if(fo<6.5){float rh=(fo<3.5?.34:(fo<4.5?.3:(fo<5.5?.32:.34)))+br,an=i==1?PI/3.:0.;
+        c=rh*vec2(cos(an),sin(an));r=i==0?(fo<3.5?.15:(fo<4.5?.17:(fo<5.5?.16:.15))):(i==1&&fo<3.5?.15:0.);}
+      else{c=vec2(0.);r=i==0?.2:0.;}
+      a=c;
+    }
+    float so=clamp(uP5.w*1.7-h*.7,0.,1.);so=so*so*(3.-2.*so);
+    // the focal lens (lens 0) also opens on its own, at any zoom, for a few bars now and then
+    so=i==0?max(so,fract(uP2.y)/.9):so;
+    r*=so*(1.+.1*KN_KG);
+    vec2 d=s-c;float e=length(d)-r;
+    if(r>.002&&e<best){best=e;lv=d;R=r;lid=vec2(fi,va);knSite=a;}
+  }
+  return R;
 }
 // palette lookup between neighbouring entries (eased weights of the five entries, wrapping); mid-blend chroma is pushed
 // back up so it never passes through grey
@@ -387,6 +422,14 @@ vec3 knBraid(float bt,float bv,float pe,float sl,float bs,float tg,float lit){
   mat3 K=mat3(kc0,kc2,kc3);
   return mix(K*((1.-tp)*cv*sh)*(1.-.75*smoothstep(bh*2.2,bh,dT)),K*(tp*sh),at);
 }
+// (8 Dec) the state of a giant tile, for the token trace: x = 1 a woven crossing, y = its settled Truchet state (0: arcs round
+// the (.5,.5) and (-.5,-.5) corners, 1: round the other two); the same hashes as the giant knot itself
+vec2 knGS(vec2 m,float k,float cM,float ep,float fz){
+  float mh=h21(m*.913+vec2(ep*2.7,5.1)),g=floor(fract(mh*13.7+k*.618)*4.);
+  float fp=clamp((cM-k-g*.25-.08*fract(mh*5.3))*5.,0.,1.);
+  return vec2(step(fract(mh*7.31),.2+.14*fz),mod(floor(mh*2.)+k+step(.5,fp),2.));
+}
+#define KN_TJ 5
 float knRegion(vec2 sp){return knB(uSeed.z<.5?sp.x*uRes.y/uRes.x+.5:length(sp)*1.15);}
 #define KN_MINPX 24.
 
@@ -431,19 +474,22 @@ vec4 knField(vec2 pp,vec2 s0,vec2 p0,float px,float fam,float ep,float drift){
 void realm(){
   kc0=uM1[0];kc1=uM1[1];kc2=uM1[2];kc3=uM2[0];kc4=uM2[1];kbg=uM2[2];kRot=.1*sin(uMT*.031);
   
-  // lens space follows the square root of the zoom when zooming out: the medallions shrink slower than the tapestry, so
-  // far out they become jewels, each still framing one whole knot, set into a vast field of small knots
-  float zl=sqrt(uZoom);
-  // the focal lens never sits on the centre: its site drifts slowly on an ellipse (>= .26 screen units out, lens radius
-  // .17), so the middle of the frame (and of a kaleidoscope) always shows the knotwork itself
-  float la=uMT*.045+uSeed.x*6.2832;
-  vec2 s=scr(),u=(s-vec2(.46*cos(la),.27*sin(la)))/zl,lv,lid;
-  // medallions: the focal lens in the centre (opens and closes with phrases, uP2.y fraction) and a lattice of smaller
-  // ones that appear when zooming out; each frames one knot at about 1.3x, slowly counter-rotating, its bezel hides
-  // the seam
-  float lR=knLens(u,lv,lid);
+  // (8 Dec) the lenses live in screen units (five at most on screen at any zoom), so the lens space scale zl is 1
+  float zl=1.;
+  vec2 s=scr(),lv,lid;
+  // the lenses: the focal lens (opens now and then at any zoom, uP2.y fraction) and the others that open when zooming out;
+  // each frames the knotwork magnified, slowly counter-rotating, its bezel hides the seam
+  float lR=knLens(s,lv,lid);
   float rS=length(lv)/max(lR,1e-3);bool inL=rS<1.;
-  if(inL)kRot-=.05*uMT*(mod(lid.y,2.)<.5?1.:-1.);
+  float kRot0=kRot;
+  if(inL)kRot-=.025*uMT*(mod(lid.x,2.)<.5?1.:-1.);
+  // (6 Dec, owner: the magnifying lenses were really fast) the lenses orbit, turn and drift at half their 5 Dec pace and
+  // breathe less with the bass
+  // (5 Dec) a lens is a real magnifier: it shows the tapestry under its middle about three times larger (as at zoom ~0.5), so the
+  // far views carry windows of the detailed knotwork; the magnification breathes with the bass
+  float mag=inL?clamp(.5/uZoom,1.5,3.4)*(1.+.05*min(uB1.x+uB1.y,1.2)):1.,zE=uZoom*mag;
+  // far views (zoom .62 down): the tapestry outside the lenses takes the kick ripples, the mids sweep and the bass swell below
+  float zfB=inL?0.:smoothstep(.62,.4,uZoom);
   float wr=length(s)/1.05,wp=uP2.w;
   bool nw=wr<wp;
   float fe=floor(nw?uP2.y:uP2.z),fam=mod(fe,4.),ep=floor(fe*.25);kEp=ep;
@@ -454,18 +500,20 @@ void realm(){
   kPl=fract(ep*.381966+uSeed.w*2.7);
   kBL=.3+1.7*(.5*uB2.x+.5*uB2.y)*(.4+knRegion(s))+1.2*max(uO2.x,uO2.y);
   // the lens is anchored on one tile centre of the current lattice (it frames one whole knot, which turns on the beat)
-  vec2 kO=inL?(fam<.5?vec2(37.5,-18.5)+vec2(5.,3.)*lid:(fam<1.5?vec2(.65,.375)+1.3*vec2(23.+3.*lid.x+lid.y,-12.124356+1.7320508*lid.y)
-    :1.2*vec2(31.+2.*lid.x,-15.588457+1.7320508*lid.y))):uP1.yz;
-  float fz=smoothstep(.85,.35,uZoom),scale=inL?uP1.x/zl*.78*(fam>1.5?1.+(dot(lid,lid)<.5?0.:.6)+1.2*fz:1.+1.1*fz):uP1.x/uZoom;
-  vec2 p=rot(kRot)*(inL?lv*zl:s)*scale+kO;
+  float fz=smoothstep(.85,.35,zE),sOut=uP1.x/uZoom,scale=sOut/mag;
+  // (6 Dec) a lens's window mostly rides with the lens: the point it magnifies is drawn from the moving lens centre toward a
+  // point fixed for that lens, so as the lens glides its picture slides about a fifth as fast as a true magnifier's would (that
+  // slide, 2.4 times the lens's own speed at the far views, was the rushing the owner saw)
+  float kAn=.8*(1.-1./clamp(.5/uZoom,1.5,3.4));vec2 lC=s-lv*zl;lC=mix(lC,knSite*zl,kAn);
+  vec2 p=inL?rot(kRot0)*lC*sOut+uP1.yz+rot(kRot)*(lv*zl)*scale:rot(kRot)*s*sOut+uP1.yz;
   float px=scale/uRes.y,bld=fract(uP3.z);
   // vocal range (hi-mid/presence) and low-mid/mid light terms, envelopes plus onsets
   kPr=.5*(uB2.x+uB2.y)+.9*max(uO2.x,uO2.y);kMd=.6*(uB1.z+uB1.w)+.9*max(uO1.z,uO1.w);kFz=fz;
   // macro knot: a classic Truchet of giant bands (MS world units per tile, ~8 knot tiles) with woven crossings; the
   // knots inside the giant bands shine, the ones between them recede into shadow in a shifted colour, so zooming out
   // shows enormous knots made of the small ones. Phrases re-route the giant tiles (medallion turns, own counter uP5.y).
-  kOut=0.;float mMul=1.,mR=0.,mRb=0.,mRc=0.,mG=0.,mP=0.,mX=0.,mB=0.,mW=0.,dS=9.,pm=1.,mBc=0.,mBg=0.,mH=0.,mLe=0.,kRib=0.,mKey=0.,mBw=0.,mIn=0.,crossFace=0.;vec3 crossEnamel=vec3(0.),mBr=vec3(0.);
-  if(!inL&&uP5.x>.002){
+  kOut=0.;float mTk=0.,tkP=0.,tkG=0.,tkHub=0.,tkR=9.,mTG=0.;vec3 tkC=vec3(0.),pC=vec3(0.);float mMul=1.,mR=0.,mRb=0.,mRc=0.,mG=0.,mP=0.,mX=0.,mB=0.,mW=0.,dS=9.,pm=1.,mBc=0.,mBg=0.,mH=0.,mLe=0.,kRib=0.,mKey=0.,mBw=0.,mIn=0.,crossFace=0.;vec3 crossEnamel=vec3(0.),mBr=vec3(0.);
+  if(uP5.x>.002){
     float MS=7.+3.*fract(uSeed.x*3.7),cM=uP5.y,k=floor(cM),q=uP5.x;pm=px/MS;
     vec2 mq=p/MS,mid=floor(mq),mf=mq-mid-.5;
     float mh=h21(mid*.913+vec2(ep*2.7,5.1)),g=floor(fract(mh*13.7+k*.618)*4.);
@@ -478,14 +526,60 @@ void realm(){
     float fp=cr?0.:clamp((cM-k-g*.25-.08*fract(mh*5.3))*5.,0.,1.),tq=fp<1.?fp:0.,tw=sin(PI*tq);
     float da=abs(length(mf-(mf.x+mf.y>0.?.5:-.5))-.5),db=abs(length(mf-(mf.x>mf.y?vec2(.5,-.5):vec2(-.5,.5)))-.5);
     vec2 cq=fract(mh*3.1)<.5?mf:mf.yx;
-    float sel=abs(mod(floor(mh*2.)+k+step(1.,fp),2.)-tq*tq*(3.-2.*tq));
-    float d1=cr?abs(cq.y):mix(da,db,sel),dU=cr?abs(cq.x):9.,W=clamp(.06+.01*scale,.09,.15);
+    // (8 Dec) a giant tile re-ties the way the small knots do: the old route thins away while the new one swells in (both share
+    // the tile's joints, so the roads stay joined), the rails stay crisp the whole time and the swelling road's rails glow
+    float W=clamp(.06+.01*scale,.09,.15),sC=mod(floor(mh*2.)+k+step(1.,fp),2.),we=tq*tq*(3.-2.*tq);
+    float dCr=sC<.5?da:db,dNr=sC<.5?db:da,dC=dCr+W*(1.-cos(we*1.5707963)),dN=dNr+W*(1.-sin(we*1.5707963));
+    bool nB=!cr&&dN<dC;float sel=nB?1.-sC:sC;mTG=nB?tw:0.;tw=0.;
+    float d1=cr?abs(cq.y):min(dC,dN),dU=cr?abs(cq.x):9.;
     // along-strand coordinate (0..1 per giant tile), oriented by the checkerboard so the flow is continuous from tile to
     // tile: even tiles run from their horizontal-edge joints to their vertical-edge ones, odd tiles the other way. A woven
     // crossing's straight bands become a source (or a sink) at the hub.
     float par=mod(mid.x+mid.y,2.);vec2 vv=abs(mf-(sel<.5?(mf.x+mf.y>0.?vec2(.5):vec2(-.5)):(mf.x>mf.y?vec2(.5,-.5):vec2(-.5,.5))));
     float ua=knAt(vv.y,vv.x)*.63661977;bool inD=d1<dU,sw=fract(mh*3.1)>=.5;
     float uu=cr?(((inD!=sw)==(par<.5))?.5+abs(inD?cq.x:cq.y):.5-abs(inD?cq.x:cq.y)):(par<.5?ua:1.-ua);
+    // (8 Dec, owner: the big paths should work like the small ones, "connecting to each other to the beat... all exchanging")
+    // TOKENS: bold beads ride the giant roads one tile per beat, handed from tile to tile. A woven crossing is a hub: its two
+    // outgoing roads are sources (the hub fires a pair of tokens once a bar), its two incoming ones are sinks (tokens arriving
+    // there are taken into the hub); now and then a plain tile launches one too. Every token paints the road behind it in its
+    // own colour, which fades over a couple of bars, so the roads trade colours as the tokens pass. Each pixel traces its road
+    // upstream (at most KN_TJ tiles, a token's life) to find the tokens that reach it.
+    if(min(d1,dU)<W*1.35){
+      float bI=floor(uP5.z/64.),pos=1.-pow(1.-uBeat,2.2);
+      bool src=false;vec2 en;
+      if(cr){bool bH=(fract(mh*3.1)<.5)==inD;src=bH==(par<.5);en=bH?vec2(sign(mf.x),0.):vec2(0.,sign(mf.y));}
+      else{vec2 cc=sel<.5?(mf.x+mf.y>0.?vec2(.5):vec2(-.5)):(mf.x>mf.y?vec2(.5,-.5):vec2(-.5,.5));en=par<.5?vec2(0.,sign(cc.y)):vec2(sign(cc.x),0.);}
+      float dA=99.,dB=99.,cA=0.,cB=0.,jA=0.,nX=0.,cX=0.;
+      vec2 T=mid,e=en;bool done=false,isS=src;
+      for(int j=min(int(uTime),0);j<KN_TJ;j++){
+        if(!done){
+          float fj=float(j),hT=h21(T*.917+vec2(ep*1.9,8.3)),Q=isS?2.:4.,ph=floor(hT*Q);
+          float d=mod(bI-fj+ph,Q)+(isS?0.:99.*step(.45,hT));
+          float tc=floor(fract(hT*7.13+floor((bI-fj-d+ph)/Q+.5)*.618034)*5.);
+          if(d<dA){dB=dA;cB=cA;dA=d;cA=tc;jA=fj;}else if(d<dB){dB=d;cB=tc;}
+          // the token that reaches this tile on the next beat (its head shows at the joint as it comes in)
+          if(d>Q-1.5&&d<Q-.5&&fj>.5){nX=1.;cX=floor(fract(hT*7.13+floor((bI+1.-fj+ph)/Q+.5)*.618034)*5.);}
+          if(isS)done=true;
+          else{T+=e;vec2 gs=knGS(T,k,cM,ep,fz);isS=gs.x>.5;e=gs.y<.5?-e.yx:e.yx;}
+        }
+      }
+      // paint: behind the token in this tile its own colour, ahead of it the colour of the one before
+      bool here=dA<.5;
+      float ag=here?(uu<pos?0.:dB+uBeat):dA+uBeat;
+      pC=knPal((here&&uu>=pos?cB:cA)+.02);tkP=exp(-.2*ag)*step(ag,40.);
+      // the token itself: a capsule on the road's centre line, an ink ring, a hot core; a short glowing wake behind it
+      float Ls=cr?1.:.7854,rT=min(.6*W,.045*pm*uRes.y),dcl=cr?(inD?abs(cq.y):abs(cq.x)):(nB?dNr:dCr);
+      float lf=jA>float(KN_TJ)-1.5?1.-pos:1.;
+      vec2 al=(vec2(uu)-vec2(pos,pos-1.))*Ls;
+      vec2 dT=vec2(length(vec2(max(abs(al.x)-.3*rT,0.),dcl)),length(vec2(max(abs(al.y)-.3*rT,0.),dcl)))/rT;
+      float a0=float(here)*lf,a1=nX;
+      tkC=knPal((a0>0.&&dT.x<dT.y?cA:cX)+.02);
+      float dt=a0>0.&&(dT.x<dT.y||a1<.5)?dT.x:(a1>.5?dT.y:9.);
+      mTk=smoothstep(1.+1.2*pm/rT,1.-1.2*pm/rT,dt)*max(a0,a1);tkR=dt;
+      tkG=a0*smoothstep(-5.*rT,0.,al.x)*step(al.x,0.)*smoothstep(.7*W,.1*W,dcl);
+      // a hub lights as it fires its pair (source side) and as an incoming token is taken in (sink side)
+      tkHub=cr?float(here)*(src?smoothstep(.35,.5,pos)*(1.-pos)*2.:smoothstep(.3,.5,pos)*(1.-pos)*2.):0.;
+    }
     // music pulses along the giant strands: one comet per giant tile rides the beat clock (a tile per beat), lit by the
     // kick (slow-release geometry envelope + the snappy light one); far out they are the strongest motion in the frame
     float call=knPulse(uu-uBeat)*(.08+1.18*KN_KG+.57*KN_KL);
@@ -494,41 +588,9 @@ void realm(){
     // glowing crossings: the hub where a giant band passes over another glows with the vocal range (hi-mid/presence)
     // Faceted cross-clamps are large enough to identify junctions in the
     // distant tapestry. Each clamp's four spokes belong to different voices.
-    if(cr && fz>.01){
-      vec2 hub=cq/(W*1.38);float shell=max(abs(hub.x)+.43*abs(hub.y),abs(hub.y)+.43*abs(hub.x));
-      float aa=max(pm/(W*1.38),.006);
-      crossFace=(1.-smoothstep(1.-.6*aa,1.+.6*aa,shell))*fz*q;
-      float spoke=float(abs(hub.x)>abs(hub.y)?(hub.x>0.?0:2):(hub.y>0.?1:3));
-      vec3 enamel=knPal(ep*.37+mh*4.+spoke*1.25+uMT*.04);
-      float hit=knB((spoke+.5)/4.);
-      float bevel=smoothstep(.67,.88,shell)*(1.-smoothstep(.89,1.,shell));
-      float stud=(1.-smoothstep(.24-aa,.24+aa,length(hub)));
-      float channel=1.-smoothstep(aa,aa*2.1,min(abs(hub.x),abs(hub.y)));
-      crossEnamel=enamel*(.38+.48*hit+.52*bevel)*(1.-channel*.65);
-      // the clamp is cut like the bosses: crisp ink keylines on the four spoke borders (they were hard unfiltered colour
-      // steps) and round its rim, a ring of sixteen studs lit by the spectrum (bass at the right, round to the treble), and an
-      // engraved four-loop knot interlaced round the centre stud that the kick comet lights
-      float hr=length(hub),dg=abs(abs(hub.x)-abs(hub.y))*.70710678;
-      crossEnamel*=1.-.8*smoothstep(1.6*aa,.5*aa,dg)*step(.25,hr);
-      // (straight-line arithmetic only, no arctangent and no selections: it compiles cheaply on Direct3D. The point is folded
-      // into one sixteenth of the circle by mirrors, where the stud sits at 11.25 degrees)
-      {vec2 ah=abs(hub),f=vec2(max(ah.x,ah.y),min(ah.x,ah.y));const vec2 n=vec2(-.38268343,.92387953);
-       f-=2.*max(dot(f,n),0.)*n;
-       float sd=length(f-vec2(.78462,.15607)),sl=knB(.5-.5*hub.x/max(hr,1e-3));
-       float sm=smoothstep(.05+aa,.05-aa,sd);
-       crossEnamel=mix(crossEnamel*(1.-.75*smoothstep(.075+aa,.06,sd)),mix(enamel.gbr,vec3(1.),.2)*(.45+1.6*sl*sl+.6*KN_HAT),sm);
-       float r1=abs(length(ah-vec2(.4,0.))-.32),r2=abs(length(ah-vec2(0.,.4))-.32);
-       float o1=abs(step(0.,hub.x*hub.y)-mod(KN_SN,2.)),dT=mix(r2,r1,o1),dB=mix(r1,r2,o1),lw2=.045;
-       vec3 kcl=knPal(mh*4.+1.25+ep*.5)*(.75+.9*min(KN_KG+.5*KN_KL,1.))+.06;
-       crossEnamel=mix(crossEnamel*(1.-.85*smoothstep(lw2+1.6*aa,lw2+.5*aa,dB)),kcl*(1.-.4*dB/lw2),smoothstep(lw2+.5*aa,lw2-.5*aa,dB));
-       crossEnamel=mix(crossEnamel*(1.-.85*smoothstep(lw2+1.6*aa,lw2+.5*aa,dT)),kcl*(1.15-.4*dT/lw2),smoothstep(lw2+.5*aa,lw2-.5*aa,dT));
-       // (each loop is a little neon tube like the knots round it: a hot core line down its middle)
-       crossEnamel+=(kcl.gbr*.5+kcl*.4+.12)*smoothstep(.012+.5*aa,.012-.5*aa,mix(dB,dT,step(dT,lw2)));}
-      crossEnamel=mix(crossEnamel,knPal(mh*4.+2.5)*(.68+.9*KN_KG),stud);
-      crossEnamel*=1.-.85*smoothstep(.25-2.*aa,.25-.5*aa,hr)*smoothstep(.25+2.*aa,.25+.5*aa,hr);
-      crossEnamel*=1.-.85*smoothstep(1.-2.2*aa,1.-.7*aa,shell);
-    }
-    mX=cr?smoothstep(W*1.25+pm,W*.25,length(cq))*(.25+1.6*kPr):0.;
+    // (5 Dec, owner: the little flower designs at the intersections are tacky) the faceted cross-clamps with their four-loop
+    // knot are gone: the giant bands simply weave over and under at a crossing, and the hub still glows with the vocal range
+    mX=cr?smoothstep(W*1.25+pm,W*.25,length(cq))*(.25+1.6*kPr+2.2*tkHub):0.;
     // (the giant bands are a little narrower when few knots are on screen, so at the default framing a whole band, both
     // its rails, crosses the frame as one ribbon)
     float dm=min(d1,dU);dS=dm;
@@ -552,7 +614,7 @@ void realm(){
     // (the giant bands cast a soft shadow on the tapestry beside them, the over band across the under band)
     float sd=clamp((dm-W)/.05,0.,1.),gs=1.-dm/W;
     // (at the default framing the tapestry outside the bands only shifts colour and dims a little: the frame stays luminous)
-    mMul=(1.-mix(.06,.28,fz)*kOut)*(1.+mix(.08,.2,fz)*q*(1.-kOut)*gs+.4*q*tw*(1.-kOut))*(1.-.35*q*kOut*(1.-sd)*(1.-sd))
+    mMul=(1.-mix(.06,.5,fz)*kOut)*(1.+mix(.08,.2,fz)*q*(1.-kOut)*gs+.4*q*tw*(1.-kOut))*(1.-.35*q*kOut*(1.-sd)*(1.-sd))
       *(1.-.5*q*float(cr)*step(W,d1)*clamp((W+.08-d1)*12.5,0.,1.)*step(dU,W));
     // a glassy tint across the giant band (in the gaps between its knots), brightest along its middle: it reads as one
     // broad ribbon at any zoom
@@ -572,7 +634,7 @@ void realm(){
     mBc=w2*q*(1.-kOut)*(1.-tw);mBg=w1*q*(1.-kOut)*(1.-tw);mLe=le*q*(1.-kOut)*(1.-tw);kRib=pl;
     // a black keyline outside the cable's rails: the band gets a graphic ink edge against the tapestry, so it reads as
     // one bold object at any zoom
-    mKey=smoothstep(W-1.5*pm,W+.5*pm,dm)*(1.-smoothstep(0.,(3.2-1.4*fz)*pm,max(dm-W,0.)))*q*(1.-tw);
+    mKey=smoothstep(W-1.5*pm,W+.5*pm,dm)*(1.-smoothstep(0.,(3.2+.6*fz)*pm,max(dm-W,0.)))*q*(1.-tw);
     mH=pow(knPulse(uu-uBeat),2.)*(.2+1.4*KN_KG+.7*KN_KL)*mix(.3,1.,fz);
     // low-mid/mid: echo waves ripple outward from the giant strands over the tapestry (op-art offset curves)
     float wo=max(dm-W,0.),wv=.5+.5*cos(TAU*(wo*7.-uP2.x*3.));
@@ -612,7 +674,7 @@ void realm(){
   // (v21 fades from zoom .9 to 1.3, it was 1.15 to 1.7: at 1.2 its translucent tubes were ghosts over the big ones)
   // (zoomed in, the split layer is only half a tile finer than the knot on screen, so the two would read as a soft
   // double image: it fades out above zoom ~1.15 and the knot stays crisp and bold instead)
-  float zk=1.-smoothstep(.9,1.3,uZoom);
+  float zk=1.-smoothstep(.9,1.3,zE);
   vec3 A=vec3(0.);float al=0.,fcur=1.,sz=1.;kFl=0.;
   float kBs=.22*min(.55*(uB1.x+uB1.y)+.6*max(uO1.x,uO1.y),1.2);
 #if HD>=1
@@ -661,7 +723,7 @@ void realm(){
     // A turning tile re-ties its knot: the old routes thin away while the new ones swell in (both share the tile's
     // connection points, so the knot stays joined to its neighbours throughout; no seam, no ring)
     float oA=flp?o0-1.:o0,aM=we*1.5707963;
-    w*=(.85+.35*fract(uSeed.y*9.1))*(1.+.34*KN_KG)*(1.-.28*bld)*(fL>0.?.5+.5*smoothstep(0.,.6,fcur):1.)*(1.-.3*fnext);
+    w*=(.85+.35*fract(uSeed.y*9.1))*(1.+.34*KN_KG)*(1.+.3*zfB*min(uB1.x+uB1.y,1.2))*(1.-.28*bld)*(fL>0.?.5+.5*smoothstep(0.,.6,fcur):1.)*(1.-.3*fnext);
     float pS=pt,scl=1.,xs=mod(KN_SN+floor(hb*2.),2.)<.5?1.:-1.,xd=1e3;
     float h1=-9.,shD=1e3,shH=-9.,shW=w,t1=0.;vec4 r1=vec4(0.);vec4 x1=vec4(w,1.,1.,1.);
     for(int j=0;j<8;j++){
@@ -863,10 +925,10 @@ void realm(){
   {
     // giant cable shading (zoomed out mostly), its comets, the crossing hubs, the mid ripples on the tapestry
     float gz=fz;
-    vec3 Ch=Cn*1.4;
+    vec3 Ch=mix(Cn,pC,.85*tkP)*1.4;
     // (the band shines: brighter than the tapestry behind it, and far out - where it is the subject - as bright as ever;
     // close up the lift is smaller so the knots inside keep their saturation instead of washing to white)
-    float bq=mB/max(uP5.x,.01),gm=mix(.36+.8*bq,.34+.74*bq,fz);
+    float bq=mB/max(uP5.x,.01),gm=mix(.36+.8*bq,.34+.9*bq,fz);
     col*=mix(1.,gm,step(.001,mB)*gz)*(1.+mix(.35,1.,fz)*mW);
     // the ribbed cable: dark binding grooves ring the band (the rings bow round the tube), each rib gets a crisp lit
     // leading edge and the bulge between grooves catches the light, so the broad band reads as a rounded cable at any
@@ -888,8 +950,29 @@ void realm(){
   }
   // rails: the band edge is a tube sitting in a dark groove (a crisp black separation from the cable); its core is the
   // bassline's inlay line, and the snare flashes the rail body
-  col=mix(col*mMul+Cn*.19*(1.-kRib)*mG*(1.-al)*(1.-fz),mix(Cn*(.05+1.35*mRb)+(Cn*.75+.25)*mRc+(Cn*1.45+.12)*mRb*(1.1*uHit+.7*mH),mBr*(1.+1.2*uHit+1.*mH),mBw),mR);
-  col=mix(col,crossEnamel,clamp(crossFace,0.,1.));
+  // (8 Dec) a passing token paints its road: the knots inside the road lean to its colour (their drawing kept), the rails and
+  // the spine take it outright; a road that is re-tying glows along its swelling rails
+  col=mix(col,pC*dot(col,vec3(.3333))*2.4,.5*tkP*mB);
+  {vec3 Cr=mix(Cn,pC*1.15,.85*tkP),Br=mix(mBr,pC*dot(mBr,vec3(.3333))*2.6,.6*tkP);
+   col=mix(col*mMul+Cn*.19*(1.-kRib)*mG*(1.-al)*(1.-fz),mix(Cr*(.05+1.35*mRb)+(Cr*.75+.25)*mRc+(Cr*1.45+.12)*mRb*(1.1*uHit+.7*mH+1.3*mTG),Br*(1.+1.2*uHit+1.*mH),mBw),mR);}
+  // the tokens: a capsule bead in its own colour with a hot core and an ink ring, riding the road's centre line; a short wake
+  if(mTk+tkG>.001){
+    float rr=clamp(tkR,0.,1.);
+    vec3 tb=tkC*(.5+.85*sqrt(1.-rr*rr))*(1.+.6*KN_KL);
+    tb=mix(tb,tkC*.25,smoothstep(.5,.56,rr)*smoothstep(.68,.62,rr));
+    tb=mix(tb,vec3(1.,.98,.94),.55*smoothstep(.36,.14,rr));
+    tb*=1.-.88*smoothstep(.7,.86,rr);
+    col+=tkC*.55*tkG*(1.-mTk);
+    col=mix(col,tb,mTk);
+  }
+  // (5 Dec, owner: zoomed out it gets boring, more going on and more audio reactivity from further out) far views only, outside
+  // the lenses: every kick sends a ring of light out from the middle across the tapestry over the beat, and the mids turn a
+  // twin searchlight slowly round the frame (the bass swells the tubes, in the layer loop). Multiplies, so the ink stays ink.
+  if(zfB>.001){
+    float kr=length(s)-1.75*uBeat,ring=exp(-kr*kr*55.)*(1.-uBeat)*(KN_KG+.5*KN_KL);
+    float ba=knAt(s.y,s.x)-uMT*.22,bm=.5+.5*cos(2.*ba);bm*=bm;bm*=bm;bm*=bm;
+    col*=1.+zfB*(1.5*ring+.6*bm*min(kMd,1.5));
+  }
   // the wipe front: a thin crisp seam with a short dark gap just ahead of it; the spinning-in tiles do the reveal
   if(wp<1.){
     float dpx=(wr-wp)*1.05*uRes.y,on=smoothstep(1.,.92,wp)*smoothstep(0.,.02,wp);
@@ -900,14 +983,14 @@ void realm(){
   // the bottom, treble at the top, mirrored), a soft shadow outside and a glassy rim highlight inside
   {
     // lens space u: every width scales with the medallion's size and the zoom, lines stay at least a pixel wide
-    float rS=length(lv),kz=clamp(lR/.3,.4,1.),lo=min(lR*16.,1.);
+    float rS=length(lv),kz=clamp(lR/.25,.4,1.),lo=min(lR*16.,1.);
     float pxs=1./(uRes.y*zl),dl=rS-lR,ad=abs(dl);
     // bead angle from the bottom (0) to the top (pi) of the lens, on either side (a cheap arctangent); beads sit at 1/24
     // turn steps along the ring
     float ta=knAt(abs(lv.x),-lv.y)/PI,fb=fract(ta*24.+.5)-.5;
     float bd=length(vec2(fb*.1308997*lR,dl)),lb=knB(ta),br=(.0065+.003*lb)*kz;
     vec3 bc2=mix(kc0,kc3,ta);
-    vec4 m=smoothstep(vec4(.06*kz,.019*kz+pxs,1.3*pxs,1.3*pxs),vec4(0.,.019*kz-pxs,.3*pxs,.3*pxs),vec4(dl,ad,abs(dl+.014*kz),abs(dl-.014*kz)));
+    vec4 m=smoothstep(vec4(.06*kz,.019*kz+pxs,1.9*pxs,1.9*pxs),vec4(0.,.019*kz-pxs,.8*pxs,.8*pxs),vec4(dl,ad,abs(dl+.014*kz),abs(dl-.014*kz)));
     // the bezel is solid as soon as the lens starts to open; a soft vignette pulls the eye to the focal lens
     col*=1.-.55*lo*m.x*step(0.,dl);
     // a faint palette glow inside the glass lifts the lens over the field; the vocal range (hi-mid, presence) lights the

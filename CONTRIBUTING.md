@@ -28,7 +28,7 @@ written by coding agents directed by a person with an idea and an eye. What coun
    runs the check, watches it with music, and either merges, or asks for changes with reasons.
 
 By contributing a scene you confirm that it is your own original work and that you license it under
-`AGPL-3.0-or-later`, the licence of this repository (see [NOTICE.md](NOTICE.md)). Put that value in the
+`MIT`, the licence of this repository (see [NOTICE.md](NOTICE.md)). Put that value in the
 `license` field of `scene.json`.
 
 ### Scenes are original work

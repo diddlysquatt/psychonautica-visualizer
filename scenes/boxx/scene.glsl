@@ -80,7 +80,7 @@ BxP bxPal(float k,float vr){
   if(k>2.5){P.gnd=vec3(.16,.15,.15);P.ba=vec3(.85,.62,.22);P.a1=vec3(1.,.6,.15);}
   if(k>3.5){P.gnd=vec3(.62,.78,.92);P.ba=vec3(.30,.55,.95);P.a1=vec3(.3,1.,.95);}
   if(k>4.5){P.gnd=vec3(.9,.42,.6);P.ba=vec3(1.,.25,.45);P.a1=vec3(1.,.85,.2);}
-  if(k>5.5){P.gnd=vec3(.50,.50,.52);P.ba=vec3(.85,.87,.92);P.a1=vec3(1.,.55,.15);}
+  if(k>5.5){P.gnd=vec3(.30,.30,.38);P.ba=vec3(.85,.87,.92);P.a1=vec3(1.,.55,.15);}
   if(k>6.5){P.gnd=vec3(.42,.38,.20);P.ba=vec3(.82,.18,.12);P.a1=vec3(1.,.6,.2);}
   if(k>7.5){P.gnd=vec3(.85,.52,.26);P.ba=vec3(.8,.48,.26);P.a1=vec3(1.,.8,.25);}
   if(k>8.5){P.gnd=vec3(.11,.11,.15);P.ba=vec3(.04);P.a1=vec3(1.,.2,.2);}
@@ -140,13 +140,14 @@ float bxBand(vec3 av){return clamp((abs(av.x)-.02)/(.02+.24*av.z),0.,1.);}
 float bxHopE(float t){return smoothstep(0.,.15,t)*exp(-3.2*t)*(1.-smoothstep(.45,.62,t))*1.6;}
 float bxLift(vec2 cc,float sd,float par){
   float x=.12*length(cc-BXC.xz);
-  return (bxHopE(uP4.z-x)*par+bxHopE(BXRB-x)*(1.-par))*.03*uDose;
+  return (bxHopE(uP4.z-x)*par+bxHopE(BXRB-x)*(1.-par))*.042*uDose;
 }
 // a safe extra step limit from within a lot (the distance to the next book or tier), reset for each map evaluation
 float bxL;
 // v22 the dance: every height in a world rides one wave, sin(dot((ring, x, z), bxDW) + bxDP). The JS steps the phase half a
-// turn on each kick (rows rise as their neighbours sink) and re-forms the wave (rings, rows, columns, diagonals) on impacts
-// and section changes; bxDA is its depth (never over .34, the bound the march's height limit allows for)
+// turn on each kick (rows rise as their neighbours sink), a quarter on each snare (10 Dec: the wave slides), the mids
+// deepen it (10 Dec) and re-forms the wave (rings, rows, columns, diagonals) on impacts
+// and section changes; bxDA is its depth (never over .4 since 10 Dec, the bound the march's height limit allows for)
 vec3 bxDW;float bxDA,bxDP;
 vec3 bxFm(float f){return f<.5?vec3(14.,0.,0.):(f<1.5?vec3(0.,0.,11.):(f<2.5?vec3(0.,11.,0.):(f<3.5?vec3(0.,8.,8.):vec3(7.,6.,-6.))));}
 // the structures of a lot. m: 1 masonry, 2 roof tiles, 3 facade, 4 brass, 5 crystal, 6 organic, 7 candy, 8 stickers;
@@ -506,7 +507,7 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     vec3 f=vec3(abs(q.x)-cs*.32,q.y-ht*.5,q.z);
     float gantry=bxBox(f,vec3(.006,ht*.5,.009));vec3 beam=q-vec3(0.,ht,0.);
     d=min(gantry,bxBox(beam,vec3(cs*.37,.007,.013)));m=4.3;lq=q;lh=vec3(r,ht,r);fv=q.y;
-    vec3 bell=beam;bell.xy=bxR2(bell.xy,.17*sin(BXTW*.36+hc.y*TAU)*(.4+.6*BXBASS));bell.y+=ht*.36;
+    vec3 bell=beam;bell.xy=bxR2(bell.xy,(.12+.16*BXBASS)*cos(12.566*uBar+par*3.14159+hc.y*.7));bell.y+=ht*.36;
     float v=clamp(.5-bell.y/(ht*.58),0.,1.),rad=r*(.39+.61*v*v);
     float shell=max(abs(length(bell.xz)-rad)-.004,abs(bell.y)-ht*.29)*.78;
     if(shell<d){d=shell;m=4.1;lq=bell;lh=vec3(r,ht,r);fv=q.y;}
@@ -660,7 +661,10 @@ vec3 bxSky(BxP P,vec3 rd,float pxa,float sd,float k){
   }
   // v22 the far plain under the horizon, and on it more boxes than can be counted, rank behind rank to the edge of the world,
   // each with one small lit window; the near rank lifts with the spectrum round the horizon
-  {float hz=exp(-abs(y)*22.);vec3 fg=mix(P.gnd*.5+P.bb*.25,P.skyH*.7,hz);c=mix(c,fg,1.-smoothstep(-pxa,pxa,y));
+  // 10 Dec the far plain is deep, never a pale wash: the world's ground colour at low value, darkening away from a crisp lit
+  // strip along the horizon (a few pixels, hard edged), so the far view's upper frame reads as night ground under a skyline
+  {float ya=max(-y,0.);vec3 g0=mix(P.gnd,P.skyH,.4);g0*=.085/max(dot(g0,vec3(.3,.59,.11)),.02);
+   vec3 fg=mix(g0*(1.+1.2*exp(-ya*14.)),mix(P.skyH,P.a2,.3)*.95,clamp(.5-(ya-.0045)/pxa,0.,1.));c=mix(c,fg,1.-smoothstep(-pxa,pxa,y));
    if(abs(k-6.)>.5)for(int r=0;r<2;r++){float fr=1.-float(r),nA=fr<.5?70.:150.,a=ayr*nA*.15915+fr*.5,ci=floor(a),cf=fract(a)-.5,hh=h11(ci*1.37+fr*7.1+sd);
     float wd=.3+.14*hh,top=(fr<.5?.05:.022)*(.35+1.3*hh*hh)*(1.+(1.-fr)*1.4*bxSpec(abs(cos(ayr)))*uDose)-.004*fr,cw=pxa*nA*.15915;
     // v25 crisp edges: across in the box's own units, up in pixels (one shared width blurred every rank top into a smear of
@@ -669,9 +673,10 @@ vec3 bxSky(BxP P,vec3 rd,float pxa,float sd,float k){
     vec3 bcl=mix(P.ba,P.bb,hh)*(.32+.22*fr)+P.skyH*.12*fr;
     float ink2=clamp(1.-max(abs(y-top)/(pxa*1.2),(abs(cf)-wd)/(cw+1e-4)),0.,1.)*step(-.02,y);
     vec2 wg=vec2(cf/(wd*.5),(top-y)/max(top*.16,pxa*3.));float wsz=max(cw/(wd*.5),pxa/max(top*.16,pxa*3.));
-    float win=bxPulse(wg.x+.5,.45,wsz)*bxPulse(wg.y,.45,wsz)*step(abs(wg.x),1.)*step(.6,wg.y)*step(wg.y,5.6)*(1.-smoothstep(.3,.6,wsz));
-    float lw=step(.45,h21(floor(wg)+ci+hh*31.))*clamp(bxSpec(hh)*1.6*uDose+.25-floor(wg.y)*.12,0.,1.);
-    float dor=clamp(.5-max((abs(cf)-wd*.22)/(cw+1e-4),(abs(y-top*.6)-top*.06)/pxa),0.,1.)*step(.3,hh);
+    float win=bxPulse(wg.x+.5,.45,wsz)*bxPulse(wg.y,.45,wsz)*step(abs(wg.x),1.)*step(.6,wg.y)*step(wg.y,5.6)*(1.-smoothstep(.12,.24,wsz)); // 10 Dec gone before a pane is under ~5 px (it read as static)
+    // 10 Dec whole floors light (a row of a box at a time, one colour a box), not single panes: random panes read as static
+    float lw=step(.5,h21(vec2(floor(wg.y),ci)+hh*31.))*clamp(bxSpec(hh)*1.6*uDose+.25-floor(wg.y)*.12,0.,1.);
+    float dor=clamp(.5-max((abs(cf)-wd*.22)/(cw+1e-4),(abs(y-top*.6)-top*.06)/pxa),0.,1.)*step(.3,hh)*(1.-smoothstep(.15,.3,wsz));
     c=mix(c,bcl,bx);c=mix(c,vec3(.01),ink2*.8*(1.-fr*.3));
     vec3 wc2=mix(P.a1,P.a2,step(.5,hh));
     c+=wc2*bx*(dor*(.15+.8*bxSpec(hh)*uDose+1.2*BXHF*uDose*step(.6,fract(hh*7.)))+win*lw*(.25+.6*BXKK*uDose))*(1.-.5*fr);}}
@@ -755,10 +760,10 @@ void realm(){
   float lev=0.,tc=0.,seg=0.,T=1.,hit=0.,m=0.,t0=1e3,ry=0.;vec3 acc=vec3(0.);
   vec3 p=ro,lq=vec3(0.),lh=vec3(1.),hc=vec3(0.);
   float dPrev=1e9,fpPrev=1.,edge=0.,eSt=0.,eT=0.,eW=1.;
-  float ySc=(.56+.72*BXBASS)*1.3*1.34*(1.+BXEXP*.6);
+  float ySc=(.56+.72*BXBASS)*1.3*1.4*(1.+BXEXP*.6);
   float ph=0.,kk=0.,ao=1.,sh=1.,ts=.003,hn=1e-5;vec3 hp=p,n=vec3(0.),Ls=vec3(0.,1.,0.);
   int nMax=BXN+32;
-  bxDW=mix(bxFm(mod(uP2.z,8.)),bxFm(mod(floor(uP2.z*.125),8.)),floor(uP2.z/64.)*.01);bxDP=uP4.w;bxDA=min(.34,(.1+.3*uEnergy)*uDose);
+  bxDW=mix(bxFm(mod(uP2.z,8.)),bxFm(mod(floor(uP2.z*.125),8.)),floor(uP2.z/64.)*.01);bxDP=uP4.w;bxDA=min(.4,(.1+.28*uEnergy+.15*(BXB1.z+BXB1.w)+.15*BXEXP)*uDose);
 #if HD>=1
   nMax=BXN+60+int(clamp(uDetail,1.,10.)*70.);
 #endif
@@ -769,8 +774,8 @@ void realm(){
       vec3 q=bxToC(p);
       if(step(lev,BXLMAX-.5)*step(bxM3(abs(q)),BXB)>.5){
         if(lev<.5)t0=tc;
-        float fa=1.-exp(-(tc-seg)*.16);
-        acc+=T*fa*bxHz(mod(floor(st),BXWORLDS))*.62;T*=1.-fa;
+        float fa=1.-exp(-(tc-seg)*.045);
+        acc+=T*fa*bxHz(mod(floor(st),BXWORLDS))*.4;T*=1.-fa;
         p=q*BXK;rd=bxRot(rd);tc*=BXK;seg=tc;lev+=1.;
         st=uP3.x+(uP3.y-uP3.x)*step(.5,lev)+(uP3.z-uP3.y)*step(1.5,lev)+(uP3.w-uP3.z)*step(2.5,lev)+(uP4.x-uP3.w)*step(3.5,lev);dPrev=1e9;
         if(p.y<BXG){vec3 ap=abs(p);hit=1.;m=10.;hp=p;n=mix(vec3(0.,0.,sign(p.z)),vec3(sign(p.x),0.,0.),step(ap.z,ap.x));ph=9.;break;}
@@ -878,12 +883,15 @@ void realm(){
     p+=rd*tO;tc+=tO;sh=1.;
   }
   float vr=mod(floor(mod(sd,3.))+uSection-step(uSecAge*2.4,hit>.5?length(p.xz-BXC.xz):5.+4.*rd.y),3.);BxP P=bxPal(k,vr);vec3 L=bxSun(k,sd);
-  float fp=max(tc,.003)*pxa,tseg=tc-seg,voc=.5*(BXB2.x+BXB2.y),calm=mod(uP5.z,2.),hchase=floor(uP5.z*.5)*.01,lvl=.55+.45*uDose;
+  float fp=max(tc,.003)*pxa,tseg=tc-seg,voc=.5*(BXB2.x+BXB2.y),calm=mod(uP5.z,2.),hchase=floor(uP5.z*.5)*.04,hN=mod(floor(floor(uP5.z*.5)*.08+.5),8.),lvl=.55+.45*uDose;
   float mel=.5*(BXB1.z+BXB1.w),hi=.5*(BXB2.z+BXB2.w);vec3 Nh=.55+.4*cos(mod(floor(st)+1.,BXWORLDS)*1.7+vec3(.4,2.,3.6));
   vec3 col=P.skyH;
   if(hit>.5){
     sh=clamp(sh,0.,1.);
     float vdn=max(abs(dot(n,rd)),.2),fpg=fp/vdn;
+    // 10 Dec the floor seen edge-on: its pattern fades by the true (long) footprint, not one capped at 5x, or the far floor
+    // breaks into a band of coloured static
+    if(m<.5)fpg=fp/max(abs(rd.y),.03);
     vec3 alb=P.gnd,em=vec3(0.);
     float inkL=0.,gl=0.,matT=floor(m+.01),mf=floor(fract(m)*10.+.5);
     vec3 an=abs(n);float topF=step(max(an.x,an.z),an.y),xf=step(an.z,an.x),side=1.-topF;
@@ -900,6 +908,9 @@ void realm(){
       float nf=k>1.5&&k<2.5?23.:(k>10.5&&k<11.5?7.:(k>11.5&&k<12.5?16.:(k>13.5&&k<14.5?7.:30.)));
       vec2 ng=g*nf+sd+vec2(uTime*.05*(1.+3.*step(11.5,k)*step(k,12.5))*step(10.5,k)*step(k,14.5),0.);
       float n1=vnoise(ng),n2=vnoise(ng*2.3-vec2(0.,uTime*.06)),nb=smoothstep(.3,1.,fpg*nf);
+      // 10 Dec both octaves settle to their mean before they are finer than a pixel (some floors lit their glow straight from
+      // them, and the ground beyond the wall, seen edge-on, broke into a band of coloured static)
+      n1=mix(n1,.5,nb);n2=mix(n2,.5,smoothstep(.3,1.,fpg*nf*2.3));
       vec2 cc=g/.05;float pa=bxPulse(cc.x,.92,fpg/.05)*bxPulse(cc.y,.92,fpg/.05),vN=mix(n1,.5,nb);
       // the shared floor: two tones broken by noise, plates where the world is built, scattered flecks in the accent
       float pl=step(.5,k)*step(k,1.5)+step(2.5,k)*step(k,3.5)+step(8.5,k)*step(k,10.5)+step(12.5,k)*step(k,13.5);
@@ -914,6 +925,9 @@ void realm(){
       float ay=av.y*26.-uBeat,wy=11.3*fpg/max(av.z,.001),cx2=abs(av.x)/W,chv=mix(step(.5,fract(ay-cx2*1.6)),.5,smoothstep(.4,1.,wy)),edg=smoothstep(.74,.82,cx2);
       vec3 ac2=k<.5?mix(vec3(.46,.4,.33),vec3(.6,.54,.45),chv):mix(P.ba*.62,mix(P.a1,P.ba,.42)*1.05,chv);
       alb=mix(alb,mix(ac2,P.a2*.88,edg*step(.5,k)),onP*.92);
+      // 8 Dec the soft noise floors become graphic: a world sets cOn and four band colours, and its noise is cut into crisp
+      // terraces with an ink line and a lit lip at every step (one shared block after the floors)
+      float cOn=0.,cv=.5;vec3 cg0=vec3(0.),cg1=cg0,cg2=cg0,cg3=cg0;
       if(k<.5){
         vec3 c0=bxToC(vec3(p.x,0.,p.z));float moat=smoothstep(.04,.02,abs(max(abs(c0.x),abs(c0.z))-.56));
         alb=mix(alb,vec3(.1,.28,.55),moat);gl+=.5*moat;
@@ -956,7 +970,7 @@ void realm(){
       }else if(k<2.5){
         // the forest floor: dark moss in drifts, the mycelium's veins running with the kick and the mids
         float v2=abs(n1-.5),vb=nb;
-        alb=mix(alb*.75,mix(vec3(.2,.07,.28),vec3(.04,.17,.13),vN),.5);
+        cOn=1.;cv=.75*n1+.25*n2;cg0=vec3(.13,.03,.18);cg1=vec3(.05,.2,.11);cg2=vec3(.03,.3,.3);cg3=vec3(.5,.36,.08);
         em+=P.a1*mix(smoothstep(.016+fpg*8.,.0,v2),.03,vb)*(.05+1.5*BXKK*uDose+.8*mel*uDose);
       }else if(k<3.5){
         // riveted deck plates with hot seams and a moving belt of links along the avenue
@@ -965,7 +979,7 @@ void realm(){
         alb=mix(alb,vec3(.45,.36,.2),nr);em+=P.a1*(1.-pa)*(.04+.4*BXB1.x*uDose)+P.a2*rd2*.02;
         float lnk=step(.5,fract(av.y*40.-1.5*BXTW));em+=P.a1*onP*lnk*smoothstep(W*.5,W*.35,abs(av.x))*(.06+.35*BXKK*uDose);
       }else if(k>3.5&&k<4.5){
-        float cr=abs(vN-.5);alb=mix(P.gnd*.5,P.gnd*.3,smoothstep(.04,.0,cr));gl=.5;em+=mix(P.a1,P.a2,.5)*smoothstep(.02,.0,cr)*(.15+1.3*mel*uDose);
+        float cr=abs(vN-.5);gl=.5;cOn=1.;cv=.7*n1+.3*n2;cg0=vec3(.07,.05,.3);cg1=vec3(.12,.3,.62);cg2=vec3(.1,.55,.62);cg3=vec3(.75,.88,1.);em+=mix(P.a1,P.a2,.5)*smoothstep(.02,.0,cr)*(.15+1.3*mel*uDose);
       }else if(k>9.5&&k<10.5){
         // the circuit board: copper traces, pads and vias, with packets of light running along them on the hats and mids
         vec2 tg=g/.042,tid=floor(tg),tf2=fract(tg)-.5;float ht=h21(tid+sd),tr=mix(abs(tf2.y),abs(tf2.x),step(.5,ht));
@@ -984,19 +998,28 @@ void realm(){
       }else if(k>11.5&&k<12.5){
         // the sand: rippled, with caustic light crawling over it
         float c1=n1+n2,cu2=pow(max(1.-abs(c1-1.)*2.5,0.),4.);
-        alb=mix(P.gnd*.75,P.gnd*1.1,.5+.5*sin(g.x*60.+vN*5.));
+        cOn=1.;cv=.6*n1+.4*(.5+.5*sin(g.x*60.+vN*5.));cg0=vec3(.02,.2,.32);cg1=vec3(.5,.32,.17);cg2=vec3(.8,.58,.32);cg3=vec3(.98,.6,.55);
         em+=vec3(.5,1.,.95)*cu2*(.14+.8*mel*uDose+.6*BXKK*uDose);
       }else if(k>12.5&&k<13.5){
         // the library floor: dark oak boards with a long woven runner down the avenue
-        float bd=bxPulse(g.x/.028,.94,fpg/.028);alb=mix(vec3(.08,.04,.02),vec3(.42,.22,.1)*(.7+.6*h21(vec2(floor(g.x/.028),floor(g.y/.18))+sd)),bd);
+        // 8 Dec herringbone parquet in two woods with inked joints, and under every lot a rug: a deep red or blue field, a gold
+        // border with an ink line either side, a medallion that fills with the mids
+        vec2 hb=g/.026;float hs=mod(floor(hb.x),2.),hy2=hb.y+hs*hb.x-(1.-hs)*hb.x,hw2=fpg/.026;
+        float pj=bxPulse(hb.x,.93,hw2)*bxPulse(hy2*.25,.94,hw2*.25*1.5);
+        alb=mix(vec3(.04,.02,.01),mix(vec3(.42,.22,.1),vec3(.62,.38,.16),hs)*(.75+.4*h21(vec2(floor(hb.x),floor(hy2*.25))+sd)),pj);
+        {vec2 rc=g/cs,rf=(fract(rc)-.5)*2.;float rh=h21(floor(rc)+sd*.3),rb=max(abs(rf.x)*.78,abs(rf.y)),rw=fpg/cs*2.6,rug=step(rb,.92)*step(.25,rh);
+         vec3 fld=mix(vec3(.42,.04,.08),vec3(.05,.12,.42),step(.6,rh));float brd=step(.74,rb),rl2=clamp(1.-abs(rb-.74)/rw,0.,1.)+clamp(1.-abs(rb-.92)/rw,0.,1.);
+         float mdl=length(rf*vec2(.78,1.)),mdr=clamp(1.-abs(mdl-.36)/rw,0.,1.)+clamp(.5-(mdl-.16)/rw,0.,1.),dia=step(abs(fract((rf.x*.78+rf.y)*3.)-.5)+abs(fract((rf.x*.78-rf.y)*3.)-.5),.32)*(1.-brd)*(1.-smoothstep(.03,.07,rw));
+         vec3 rgc=mix(fld,mix(fld,vec3(.95,.7,.25),.25)*1.3,dia*.6);rgc=mix(rgc,vec3(.85,.62,.2),brd);rgc=mix(rgc,vec3(.95,.75,.3),clamp(mdr,0.,1.));rgc=mix(rgc,vec3(.02),clamp(rl2,0.,1.)*.9);
+         alb=mix(alb,rgc,rug*(1.-onP));em+=vec3(1.,.7,.25)*clamp(mdr,0.,1.)*rug*(1.-onP)*(.03+.9*mel*uDose);}
         float wv=step(.5,fract(av.y*18.+abs(av.x)*7./W));alb=mix(alb,mix(vec3(.45,.07,.09),vec3(.75,.55,.2),wv),onP);
       }else if(k>13.5&&k<14.5){
         // the cloud sea: heaped billows, sunlit tops, blue hollows
         float c1=n1+.5*n2;
-        alb=mix(vec3(.16,.1,.4),vec3(.95,.48,.45),smoothstep(.55,1.25,c1));alb=mix(alb,vec3(.95,.72,.4),smoothstep(1.15,1.4,c1)*.5);alb*=.84+.36*n2;em+=vec3(1.,.55,.3)*.08*smoothstep(.9,1.35,c1)+vec3(.6,.3,1.)*smoothstep(.62,.5,c1)*(.04+.5*mel*uDose);
+        cOn=1.;cv=c1/1.5;cg0=vec3(.02,.3,.55);cg1=vec3(.42,.12,.72);cg2=vec3(1.,.32,.5);cg3=vec3(1.,.78,.25);em+=vec3(1.,.55,.3)*.08*smoothstep(.9,1.35,c1)+vec3(.6,.3,1.)*smoothstep(.62,.5,c1)*(.04+.5*mel*uDose);
       }else if(k>14.5&&k<15.5){
         // snow: blue-shadowed drifts with sparkle on the hats
-        float sg=h21(floor(g*140.)+sd);alb=mix(vec3(.42,.56,.9),vec3(.82,.9,1.),.5+.5*vN);
+        float sg=h21(floor(g*140.)+sd);cOn=1.;cv=.7*n1+.3*n2;cg0=vec3(.2,.12,.45);cg1=vec3(.3,.45,.85);cg2=vec3(.66,.78,1.);cg3=vec3(.94,.97,1.);
         em+=vec3(.9,.95,1.)*step(.82,sg)*smoothstep(.3,.1,length(fract(g*140.)-.5))*(1.-smoothstep(.1,.5,fpg*140.))*(.2+2.4*hi*uDose+BXHF*uDose*.7);
       }else if(k<17.5){
         // v25 the two new floors share one tiling: the fiesta's terracotta tiles painted with cobalt flowers round gold hearts that
@@ -1008,20 +1031,34 @@ void realm(){
         alb=mix(mix(vec3(.04,.02,.03),vec3(.85,.62,.2),jk),tc,tile);alb=mix(alb,mix(vec3(.05,.12,.55),vec3(.5,.06,.3),step(.7,th)),pet);alb=mix(alb,vec3(1.,.72,.15),hrt);
         em+=vec3(1.,.6,.15)*(hrt*(.05+1.2*mel*uDose+.8*BXKK*uDose*step(.5,th))+jk*(1.-tile)*(.03+.9*BXKK*uDose+.6*hi*uDose));
       }else{
-        vec2 tile=g/.068;float tw=fpg/.068;tile.x+=mod(floor(tile.y),2.)*.5;
-        float grout=bxPulse(tile.x,.94,tw)*bxPulse(tile.y,.91,tw);
-        float value=h21(floor(tile)+sd),cobble=smoothstep(.1,.75,value);
-        alb=mix(P.gnd*.40,mix(P.gnd*.83,P.bb,.26*cobble),grout);
+        // 8 Dec encaustic tiles: a quatrefoil in the accent round a jewel, quarter circles in the corners that meet as rings
+        // across four tiles, inked outlines, dark grout; the jewels light in diagonal waves that step on the hats
+        vec2 tile=g/.068,tq=fract(tile)-.5;float tw=fpg/.068,tws=tw*1.5+.004,fo2=1.-smoothstep(.2,.45,tw);
+        float grout=bxPulse(tile.x,.93,tw)*bxPulse(tile.y,.93,tw),chk=mod(floor(tile.x)+floor(tile.y),2.);
+        float r5=length(tq),qf=r5-.25-.08*cos(atan(tq.y,tq.x)*4.),cr5=length(.5-abs(tq))-.2;
+        float pe=clamp(.5-qf/tws,0.,1.)*fo2,cc5=clamp(.5-cr5/tws,0.,1.)*fo2,ji=clamp(.5-(r5-.07)/tws,0.,1.)*fo2,il=max(clamp(1.-abs(qf)/tws,0.,1.),clamp(1.-abs(cr5)/tws,0.,1.))*fo2;
+        alb=mix(mix(P.gnd*.95,P.bb*.8,chk),mix(P.a1*.75,P.ba*.9,chk),pe);alb=mix(alb,P.a2*.85,cc5);alb=mix(alb,mix(P.a2,P.a1,chk),ji);
+        alb=mix(alb,vec3(.015),il*.85);alb=mix(vec3(.012),alb,grout);
+        float jl2=step(mod(floor(tile.x)+floor(tile.y)+hN,4.),.5);
+        em+=P.a1*pe*(.02+.7*mel*uDose*chk)+mix(P.a2,vec3(1.),.3)*ji*(.1+jl2*(.8+1.6*BXHF*uDose)+.8*BXKK*uDose);
         float trim=bxPulse((abs(av.x)-W)/.018,.25,fpg/.018)*(1.-smoothstep(.003,.025,abs(abs(av.x)-W)));
         alb=mix(alb,P.a2,trim*.74);em+=P.a1*trim*(.07+.42*BXB2.x);
       }
+      if(cOn>.5){
+        float lv=clamp((mix(cv,.5,nb)-.2)*(5.+2.*step(k,13.5)+2.*step(14.5,k)),0.,3.99),bi=floor(lv),bfr=fract(lv),lwc=.05+fpg*nf*10.,fo3=1.-nb;
+        vec3 cb=mix(mix(mix(cg0,cg1,step(.5,bi)),cg2,step(1.5,bi)),cg3,step(2.5,bi));
+        float cin=(1.-smoothstep(lwc*.5,lwc,min(bfr,1.-bfr)))*fo3,clp=(1.-smoothstep(lwc,lwc*3.,bfr))*fo3*(1.-cin);
+        alb=mix(cb*(.82+.3*bfr),mix(cb,vec3(1.),.3)*1.08,clp*.7);alb=mix(alb,vec3(.015,.01,.03),cin*.9);em+=cb*(.12+.22*bfr+(.3+1.2*BXB1.x*uDose)*clp)*(1.-cin)*(1.-onP);
+        alb=mix(alb,mix(ac2,P.a2*.88,edg),onP*.92);
+      }
+      // 10 Dec the hats' own job on the floor: concentric bands round the box, one in four lit, stepping outward one band per
+      // hat; the floor's own pattern brightens inside the lit band (crisp edges, faded to a pixel footprint)
+      {float hr0=length(p.xz-BXC.xz)*6.5-BXB*6.5,hb=bxPulse((hr0-hN)*.25,.25,fpg*6.5*.25+.002)*step(0.,hr0);
+       em+=mix(alb,P.a2,.3)*hb*(.12+1.6*BXHF)*uDose*(1.-.5*calm);}
       // v22 beyond the plate the floor is laid in great slabs, one under each far tower
       {vec2 oc=p.xz/BXOC;float og=step(1.,max(abs(p.x),abs(p.z)))*step(.5,abs(k-6.));
        alb*=mix(1.,(.35+.45*bxPulse(oc.x,.93,fpg/BXOC)*bxPulse(oc.y,.93,fpg/BXOC))*(.65+.35*mod(floor(oc.x)+floor(oc.y),2.)),og);em*=1.-.6*og;}
       // the kick's rings run out across every floor, the avenue's chase lights tick on hats, door spill
-      float rr2=length(p.xz-BXC.xz)-BXB*1.4;vec2 rg=vec2(uP4.z,BXRB);
-      vec2 rgl=clamp(1.-abs(rr2-1.3*rg)/(.008+fpg),0.,1.)*exp(-rg*2.6)*(1.-smoothstep(.6,.88,rg));
-      em+=P.a1*(rgl.x+rgl.y)*(.7+.5*BXB1.x)*uDose;
       float ed=abs(abs(av.x)-W*.92),chs=fract(av.y*14.-.5*uBeat-hchase),al=(chs-.5)*av.z*log(BXK)/14.;
       em+=P.a2*clamp(1.5-length(vec2(al,ed))/(.006*av.z+fpg),0.,1.)*onP*(.5+2.*BXKK*uDose+.6*hi*uDose)*(1.-.6*calm);
 #if HD>=1
@@ -1036,6 +1073,14 @@ void realm(){
       alb=mix(P.ba,P.bb,.25*hc.y)*(.8+.6*tone)*mix(.6,1.,mort);
       // moss at the foot of the walls, warm light high up
       alb=mix(alb,P.gnd*.9,smoothstep(.05,.0,fv)*step(k,.5)*.6);
+      if(k>7.5&&k<8.5&&hc.y<.55&&isP<.5&&side>.5){
+        // 8 Dec the pyramids: risers in lapis and turquoise by turns, a gilt edge on every step and ink under it; the edges light
+        // from the ground up with the lot's band
+        float hS2=max(lh.y/7.,1e-4),ts2=floor(fv/hS2),tf4=fract(fv/hS2),ww=fpg/hS2*1.3+.02;
+        alb=mix(alb,mix(vec3(.05,.14,.55),vec3(.04,.5,.52),mod(ts2,2.))*(.8+.3*tone),.8);
+        float ge=clamp(1.-(tf4-.86)/ww,0.,1.)*clamp(1.-(.94-tf4)/ww,0.,1.),ik4=clamp(1.-abs(tf4-.82)/ww,0.,1.);
+        alb=mix(alb,vec3(1.,.78,.3),ge);alb=mix(alb,vec3(.02),ik4*.8);em+=vec3(1.,.75,.3)*ge*(.04+1.3*step(ts2,bar*6.)*uDose+.6*BXKK*uDose);
+      }
       if(side>.5){
         vec2 cl;float cov=bxWin(fu,fv,.05,.042,.2,.42,fpg,cl)*(1.-step(7.5,k)*step(k,8.5));
         float lit=step(.45,h21(cl+sd))*clamp(.5-(clamp(fv/.3,0.,1.)-bar)/.15,0.,1.);
@@ -1094,6 +1139,16 @@ void realm(){
 #endif
       float rim=clamp(1.-abs(pr-lh.x*.9)/(.005+fpg),0.,1.),bnd=clamp(1.-abs(bolt-.42)/(.14+fpg/(lh.x+.001)),0.,1.)*step(mf,1.5)*topF;
       em+=P.a2*rim*(.08+.6*hi*uDose)+P.a1*topF*(.05+.5*BXKK*uDose)+mix(P.a1,P.a2,bp)*bnd*(.05+1.4*blv*uDose)+vec3(1.,.8,.4)*bl*(.1+1.5*hi*uDose);
+      if(k>19.5&&k<20.5&&mf>.5&&mf<1.5){
+        // 8 Dec the bells: verdigris bands, a gilt script round the shoulder that lights round the bell on the hats, a gilt lip
+        // that flashes on the kick, ink on every band edge
+        float yb=lq.y/max(lh.y,1e-3),ab=atan(lq.z,lq.x),wb=fpg/max(lh.y,1e-3)*1.5+.004;
+        float b1=step(abs(yb-.08),.045),b2=step(abs(yb+.2),.03),lipB=step(yb,-.255);
+        float bl1=clamp(1.-abs(abs(yb-.08)-.045)/wb,0.,1.)+clamp(1.-abs(abs(yb+.2)-.03)/wb,0.,1.);
+        float gx=floor(ab*7.),gl3=step(.45,h21(vec2(gx,floor((yb-.035)/.03))+hc.xy*9.))*step(.18,fract(ab*7.))*b1*(1.-smoothstep(.3,.6,wb*30.));
+        alb=mix(alb,vec3(.04,.42,.36),max(b1,b2)*.85);alb=mix(alb,vec3(1.,.8,.35),max(gl3,lipB*.8));alb=mix(alb,vec3(.02),clamp(bl1,0.,1.)*.85);
+        em+=vec3(.2,1.,.8)*gl3*(.05+step(mod(gx+hN,4.),.5)*(.8+1.6*BXHF*uDose))+vec3(1.,.7,.3)*lipB*(.05+.9*BXKK*uDose)+vec3(.1,.6,.5)*b2*(.03+.8*mel*uDose);
+      }
     } else if(matT<5.5){
       // ---- crystal: faceted cold light, a band that climbs inside each spire with its frequency, hot rims on the highs
       float fac=mix(h21(floor(n.xz*4.+.5)+hc.xy*7.),.5,smoothstep(.002,.008,fpg));
@@ -1102,6 +1157,10 @@ void realm(){
         vec2 pg=lq.xz/.018;float pn=bxPulse(pg.x,.9,fpg/.018)*bxPulse(pg.y,.9,fpg/.018);
         alb=mix(P.ba,P.bb,hc.x)*mix(.55,1.,pn)*(.7+.5*fac);
         em+=P.a2*(1.-pn)*(.05+.7*hi*uDose);
+        // 8 Dec moon domes: some panels are lit windows in the accent or warm light, a band of them round the waist that steps on the hats
+        vec2 pid=floor(pg);float ph2=h21(pid+hc.xy*7.),wst=step(abs(lq.y/max(lh.x,1e-3)-.3),.1);
+        float lw3=pn*max(step(.82,ph2),wst*step(mod(pid.x+pid.y+hN,4.),.5))*(1.-smoothstep(.2,.5,fpg/.018));
+        alb=mix(alb,vec3(.03),lw3*.7);em+=mix(vec3(1.,.72,.35),P.a1,step(.5,fract(ph2*5.)))*lw3*(.4+1.2*mel*uDose+1.2*wst*BXHF*uDose);
       }else{
         float facl=clamp(1.-abs(abs(lq.x)*.866+abs(lq.z)*.5-abs(lq.z))/(.0014+fpg),0.,1.);
         alb=mix(P.ba,P.bb,fac)*.24;
@@ -1160,6 +1219,13 @@ void realm(){
         float cl=mix(vnoise(lq.xz*90.+lq.y*70.),.5,smoothstep(.15,.6,fpg*90.));
         vec3 lf=mix(vec3(.13,.36,.12),vec3(.4,.62,.15),cl);lf=mix(lf,P.a2*vec3(.92,.5,.62),step(6.5,k)*step(k,7.5));lf=mix(lf,(.45+.42*cos(6.28*(floor(hc.x*4.)*.25+vec3(.95,.28,.62))))*.8,step(13.5,k)*step(k,14.5));
         alb=lf*(.8+.5*cl);em+=lf*hi*uDose*smoothstep(.55,.8,cl)*.9;
+        if(k>18.5&&k<19.5){
+          // 8 Dec the winter garden's trees flower: pink, gold and violet blossoms with ink centres, opening with the mids
+          vec2 bc2=lq.xz*140.+lq.y*90.;vec2 bf2=fract(bc2)-.5;float bh=h21(floor(bc2)+hc.xy*9.),bw4=fpg*140.*1.4+.03;
+          float bl4=clamp(.5-(length(bf2)-.3)/bw4,0.,1.)*step(.55,bh)*(1.-smoothstep(.3,.6,bw4)),bk=clamp(.5-(length(bf2)-.09)/bw4,0.,1.)*bl4;
+          vec3 bcol=mix(mix(vec3(1.,.3,.6),vec3(1.,.78,.15),step(.7,bh)),vec3(.6,.2,.95),step(.85,bh));
+          alb=mix(alb,bcol,bl4);alb=mix(alb,vec3(.03),bk);em+=bcol*bl4*(1.-bk)*(.08+.9*mel*uDose+.5*BXKK*uDose);
+        }
       }else{
         // fluted bark and stems
         alb=mix(P.ba,P.ba*.55,bxPulse(fu/.008,.6,fpg/.008))*vec3(1.,.9,.72);
@@ -1327,11 +1393,63 @@ void realm(){
         if(lq.z>3.4&&lq.z<3.6)em+=mix(P.a2,vec3(1.,.85,.5),.5)*(.8+2.*mel*uDose+BXKK*uDose);if(lq.z>4.4)alb=mix(P.a1,P.a2,lq.y)*.9;if(lq.z>2.9&&lq.z<3.1)alb=vec3(.12,.11,.12);
       }else{
         // ---- snow forest: pine boughs under snow, log walls with a lit window, thick snow on the roof
-        if(mf<1.5){float sn2=smoothstep(.12,.72,n.y+.3*fract(lq.y/max(lh.y,.01)*2.5));float ndl=mix(.5+.5*sin(atan(lq.z,lq.x)*42.+lq.y*260.),.5,smoothstep(.1,.5,fpg*80.));alb=mix(mix(vec3(.03,.13,.08),vec3(.08,.24,.13),ndl),vec3(.92,.96,1.),sn2);}
+        if(mf<1.5){float sn2=smoothstep(.12,.72,n.y+.3*fract(lq.y/max(lh.y,.01)*2.5));float ndl=mix(.5+.5*sin(atan(lq.z,lq.x)*42.+lq.y*260.),.5,smoothstep(.1,.5,fpg*80.));alb=mix(mix(vec3(.03,.13,.08),vec3(.08,.24,.13),ndl),vec3(.92,.96,1.),sn2);
+          // 8 Dec strings of coloured lights spiral round every pine, the lit ones stepping on the hats
+          vec2 lg2=vec2(atan(lq.z,lq.x)*lh.x/.014+lq.y/.016*.7,lq.y/.016),lf3=fract(lg2)-.5,li3=floor(lg2);
+          float lb=clamp(.5-(length(lf3)-.24)/(fpg/.014*1.3+.02),0.,1.)*step(mod(li3.x+li3.y,4.),.5)*step(.4,h21(li3*1.7+hc.xy))*(1.-smoothstep(.25,.6,fpg/.014))*(1.-sn2*.5);
+          vec3 lc=clamp(abs(fract(h21(li3+hc.xy*5.)*3.+vec3(0.,.67,.33))*6.-3.)-1.,0.,1.);
+          alb=mix(alb,lc,lb);em+=lc*lb*(.3+step(mod(li3.x+hN,3.),.5)*(1.+1.8*BXHF*uDose)+.6*BXKK*uDose);}
         else if(mf<2.5){float lg2=bxPulse(fv/.0105,.86,fpg/.0105);alb=mix(vec3(.2,.11,.06),vec3(.52,.3,.16)*(.8+.4*tone2(lq.y)),lg2);
           if(side>.5){vec2 cl;float cov=bxWin(fu,fv,.045,.04,.34,.48,fpg,cl);alb=mix(alb,vec3(.04),cov);em+=vec3(1.,.72,.3)*cov*(.5+2.2*mel*uDose+.6*BXKK*uDose);}}
         else{alb=mix(vec3(.3,.2,.14),vec3(.96,.98,1.),smoothstep(-.1,.5,n.y));}
       }
+    }
+    // 8 Dec the hero box's dress: on every outer face a gilt double border with ink between holding a frieze, jewels at the
+    // corners that flash on the kick, a lattice inlay on the walls whose studs fill with the mids, a sunburst on the lid
+    // that turns with the twist, and marquee bulbs along all twelve edges that step one place on every hat
+    if(isP>.5&&isO<.5){
+      vec3 q=lq/BXB,aq=abs(q),mg=vec3(1.+BXTH)-aq;float fpq=fpg/BXB,wq=fpq*1.3+.003,ou=1.-step(bxM3(aq),1.+BXTH*.5);
+      float fX=step(aq.z,aq.x)*step(aq.y,aq.x),fT=(1.-fX)*step(aq.z,aq.y);
+      vec2 f2=mix(mix(q.xy,q.zy,fX),q.xz,fT)/(1.+BXTH);float bd=max(abs(f2.x),abs(f2.y)),alo=mix(f2.x,f2.y,step(abs(f2.y),abs(f2.x)));
+      float gil=clamp(1.-(abs(bd-.815)-.007)/wq,0.,1.)+clamp(1.-(abs(bd-.915)-.007)/wq,0.,1.);
+      float ik=clamp(1.-(abs(bd-.8)-.006)/wq,0.,1.)+clamp(1.-(abs(bd-.93)-.006)/wq,0.,1.);
+      float jw=length(abs(f2)-vec2(.865)),jl=clamp(.5-(jw-.04)/wq,0.,1.),jr=clamp(1.-abs(jw-.052)/wq,0.,1.);
+      // the walls: a lattice of thin gilt lines (kept clear of the door), studs at the crossings; the lid: a sunburst
+      float dz2=(1.-fX)*(1.-fT)*step(abs(f2.x),.58)*step(f2.y,.5),inl=step(bd,.735)*(1.-dz2);
+      vec2 lu=fract(vec2(f2.x+f2.y,f2.x-f2.y)*2.1)-.5;float lw=fpq*2.1*1.3+.003;
+      float lfo=1.-smoothstep(.025,.05,fpq),lm=min(abs(lu.x),abs(lu.y)),lat=clamp(1.-(lm-.016)/lw,0.,1.)*(1.-fT)*lfo,lik=clamp(1.-abs(lm-.024)/lw,0.,1.)*(1.-fT)*lfo,std=clamp(1.-(length(lu)-.06)/lw,0.,1.)*(1.-fT)*lfo;
+      // 10 Dec depth and finer work for the close view: the lattice is gilt strapwork with ink either side and an eight-petal
+      // rosette in every diamond; a raised bevel runs round the face's rim (lit on its upper side) and the field sits sunk
+      // behind an inner edge (in shadow on its upper side), so the face reads as a carved panel in a frame, not a flat slab
+      vec2 rp=.5-abs(lu),di=floor(vec2(f2.x+f2.y,f2.x-f2.y)*2.1+.5);float rr2=length(rp),pet=rr2-.19-.065*cos(atan(rp.y,rp.x+1e-6)*8.);
+      float ros=clamp(.5-pet/lw,0.,1.)*(1.-fT)*lfo*inl,rol=clamp(1.-abs(pet)/lw,0.,1.)*(1.-fT)*lfo*inl,roh=clamp(.5-(rr2-.04)/lw,0.,1.)*(1.-fT)*lfo*inl;
+      vec2 dr2=abs(f2.x)>abs(f2.y)?vec2(sign(f2.x),0.):vec2(0.,sign(f2.y));float lgt=dot(dr2,vec2(-.45,.89));
+      float bev=clamp((bd-.934)/wq+.5,0.,1.)*clamp((.99-bd)/wq+.5,0.,1.)*ou,pnl=clamp((bd-.737)/wq+.5,0.,1.)*clamp((.797-bd)/wq+.5,0.,1.)*ou;
+      float pik=clamp(1.-(abs(bd-.737)-.003)/wq,0.,1.)*ou;
+      float ra=length(f2),an2=atan(f2.y,f2.x+1e-9),sb=mix(step(0.,cos(an2*16.+BXTW*.5)),.5,smoothstep(.04,.1,fpq/max(ra,.1))),rl=clamp(1.-(abs(ra-.36)-.006)/wq,0.,1.)+clamp(1.-(abs(ra-.62)-.006)/wq,0.,1.);
+      float sun=fT*inl*step(ra,.75),med=fT*clamp(.5-(ra-.2)/wq,0.,1.);
+      vec3 gold=vec3(1.,.78,.32),lc4=mix(gold,P.a2,.5);
+      alb=mix(alb,mix(alb*.5,mix(P.a1,P.a2,sb)*.85,.7),sun*(1.-med));alb=mix(alb,P.a2,med);
+      alb=mix(alb,gold*.9,clamp(gil+rl*fT,0.,1.)*ou);alb=mix(alb,lc4*.9,lat*inl*ou*.85);alb=mix(alb,vec3(.015),clamp(ik+jr,0.,1.)*ou);
+      // the field between the straps is lacquered in two deep tones by turns (a harlequin of the world's accents), so even in
+      // shadow the close view is coloured, not a black slab
+      {vec3 lq1=mix(P.a1,P.bb,.3),lq2=mix(P.a2,P.skyH,.3);vec3 lqc=mix(lq1,lq2,mod(di.x+di.y,2.));lqc=lqc/max(bxM3(lqc),.05)*.42;
+       alb=mix(alb,lqc,inl*ou*(1.-fT)*.8);em+=lqc*inl*ou*(1.-fT)*.08;}
+      alb=mix(alb,vec3(.015),lik*inl*ou*.85);
+      alb*=1.+bev*.6*lgt;alb*=1.-pnl*(.3+.4*lgt);
+      alb=mix(alb,mix(P.a1,P.a2,.6)*.5,ros);alb=mix(alb,vec3(.015),max(rol,pik)*.9);alb=mix(alb,gold,roh);
+      em+=gold*roh*(.05+.9*hi*uDose)+mix(P.a1,P.a2,.6)*ros*(1.-roh)*(.02+.5*mel*uDose);
+      alb=mix(alb,mix(P.a1,P.a2,.3),jl*ou);alb=mix(alb,P.a1,std*inl*ou);
+      em+=gold*gil*ou*(.04+.6*hi*uDose)+lc4*lat*inl*ou*(.03+.6*hi*uDose)+P.a1*std*inl*ou*(.1+1.6*mel*uDose)+mix(P.a1,vec3(1.),.3)*jl*ou*(.25+2.4*BXKK*uDose)
+        +mix(P.a1,P.a2,sb)*sun*(1.-med)*(.06+.9*BXB1.x*uDose)+P.a2*med*(.3+2.*BXB1.x*uDose+BXKK*uDose);
+      fzq=mix(fzq,vec4(alo/.09,(bd-.865)/.038,mod(k,5.),fpq/.038),ou*(1.-fX*step(f2.y,-.7)*step(abs(f2.x),.75)));fzc=mix(fzc,mix(P.a2,P.a1,.35),ou);fzE=mix(fzE,.08+1.2*BXB1.y*uDose,ou);
+      // marquee bulbs a little inside each edge, one lit in four stepping round with the hats, all of them flashing on the kick
+      float sx=step(max(mg.y,mg.z),mg.x),sy=(1.-sx)*step(mg.z,mg.y),ae=dot(q,vec3(sx,sy,1.-sx-sy)),e3=mg.x+mg.y+mg.z-min(mg.x,min(mg.y,mg.z))-max(mg.x,max(mg.y,mg.z));
+      float bfo=1.-smoothstep(.02,.04,fpq),bi2=floor(ae*5.),bdist=length(vec2((fract(ae*5.)-.5)/5.,e3-.036)),bul=clamp(.5-(bdist-.021)/wq,0.,1.)*ou*bfo,soc=clamp(1.-abs(bdist-.028)/wq,0.,1.)*ou*bfo;
+      float lit=step(mod(bi2+hN,4.),.5);
+      alb=mix(alb,vec3(.02),soc);alb=mix(alb,mix(vec3(1.,.9,.7),P.a2,.4),bul);
+      em+=mix(mix(P.a2,vec3(1.,.9,.7),.4),P.a1,.2)*bul*(.12+lit*(.9+1.6*BXHF*uDose)+1.4*BXKK*uDose)*(1.-.4*calm);
+      inkL=max(inkL,clamp(1.-e3/(.006+fpq),0.,1.)*ou*.9);
     }
     {float fzv=bxFz(fzq.xy,fzq.z,fzq.w);alb=mix(alb,fzc,fzv);em+=fzc*fzv*(fzE+(.7*BXHF+.7*BXEXP)*uDose*step(1e-4,fzE));}
     // ink on the box edges of the built things
@@ -1342,12 +1460,25 @@ void realm(){
     if(isO>.5){
       // the far boxes: ink on every cube's edges and seams, and on each top cube's walls a door lit in the colour of a world
       alb*=k>11.5&&k<12.5?vec3(.3,.55,.85):vec3(1.);
+      // 8 Dec far away a tower's giant-scale material settles into one clean tone per cube (with the haze thinned, its fine
+      // pattern read as speckle); the ink edges, windows and doors below carry the design
+      // 10 Dec each far cube takes one of four clear colours of its world (both accents, the main surface, the horizon), full
+      // chroma at a middle value with a lighter top, so the far city reads as coloured boxes, not olive mud
+      {float ofd=smoothstep(.012,.04,fpg/max(lh.x,1e-3));vec3 tq=hc.y<.3?P.a1:(hc.y<.55?P.a2:(hc.y<.8?P.ba:P.skyH));
+       tq=mix(vec3(dot(tq,vec3(.3,.59,.11))),tq,1.25);tq=clamp(tq,0.,1.)/max(bxM3(tq),.06)*(.4+.3*hc.x)*(.85+.35*topF);
+       alb=mix(alb,tq,ofd);em*=1.-.7*ofd;}
       vec3 cq=vec3(lq.x,lq.y-lh.y,lq.z),mg=lh-abs(cq);float e2=mg.x+mg.y+mg.z-min(mg.x,min(mg.y,mg.z))-max(mg.x,max(mg.y,mg.z));
       inkL=max(inkL,clamp(1.-e2/(.003+fpg*1.2),0.,1.)*.85);
       float dE=max(abs(fu)-lh.x*.22,lq.y-lh.y*.95),dor=clamp(.5-dE/(1.5*fpg),0.,1.)*side*oTop*(1.-fly)*step(.5,hc.y);
       float dfr=clamp(1.-abs(dE+lh.x*.04)/(lh.x*.03+fpg),0.,1.)*side*oTop*(1.-fly)*step(.5,hc.y);
-      {float mu=xf>.5?lq.z*sign(n.x):-lq.x*sign(n.z),mk=bxMk(vec2((mu/lh.x+.6)/1.2*60.,(lq.y-lh.y*1.6)/(lh.x*.14)*7.))*side*oTop*step(fract(hc.x*13.7+hc.y*5.3),.05);
+      {float mu=xf>.5?lq.z*sign(n.x):-lq.x*sign(n.z),mk=bxMk(vec2((mu/lh.x+.6)/1.2*60.,(lq.y-lh.y*1.6)/(lh.x*.14)*7.))*side*oTop*step(fract(hc.x*13.7+hc.y*5.3),.05)*(1.-smoothstep(.25,.6,fpg/(lh.x*.02)));
        float sv=smoothstep(.2,.5,uSecAge)*(1.-smoothstep(1.3,1.8,uSecAge))*step(.5,mod(uSection,2.));alb=mix(alb,alb*.25,mk);em+=P.a2*mk*(.1+.6*hi*uDose+2.*sv);}
+      // 8 Dec windows in every far tower: a grid of small lit panes in ink frames; a third burn steadily, and rings of them
+      // light outward from the world on the hats, so the whole city twinkles in waves
+      {vec2 wq=vec2(fu/max(lh.x,1e-3),lq.y/max(lh.y,1e-3))*vec2(2.6,2.2);vec2 ww2=fpg/max(lh.xy,vec2(1e-3))*vec2(2.6,2.2);
+       float wpn=bxPulse(wq.x+.5,.5,ww2.x)*bxPulse(wq.y,.42,ww2.y)*side*(1.-smoothstep(.06,.13,max(ww2.x,ww2.y)))*(1.-fly);
+       float wh=h21(floor(wq)+hc.xy*17.),wr=step(mod(floor(length(p.xz)*5.)+hN,4.),.5);
+       alb=mix(alb,vec3(.02),wpn*.6);em+=mix(mix(P.a1,P.a2,step(.5,wh)),vec3(1.,.85,.6),.3)*wpn*(step(.66,wh)*(.25+.6*mel*uDose)+wr*step(.3,wh)*(.15+1.4*BXHF*uDose));}
       vec3 dc=mix(P.a1,P.a2,step(.5,hc.x));
       alb=mix(alb,dc*.2,dor);em+=dc*dor*(.15+1.1*bxSpec(hc.z)*uDose+.6*BXKK*uDose)+P.a2*dfr*(.1+1.2*hi*uDose+1.4*BXHF*uDose*step(.5,fract(hc.y*3.+hc.x)));
     }
@@ -1355,15 +1486,35 @@ void realm(){
       // the door: a broad lit frame in the colour of the world inside, an emblem, trims that play the spectrum
       vec3 q=lq/BXB,aq=abs(q);float b=1.+BXTH,fpq=fpg/BXB;
       float inner=step(bxM3(aq),1.+BXTH*.5);
-      {float mk=bxMk(vec2((q.z*sign(q.x)+.9)/1.8*60.,(q.y+.97)/.2*7.))*step(aq.z,aq.x)*step(b-.02,aq.x);alb=mix(alb,alb*.3,mk);em+=mix(P.a2,Nh,.5)*mk*(.05+.5*hi*uDose);}
+      {float mk=bxMk(vec2((q.z*sign(q.x)+.7)/1.4*60.,(q.y+.967)/.1*7.))*step(aq.z,aq.x)*step(b-.02,aq.x)*(1.-smoothstep(.25,.6,fpq/.0143));alb=mix(alb,alb*.3,mk);em+=mix(P.a2,Nh,.5)*mk*(.05+.5*hi*uDose);}
       vec3 mg=vec3(b)-aq;float e2=mg.x+mg.y+mg.z-min(mg.x,min(mg.y,mg.z))-max(mg.x,max(mg.y,mg.z));
       em+=mix(P.a2,Nh,.4)*clamp(1.-e2/(.035+fpq),0.,1.)*(.4+1.6*BXB2.x*uDose+1.5*BXKK*uDose)*(1.-.5*calm);
       float dre=max(aq.x-BXDW,max(BXDY0-q.y,q.y-BXDY1));
       float frm=clamp(.5-(abs(dre-.075)-.04)/(2.*fpq),0.,1.)*step(b-.08,aq.z);
       alb=mix(alb,P.a1,frm);em+=mix(Nh,P.a1,.5)*frm*(.35+.8*BXB2.y*uDose);
+      // 10 Dec the door's frame is a rounded moulding: its inner half turned to the light on one side, its outer half on the
+      // other, inked at both edges
+      {vec2 dd2=aq.x-BXDW>max(BXDY0-q.y,q.y-BXDY1)?vec2(sign(q.x),0.):vec2(0.,step(BXDY1,q.y)*2.-1.);float tm=clamp((dre-.075)/(.014+fpq*2.),-1.,1.);
+       alb*=1.+frm*.55*dot(dd2,vec2(-.45,.89))*tm;alb=mix(alb,vec3(.015),clamp(1.-(abs(abs(dre-.075)-.04)-.002)/(fpq*1.5+.002),0.,1.)*step(b-.08,aq.z)*(1.-inner)*.9);}
       em+=Nh*clamp(1.-abs(dre-.02)/(.022+fpq),0.,1.)*step(b-.08,aq.z)*(.9+2.2*BXB2.y*uDose+1.6*BXKK*uDose)*(1.-.5*calm);
       alb=mix(alb,Nh*.7,inner);em+=Nh*inner*.3*BXUNF*step(lev,.5);
+      // 8 Dec a ring of marquee bulbs round the door, a chase that steps one place on every hat
+      {float per=atan(q.y+.17,q.x)*3.8197,bdd=length(vec2((fract(per)-.5)*.21,dre-.165)),db=clamp(.5-(bdd-.021)/(fpq*1.3+.003),0.,1.)*step(b-.08,aq.z)*(1.-inner)*(1.-smoothstep(.02,.04,fpq));
+       float dl2=step(mod(floor(per)+hN,3.),.5);alb=mix(alb,mix(vec3(1.,.9,.7),Nh,.4),db);
+       em+=mix(Nh,vec3(1.,.9,.7),.5)*db*(.15+dl2*(1.+1.8*BXHF*uDose)+1.2*BXKK*uDose)*(1.-.4*calm);}
     }
+    // 8 Dec the music on every surface. The kick's two rings run out over the ground and up every wall as a crisp lit line
+    // with ink either side; hats scatter star glints over every face (a new set on each hat) and light rims; see also the
+    // dashes along the ink lines below
+    {float rr3=length(p.xz-BXC.xz)-BXB*1.4;vec2 rg3=vec2(uP4.z,BXRB),dd=abs(rr3-1.3*rg3),fd=exp(-rg3*2.2)*(1.-smoothstep(.6,.88,rg3))*(1.-isO);
+     vec2 cor=clamp(1.-(dd-.006)/(fpg+1e-4),0.,1.)*fd,hal=clamp(clamp(1.-(dd-.015)/(fpg+1e-4),0.,1.)*fd-cor,0.,1.),wak=clamp(1.-(1.3*rg3-.015-rr3)/.09,0.,1.)*step(rr3,1.3*rg3-.015)*fd;float hk=.75*max(hal.x,hal.y)*min(uDose,1.);
+     alb*=1.-hk;em*=1.-hk;em+=mix(P.a1,vec3(1.,.95,.85),.3)*(cor.x+cor.y)*(1.6+.6*BXB1.x)*uDose+mix(P.a1,P.a2,.5)*(wak.x+wak.y)*.35*uDose;
+     // the snare: everything that glows flares for a moment
+     em*=1.+.7*BXEXP*uDose;
+     vec2 gu=mix(mix(p.xy,p.zy,xf),p.xz,topF)/.018,gf=fract(gu)-.5;float gw=fpg/.018,gh=h21(floor(gu)+hN*7.31+sd*.1),lg=length(gf);
+     float stg=max(clamp(1.-(min(abs(gf.x),abs(gf.y))-.012)/(gw+.01),0.,1.)*max(1.-lg/.42,0.),clamp(1.-(lg-.06)/(gw+.01),0.,1.));
+     em+=mix(vec3(1.,.95,.9),P.a2,.3)*stg*step(.95,gh)*(1.-smoothstep(.1,.3,gw))*(.02+2.6*BXHF*uDose+.3*hi*uDose);
+     em+=mix(P.skyH,P.a2,.4)*pow(1.-vdn,4.)*step(.5,m)*(1.-isO)*side*(.25+.9*hi*uDose);}
     // Detail grows inside the material: offset courses in paving and stone, folded
     // metal plates on boxes and machinery, and smaller fasteners and brushed cuts.
     // A line fades away before it falls below the ray footprint.
@@ -1395,14 +1546,17 @@ void realm(){
       }
     }
     // the castle, the night city, the lava field and the library sat too dark in their shaded parts
-    alb*=k<.5?1.22:(k<1.5?1.55:((k>10.5&&k<11.5)||(k>12.5&&k<13.5)?1.22:1.));
+    alb*=k<.5?1.22:(k<1.5?1.55:((k>10.5&&k<11.5)?1.22:1.));
+    // 8 Dec the library, the bellfoundry, the moon court, the pagodas and the toadstools sat dark: lift their surfaces
+    alb*=1.+.45*step(12.5,k)*step(k,13.5)+.4*step(19.5,k)*step(k,20.5)+.3*step(17.5,k)*step(k,18.5)+.25*step(6.5,k)*step(k,7.5)+.2*step(1.5,k)*step(k,2.5);
     if(k<.5&&m>.5)em+=vec3(1.,.72,.4)*(1.-vdn)*(1.-vdn)*2.4*hi*uDose;
     float dif=max(dot(n,L),0.)*sh;
     vec3 amb=mix(P.gnd*.9+alb*.25,P.skyT*.75+P.skyH*.45,.3+.4*n.y)+vec3(.05,.06,.12)*step(.5,P.str);
     col=alb*(mix(vec3(1.),P.skyH,.25)*dif*1.5+amb*(.5+.2*n.y)*ao)+em*lvl;
     // polished surfaces catch the sky toward grazing angles
 #if HD>=1
-    {vec3 rd2=reflect(rd,n),rc=bxSky(P,rd2,pxa,sd,k);
+    // (10 Dec the reflected sky is only worked out where the surface reflects at all: it was paid for on every lit pixel)
+    {vec3 rd2=reflect(rd,n),rc=col;if(gl>.004){rc=bxSky(P,rd2,pxa,sd,k);
 #if HD>=2
      // the reflection bounce: a separate small march through coarse columns standing in for the world (ground + each lot's box)
      if(gl>.05){
@@ -1418,7 +1572,7 @@ void realm(){
        if(rh>.5){vec3 ra=rh<1.5?P.gnd*.8:mix(P.ba,P.bb,rv)*(.6+.5*fract(rv*9.));rc=mix(ra*(.5+.7*max(L.y,0.)),P.skyH,1.-exp(-rt*1.8));}
      }
 #endif
-     col=mix(col,rc,gl*(.14+.8*(1.-vdn)*(1.-vdn)));}
+     }col=mix(col,rc,gl*(.14+.8*(1.-vdn)*(1.-vdn)));}
 #else
     col=mix(col,P.skyH*.9,gl*(.12+.6*(1.-vdn)*(1.-vdn)));
 #endif
@@ -1426,6 +1580,9 @@ void realm(){
     col=mix(col,mix(col,P.a2,.34),lip*(.23+.32*BXB2.y));
     // ink, glinting with the highs
     col=mix(col,mix(alb*.1+vec3(.012),mix(P.a2,vec3(1.),.4)*1.3,clamp((.6*BXB2.z+.6*BXB2.w+.5*BXEXP)*uDose*(.25+1.5*smoothstep(.75,1.,fract(dot(p,vec3(7.,11.,5.))-uTime*.9)))-.08,0.,.85)),clamp(inkL,0.,1.)*.9);
+    // 8 Dec chase lights: dashes along every ink line, stepping a quarter on each hat; the snare flashes them all
+    {float dsh=mix(step(.5,fract(dot(p,vec3(1.))*45.+hN*.25)),.5,smoothstep(.08,.2,fpg*45.));
+     col+=mix(P.a2,vec3(1.,.95,.8),.35)*clamp(inkL,0.,1.)*dsh*(.06+1.3*BXHF*uDose+.6*hi*uDose+.9*BXEXP*uDose)*lvl;}
   }
   vec3 sk=bxSky(P,rd,pxa,sd,k);
   // (Nov 22: the open ground melts into the far plain by its distance from the eye, not from the point where the ray left the
@@ -1433,7 +1590,8 @@ void realm(){
   // horizon as a block cut into the ground)
   col=mix(col,sk,max(step(hit,.5),step(m,.5)*step(1e-4,tO)*smoothstep(3.,7.,tseg)));
   // depth haze in the world's own colour; the far city takes the voice's colour
-  col=mix(col,mix(P.skyH,P.a1,clamp(voc*uDose*.7-.1,0.,.4))*(1.-.35*step(1e-4,tO)),min(1.-exp(-tseg*.16),mix(1.,.42,step(1e-4,tO)))*hit);
+  // 10 Dec thinner and deeper: far detail fades by its pixel footprint, not by fog (the haze had washed the far view grey)
+  col=mix(col,mix(P.skyH,P.a1,clamp(voc*uDose*.7-.1,0.,.4))*(.62-.22*step(1e-4,tO)),min(1.-exp(-tseg*.05),mix(.5,.12,step(1e-4,tO)))*hit);
   acc+=T*col;
   // silhouette ink of the nearer surface the ray grazed
   acc*=1.-edge*.75*eW*smoothstep(1.6,.6,eT)*exp(-eT*.16);

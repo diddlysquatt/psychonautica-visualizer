@@ -3,7 +3,7 @@
   "name": "KLNN",
   "description": "Kleinian curl architecture",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
   "show": "{ z: [.5, .6, 1], c: .4, w: .35, k: { p: .5, s: [6, 8, 12], o: [1, 5, 16], z: .92 } }",
   "auto": "{ tier: 2, kind: '3d', kal: [0, 6, 8, 12], kalCycle: true, bars: 32, tr: ['vortex', 'kaleido'], fx: { trails: 0.3, warp: 0.15, bloom: 0.55, chroma: 0.2 } }"

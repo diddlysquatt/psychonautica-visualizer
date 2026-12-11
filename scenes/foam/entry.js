@@ -67,10 +67,11 @@
           if (c.bars % 32 === 24 && dr() < 0.75 && trySpecies()) wipeTo(2);
           else if (c.bars % 16 === 0) wipeTo(1);
         }
-        // rare events: a blackout where only the lines and lanterns burn, a chase storm through the generations,
-        // x-ray glass, a floating lantern ring, a barrel roll, a sudden rise out into a vast chamber
+        // rare events: a blackout where only the lines burn, a chase storm through the generations,
+        // x-ray glass, a sudden rise out into a vast chamber
         if (!c.ev && c.bars >= c.nextEv && bld < 0.2) {
           c.ev = 1 + Math.floor(dr() * 6); if (c.ev === 5) c.ev = dr() < 0.5 ? 4 : 6;   // v11: no barrel roll
+          if (c.ev === 4) c.ev = c.bars % 2 ? 2 : 3;   // v26 (8 Dec): the floating lantern ring is gone (same draws from the director's stream)
           c.evStart = c.bars; c.evEnd = c.bars + 4;
           c.nextEv = c.bars + 18 + Math.floor(dr() * 26);
           if (c.ev === 6) { c.route = 2; c.burst = Math.max(c.burst, 0.6); }

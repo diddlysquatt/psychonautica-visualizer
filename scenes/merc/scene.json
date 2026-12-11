@@ -3,8 +3,8 @@
   "name": "BOOMB0X",
   "description": "old-school hip-hop cartoon sound-system wall of little music machines: every band lights its own tiles like a giant level meter, cones pump on the kick, LEDs fire on the hats, the machines do a trick on the drop",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
-  "show": "{ z: [.25, .45, .8], c: .5, w: .6, k: { p: 0, s: [12, 8], o: [6, 1], z: .9 } }",
-  "auto": "{ tier: 2, kind: '3d', kal: [0, 0, 6], bars: 32, tr: ['melt', 'leak'], fx: { bloom: 0.95, chroma: 0.55 } }"
+  "show": "{ z: [.25, .7, 1.3], c: .5, w: .6, k: { p: 0, s: [12, 8], o: [6, 1], z: .9 } }",
+  "auto": "{ tier: 2, kind: '3d', kal: [0, 0, 6], bars: 32, tr: ['melt', 'leak'], fx: { trails: 0.15, warp: 0.05, bloom: 0.5, chroma: 0.14 } }"
 }

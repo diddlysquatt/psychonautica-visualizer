@@ -88,6 +88,10 @@ vec3 solRainbow(vec2 q,float pq,float cs,float fl,float bsS,float mShift){
   vec3 col=solCMix(4.-bi+cs+mShift)*(.58+.85*lv+.22*bsS)*fl;
   col=mix(col,col*1.42+.04,smoothstep(.1,.05,pq)*solA(abs(fract(x)-.28)*.088-max(.007,.5*pq),pq)*step(0.,x)*step(x,5.));   // v20: a highlight line printed in every band
   col=mix(col,SOLINK,smoothstep(.13,.07,pq)*solA(abs(fract(x+.5)-.5)*.088-w*.4,pq)*step(.5,x)*step(x,4.5));
+  // v22: close up, each band carries a printed row of cream dots that steps along on the beat
+  {float rcB=.38+(bi+.5)*.088,an=solAt(c.y,c.x)*rcB/.045+(mod(bi,2.)*2.-1.)*(floor(uP1.x)+solBack(fract(uP1.x)))*.5;
+   vec2 dq=vec2((fract(an)-.5)*.045,length(c)+wave-rcB);
+   col=mix(col,mix(col*1.5,vec3(1.8,1.7,1.5),.45),smoothstep(.012,.005,pq)*solA(length(dq)-.011,pq)*step(0.,x)*step(x,5.));}
   float cl=min(min(length(a-vec2(.6,-.36))-.22,length(a-vec2(.38,-.44))-.15),length(a-vec2(.78,-.38))-.13);
   vec3 cc=mix(vec3(1.82,1.78,1.7),vec3(1.42,1.52,1.88),solA(cl+.07,pq)*.5);
   cc=mix(cc,SOLINK,smoothstep(.13,.07,pq)*(1.-solA(cl+w,pq)));
@@ -196,7 +200,16 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
      else if(st<.5){float v0=abs(ps.y)-.045,v1=abs(fract((ps.x-abs(ps.y)*.85)*2.2)-.5)/2.2-.02;e0=min(v0,v1);col=mix(col,tc,vis*.9*solA(e0,pxp));}
      else if(st<.75){float bd=-o.x/rt/.3;e0=(abs(fract(bd)-.5)-.2)*.3;col=mix(col,dc,vis*step(.95,bd)*solA(e0,pxp));}
      else{float cc=abs(ps.y)-.24*(1.-smoothstep(-ee,ee,ps.x));col=mix(col,tc,vis*.85*solA(cc,pxp));}
+     // v22: close up the inset keyline becomes a stitched seam (dashes) with a cream running stitch inside it, and a fine
+     // Ben-Day print appears in the petal
+#if HD>=1
+     {float cz=smoothstep(.05,.025,pxp),stA=solAt(ps.y,ps.x/max(ee,.5))*9.;
+      col=mix(col,dc,vis*solA(abs(o.x/rt+.17)-max(.03,.55*pxp),pxp)*mix(1.,1.-smoothstep(.28,.34,abs(fract(stA)-.5)),cz));
+      col=mix(col,mix(col*1.3,vec3(1.75,1.62,1.3),.55),vis*cz*solA(abs(o.x/rt+.31)-max(.018,.5*pxp),pxp)*(1.-smoothstep(.2,.26,abs(fract(stA+.5)-.5))));
+      vec2 bdq=rot(.6)*ps*13.;col=mix(col,dc,vis*.3*smoothstep(.014,.007,pxp)*solA((length(fract(bdq)-.5)-.17)/13.,pxp));}
+#else
      col=mix(col,dc,vis*solA(abs(o.x/rt+.17)-max(.03,.55*pxp),pxp));            // the inset keyline
+#endif
      // delicate glossy vinyl-sticker rim catch-light along upper-left lit edge of each petal (localized, saturated, never pale wash)
      float litArc=smoothstep(.16,.76,dot(q/max(r,1e-4),vec2(-.64,.77)));
      float rimHL=solA(abs(-o.x/rt-.11)-max(.022,.44*pxp),pxp)*litArc*smoothstep(.16,.06,pxp);
@@ -294,6 +307,17 @@ vec3 solShroom(vec2 q,float pq,vec4 h,float mo,float bl,float cs,float lod,float
   stc=mix(stc,SOLINK,smoothstep(.13,.07,pq)*(1.-solA(dst+w,pq)));
   return mix(stc,cap,step(dcap,0.));
 }
+// v22 ARCH WALL (family 6): a brick wall of semicircular supergraphic rainbow arch sets (radius 2 in tiles 4 x 2, the view
+// centre 1.2 above a crown's base). Returns the arc length along the band from the crown, the radius, the band centre radius
+// (bands .25 wide) and the height above the tile's base line.
+vec4 solArc(vec2 p){vec2 q=p+vec2(0.,1.);float ty=floor(q.y*.5),ox=2.*mod(ty,2.);
+  vec2 a=q-vec2(4.*floor((q.x-ox)*.25+.5)+ox,2.*ty);float r=length(a),rc=max(floor(r*4.+.5),.5)*.25;
+  return vec4(rc*solAt(a.x,a.y),r,rc,a.y);}
+// v22 HILLS (family 5): the rows of a layer roll over hills; the kick punches the hills up
+float solHill(float x,float L,float k){return (.15+.07*k)*sin(x*1.2+L*1.9+.4)+.06*sin(x*2.9-L*1.3);}
+// v22 LAVA LAMP (family 7): a rising field of soft blobs (value noise rotated off the grid, plus a slow sine wobble)
+float solLava(vec2 p,float t){vec2 q=rot(.37)*p*1.8+vec2(0.,-t*.1);
+  return .74*vnoise(q)+.13+.13*sin(q.x*2.3+q.y*1.6+t*.13);}
 // Compile note: ANGLE unfolds every && / || / ?: into if-blocks, which FXC (D3D11) compiles very slowly; realm() and
 // its helpers therefore use float flags with step/mix/min/max instead, and keep real branches only where they skip work.
 void realm(){
@@ -314,7 +338,10 @@ void realm(){
   vec4 C=mix(uP4,uP5,inB);
   float ev=floor(uP4.z),evp=fract(uP4.z),evb=evp*16.,fam=mod(C.x,8.),kf=floor(C.x/8.),vs=C.y,csN=floor(uP4.w/4.),ramp=uP4.w-4.*csN,cs=csN+step(.5,ramp),tr=uP1.x,kick=uP1.z,htA=floor(uP1.w*.5)*.01,bsS=uP1.w-2.*floor(uP1.w*.5),dnc=floor(uP3.y*.5),bld=uP3.y-2.*dnc,dnA=floor(uP3.z*.5)*.01,brk=uP3.z-2.*floor(uP3.z*.5),aiA=floor(uP3.w*.5)*.01,dfl=uP3.w-2.*floor(uP3.w*.5),hopA=floor(uP5.w*.5)*.01,blB=uP5.w-2.*floor(uP5.w*.5);
   // families as flags: field, tunnel (or spiral), parade, spiral, chorus line
-  float fCh=step(3.5,fam),fSpi=step(abs(fam-3.),.5),fPar=step(abs(fam-2.),.5),fFld=1.-step(.5,fam),fTun=step(abs(fam-1.),.5)+fSpi;
+  // v22: three new places: 5 hills (the chorus-line rows rolling over striped hills under a rayed sun), 6 arch wall
+  // (flowers riding supergraphic rainbow arches like conveyors), 7 lava lamp (flowers floating up inside rising blobs)
+  float fHil=step(abs(fam-5.),.5),fArc=step(abs(fam-6.),.5),fLav=step(6.5,fam),fSc=fHil+fArc;
+  float fCh=step(abs(fam-4.),.5)+fHil,fSpi=step(abs(fam-3.),.5),fPar=step(abs(fam-2.),.5),fFld=1.-step(.5,fam),fTun=step(abs(fam-1.),.5)+fSpi;
   // events (16 beats): 5 giant face, 6 flower rain, 7 mushroom conga
   float eGF=step(abs(ev-5.),.5)+step(7.5,ev)*step(ev,10.5)+step(12.5,ev),eBl=step(abs(ev-11.),.5),eBn=step(abs(ev-12.),.5),pic=max(ev-7.,0.),eR=step(abs(ev-6.),.5),eC=step(abs(ev-7.),.5),emid=step(1.,evb)*step(evb,15.);
   float fRain=eR*emid,fCg=eC*emid*fFld;
@@ -339,7 +366,7 @@ void realm(){
   fSpi*=fTun;
   float rn0=fRain*(1.-fTun);
   // per-visit variant knobs
-  float c0=mix(.05,.066,fract(vs*7.31)),gr=mix(1.46,1.6,fract(vs*3.17));
+  float c0=mix(.064,.082,fract(vs*7.31))   /* v22: every layer 30% larger: fewer, clearer tiny flowers (no speckle at 0.6 scale) */,gr=mix(1.46,1.6,fract(vs*3.17));
   float elB=1.+.75*step(.5,fract(vs*11.7)),wvT=fract(vs*5.93),dang=vs*TAU;
   float rate=1.-.5*step(.6,fract(vs*2.71)),tw=(step(.5,fract(vs*9.1))*2.-1.)*mix(.35,.8,fract(vs*6.7));
   float bri=fFld*step(fract(vs*13.3),.5);
@@ -348,7 +375,8 @@ void realm(){
   // arms or bands). Inside the pattern the big flowers bloom in one half of the palette; outside it
   // only the small flowers remain, in the other half: two colour worlds and a shape in every frame.
   // The pattern marches one punch a beat; a flower near its edge shrinks to nothing instead of being cut or popping.
-  float lay=floor(fract(vs*23.71)*6.),lOn=step(1.5,lay)*(1.-fSpi);
+  float lay=floor(fract(vs*23.71)*6.),lOn=step(1.5,lay)*(1.-fSpi)*(1.-fSc-fLav);
+  float lvT=.5+.13*sqrt(max(fract(uP2.w),0.))-.07*kick-.05*bsS;   // lava: the snare pinches the blobs apart, kick and bass swell them
   float lR=step(abs(lay-2.),.5),lS=step(abs(lay-3.),.5),lV=step(abs(lay-4.),.5),lB=step(4.5,lay);
   float lP=mix(1.8,2.6,fract(vs*31.3)),lN=mix(5.,8.,step(.5,fract(vs*41.9))),lWarm=step(.5,fract(vs*5.1));
   vec4 lW=vec4(lR/lP,lS*lN+lV*3.,lV*2.4,lB/lP);   // x = lW.x r + lW.y angle/TAU + lW.z log r + lW.w (band axis)
@@ -377,9 +405,9 @@ void realm(){
 #else
     float Lb=L;
 #endif
-    float fRow=max(fPar*step(4.5,L),max(fCg,fCh)*step(3.5,L)),fBelt=fPar*step(abs(L-4.),.5),fBrg=bri*step(abs(L-3.),.5);
+    float fRow=max(max(fPar,fArc)*step(4.5,L),max(fCg,fCh)*step(3.5,L)),fBelt=fPar*step(abs(L-4.),.5),fBrg=bri*step(abs(L-3.),.5);
     float fRB=fRow+fBelt,fx=step(1.5,L)*(1.-fRB-fBrg),rn=rn0*fx;
-    vec2 u=vec2(0.),pv=vec2(0.),pid=vec2(0.);vec4 sp2=vec4(1.,0.,1.,1.);float J=1.,la=0.,roll=0.,hop=0.,lean=0.,sw=0.;
+    vec2 u=vec2(0.),pv=vec2(0.),pid=vec2(0.);vec4 sp2=vec4(1.,0.,1.,1.);float J=1.,la=0.,roll=0.,hop=0.,lean=0.,sw=0.,rowP=1.,rowK=1.;vec2 aOff=vec2(0.);
     if(fTun>.5){
       // tunnel: log-polar rings; spiral: the lattice is rotated in log-polar space so that the lattice vector
       // (N+k/2, .87k) closes one turn (conformal, round flowers; rows become k-armed spirals; k=0 is the tunnel)
@@ -391,10 +419,18 @@ void realm(){
     }else if(fRB>.5){
       // belts (alternate sizes), characters march smoothly along the groove, alternate directions; conga: denser rows of dancers
       // chorus line: two tiers of flower beds (back tier smaller), long-stemmed flowers sway fluidly in a joyful 70s groove
-      float rs=mix(mix(1.,.62,fCg),mix(.6,.85,L-4.),fCh),yy=p.y+fCg*(L-4.)*.33+fCh*(5.-L)*.2;
-      float j=floor(yy/max(1.05*rs,1e-4)+.5),yl=yy+.12*rs-j*1.05*rs,jo=fract(j*.5)*2.,hb=max(mix(.34-.09*jo,.4,fCh)*rs,1e-4);
-      float dirR=jo*2.-1.,st=tr*rate+fract(j*.618034),sp=floor(st)+solBack(fract(st));
-      float xx=p.x/hb-dirR*sp*(1.-.75*fCh)+j*.37,cx=floor(xx+.5);
+      // v22: the arch wall runs the rows round the arch bands (arc length, radius); the hills bend the rows over rolling hills
+      vec4 aw=solArc(p);vec2 pr=mix(p,aw.xy,fArc);
+      float rs=mix(mix(mix(1.,.62,fCg),mix(.6,.85,L-4.),fCh),.2381,fArc),yy=pr.y+fCg*(L-4.)*.33+fCh*(5.-L)*.2+fHil*solHill(p.x,L,kick);
+      float j=floor(yy/max(1.05*rs,1e-4)+.5),yl=yy+.12*rs*(1.-fArc)-j*1.05*rs,jo=fract(j*.5)*2.,hb=max(mix(mix(.34-.09*jo,.4,fCh),.92,fArc)*rs,1e-4);
+      float dirR=mix(jo*2.-1.,fract(j*.25)*4.-1.,fArc),st=tr*rate+fract(j*.618034),sp=floor(st)+solBack(fract(st));
+      float xx=pr.x/hb-dirR*sp*(1.-.75*fCh-.25*fHil)+j*.37,cx=floor(xx+.5);
+      // arches: flowers ride the even bands 2, 4 and 6 (neighbours step opposite ways) and shrink away at the base line;
+      // hills: the back layer's rows reach higher than the front layer's, then the sky
+      float thc=(pr.x-(xx-cx)*hb)/max(aw.z,.1),th0=aw.x/max(aw.z,.1);
+      aOff=aw.z*vec2(sin(thc),cos(thc))-aw.y*vec2(sin(th0),cos(th0));
+      rowP=mix(1.,step(1.5,j)*step(j,6.5)*(1.-jo),fArc)*mix(1.,step(j,floor((mix(.45,.1,L-4.)+(5.-L)*.2)/(1.05*rs))),fHil);
+      rowK=mix(1.,smoothstep(.03,.15,aw.z*cos(clamp(thc,-1.57,1.57))),fArc);
       hop=sin(PI*min(fract(st)/.42,1.));lean=fCg*dirR*.26*hop;
       // chorus line: every stem kicks out and back upright within the beat, alternate sides, rippling down the line
       float st2=tr*rate-cx*.09*dirR;roll=.058*sin(PI*min(fract(st2)/.42,1.))*(1.-2.*mod(floor(st2),2.));
@@ -402,8 +438,9 @@ void realm(){
       pv=mix(vec2(xx-cx,yl/hb),vec2(xx,(yl/hb+.44)/.13),fBelt);pid=vec2(cx*(1.-fBelt),j);J=hb;
     }else{
       // flower rain: front layers fall in a smooth bouncy groove (monotonic, zero upward snap-back)
-      float cl=max(c0*pow(max(gr,1.01),L),1e-4);la=.5+1.13*L;
-      u=rot(la)*(p+vec2(0.,rn*(floor(tr)+solBack(fract(tr)))*(.06+.035*L)))/cl+ddir*tr*(.08+.015*L)+vec2(L*3.7,L*1.9);J=cl;
+      // v22: a clear size hierarchy (every layer 30% larger than before, the front layer's flowers 50% larger and fewer); lava: flowers float up
+      float cl=max(c0*pow(max(gr,1.01),L)*(1.+.15*step(4.5,L)),1e-4);la=.5+1.13*L;
+      u=rot(la)*(p+vec2(0.,rn*(floor(tr)+solBack(fract(tr)))*(.06+.035*L)-fLav*tr*(.05+.022*L)))/cl+ddir*tr*(.08+.015*L)+vec2(L*3.7,L*1.9);J=cl;
     }
     // nearest hex-lattice point (neighbour distance 1)
     vec4 hc=floor(vec4(u,u-vec2(.5,.8660254))/vec2(1.,1.7320508).xyxy)+.5;
@@ -433,15 +470,16 @@ void realm(){
     float bx=p.x+tr*.012;bx-=2.4*floor(bx/2.4+.5);
     float byOff=.24+.035*bsS*sin(tr*.85+bx*2.1);
     v=mix(v,vec2(bx,p.y+byOff)/1.03,fBrg);J=mix(J,1.03,fBrg);Rl=mix(Rl,1.,fBrg);
-    vec2 cw=p-v*J;
+    vec2 cw=mix(p-v*J,p+aOff,fArc*fRow);
     // layout zone of this flower (by its centre) and its distance to the pattern edge in world units
     float lr=max(length(cw),.03),lf=fract(lW.x*lr+lW.y*solAt(cw.y,cw.x)/TAU+lW.z*log(lr)+lW.w*dot(cw,lDir)-lT),lg=fract(2.*lf);
     float lz=step(lf,.5),ldw=.5*min(lg,1.-lg)/(lW.x+lW.w+(lW.z+lW.y/TAU)/lr+1e-3);
     float dl=mix(length(cw)*.5,dot(cw,ddir.yx*vec2(1.,-1.))*.35+.5,step(.45,wvT));
     float scD=length(cw)*zm-fract(uP2.x),scW=max(0.,1.-scD*scD*14.);
     float blP=fract(evb*.25-dl*.8),blK=eBl*smoothstep(0.,1.,min(evb,16.-evb))*smoothstep(0.,.16,blP)*(1.-solEase(clamp((blP-.16)/.62,0.,1.)));
-    Rl*=(1.+.085*kick*mix(Lb/5.,1.,fRow)+.21*bsS*(1.-Lb/5.)*(1.-fRow)+.14*mS*mix(max(0.,1.-abs(L-2.5)/1.7),.6,fRow)+.07*mOp.w*step(3.5,L)+frF*.45*fract(uP2.y)*scW)*(1.-gs*step(1.5,L))*(1.-.72*frF*blK);
+    Rl*=(1.+.085*kick*mix(Lb/5.,1.,fRow)+.21*bsS*(1.-Lb/5.)*(1.-fRow)+.14*mS*mix(max(0.,1.-abs(L-2.5)/1.7),.6,fRow)+.07*mOp.w*step(3.5,L)+frF*.45*fract(uP2.y)*scW)*(1.-gs*step(1.5,L)*smoothstep(.9,.7,length(cw)*zm))*(1.-.72*frF*blK)*rowK;   // v22: the card stunt shrinks only the flowers inside its disc
     Rl*=mix(1.,swz,max(fCg*fRow,eR*(1.-fTun)*fx))*(1.+dK8*dq*mix(-.24,.1,step(0.,sRow)));
+    if(fLav>.5)Rl*=smoothstep(lvT+.01,lvT+.08,solLava(cw,tr));   // v22 lava: flowers live inside the blobs and shrink away at the edge
     Rl=max(mix(Rl,min(Rl,.5),frF*(1.-fSpi))*mix(1.,lz*smoothstep(.1*J,.5*J,ldw),lOn*frF*step(2.5,L)),1e-3);
     float Rs=max(Rl*J,1e-4),Rp=Rs/max(px,1e-6);
     vec4 h2=fract(h.yzwx*13.17+h.x*3.1);
@@ -465,18 +503,19 @@ void realm(){
       // stem (a bent stalk from the bed to the head), a leaf pair and the scalloped flower bed, in cell units
       float tt=clamp(vc.y*.5+.5,0.,1.),ax=abs(vc.x-sw*tt*tt);
       vec2 lp=vec2(ax-.17,vc.y+.2-.45*ax);
-      float sc=fract(vc.x)-.5;dbd=vc.y+.65-.28*sc*sc;
+      float sc=fract(vc.x)-.5;dbd=vc.y+mix(.65-.28*sc*sc,.1,fHil);
       d=min(d,min(min(ax-.05,(length(lp/vec2(.19,.07))-1.)*.07),dbd)*J);dbd*=J;
     }
     // density per layer (spiral: only the carpet and one clean spiral layer; parade characters 90%, belts, bridge,
     // conga rows always); the back carpet never thins out: below a few pixels its flowers swell into a closed mosaic
-    float f0=step(float(i),.5);
-    float dens=mix(mix(1.,.6,clamp(L/5.,0.,1.)),4.*step(abs(L-2.),.5)-2.,fSpi);
-    dens=max(mix(dens,.9,fPar*fRow),2.*max(max(f0,fBrg),max(fBelt,max(fCg,fCh)*fRow)));
+    // v22: the back carpet keeps gaps (deep ground shows between), hills and arches have no field layers, lava is sparser
+    float f0=step(float(i),.5)*(1.-fSc-fLav);
+    float dens=mix(mix(1.,.6,clamp(L/5.,0.,1.))-.12*step(4.5,L),4.*step(abs(L-2.),.5)-2.,fSpi)*(1.-fSc*(1.-fRow))*(1.-.62*fLav);
+    dens=max(max(mix(dens,.9,(fPar+fArc)*fRow),2.*max(fBrg,max(fBelt,max(fCg,fCh)*fRow))),.8*f0);
 #if HD>=1
     float fNeg=step(float(i),-.5);f0*=1.-fNeg;
 #endif
-    float pres=step(h.x,dens)*max(step(1.5,Rp),f0);d-=f0*(1.-smoothstep(1.5,4.,Rp))*Rs*1.5;
+    float pres=step(h.x,dens)*max(step(1.5,Rp),f0)*rowP;d-=f0*(1.-smoothstep(1.5,4.,Rp))*Rs*1.5;
 #if HD>=1
     pres*=1.-fNeg*step(Rp,4.);
 #endif
@@ -485,7 +524,7 @@ void realm(){
 #if HD>=1
     if(sP>0){sCov=max(sCov,solA(d,max(.12*Rs,1.5*px)));continue;}
 #endif
-    float w=min(max(.045*Rs,1.15*px),.3*Rs);
+    float w=min(max(mix(.045,.075,step(2.5,L))*Rs,1.5*px),.3*Rs);   // v22: bolder ink round the medium and big flowers
     if(d<0.){tArm=fSpi;tL=L;tq=qv;tn=n;tel=el;tph=ph;tRs=Rs;th=h;tdl=dl;tcw=cw;tGs=1.-fRB-fBrg;tNt=fNt;tMu=mix(mix(3.*fRb,1.,fMu),2.,fBelt);
       // chorus stalks: 4 stem / leaf, 5 flower bed (tq = cell coordinates, tph = the bed edge distance for its ink)
       float sk=fSt*step(0.,dhd);tMu=mix(tMu,4.+step(dbd,0.),sk);tq=mix(tq,vc,sk);tph=mix(tph,dbd,sk);tRs=mix(tRs,J,sk);tel=mix(tel,sw,sk);tn=mix(tn,.95+.07*hop,sk);tNt*=1.-sk;tZ=lz;ink=(1.-solA(d+w,.7*px))*smoothstep(3.,9.,Rp);sh=0.;}
@@ -542,7 +581,7 @@ void realm(){
     vec2 mq=mix(mb,ma,step(dot(ma,ma),dot(mb,mb)))/.47;
     vec2 mid=floor((mu-mq*.47)*2.+.5);
     float mw=step(h2.y*.999,mix(.9,.55,smoothstep(.45,1.2,uZoom)));
-    mq=mix(mq,mpos*zm/.68,gfx);mid=mix(mid,vec2(3.,5.),gfx);
+    mq=mix(mq,mpos*zm/mix(.68,.5,step(abs(ev-5.),.5)),gfx);mid=mix(mid,vec2(3.,5.),gfx);   // v22: the rare giant face is a quarter smaller
     float fdr=mix(.38,.62,gfx);
     float mn=8.+2.*floor(h21(mid)*3.),mr=length(mq),mph=tr*.06+h21(mid+.5)*6.;
     float ma2=solAt(mq.y,mq.x)-mph,mk=floor(ma2/(TAU/mn)+.5);
@@ -566,11 +605,14 @@ void realm(){
       float band=step(0.,bi)*step(bi,4.)*step(-.55,rc.y),cld=step(cl,0.);
       float r4=step(5.5,pic),r2=step(abs(pic-2.),.5),r3=step(2.5,pic)*(1.-r4);
       si=mix(si,4.-bi,r2);sb=mix(sb,.5+lb,r2);fx=r2*max(1.-band,cld);fc=mix(vec3(.55,1.25,1.9),vec3(1.85,1.8,1.72),cld);
-      vec2 hq=sq/max(.5*(1.+.1*kick),.1)+vec2(0.,.12),hq2=hq*.86;float h1=dot(hq,hq)-1.,h2=dot(hq2,hq2)-1.;
-      float hf=h1*h1*h1-hq.x*hq.x*hq.y*hq.y*hq.y,hf2=h2*h2*h2-hq2.x*hq2.x*hq2.y*hq2.y*hq2.y;
-      float ray=step(.5,fract(sa/TAU*14.+bt/14.)),hin=step(hf2,0.),glt=step(length((sq-vec2(-.3,.3))/vec2(.09,.06)),1.)*step(hf,0.);
-      si=mix(si,1.+3.*ray,r3);sb=mix(sb,mix(.8,1.,ray),r3);
-      fc=mix(fc,mix(mix(SOLINK,vec3(1.95,.12,.35)*(1.+.35*kick),step(hf,0.)),vec3(1.9),glt),r3);fx=mix(fx,hin,r3);
+      // v22 heart: smaller (about half the screen height), pumps on the kick, and is never one flat red mass: rings of
+      // palette colour march inward one a beat between hot-pink rings, inside an ink rim threaded with cream beads
+      float hsz=.6*(1.+.17*kick);vec2 hp=sq/hsz+vec2(0.,.52);float dH=solHeart(hp)*hsz,hIn=step(dH,0.);
+      float hring=floor(-dH/.05+bt),hodd=mod(hring,2.),rim=step(abs(dH+.012),.034);
+      float hba=fract(solAt(hp.y-.6,hp.x)/TAU*30.+bt*.125),bead=step(length(vec2((hba-.5)*.1,dH+.012)),.017);
+      float ray=step(.5,fract(sa/TAU*14.+bt/14.)),ray3=floor(mod(sa/TAU*21.+bt*1.5,3.));   // rays in three colours (no red/green pair)
+      si=mix(si,mix(1.+2.*ray3,hring*.5+2.,hIn),r3);sb=mix(sb,mix(mix(.8,1.,ray),1.12,hIn),r3);
+      fc=mix(fc,mix(mix(vec3(1.95,.12,.35)*(1.+.35*kick),SOLINK,rim),vec3(1.85,1.7,1.4),bead*rim),r3);fx=mix(fx,max(rim,hIn*(1.-hodd)),r3);
       // v20 (event 13): an echo star: a five-point star whose bands glide smoothly outward on the groove
       {float a5=abs(fract((sa+bt*.21)/TAU*5.)-.5)*TAU/5.,sv=sr*(cos(a5)+2.404*sin(a5))*4.3/(1.+.14*uBass)-bt,sk=floor(sv);
        si=mix(si,sk,r4);sb=mix(sb,.8+.55*uB1.y*step(.5,fract(sk*.5))+.3*kick*step(sv+bt,1.),r4);fx*=1.-r4;}
@@ -581,16 +623,20 @@ void realm(){
     mtint=mix(mtint,mcol,inM);
   }
   float lOnP=lOn*(1.-hero)*(1.-gnd)*step(tMu,2.5);   // (the rainbow bridge stays a full rainbow)
-  {float zA=lOnP*abs(tZ-lWarm),zB=lOnP*(1.-abs(tZ-lWarm));   // zA: both halves read the last three colours, zB: the first three
-   solPA=mat3(mix(uM1[0],uM2[0],zA),mix(uM1[1],uM2[1],zA),mix(uM1[2],uM2[2],zA));
-   solPB=mat3(mix(uM2[0],uM1[0],zB),mix(uM2[1],uM1[1],zB),mix(uM2[2],uM1[2],zB));}
+  {float zA=lOnP*abs(tZ-lWarm),zB=lOnP*(1.-abs(tZ-lWarm));   // v22: zA: both halves read colours 1, 3, 5; zB: colours 0, 2, 4
+   // (alternate colours round the wheel, so each colour world holds three hue families)
+   solPA=mat3(mix(mix(uM1[0],uM1[0],zB),uM1[1],zA),mix(mix(uM1[1],uM1[2],zB),uM2[0],zA),mix(mix(uM1[2],uM2[1],zB),uM2[2],zA));
+   solPB=mat3(mix(mix(uM2[0],uM1[0],zB),uM1[1],zA),mix(mix(uM2[1],uM1[2],zB),uM2[0],zA),mix(mix(uM2[2],uM2[1],zB),uM2[2],zA));}
   if(gnd>.5){
     // the ground: warm bass-breathing groovy rainbow waves with smooth mid hue shift, never black
     float gb=length(pc+(.026+.024*bsS)*sin(pc.yx*8.5+tr*.42))*11.-tr*.45,gk=floor(gb),gw=14./max(uRes.y,1.);
     float gmShift=.45*mS*sin(gk*.7+tr*.24);
-    col=solCMix(gk+cs+2.+gmShift)*(.54+.24*bsS+.16*uB1.x)*(1.-.75*solA(.5-abs(fract(gb)-.5)-.035,gw));
+    // v22: deep ink ground between the flowers (navy, aubergine and bottle-green waves, breathing on bass) with one thin
+    // palette pinstripe per wave: dark that is still colour
+    col=mix(mix(vec3(.012,.02,.12),vec3(.08,.01,.075),step(.5,mod(gk,3.))),vec3(.006,.075,.045),step(1.5,mod(gk,3.)))*(1.+.9*bsS);
+    col=mix(col,solCMix(gk+cs+2.+gmShift)*(.62+.3*bsS+.2*uB1.x),solA(abs(fract(gb)-.5)-.07,gw));
     {vec2 hg=rot(.5)*pc*uRes.y/9.;col*=1.-.45*solA((length(fract(hg)-.5)-.12-.3*fract(gb))*9.,1.5);}   // v20: halftone, swelling across each band
-    col=mix(col,ov.rgb*.55,step(.5,ov.a)*mix(.6*smoothstep(.7,.3,uZoom),1.,gfx));
+    col=mix(col,ov.rgb*.55,step(.5,ov.a)*mix(.6*smoothstep(.7,.3,uZoom)*(1.-fSc-fLav),1.,gfx));
   }else if(tMu>3.5){
     // chorus line stalks: bright green stems with an ink edge, leaves with a pale vein, and the flower bed in palette
     // bands that follow its scallops
@@ -599,8 +645,17 @@ void realm(){
     col=mix(vec3(.4,1.4,.22),vec3(.16,.85,.2),solA(ax-.05,pq));
     col=mix(col,vec3(.9,1.6,.55),solA(max(abs(lr.y)-.012,abs(lr.x)-.15),pq)*step(.05,ax));
     col=mix(col,SOLINK,solA(abs(ax-.05)-max(.012,.8*pq),pq)*(1.-smoothstep(.015,.04,pq)));
-    float by=-tph/max(tRs,1e-4)/.12;
+    float by=-tph/max(tRs,1e-4)/mix(.12,.22,fHil);
     vec3 bc=solC(floor(by)+floor(uP4.w/4.)+2.+3.*step(4.5,tL))*mix(.95,1.18,step(.5,fract(by)));
+    if(fHil>.5){
+      // v22 hills: printed stripes (light polka dots on one half of each stripe, a dark hatch on the other) fade in close up
+      {float hpx=pq*tRs,hz=smoothstep(.01,.004,hpx),hs=step(.5,fract(by));vec2 dq=p*18.;dq.x+=.5*mod(floor(dq.y),2.);
+       bc=mix(bc,bc*1.45+.06,hz*hs*solA((length(fract(dq)-.5)-.17)/18.,hpx));
+       bc=mix(bc,bc*.45,hz*(1.-hs)*solA(abs(fract((p.x+p.y)*20.)-.5)/20.-.007,hpx));}
+      // v22 hills: a winding rainbow road runs over the striped hills, wider toward the front
+      float rw=.07+.1*max(.35-p.y,0.),rx=(p.x-.3*sin(p.y*2.3+.8)-.12*p.y)/rw,rb=floor(rx*2.5+2.5);
+      vec3 rc=solCMix(rb+cs+.3*mS)*1.25;rc=mix(rc,SOLINK,solA(abs(fract(rx*2.5)-.5)*rw/2.5-.004,pq*tRs)*step(.5,rb)*step(rb,3.5));
+      bc=mix(bc,rc,step(abs(rx),1.));bc=mix(bc,SOLINK,solA(abs(abs(rx)-1.)*rw-.006,pq*tRs));}
     bc=mix(bc,mix(bc*.3,SOLINK,.5),solA(abs(fract(by+.5)-.5)*.12-max(.008,.7*pq),pq)*step(.5,by)*(1.-smoothstep(.02,.05,pq)));
     col=mix(col,bc,step(4.5,tMu));
   }else if(abs(tMu-2.)<.5){
@@ -635,9 +690,46 @@ void realm(){
     // a sub-pixel carpet melts into the giant flowers' colours instead of shimmering
     col=mix(col,mix(mtint,col,step(mtint.x,-.5))*.75,(1.-smoothstep(2.,5.,tRs/max(px,1e-6)))*step(tL,.5));
     // cleaner visual separation between foreground smiling hero flowers and the rainbow/starfield background
-    col*=mix(mix(.79,1.02,clamp((tL+.5)/4.,0.,1.)),1.,gfx);
+    col*=mix(mix(.5,1.04,clamp((tL+1.)/3.5,0.,1.)),1.,gfx);   // v22: the back layers are deep jewel tones, the front bright
   }
-  col*=1.-.34*sh;
+  // v22 backdrops of the new places, as flat blocks after the colouring chain (cheaper for the D3D compiler)
+  if(gnd*fHil>.5){
+    // hills sky: deep rays round a big 70s sun (rings of colour that breathe on bass), stepping half a ray each bar
+    vec2 sq=p-vec2(0.,.86);float sr=max(length(sq),1e-4),sa=solAt(sq.y,sq.x),rt2=(floor(tr*.25)+solBack(fract(tr*.25)))*.5;
+    float ray=solA((abs(fract(sa/TAU*18.+rt2)-.5)-.25)*sr*TAU/18.,px);
+    col=mix(vec3(.03,.05,.3),vec3(.2,.025,.19),ray)*(1.+.6*bsS);
+    float sR=.22*(1.+.1*bsS+.07*kick),hr=(sr-sR)/.05,hk=floor(hr);
+    col=mix(col,solCMix(hk*1.5+cs+.4*mS)*(1.1+.5*uB1.y-.12*hk),step(0.,hr)*step(hr,4.)*solA(abs(fract(hr)-.5)-.3,px/.05));
+    vec3 sun=mix(vec3(1.95,1.2,.18),vec3(1.95,.5,.1),step(.5,fract(sr/.028-tr*.5)))*(1.+.25*kick);
+    col=mix(col,sun,solA(sr-sR,px));col=mix(col,SOLINK,solA(abs(sr-sR)-.006,px));}
+  if(gnd*fArc>.5){
+    // arch wall: fat rainbow bands; the bright odd bands are an equaliser (bass inside .. highs outside) with an inner
+    // stripe that swells with its band, the kick ring runs out across them band by band; the even bands are deep
+    // conveyors for the flowers; beyond the arches a navy polka-dot wallpaper
+    vec4 aw=solArc(p);float r=aw.y,bj=floor(r*4.+.5),bf=r*4.+.5-bj,odd=mod(bj,2.),apx=px*4.;
+    float lv=spec(.05+bj*.12),wv=fract(uP2.y)*max(0.,1.-abs(bj/7.-fract(uP2.x)*1.1)*5.);
+    vec3 bcol=solCMix(floor(bj*.5)*1.5+cs+.3*mS);
+    vec3 cA=mix(bcol*.1+vec3(.01,.012,.07),bcol*(.75+.25*bsS),odd);
+    cA=mix(cA,mix(bcol*1.45,vec3(1.8,1.7,1.5),.22),solA(abs(bf-.5)-(.06+.3*lv),apx)*odd);
+    // a printed daisy chain runs along every bright band (cream daisies with ink centres), stepping on the beat
+    {float dsx=aw.x/.11+(odd*2.-1.)*(floor(tr)+solBack(fract(tr)))*.5,dk=floor(dsx+.5);vec2 dq=vec2((dsx-dk)*.11,(bf-.5)*.25);
+     float dr=length(dq),dd=dr-.03*(.78+.22*cos(5.*solAt(dq.y,dq.x)+dk));
+     float dv=odd*smoothstep(.012,.005,px)*step(.04,abs(fract(dk*.5)-.5));
+     cA=mix(cA,SOLINK,dv*solA(dd-.006,px));cA=mix(cA,vec3(1.85,1.75,1.5),dv*solA(dd,px));cA=mix(cA,mix(bcol*.4,SOLINK,.4),dv*solA(dr-.009,px));}
+    cA*=1.+1.3*wv;
+    cA=mix(cA,SOLINK,solA(.5-abs(bf-.5)-.04,apx));
+    cA=mix(cA,mix(vec3(1.95,1.3,.25),vec3(1.95,.6,.15),step(.5,fract(r*40.-tr))),solA(r-.1,px));
+    vec2 wq=p*5.;vec2 wi=floor(wq);
+    vec3 cW=mix(vec3(.012,.018,.1),solC(floor(h21(wi)*6.)+cs)*.95,solA((length(fract(wq)-.5)-.16)/5.,px));
+    col=mix(cW,cA,solA(r-1.875,px));col=mix(col,SOLINK,solA(abs(r-1.875)-.012,px));}
+  if(gnd*fLav>.5){
+    // lava lamp: soft blobs in palette colours (dark at the rim, bright in the core) on deep aubergine glass with a
+    // soft coloured halo; flowers float up inside them
+    float lb=solLava(p,tr),lin=smoothstep(lvT-.012,lvT+.012,lb),lg=smoothstep(lvT,lvT+.22,lb);
+    vec3 bc=solCMix(floor(3.+2.9*sin(p.x*.9+1.3*sin(p.y*.7-tr*.03)))+cs+.3*mS);
+    vec3 outC=vec3(.05,.008,.065)+bc*.16*smoothstep(lvT-.14,lvT,lb);
+    col=mix(outC,bc*mix(.35,1.3,lg)*(1.+.35*bsS),lin);}
+  col*=1.-.5*sh;
   solPA=uM1;solPB=uM2;
 #if HD>=1
   col=mix(col,col*vec3(.55,.5,.75),.6*occ*mix(.55,1.,clamp(smoothstep(-1.6,-.6,tL)+gnd,0.,1.))*(1.-hero));   // v19: soft paper shadows from the sheets above
@@ -646,8 +738,8 @@ void realm(){
 #if HD>=1
   ink*=mix(.35,1.,clamp(smoothstep(-1.6,-.6,tL)+gnd,0.,1.));   // v19: the extra carpet stays colourful: its ink is thinner
 #endif
-  float fgInk=max(gnd*.58,smoothstep(2.2,4.3,tL)*.72);
-  col=mix(col,mix(col*.38+solC(cs+th.x*6.+1.)*.09,SOLINK,fgInk),ink*.88);
+  float fgInk=max(gnd*.58,smoothstep(1.2,3.3,tL)*.95);
+  col=mix(col,mix(col*.38+solC(cs+th.x*6.+1.)*.09,SOLINK,fgInk),ink*.94);
   col=mix(col,SOLINK,solA(abs(dg+.01)-.022,px));
   col=mix(col,vec3(1.92,1.84,1.68),solA(od-.024,1./max(uRes.y,1.))*eBn*step(0.,od));col=mix(col,SOLINK,solA(abs(od-.026)-.0035,1./max(uRes.y,1.))*eBn);
   // ---- v13 air: a holographic sticker sheen gliding diagonally; tempered over bright faces so they never wash out pale

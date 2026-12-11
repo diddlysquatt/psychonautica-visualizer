@@ -37,12 +37,12 @@
     // halls it glides faster, so a crossing of the colossal spaces still takes only a few bars
     // (pass 25 Nov) pacing: the explorer travels briskly between the sights and glides slowly through them (round a dome, over
     // a bridge, along a gallery, up a shaft), so the journey has destinations and held views instead of one constant drift
-    {const s0=c.segs[0],k=s0&&s0.kind,pw=s0&&s0.dive?1:k==='hall'?.6:k==='bridge'?.7:k==='spiral'?.82:s0&&s0.look?.78:1.14;
+    {const s0=c.segs[0],k=s0&&s0.kind,pw=s0&&s0.dive?1:k==='hall'?.82:k==='bridge'?.7:k==='spiral'?.95:s0&&s0.room?1.05:s0&&s0.look?.78:1.14;
      c.pace=c.pace==null?pw:c.pace+(pw-c.pace)*(1-Math.exp(-ed*.9));}
-    const advRaw=ELF_BEAT_DIST*dtr*surge*(1+1.4*c.boost)*(1-.22*(c.meet||0))*(1+.9*c.vastS)*c.pace;
+    const advRaw=ELF_BEAT_DIST*dtr*surge*(1+1.4*c.boost)*(1-.22*(c.meet||0))*(1+.5*c.vastS)*(1+.7*(c.plIn||0))*c.pace;   // (8 Dec) .5 (was .9): the great places are seen, not rushed through
     // v11: the speed is low-passed per second (tempo changes, drops and meetings glide instead of lurching) and a
     // cruise floor keeps the explorer moving through quiet passages and when the beat clock stalls
-    const vWant=Math.max(ed>0?advRaw/ed:0,ELF_BEAT_DIST*.9*(1+.9*c.vastS)*c.pace);
+    const vWant=Math.max(ed>0?advRaw/ed:0,ELF_BEAT_DIST*.9*(1+.5*c.vastS)*(1+.7*(c.plIn||0))*c.pace);
     c.vS=c.vS==null?vWant:c.vS+(vWant-c.vS)*(1-Math.exp(-ed*(2-1.3*calm)));
     const adv=c.vS*ed;
     // gaze phrases: in the second half of every eight bars the camera looks toward the nearest resident ahead
@@ -53,14 +53,41 @@
     {const lw=1-Math.min(1,Math.abs(fr.f[1])*1.4),d0=elfDE(fr.p),q=[fr.p[0],fr.p[1]-.11*fr.sig,fr.p[2]],ok=elfDE(q)>=.6*d0?1:0;
      c.low=(c.low||0)+(lw*ok-(c.low||0))*(1-Math.exp(-ed*.8));fr.p=[fr.p[0],fr.p[1]-.11*fr.sig*c.low,fr.p[2]];}
     if(c.reinit){c.reinit=0;if(c.camS){c.camS=c.camS.map(x=>x*3);c.camV=c.camV.map(x=>x*3);} // the hop re-expresses the world 3x larger about the origin: the spring keeps going
-      elfTourResidents(c,{p:fr.p,f:fr.f},true);for(const e of c.inhabitants)e.fade=0;}
+      elfTourResidents(c,{p:fr.p,f:fr.f},true);for(const e of c.inhabitants)e.fade=0;c.plOpen=0;}
+    // (9 Dec) the great room ahead opens as the explorer comes within about 26 units of its entry (the walls draw back over a few seconds,
+    // never a cut; a new section of the song or a drop on the way in throws it open at once) and closes once the camera has left it
+    {c.plQ=c.plQ||[];let pl=c.plQ[0];
+     const sNow=(c.shiftLen||0)+c.along;   // how far the explorer has come along the route
+     if(pl&&pl.done&&c.plQ[1]&&!c.diving){const n=c.plQ[1];if(sNow>n.sIn-24){c.plQ.shift();pl=n;c.plOpen=0;}}
+     let tgt=0,rate=.8,al=-1e9;
+     if(pl&&!c.diving){
+       al=elfTourDot(elfTourAdd(fr.p,pl.C,-1),pl.d);
+       const alC=c.camS?elfTourDot(elfTourAdd(c.camS,pl.C,-1),pl.d):al;
+       if(!pl.t0&&sNow>pl.sIn-20)pl.t0=c.age||1e-3;
+       if(pl.t0&&(pl.piece?sNow>pl.sOut+10:sNow>pl.sOut+4&&alC>pl.half+2)||pl.t0&&(sNow>pl.sOut+40||(c.age||0)-pl.t0>(pl.piece?60:40)))pl.done=1;
+       tgt=pl.t0&&!pl.done?1:0;rate=tgt?((F.onSection||F.drop>.6&&c.lastDrop2<=.6)&&c.plOpen<.5?2.4:.8):1.2;
+       if(tgt&&!pl.staged){pl.staged=1;elfPlaceEvent(c,pl);}
+     }
+     c.lastDrop2=F.drop;
+     c.plOpen=(c.plOpen||0)+(tgt-(c.plOpen||0))*(1-Math.exp(-ed*rate));
+     if(pl&&pl.done&&c.plOpen<.004){c.plQ.shift();c.plOpen=0;c.plLast=c.age||0;pl=null;}
+     c.pl=pl||null;
+     c.plIn=pl?c.plOpen*Math.max(0,Math.min(1,(Math.min(sNow-pl.sIn,pl.sOut-sNow)+4)/12)):0;}
     // how vast the space around the explorer is (in its own size): from the naves (0) to the colossal halls (1)
-    const vs=Math.max(0,Math.min(1,(elfDE(fr.p)/fr.sig-.45)/2.2));c.vastS+=(vs-c.vastS)*(1-Math.exp(-ed*.8));
+    const vs=Math.max(Math.max(0,Math.min(1,(elfDE(fr.p)/fr.sig-.45)/2.2)),.6*(c.plIn||0));c.vastS+=(vs-c.vastS)*(1-Math.exp(-ed*.8));
     const camRaw=elfTourPull(c,fr,zm,ed);
     // v11: a critically damped spring on the camera position rounds the corners of the route (no kinks); it resets
     // at a dive hop (the world is re-expressed 3x bigger) or any jump larger than the explorer's own size
     if(!c.camS||Math.hypot(camRaw[0]-c.camS[0],camRaw[1]-c.camS[1],camRaw[2]-c.camS[2])>fr.sig*9){c.camS=camRaw.slice();c.camV=[0,0,0];}
     {const w=(13-5*calm)*(.5+.5*Math.min(1,Math.max(0,(zm-.15)/.6))),h=Math.min(ed,.05);for(let i=0;i<3;i++){c.camV[i]+=(w*w*(camRaw[i]-c.camS[i])-2*w*c.camV[i])*h;c.camS[i]+=c.camV[i]*h;}}
+    // (9 Dec) the camera never grazes the stone: wherever the spring rounds a corner or the pull-back lags, it is eased out along the
+    // stone's gradient to at least 0.07 of the explorer's size (the route itself keeps 0.067)
+    {const m=.07*fr.sig,e=.02*fr.sig;
+     for(let it=0;it<4;it++){const d0=elfDE(c.camS);if(d0>=m)break;
+       const g=[0,1,2].map(k=>{const a=c.camS.slice(),b=c.camS.slice();a[k]+=e;b[k]-=e;return elfDE(a)-elfDE(b);}),gl=Math.hypot(...g);
+       if(gl<1e-9)break;c.camS=c.camS.map((x,k)=>x+g[k]/gl*(m-d0)*1.05);}
+     // a thin wall the gradient cannot resolve: toward the explorer (always clear) until clear
+     if(elfDE(c.camS)<m)for(const u of [.15,.3,.5,.75,1]){const q=c.camS.map((x,k)=>x+(fr.p[k]-x)*u);if(elfDE(q)>=m||u===1){c.camS=q;c.camV=c.camV.map(x=>x*.5);break;}}}
     const cam=c.camS.slice();
     // a build narrows the lens (tension), the drop throws it wide; zooming out widens it a little (never a fisheye)
     // the recursive vault throws the lens wide (the rabbit hole)
@@ -98,6 +125,11 @@
     const fade=c.inhabitants.map(e=>e.fade),gr=c.inhabitants.map(e=>e.greet||0);
     V.p3=[...pos[0],elfTourPackFade(fade[0],fade[1],gr[0],gr[1])];V.p4=[...pos[1],elfTourPackFade(fade[2],fade[3],gr[2],gr[3])];V.p5=[...pos[2],elfTourPackFade(fade[4],fade[5],gr[4],gr[5])];
     V.m2=new Float32Array([...pos[3],...pos[4],...pos[5]]);
-    V.p2=[c.palA*8+c.palB+Math.min(c.palM,.999),c.hue,elfTourPackChars(c),Math.min(c.beam,3.99)+4*elfTourQ(c.paint,255)];
+    // (9 Dec) the open room: its centre's x, kind and axis ride above the theme code in m1[0], its z above the vastness in m1[1], its floor of
+    // nodes in p2.z above the characters, how open it is in p2.w (all whole numbers, exact in a float)
+    let plY=0,plO=0;
+    if(c.pl&&c.plOpen>.004){const P=c.pl,xi=Math.round(P.C[0]/9)+27,zi=Math.round(P.C[2]/9)+27;
+      if(xi>=0&&xi<64&&zi>=0&&zi<64){V.m1[0]+=64*(xi+64*(P.ax+2*(P.k-3)));V.m1[1]+=256*zi;plY=Math.round((P.C[1]/9-.92)/2)+5;plO=elfTourQ(c.plOpen,255);}}
+    V.p2=[c.palA*8+c.palB+Math.min(c.palM,.999),c.hue,elfTourPackChars(c)+46656*plY,Math.min(c.beam,3.99)+4*elfTourQ(c.paint,255)+1024*plO];
   }
 },

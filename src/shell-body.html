@@ -48,7 +48,7 @@
     </div></details>
     <details class="p-group" id="grp-realms" data-sec="realms"><summary>Scenes</summary><div class="g-body"><div class="realms" id="realmChips"></div></div></details>
   </div>
-  <div class="p-foot"><button id="reseedBtn" title="New variation of this scene (R)">New variation</button><button id="panelHelpBtn" title="Shortcuts and gestures (?)">Shortcuts</button><button id="resetBtn" title="Reset every control (Auto Show chooses everything again)">Reset</button><div class="p-credit"><span class="by" data-by></span><span class="links" data-links></span></div></div>
+  <div class="p-foot"><button id="reseedBtn" title="New variation of this scene (R)">New variation</button><button id="panelHelpBtn" title="Shortcuts and gestures (?)">Shortcuts</button><button id="dropBtn" class="mobile-only" type="button" title="Trigger a drop now (B on a keyboard)">Drop</button><button id="zoomHomeBtn" class="mobile-only" type="button" title="Back to the scene's own framing (0 on a keyboard)">Reset zoom</button><button id="resetBtn" title="Reset every control (Auto Show chooses everything again)">Reset</button><div class="p-credit"><span class="by" data-by></span><span class="links" data-links></span></div></div>
 </aside>
 
 <div id="hud" class="glass fade" hidden>
@@ -193,6 +193,7 @@
     <div class="sp-music" id="spMusic" role="status" aria-live="polite"></div>
     <div class="sp-alt"><button class="sp-link" data-start="file">my music</button><button class="sp-link" data-start="tab">computer audio</button><button class="sp-link" data-start="mic">mic</button><button class="sp-link mobile-only" data-start="visual">silent</button></div>
     <div class="sp-warn">flashing lights &middot; <button class="sp-link" id="safeBtn" aria-pressed="false">reduce</button></div>
+    <p class="sp-device mobile-only" id="spMobile">by far the best on a desktop computer, but it works on phones too</p>
     <div class="sp-status" id="spStatus" role="status" aria-live="polite">Ready to load · Quality: Balanced</div>
     <div class="sp-credit"><span class="by" data-by></span><span class="links" data-links></span></div>
   </div>

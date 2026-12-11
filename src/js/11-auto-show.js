@@ -40,9 +40,9 @@ const AUTO_REALM = {
   optik: /*@scene auto optik*/,
   hypr: /*@scene auto hypr*/,
   cyma: /*@scene auto cyma*/,
-  abyss: /*@scene auto abyss*/,
   marbl: /*@scene auto marbl*/,
-  eschr: /*@scene auto eschr*/
+  eschr: /*@scene auto eschr*/,
+  ech0: /*@scene auto ech0*/
 };
 const AUTO_TIER_HOLD = { 1: 1.35, 2: 1, 3: 0.7 };
 const VIBE_FX = { drift:{fx:.55,bars:1}, chill:{fx:.8,bars:1}, trip:{fx:1,bars:1}, vivid:{fx:1.2,bars:1}, insane:{fx:1.45,bars:1} };
@@ -141,7 +141,6 @@ const SHOW = {
   optik: /*@scene show optik*/,
   hypr: /*@scene show hypr*/,
   cyma: /*@scene show cyma*/, // v22 w4: far = the whole board with all eight rings, home = sanctum and four rings, close = the sanctum's relief and insignia. v23: fold 6 first (cyma agent)
-  abyss: /*@scene show abyss*/, // waits while a dive is in flight. v25: "definitely the best with kaleidoscope"; never folded wider than .26 (its agent: "never fold at .2")
   marbl: /*@scene show marbl*/, // the mirror only during a gallery walk; nothing starts in a walk's first 10 s or while it lands
   eschr: /*@scene show eschr*/, // v22: lead kept far .22 (the endless city) and home .42; short close visits up to 1.5 (eschr agent)
   umi: /*@scene show umi*/, // v25: 4 acceptable (mirrored creatures)
@@ -149,6 +148,7 @@ const SHOW = {
   kami: /*@scene show kami*/,
   petri: /*@scene show petri*/,
   tykes: /*@scene show tykes*/, // v22 w3: the scene runs its own journey through its layers; the engine waits while a leg or a rug-pull runs
+  ech0: /*@scene show ech0*/,
   scribe: /*@scene show scribe*/ // v22 w3: far = the great book in its rings of books, home = the whole opening at an angle, close = low over the writing
 };
 // before v21: the tour range and home of a scene, still the fallback for scenes SHOW does not know (community packs)

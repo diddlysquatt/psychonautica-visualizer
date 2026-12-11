@@ -231,7 +231,7 @@ def main(argv):
             fresh['description'] = ''
         meta.update(fresh)
         meta.setdefault('author', 'Stoned Ape / Psychonautica')
-        meta.setdefault('license', 'AGPL-3.0-or-later')
+        meta.setdefault('license', 'MIT')
         meta.setdefault('builtin', True)
         for kind in TABLES:
             if key in rows[kind]:

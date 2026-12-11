@@ -3,8 +3,8 @@
   "name": "T3RM",
   "description": "An endless city of skyscrapers built from tiny characters that folds, glitches and collapses on the beat",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
-  "show": "{ z: [.38, .7, 1.5], c: .45, w: .55, k: { p: .2, s: [6, 8], o: [5, 16], z: .9 } }",
+  "show": "{ z: [.38, .7, 1.5], c: .45, w: .55, k: { p: 0, s: [6, 8], o: [5, 16], z: .9 } }",
   "auto": "{ tier: 3, kind: '3d', kal: [0, 0, 0, 6, 8], bars: 32, tr: ['dissolve', 'portal'], fx: { trails: .2, warp: 0, bloom: .6, chroma: .3 } }"
 }

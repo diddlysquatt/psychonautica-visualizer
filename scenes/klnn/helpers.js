@@ -71,13 +71,26 @@ const KLNN_BOX = [[0.808, 0.8, 1.137], [0.808, 0.808, 1.167], [0.92436, 0.90756,
 // structure families: [twist angle, shift x, shift y, shift z] applied after every inversion (mirrors the GLSL table):
 // 0 the classic rose-window nave, 1 ribbed trumpets (shifted inversion), 2 spiral rosettes (twisted, boxes 2 and 3 only)
 const KLNN_VAR = [[0, 0, 0, 0], [0, 0, 0, 0.14], [0, 0.07, 0, 0.08]];
+// v29 fractal families (mirrors KFK / KFT in GLSL): kernel weights [disc, pearl shell, sheet, ring tube] and [twist, shift x, shift z].
+// 0 rose nave (home), 1 Schottky pearls, 2 Apollonian sheets, 3 Riley chains, 4 quasi-Fuchsian curls, 5 double spirals
+const KLNN_FAM = [
+  { k: [1, 0, 0, 0], t: [0, 0, 0] }, { k: [0, 1, 0, 0], t: [0, 0, 0] }, { k: [0, 0, 1, 0], t: [0, 0, 0] },
+  { k: [0, 0, 0, 1], t: [0, 0, 0] }, { k: [1, 0, 0, 0], t: [0.62, 0.05, 0] }, { k: [0.45, 0, 0, 0.55], t: [1.05, 0, 0.1] }];
+// each new family's own two palettes (indices into KPAL); the home keeps the eight it had
+const KLNN_FPAL = [null, [8, 9], [10, 11], [12, 13], [14, 15], [16, 17]];
+// v29b: the families the journey visits (3, the chains, is out of the rotation: its rings and links live on inside the double spirals;
+// v29c: 2, the sheets, is out too: three strong families beat four uneven ones)
+const KLNN_ROT = [1, 4, 5];
+// v29c: the home nave's variations, the same group with its parameters slid a modest way: [slide along z after each inversion,
+// inversion size, rim radius, disc thickness] offsets. 0 the classic nave, 1 taller pointed vaults, 2 the rounder domed nave, 3 filigree
+const KLNN_HVP = [[0, 0, 0, 0], [0.05, 0, 0.05, 0], [-0.05, 0.02, -0.02, 0.008], [0.02, 0.05, -0.04, -0.015]];
 function klnnFamily(bi, r) { return bi === 2 || bi === 3 ? (r < 0.4 ? 0 : r < 0.7 ? 1 : 2) : (r < 0.55 ? 0 : 1); }
 // CPU copy of the distance estimate (no relief): keeps off-axis camera shots clear of the walls
 // the great hall's void (mirrors kHall in GLSL): > 0 inside
 // the hall's section: half-height .9R, half-width asp x that (gothic, barrel, slender); > 0 inside (approximate)
 const KLNN_ASP = [0.65, 0.9, 0.5];
 function klnnHall(p, C, R, ay, asp) { const b = 0.9 * R, a = b * (asp || 0.65); return (1 - Math.hypot((p[2] - C[2]) / a, (p[1] - ay) / b)) * a; }
-function klnnDE(p, C, S0, sa, ph, R0, e, v, hall, kBr) {
+function klnnDE(p, C, S0, sa, ph, R0, e, v, hall, kBr, fam, hz) {
   // ph: [inversion-size drift phase, rim drift phase] (a number means the old single phase)
   const pS = Array.isArray(ph) ? ph[0] : ph, pR = Array.isArray(ph) ? ph[1] : ph * 0.7;
   const w = Math.sin(p[0] * 0.43 + p[1] * 0.31 + p[2] * 0.19 + pS);
@@ -85,7 +98,9 @@ function klnnDE(p, C, S0, sa, ph, R0, e, v, hall, kBr) {
   const Rr = R0 + 0.06 * Math.cos(p[0] * 0.27 - p[1] * 0.37 + p[2] * 0.21 + pR);
   // v is the (continuous) structure family: interpolate the table rows, as the GLSL does
   const vi = clamp(Math.floor(v || 0), 0, 1), vf = clamp((v || 0) - vi, 0, 1), A = KLNN_VAR[vi], B = KLNN_VAR[vi + 1];
-  const V = A.map((x, i) => x + (B[i] - x) * vf), tc = Math.cos(V[0]), ts = Math.sin(V[0]);
+  const V = A.map((x, i) => x + (B[i] - x) * vf), FM = KLNN_FAM[fam || 0];
+  V[0] += FM.t[0]; V[1] += FM.t[1]; V[3] += FM.t[2] + (hz || 0);
+  const tc = Math.cos(V[0]), ts = Math.sin(V[0]);
   let x, y, z, DF = 1;
   const fold = (u, c) => { let m = (u + c) % (4 * c); if (m < 0) m += 4 * c; return c - Math.abs(m - 2 * c); };
   x = fold(p[0], C[0]); y = fold(p[1], C[1]); z = fold(p[2], C[2]);
@@ -100,13 +115,19 @@ function klnnDE(p, C, S0, sa, ph, R0, e, v, hall, kBr) {
   // v18: the openings pierced in the great discs (mirrors kdeR in GLSL)
   const aN = (((Math.atan2(y, x) * 2.5464791 + 0.5) % 1) + 1) % 1, dBar = Math.abs(aN - 0.5) * 0.3926991 * rxy, b0 = clamp((DF - 2.6) / 3.4, 0, 1);
   const cut = Math.min(dBar - (kBr ?? 0.05), Rr - 0.03 - rxy) - b0 * b0 * (3 - 2 * b0) * 0.4;
-  const d = Math.max(Math.max(rxy - Rr, slab), cut) / DF;
+  let ker = Math.max(rxy - Rr, slab);
+  const fk = FM.k;
+  if (fk[0] < 0.999) {
+    const rS = Math.sqrt(S), hw = clamp(0.5 * (Rr - rS), 0.04, 0.065), r = Math.hypot(x, y, z);
+    ker = fk[0] * ker + fk[1] * (Math.abs(r - rS - hw) - hw - 0.01) + fk[2] * (Math.abs(z) - 0.035 - 0.4 * e) + fk[3] * (Math.min(Math.hypot(rxy - Rr + 0.04, z), Math.hypot(Math.hypot(x, z) - rS - 0.03, y), Math.hypot(Math.hypot(y, z) - rS - 0.03, x)) - 0.13 - 0.7 * e);
+  }
+  const d = Math.max(ker, cut - 3 * fk[1]) / DF;
   return hall && hall[0] > 0.02 ? Math.max(d, klnnHall(p, C, hall[0], hall[1], hall[2])) : d;
 }
 // palette temperature families (mirrors kPalOne): warm = ruby, synth sunset, copper; cool = amethyst, malachite,
 // sapphire, jade, acid. A palette change always crosses to the other family.
 // (v28b: amethyst, the most purple, only opens a visit; a palette change never returns to it, so purple does not dominate)
-const KLNN_WARM = [2, 4, 7], KLNN_COOL = [1, 3, 5, 6];
+const KLNN_WARM = [2, 4, 7, 18, 19], KLNN_COOL = [1, 3, 5, 6]; // v29c: 18 rose quartz, 19 citrine (home only)
 // v28 districts: the building the camera is in. A section of the music rebuilds the lattice as another district, sweeping in from
 // the vanishing point toward the camera: [inversion size S, rim radius R, disc thickness e, spatial drift sa]
 //   0 rose nave (the classic), 1 lace (a larger inversion: finer, deeper fractal), 2 bastion (heavy discs, wide windows),

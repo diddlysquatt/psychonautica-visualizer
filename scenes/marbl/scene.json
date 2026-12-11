@@ -3,7 +3,7 @@
   "name": "MARBL",
   "description": "Liquid marbling played live",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
   "show": "{ z: [.25, .4, .9], c: .2, w: .6, k: { p: .3, s: [6, 8, 12], o: [2, 16], z: 1, ok: (V, f) => f !== 2 || !!(V.c && V.c.cam && V.c.cam.mode > 0) }, // v25 (26 Nov): the owner: never back off to endless small repeats; the shader eases zoom below .6, so far .25 shows what .38 would, home .4 what .49 would\n    hold: (V) => { const m = V.c && V.c.cam; return !!m && (m.mode === 2 || (m.mode === 1 && m.t < 4)); } }",
   "auto": "{ tier: 2, kind: 'flat', kal: [0, 6, 8, 12], kalCycle: true, bars: 32, tr: ['melt', 'leak'], fx: { warp: 0.25 } }"

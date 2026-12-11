@@ -13,7 +13,7 @@ Since 23 Nov every visit is a different room of the sanctum: its braziers burn a
 - Magic motes (Native and up): a few sparks adrift in the air, rising and swirling.
 - Slabs: mottled, worn stone with soot and moss in the carved channels; many are cracked, with the magic leaking through the cracks.
 - Rims: heavy bronze or gold bezels with verdigris and tarnish, a sunk band of carved insignia, pearl collars of old gold.
-- Floor: dark flagstones of a log-polar mosaic. One in three is carved with a rune of the old script (an original stave alphabet), one in five is cracked. Bronze diamond inlay carries streams of energy. Rows of carved flower-of-life rosettes are inlaid with dull gold.
+- Floor: dark flagstones of a log-polar mosaic. One in three is carved with a rune of the old script (an original stave alphabet), one in five is cracked. Bronze inlay in eight motifs (see the pass of 4 Dec below) carries streams of energy. Rows of carved flower-of-life rosettes are inlaid with dull gold.
 - Dais: the eight-band meter round the sanctum is a band of runes on old gold, and a band's level lights its runes.
 - Familiars: rune portals open in the floor. A fairy (veined, translucent wings, bright body) or an imp (horned, bat-winged, ember-rimmed, burning eyes) climbs out, flies a loop round the temple for a few seconds with its shadow on the stone, and fades. Six at a time (ten at Native and up).
 - Token flips: most tokens flip over on the bar line, each every two or four bars on its own offset, and land as a different token (the basins flip but stay round).
@@ -24,7 +24,9 @@ Since 23 Nov every visit is a different room of the sanctum: its braziers burn a
 - Sub and bass: packets of energy run out along the spoke grooves; the braziers swell a little; the vessels take a breath of light.
 - Mids: the crystals in the pillar capitals and the runs of light along the arches' inscriptions; the energy flows faster through the channels, the floor inlay and the rosette rows (the flow clock runs with the mids), the crown round the sanctum opens, and the familiars fly faster.
 - Highs and hats: the magic motes brighten; embers rise off the slabs and sparks off the basins (Native and up), star glints come off the tiles, rim insignia light in turn, and fairy wings beat faster.
-- Snare: glints shatter off the sand lines, arcs jump between plates, and every rim rings.
+- Snare: glints shatter off the sand lines, arcs jump between plates, every rim rings, and half the stone floor slabs
+  flash pale (a fresh half on every snare, since 5 Dec round 5); the bronze inlay of two slabs in five lights up as
+  well. A hat lights a quarter of the inlays, and the sub glows along the energy streams in every inlay.
 - The eight bands: each ring hovers and rocks with its band and draws it as a spectrum rose; the dais runes are an eight-band meter.
 - Builds: the figures re-form faster.
 - Drops (and strong impacts): a spell discharges. A white-hot front runs out from the centre with a ring of burning runes riding ahead of it, every spoke groove fires, the cracks flare, and the rings spin like a combination lock and flip edge-on into a new arrangement.
@@ -34,6 +36,19 @@ Since 23 Nov every visit is a different room of the sanctum: its braziers burn a
 - home (`0.5`): the hero composition with the inner rings around it.
 - close (`2.4`): the sand figures and carving of the centre plates; kept brief.
 - kaleidoscope: folds in about 50% of visits; best folds 12 and 16; acceptable 6 and 8. A folded visit may glide on into a second fold.
+
+## Pass of 4 Dec 2026: the floor slabs' inlay
+Only the stone floor slabs were touched. Each slab used to carry the same small bronze diamond; now each carries one of
+eight engraved motifs: the old diamond, an open petal rosette (six or eight petals), an interlaced knot in a square, a
+framed tessellation of triangles, worn nested squares rubbed away in places, a mosaic disc in running bond, three sound
+waves drifting slowly across, and ripple arcs spreading from one corner as from a drop at the slab's edge. Motifs come
+in patches so neighbours often share one, with single slabs breaking the patch; at rest some cuts are worn faint while
+the energy still runs the whole line. No motif puts a dot inside a ring, so none reads as an eye.
+- Response numbers (HD0, before / after): sub 13.5 / 17.4, mids 13.8 / 22.2, highs 53.8 / 54.6, kick 30.3 / 32.6,
+  snare 9.5 / 10.2, hats 12.8 / 13.2. After the 5 Dec round that lights the inlays with the snare, hats and sub: sub 24.8,
+  mids 22.2, highs 54.6, kick 32.6, snare 14.2, hats 18.0.
+  After 5 Dec round 5 (half the slabs flash on the snare): HD0 sub 24.8, mids 22.2, highs 54.6, kick 32.6, snare 22.7,
+  hats 18.0; HD1 19.6, 18.2, 49.6, 30.6, 19.7, 21.6.
 
 ## Cost
 Light (`cost: 1`). Native quality and above (`#if HD>=1`) add finer detail to the plates, embers on the slabs, four more familiars, the colonnades, arches, chains and motes; the higher tiers add steps to the water and sand figures.
@@ -46,6 +61,8 @@ Compile cost (23 Nov): the new work was paid for by making old parts cheaper, no
 - The pillars read as stone bollards with a square capital rather than tall columns: the view is nearly top-down, so a shaft only shows at the steeper tilts.
 - In the contact sheet's close rung, soft orange ghosts sit between the sand lines of the great bass plate. They are not from the sand spray (tested). They look like feedback trails carried over from the sheet's instant zoom jump, but this is unconfirmed in live playback.
 - Compile and first draw on Direct3D is near its limits and the shared machine's load moves it by seconds. Measured back to back with the evening's build: 7.8 s against 9.1 s at HD 0 and 14.0 s against 14.7 s at HD 1 (960x540); the final checks read 9.1 s and 14.5 s under load. Anything added later must again be paid for by making something cheaper.
+- The new inlays add to compile time: in software 2.96 s before, 3.32 s after at HD 0 (about 12%); on Direct3D, already near its limit, this has not been measured.
+- Far out the inlays are too small to read and only add texture; fading them out there was tried and undone, because the inlay carries the floor's share of the music.
 - Judged from stills and the check's test track; not yet watched for minutes with real music.
 
 ## Files

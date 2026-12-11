@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""pack.py <key> [out.scene.js] [--author "name"] [--license "AGPL-3.0-or-later"]
+"""pack.py <key> [out.scene.js] [--author "name"] [--license "MIT"]
 
 Turn scenes/<key>/ into one scene pack file (default: dist/scenes/<key>.scene.js): the file people add to their
 visualizer with "Add scene". The format is described in docs/SCENE-PACKS.md. author / license default to the

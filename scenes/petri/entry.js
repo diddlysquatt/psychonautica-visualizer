@@ -28,13 +28,17 @@
     // builds drift faster: extra distance accumulates continuously
     if(c.lt<0)c.lt=V.trav;const dtr=Math.max(0,Math.min(1,V.trav-c.lt));c.lt=V.trav;c.ext=(c.ext+dtr*1.2*c.build)%3840;
     // snare: a colour-step wave sweeps outward from the centre (every organism steps one jewel colour)
+    // (Dec 8) kick: a ring of pressure runs through the planes (its clock restarts on every kick)
+    c.tk=(c.tk??4)+dt;if(F.onKick)c.tk=0;
     if(F.onHit){c.sn=1;if(c.ramp>=0)c.csN=(c.csN+1)%18;c.ramp=0;}
     if(c.ramp>=0){c.ramp+=dt*2.6;if(c.ramp>=2){c.csN=(c.csN+1)%18;c.ramp=-1;}}
-    c.sn*=Math.exp(-dt*7);
+    c.sn*=Math.exp(-dt*5);
     // drops: a new stain floods the slide behind a fast membrane front (the cells ahead of it divide)
     const drop=F.onDrop||F.drop>c.pd+.4;c.pd=F.drop;
     const fold=petriFold(V);
     if(drop&&c.wipe>=1.6){petriNext(c,true,true,fold);c.wipeSpd=.55;c.df=.5;}
+    // (Dec 8) a new section re-arranges the slide (scatter, lattice, rings, spiral, the current) and re-stains it
+    else if(F.onSection&&c.wipe>=1.6){petriNext(c,true,false,fold);c.bars=c.bars-(c.bars%8);}
     // a fold switched on: the slide re-arranges itself into the mandala within a beat or two
     if(fold>1&&c.B.fam!==1&&c.wipe>=1.6&&!c.fw){c.fw=1;c.B={fam:1,vs:c.r()};c.wipe=0;c.wipeSpd=.9;}
     if(fold<=1)c.fw=0;
@@ -60,13 +64,16 @@
     const w=Math.min(1,c.wipe),wr=c.wipe>=1.6?0:(1-(1-w)*(1-w))*1.35;
     c.driftRate=ez(c.driftRate??1.2,Math.min(4,dtr/Math.max(dt,.001)),2);
     c.drift=(c.drift??V.trav)+c.driftRate*dt;
+    // (Dec 8) the camera sinks slowly through the planes on its own, faster in builds and after drops
+    const spd=(typeof S!=='undefined'&&S.speed!=null)?S.speed:1;
+    c.dive=((c.dive??0)+dt*spd*(.05+.16*c.build+.5*c.df)*(1-.6*c.brk))%64;
     const A=c.A,B=c.B,pl=c.pal,tr=c.drift%3840;
-    V.p1=[tr+c.ext,c.hph,c.k*(1-.4*c.brk),c.sph];
+    V.p1=[tr+c.ext,c.hph,Math.floor(Math.min(c.tk,4)*250)+Math.min(.999,c.k*(1-.4*c.brk)),c.sph];
     V.p2=[c.bg[0],c.bg[1],c.bg[2],c.oc];
     {const at=Math.min(1,Math.max(BANDS.lv[7],.8*(c.ht||0)));c.ai=c.ai||0;c.ai+=(at-c.ai)*Math.min(1,dt*(at>c.ai?9:2.8));}   // v13: smoothed air + hat activity for the big light effects
     V.p3=[c.wipe>=1.6?0:Math.max(wr,1e-4),c.bs,Math.min(c.hi+.7*c.build,1.2),2*Math.round(Math.min(1,c.ai)*100)+Math.min(Math.max(c.df,0),.999)];
-    V.p4=[A.fam+A.vs*.999,c.ht,c.ev?c.ev+Math.min(.999,Math.max(0,(V.trav-c.evS)/c.evD)):0,c.csN*4+(c.ramp>=0?c.ramp:3)];
-    V.p5=[B.fam+B.vs*.999,c.pr,tr,c.mag];
+    V.p4=[A.fam+A.vs*.999,Math.floor(Math.min(1,c.sn)*100)+Math.min(.999,c.ht),c.ev?c.ev+Math.min(.999,Math.max(0,(V.trav-c.evS)/c.evD)):0,c.csN*4+(c.ramp>=0?c.ramp:3)];
+    V.p5=[B.fam+B.vs*.999,c.pr,tr,c.dive+Math.log2(Math.max(c.mag,.1))*1.6];
     // (each jewel is lifted a touch toward its own grey here, once, instead of per lookup in the shader)
     const jw=i=>{const x=pl[i],g=.04*.33*(x[0]+x[1]+x[2])+.02;return [x[0]*.95+g,x[1]*.95+g,x[2]*.95+g];};
     V.m1=new Float32Array([...jw(0),...jw(1),...jw(2)]);

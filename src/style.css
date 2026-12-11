@@ -135,7 +135,7 @@ input[type=range]:disabled{opacity:.38;cursor:default}
 /* Controls panel */
 #panel{
   position:fixed;top:calc(var(--top) + var(--control-h) + 9px);right:var(--gut-r);z-index:8;
-  width:min(358px,calc(100% - var(--gut-l) - var(--gut-r)));max-height:calc(100dvh - var(--top) - var(--control-h) - 18px - var(--bot) - var(--dockH,40px));
+  width:min(358px,calc(100% - var(--gut-l) - var(--gut-r)));max-height:calc(100% - var(--top) - var(--control-h) - 18px - var(--bot) - var(--dockH,40px));max-height:calc(100dvh - var(--top) - var(--control-h) - 18px - var(--bot) - var(--dockH,40px));
   display:flex;flex-direction:column;overflow:hidden;visibility:hidden;transform:translateX(12px);opacity:0;pointer-events:none;
   transition:transform .25s ease,opacity .25s ease,visibility .25s;
 }
@@ -359,7 +359,7 @@ body.mobile [data-src="tab"]{display:none}
 /* Recording Studio */
 .studio{
   width:min(1032px,calc(100% - var(--gut-l) - var(--gut-r)));max-width:none;
-  max-height:calc(100dvh - var(--top) - var(--bot));padding:0;
+  max-height:calc(100% - var(--top) - var(--bot));max-height:calc(100dvh - var(--top) - var(--bot));padding:0;
   border:1px solid var(--line-hi);border-radius:calc(var(--radius) + 2px);background:var(--glass);
   color:var(--text);backdrop-filter:blur(10px) saturate(.55);box-shadow:0 18px 64px #0008;font:400 var(--control-text)/1.45 var(--f-body);
   overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-top:calc(var(--control-h) + 24px)
@@ -460,7 +460,7 @@ body.mobile [data-src="tab"]{display:none}
 /* Touch controls and narrow viewports */
 body:not(.mobile) .mobile-only{display:none!important}
 body.mobile .desktop-only{display:none!important}
-body.mobile{--control-h:40px;--control-text:13px;-webkit-touch-callout:none;overscroll-behavior:none}
+body.mobile{--control-h:44px;--control-text:13px;-webkit-touch-callout:none;overscroll-behavior:none}
 body.mobile :is(button,select,input,.realm-chip){touch-action:manipulation}
 body.mobile [data-start="tab"]{display:none}
 body.mobile :is(#sourcePicker,.ctl select,.realm-search,.scn-secs,.studio select,.studio input:not([type=range])){font-size:16px}
@@ -475,10 +475,42 @@ body.mobile .realm-chip .fav,body.mobile #panel .links a{width:var(--control-h)}
 body.mobile #panel .links a{height:var(--control-h)}
 body.mobile .realm-chip small{display:none}
 body.mobile .scn[data-mode="sequence"] .scn-mv{display:grid}
-body.mobile .sp-link{font-size:13px;padding:12px 6px}
+body.mobile .sp-link{font-size:13px;padding:15px 8px}
 body.mobile .sp-status{font-size:11px;line-height:1.5;max-width:calc(100vw - 48px)}
-body.mobile #help{max-height:calc(100dvh - 40px)}
+body.mobile #help{max-height:calc(100% - 40px);max-height:calc(100dvh - 40px)}
 body.mobile #toast{font-size:13px}
+/* Mobile pass 2026-12-09 (phones and tablets only; nothing here reaches a desktop) */
+.sp-device{margin:0;max-width:min(30em,calc(100vw - 48px));font:400 13px/1.5 var(--f-mono);letter-spacing:.06em;color:rgba(169,159,200,.8)}
+html.mobile,body.mobile{overscroll-behavior:none;touch-action:pan-x pan-y}
+body.mobile :is(#panel .p-content,#panel,#help,.studio,#splash,.pl-list,.scn-list){touch-action:pan-y}
+body.mobile input[type=range]::-webkit-slider-thumb{width:22px;height:22px;margin-top:-10px}
+body.mobile input[type=range]::-moz-range-thumb{width:22px;height:22px}
+body.mobile .ctl-tip{display:none;margin:2px 0 4px;font-size:13px;line-height:1.4;color:var(--muted);flex-basis:100%}
+body.mobile .ctl.tip-open .ctl-tip{display:block}
+body.mobile .ctl.t-range.tip-open{flex-wrap:wrap}
+body.mobile .ctl-head label{text-decoration:underline dotted rgba(232,241,239,.35);text-underline-offset:3px}
+body.mobile.no-fs #fsBtn{display:none}
+/* readable sizes on a phone: nothing under 12 px, most text 13 px */
+body.mobile :is(#spMusic,.sp-warn){font-size:13px;letter-spacing:.1em}
+body.mobile .sp-status{font-size:12px;letter-spacing:.08em}
+body.mobile .sp-credit{font-size:12px;letter-spacing:.1em}
+body.mobile :is(#srcLabel,.track-position,#bpmTag,.ctl output,.q-more,#autoState,#plCount,#stClock,#stSongLength,.realm-chip small,#srcInvite,#srcInvite button){font-size:12px}
+body.mobile .auto-tag{font-size:12px;line-height:1.2}
+body.mobile :is(.p-group h3,.realm-chip .rc-name,.realm-chip .fav,.pl-t,#plStore,#plEmpty,.q-note,.st-field,.st-note,.studio summary,#help .keys div){font-size:13px}
+body.mobile kbd{font-size:12px}
+body.mobile #renderInfo{font-size:12px;line-height:1.45}
+body.mobile .studio .st-advanced summary{padding:12px 0}
+body.mobile :is(.sp-credit,.p-credit) .by{font-size:12px}
+body.mobile .p-foot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+body.mobile .p-foot .p-credit{grid-column:1/-1;font-size:12px}
+@media(max-height:500px){
+  body.mobile #splash{padding-top:calc(var(--top) + var(--control-h) + 6px)}
+  body.mobile .sp-card{gap:8px}
+}
+#glLost{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:rgba(6,4,11,.92);text-align:center}
+#glLost[hidden]{display:none}
+#glLost p{margin:0 0 16px;max-width:26em;font-size:15px;line-height:1.5}
+#glLost button{min-height:44px;padding:0 22px;border:1px solid var(--line-hi);border-radius:var(--radius);background:var(--control);color:var(--text);font:600 15px/1 var(--f-body)}
 #toast{z-index:16}
 body:has(#panel.open) #toast{z-index:5}
 body:has(#sourcePicker:open) #toast{visibility:hidden}
@@ -489,7 +521,7 @@ body:has(#sourcePicker:open) #toast{visibility:hidden}
   #realmTag{top:calc(var(--top) + var(--control-h) + 5px);max-width:calc(100% - var(--gut-l) - var(--gut-r))}
   #panel{top:auto;bottom:calc(var(--bot) + var(--dockH,40px) + 8px);
     width:min(390px,calc(100% - var(--gut-l) - var(--gut-r)));
-    max-height:calc(100dvh - var(--top) - 2*var(--control-h) - 39px - var(--bot) - var(--dockH,40px))}
+    max-height:calc(100% - var(--top) - 2*var(--control-h) - 39px - var(--bot) - var(--dockH,40px));max-height:calc(100dvh - var(--top) - 2*var(--control-h) - 39px - var(--bot) - var(--dockH,40px))}
   #studioBtn{width:var(--control-h);padding:0;justify-content:center}
   #studioBtn span{display:none}
   .st-head,.st-main{padding-inline:9px}

@@ -49,9 +49,9 @@ function dalaFind(n, c, prefer, desired, anchor) {
     if (cov < 0.12) continue;
     // v25: the dive is endless now, so a cycle's whole period is on screen in turn: multipliers above ~7 leave one copy
     // in empty field for most of it, so they are marked down hard (they still win when nothing smaller turns up)
-    const arg = Math.abs(Math.atan2(C.lam[1], C.lam[0])), sc = Math.min(arg, 1.6) - 0.25 * Math.log(C.L) - 1.3 * Math.max(0, Math.log(C.L / 7)) + jit + (prefer === undefined ? 0.16 : prefer) * (p - 1) + 2 * cov;
+    const arg = Math.abs(Math.atan2(C.lam[1], C.lam[0])), sc = Math.min(arg, 1.6) - 0.25 * Math.log(C.L) - 1.3 * Math.max(0, Math.log(C.L / 7)) - 2.2 * Math.max(0, Math.log(C.L / 4.5)) - 1.5 * Math.max(0, Math.log(3 / C.L)) + jit + (prefer === undefined ? 0.16 : prefer) * (p - 1) + 2 * cov;
     if (sc > bs) { bs = sc; best = C; }
-    if (p === desired && C.L < 9 && sc > ws) { ws = sc; wanted = C; }
+    if (p === desired && C.L < 6.5 && sc > ws) { ws = sc; wanted = C; }
   }
   return wanted || best;
 }
@@ -101,36 +101,20 @@ function dalaRhoGlass(n, c) {
   for (let s = 0; s < 8; s++) { let ok = true; for (let j = 0; j < 12 && ok; j++) { const a = j * 0.5236 + 0.1; if (!it(r * Math.cos(a), r * Math.sin(a), 200)) ok = false; } if (ok) return r; r *= 0.8; }
   return r;
 }
-// Phrase director: the dive alternates with pull-backs that reveal the cathedral of medallions round the set
-// (breakdowns always pull back, otherwise now and then after 16 bars); builds close the cathedral back in and a drop
-// plunges into the set. Rings counter-rotate on the bass and stream outward with the beat; a rare rush speeds them up.
+// Phrase director (v26: the pull-backs to the cathedral are gone; the dive is one journey): the cathedral's rings
+// counter-rotate on the bass and stream outward with the beat, for whenever the view reaches past the set.
 function dalaDirector(c, F, dt, dtr, sp) {
   const bd = F.breakdown || 0, L = typeof BANDS !== 'undefined' ? BANDS.lv : null, lowB = L ? 0.5 * (L[0] + L[1]) : F.bass;
   if (c.bE === undefined) c.bE = lowB;
   c.bE += (lowB - c.bE) * (1 - Math.exp(-dt / (lowB > c.bE ? 0.15 : 0.7)));
-  // v25: the dive is endless, so the director no longer surfaces every 16 to 40 bars. Breakdowns still surface to the
-  // cathedral; a new section after a long dive surfaces half the time and otherwise only breathes out (the camera eases
-  // back two or three times while the dive keeps drifting in, then falls back in where it was); a very long dive surfaces
-  if (F.onSection && !c.wide && c.pb >= 12) c.secQ = 1;
-  if ((F.onBar || F.onSceneBar)) {
-    c.pb = (c.pb || 0) + 1; c.db = (c.db || 0) + 1;
-    if (c.wide) {
-      if (c.pb >= c.wideLen && bd < 0.5) { c.wide = 0; c.pb = 0; c.rush = 0; }
-      else if (c.rush) c.rush--;
-      else if (rand() < 0.12) c.rush = 2;
-    } else if ((bd > 0.6 && c.pb >= 2) || c.db >= 72 || (c.secQ && c.db >= 32 && rand() < 0.5)) {
-      c.wide = 1; c.pb = 0; c.db = 0; c.wideLen = rand() < 0.7 ? 8 : 16; c.wideZ = 0.3 + 0.28 * rand(); c.out = 1; c.secQ = 0;
-      if ((c.famBars || 0) >= 24) c.famPend = 1;
-    } else if (c.secQ) {
-      c.wide = 1; c.pb = 0; c.wideLen = rand() < 0.6 ? 4 : 8; c.wideZ = 0.36 + 0.22 * rand(); c.secQ = 0;
-    }
-  }
-  const wT = c.wide ? Math.min(1, c.wideZ + 0.7 * F.build) : 1;
-  c.wd = Math.exp(Math.log(c.wd || 1) + (Math.log(wT) - Math.log(c.wd || 1)) * (1 - Math.exp(-dt / (c.plunge ? 0.3 : 1.8))));
-  if (c.plunge && c.wd > 0.97) c.plunge = 0;
-  const rs = (0.012 + 0.2 * c.bE + 0.1 * F.build + (c.rush ? 0.15 : 0)) * sp * (1 - 0.6 * bd);
+  // v26 (8 Dec, owner: "it'll zoom in on a part of the fractal and then zoom back out the same way right afterwards ...
+  // get rid of the weird camera gimmicks"): the director no longer surfaces to the cathedral or breathes the camera out
+  // and back in on sections and breakdowns. The dive is one continuous journey; the cathedral still opens round the set
+  // whenever the person pulls the wheel far out.
+  c.wide = 0; c.wd = 1;
+  const rs = (0.006 + 0.1 * c.bE + 0.05 * F.build) * sp * (1 - 0.6 * bd);
   c.rotE = ((c.rotE || 0) + dt * rs * c.rdE) % 1; c.rotO = ((c.rotO || 0) + dt * rs * c.rdO) % 1;
-  c.flow = ((c.flow || 0) + dtr * (0.04 + 0.22 * F.build + (c.rush ? 0.5 : 0)) * (1 - 0.7 * bd) + dt * 0.05 * c.bE * sp) % 4;
+  c.flow = ((c.flow || 0) + dtr * (0.02 + 0.11 * F.build) * (1 - 0.7 * bd) + dt * 0.025 * c.bE * sp) % 4;
 }
 // one family of the scene: the power of z^n + c, the boundary stretch, the cycle period the dive prefers and the
 // cathedral's cells per ring. init() uses it with the visit's seeds; a family change mid-visit uses fresh ones.
@@ -144,28 +128,23 @@ function dalaSetMotif(c, s0, s1, s2, s3) {
   c.catM = ms[Math.floor(((s1 * 7.7 + s2 * 3.1) % 1) * ms.length)];
   return c;
 }
-// v25 a cut, landing on the beat: to a new stretch of the boundary, or (fam) to a new family of the set (another power,
-// so another symmetry order, sometimes the other topology: dust or stained glass). It lands already deep in the new
-// set's dive (deep) or at its surface (inside a cathedral pull-back), and the dive carries on from there.
-function dalaCut(c, fam, deep) {
-  if (fam) {
-    let s0 = rand(); for (let i = 0; i < 6; i++) { const m = DALA_MOTIFS[Math.min(DALA_MOTIFS.length - 1, Math.floor(s0 * DALA_MOTIFS.length))]; if (m[0] !== c.pw) break; s0 = rand(); }
-    dalaSetMotif(c, s0, rand(), rand(), rand());
-    c.glass = rand() < 0.4; c.mirror = false; c.settled = 0; c.kAdd = 0; c.thT = c.th; c.thDir = 1;
-    c.rjG = undefined; c.rj = undefined; c.rho = undefined; c.bulbW = undefined; c.famBars = 0;
-  }
-  c.cyc = null; c.cc = null; c.arg = undefined; c.wrap = 0; c.aim = undefined; c.out = 0; c.outS = 0;
-  c.cutDeep = deep ? 1 : 0; c.Z = 0; c.cutBars = 0; c.bloom = Math.max(c.bloom || 0, deep ? 0.55 : 0.3);
-}
 function dalaFrame(V, F, dt) {
   const c0 = V.c;
   // v25 variety: a strong arrival (impact .6 and up, not a drop: drops keep their own cut and bloom) cuts on the beat,
   // half the time to a new family once one has played 16 bars; a long dive that surfaces to the cathedral brings a new
   // family in on a bar line while the cathedral is up. Decided before anything reads the family.
-  if (F.onBar || F.onSceneBar) { c0.famBars = (c0.famBars || 0) + 1; c0.cutBars = (c0.cutBars ?? 8) + 1; }
-  if (F.onImpact && (F.impactStrength || 0) >= 0.6 && !F.onDrop && (c0.cutBars ?? 8) >= 8 && c0.settled) dalaCut(c0, (c0.famBars || 0) >= 16 && rand() < 0.5, true);
-  else if (c0.famPend && c0.wide && !c0.out && (F.onBar || F.onSceneBar)) { c0.famPend = 0; dalaCut(c0, true, false); }
+  // v26 (8 Dec, owner: "it does this weird skip thing where it suddenly changes a bit of the scene, but it's not a
+  // continuous motion thing"): the skip was these cuts (an impact or a drop jumped c to another stretch of the boundary,
+  // or swapped the whole family, in one frame). Nothing cuts now: an impact or a drop is a surge (the walk along the
+  // boundary runs faster for a few seconds and a wave of colour runs out through the field), so every change is a glide.
+  // A new family comes with the scene's next visit (the engine's crossfade).
+  if (F.onBar || F.onSceneBar) c0.famBars = (c0.famBars || 0) + 1;
+  if (F.onImpact && (F.impactStrength || 0) >= 0.6) { c0.surge = Math.max(c0.surge || 0, Math.min(1, F.impactStrength || 0)); c0.bloom = Math.max(c0.bloom || 0, 0.5); }
   const c = V.c, n = c.pw, sp = S.speed, dz = S.dose;
+  // pass 28 Nov (owner: "way too fast ... one you can kind of mellow with"): the resting pace is about half of v25's,
+  // and Energy drives motion more gently (dzm: .5 at the lowest Energy, 1 at default, 1.5 at the highest), so a loud
+  // passage swells instead of lurching; light and colour still use the full Energy (dz)
+  const dzm = 0.5 + 0.5 * dz;
   if (c.lt === undefined) c.lt = V.trav;
   const dtr = Math.max(0, V.trav - c.lt); c.lt = V.trav;
   // c rides just outside the Multibrot main body: c = k (rho e^{i phi} - rho^n e^{i n phi}); the bass makes it breathe
@@ -182,10 +161,18 @@ function dalaFrame(V, F, dt) {
   const bulbAt = (t) => {
     let k1 = -1, k2 = -1;
     for (let a = 0.001; a < 0.15; a += 0.002) { const inn = inside(t, a); if (inn && k1 < 0) k1 = a; if (!inn && k1 >= 0) { k2 = a; break; } }
-    return k1 >= 0 && k2 > k1 + 0.006 ? [0.5 * (k1 + k2), k2 - k1] : null;
+    // v26: glass visits sit two thirds of the way across the bulb (was its middle): nearer the bulb's rim the set is
+    // fatter with spirals and nested trees, the look of the owner's favourite frame (mandala-3)
+    return k1 >= 0 && k2 > k1 + 0.006 ? [k1 + 0.66 * (k2 - k1), k2 - k1] : null;
   };
   const settle = () => {
-    if (c.glass) { const b = bulbAt(c.th); c.kAdd = b ? b[0] : -0.05; c.bulbW = b ? b[1] : 0.04; return; }
+    if (c.glass) {
+      // v26: a glass visit whose ray misses every bulb used to sit inside the main body (a plain wavy loop); it now looks
+      // either side of its angle for the nearest ray through a bulb and starts there (on the first frame, before anything shows)
+      let b = bulbAt(c.th);
+      if (!c.settled2) for (let i = 1; i <= 60 && !b; i++) { const t = c.th + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.01, bb = bulbAt(t); if (bb) { b = bb; c.th = c.thT = t; } }
+      c.settled2 = 1; c.kAdd = b ? b[0] : -0.05; c.bulbW = b ? b[1] : 0.04; return;
+    }
     for (let i = 0; i < 200; i++) { const d = dalaDE(cAt(c.th, kAt(c.th, c.kAdd)), n, 400); if (d > DE0 * 0.8 && d < DE0 * 1.25) break; const k0 = c.kAdd; c.kAdd = Math.min(KCAP, Math.max(KMIN, c.kAdd + (d < DE0 ? 0.0015 : -0.001))); if (c.kAdd === k0) break; }
   };
   if (!c.settled) {
@@ -193,23 +180,20 @@ function dalaFrame(V, F, dt) {
     if (!c.glass && inside(c.th, KCAP)) { for (let i = 1; i < 40; i++) { const t = c.th + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.01; if (!inside(t, KCAP)) { c.th = c.thT = t; break; } } }
     settle();
   }
-  if (F.onDrop) {
-    // a drop cuts to a new stretch of the boundary (same topology) right on the beat, then blooms out from it
-    let best = c.th + 0.5 + rand() * 0.8;
-    for (let i = 0; i < 8; i++) { const t = c.th + 0.5 + rand() * 0.8; if (c.glass ? bulbAt(t) : !inside(t, KCAP)) { best = t; break; } }
-    c.th = c.thT = best; settle();
-    c.cyc = null; c.cc = null; c.dropCut = 1; c.bloom = 1; c.wrap = 0; c.aim = undefined;
-    c.wide = 0; c.pb = 0; c.db = 0; c.plunge = 1; c.rush = 0;
-  }
+  // v26: a drop no longer cuts to a new stretch of the boundary and blooms back out (a jump, then a zoom out): it is the
+  // strongest surge, a flash of colour running out through the field while the walk along the boundary rushes on
+  if (F.onDrop) { c.surge = 1; c.bloom = 1; }
   dalaDirector(c, F, dt, dtr, sp);
-  let thN = c.thT + c.thDir * dt * (c.glass ? 0.25 : 1) * (0.005 + F.level * 0.01 * dz + F.build * 0.03) * sp;
-  if (c.bloom < 0.15 && (c.glass ? inside(c.th, c.kAdd) && !inside(thN, c.kAdd) : inside(thN, KCAP))) { c.thDir = -c.thDir; thN = c.thT; }
+  // the walk along the boundary: the mids move it (the set breathes and unfolds as c travels), a surge rushes it
+  const sg = c.surge || 0; c.surge = sg * Math.exp(-dt / 2.5);
+  let thN = c.thT + c.thDir * dt * (c.glass ? 0.45 : 1) * (0.0022 + F.level * 0.003 * dzm + F.mid * 0.007 * dzm + F.build * 0.012 + 0.03 * sg) * sp;
+  if (c.glass ? inside(c.th, c.kAdd) && !inside(thN, c.kAdd) : inside(thN, KCAP)) { c.thDir = -c.thDir; thN = c.thT; }
   c.thT = thN;
   c.th += (c.thT - c.th) * (1 - Math.exp(-dt / 0.9));
   // colour phase: the kick steps it, eased over ~0.1 s so the stripes slide instead of jumping
   if (c.phT === undefined) c.phT = c.ph;
-  c.phT += dt * (0.4 + 1.6 * F.mid * dz + 0.5 * F.high * dz) * sp + (F.onKick ? (c.kickPh ?? 0.35) * dz : 0);
-  c.ph += (c.phT - c.ph) * (1 - Math.exp(-dt / 0.1));
+  c.phT += dt * (0.2 + 0.8 * F.mid * dzm + 0.25 * F.high * dzm) * sp + (F.onKick ? 0.6 * (c.kickPh ?? 0.35) * dzm : 0);
+  c.ph += (c.phT - c.ph) * (1 - Math.exp(-dt / 0.22));   // the kick's step slides over ~a quarter second
   // geometry envelopes: low end with ~0.1 s attack and 0.8 s release, kick pump with 70 ms attack and 0.3 s release
   const lowIn = 0.6 * F.bass + 0.4 * F.sub;
   c.br = c.br === undefined ? lowIn : c.br + (lowIn - c.br) * (1 - Math.exp(-dt / (lowIn > c.br ? 0.1 : 0.8)));
@@ -230,18 +214,20 @@ function dalaFrame(V, F, dt) {
   // holds, the turn holds still and the picture draws in a little (a held breath), released by the arrival
   if (F.onSection) c.spDir = -(c.spDir ?? 1);
   c.hold = (c.hold || 0) + (Math.min(1, Math.max(0, ((F.tensionS ?? F.tension ?? 0) - 0.35) / 0.45)) - (c.hold || 0)) * (1 - Math.exp(-dt / 0.4));
-  c.spT = (c.spT || 0) + dtr * 0.025 * (c.spDir ?? (c.spDir = c.sb < 0.5 ? 1 : -1)) * (1 + 0.5 * F.build) * (1 - 0.85 * c.hold);
+  c.spT = (c.spT || 0) + dtr * 0.0125 * (c.spDir ?? (c.spDir = c.sb < 0.5 ? 1 : -1)) * (1 + 0.5 * F.build) * (1 - 0.85 * c.hold);
   c.spin = (c.spin ?? c.spT) + (c.spT - (c.spin ?? c.spT)) * (1 - Math.exp(-dt / (0.25 + 0.6 * msm)));
   // snare: a ripple launched from the set outward across the field lines; hats: a counter that picks which satellites twinkle
   c.snT = (c.snT === undefined ? 9 : c.snT) + dt;
   // v25: the snare also steps the mandala round a few degrees (a punch on the 2 and 4, eased by the turn's own smoothing)
-  if (F.onHit && F.hit > 0.4) { c.snT = 0; c.snA = Math.min(1, F.hit); c.spT = (c.spT || 0) + 0.04 * Math.min(1, F.hit) * dz * (c.spDir ?? 1); }
+  if (F.onHit && F.hit > 0.4) { c.snT = 0; c.snA = Math.min(1, F.hit); c.spT = (c.spT || 0) + 0.025 * Math.min(1, F.hit) * dzm * (c.spDir ?? 1); }
   if (F.hat > 0.45 && F.hat > (c.hatP || 0) + 0.2) c.hc = ((c.hc || 0) + 1) % 251;
   c.hatP = F.hat;
   const th = c.th, cOf = (k) => cAt(th, k), kOf = () => kAt(th, c.kAdd);
   // the low end pushes c a little further out of the connectedness locus, so the set breathes (sparser on the bass);
   // the push is gated off whenever it would change the set's topology (bulb to dust), which is what used to shatter it
-  const kb = kOf(), deb = dalaDE(cOf(kb), n, 400), kBass = (c.glass ? 0.06 * (c.bulbW || 0.04) : 1.3 * DE0) * c.br * dz * (c.bassG ?? 1);
+  // v26: on dust visits the bass now pulls c TOWARD the locus (was: further out, which thinned the dust into strings on
+  // every bass note): the dust thickens and its trees unfold on the low end; glass visits still lean toward the bulb's rim
+  const kb = kOf(), deb = dalaDE(cOf(kb), n, 400), kBass = (c.glass ? 0.06 * (c.bulbW || 0.04) : -0.8 * DE0) * c.br * dz * (c.bassG ?? 1);
   const flip = (deb > 0) !== (dalaDE(cOf(kb + kBass), n, 400) > 0); c.eb = deb > 0 ? 1 : 0;
   // dust visits: hold the critical orbit 50-90 iterations from escaping (rich, near the boundary), looking ahead to
   // the target angle so the controller lifts c over a bulb before the eased walk reaches it
@@ -252,51 +238,51 @@ function dalaFrame(V, F, dt) {
     const step = de > 0 ? (DE0 - de) * 1.2 : 0.004;
     c.kAdd = Math.min(KCAP, Math.max(KMIN, c.kAdd + Math.max(-0.002, Math.min(0.004, step)) * Math.min(1, dt / 0.25)));
   }
-  c.bg = (c.bg === undefined ? 1 : c.bg) + ((flip ? 0 : 1) - (c.bg === undefined ? 1 : c.bg)) * (1 - Math.exp(-dt / (flip ? 0.12 : 1.2)));
-  // a drop loosens the set a little (it condenses back as the bloom decays); a bigger push turned it into sub-pixel
-  // dust that read as a soft glowing blob for the first half second
-  const k = kb + c.bg * kBass + (c.glass ? 0.05 * (c.bulbW || 0.04) : 0.7 * DE0) * c.bloom * c.bloom;
+  c.bg = (c.bg === undefined ? 1 : c.bg) + ((flip ? 0 : 1) - (c.bg === undefined ? 1 : c.bg)) * (1 - Math.exp(-dt / (flip ? 0.3 : 1.2)));
+  // a drop opens glass visits a little toward the rim (it settles back as the bloom decays); dust visits keep theirs
+  // geometry follows an eased copy of the bloom (a drop's instant change of c is amplified by the depth of the dive: a jump)
+  c.bloomG = (c.bloomG || 0) + ((c.bloom || 0) - (c.bloomG || 0)) * (1 - Math.exp(-dt / 0.35));
+  const k = kb + c.bg * kBass + (c.glass ? 0.05 * (c.bulbW || 0.04) * c.bloomG * c.bloomG : 0);
   let cc = cOf(k);
   // keep the dive locked on its repelling cycle while c moves (Newton continuation in double precision)
   let C = null;
   if (c.cyc) { const z = dalaNewton(c.cyc.z, n, cc, c.cyc.p, 6); if (z) C = dalaCycleAt(z, n, cc, c.cyc.p); if (C && (!Number.isFinite(C.L) || C.L < 1.45 || C.L > 128)) C = null; }
   if (!C) {
-    if (c.cyc && c.cc) {
-      // A failed continuation must not use an old cycle with a new polynomial.
-      // Freeze its matching parameter while the musical bloom-out returns wide.
-      c.out = 1; C = c.cyc; cc = c.cc.slice();
-    } else { C = dalaFind(n, cc, c.periodBias, c.targetPeriod, c.anchor); c.Z = 0; }
+    if (c.cyc && c.cc && c.good) {
+      // v26: the cycle cannot follow c here. v25 froze c and flew the camera up to the surface (then dived again: the
+      // zoom-out-and-back-in the owner hated, and c jumped when it let go). Now c steps back to the last place the cycle
+      // held and the walk turns round, so the dive simply carries on.
+      C = c.cyc; cc = c.cc.slice();
+      const g = c.good; c.th = g.th; c.thT = g.th; c.kAdd = g.kAdd; c.br = g.br; c.bg = g.bg; c.thDir = -c.thDir;
+    } else { C = dalaFind(n, cc, c.periodBias, c.targetPeriod, c.anchor); c.Z = 0; c.cutDeep = 1; c.arg = undefined; }
+  } else c.good = { th: c.th, kAdd: c.kAdd, br: c.br, bg: c.bg };
+  // v26b: the walk keeps the cycle's multiplier in the fat, banded range (about 2.4 to 8): a multiplier drifting past
+  // either end turns the walk round (above it one copy sits in empty field, below it the dust turns fine and flat)
+  if (C && c.Lp !== undefined) {
+    c.lTurn = Math.max(0, (c.lTurn || 0) - dt);
+    if (!c.lTurn && ((C.L > 8 && C.L > c.Lp) || (C.L < 2.4 && C.L < c.Lp))) { c.thDir = -c.thDir; c.lTurn = 2.5; }
   }
+  if (C) c.Lp = C.L;
   if (!C) { C = { z: [0, 0], p: 1, pts: [[0, 0]], lam: [2, 0], L: 2 }; }
-  // after a drop cut, start a little way down the new cycle and bloom out from there
-  if (c.dropCut) { c.dropCut = 0; c.Z = 0.9 * Math.log(C.L); c.out = 1; c.outF = 1; }
-  // v25: an impact cut lands one and a half to three periods down the new cycle, so the dive goes straight on
+  // v26: a visit (and any fresh cycle) starts one and a half to three periods down its cycle, already deep in the boundary,
+  // so the first frame is full of detail instead of the whole set small in the middle of the screen
   if (c.cutDeep && C.L > 1.4) { c.cutDeep = 0; c.Z = (1.5 + 1.5 * rand()) * Math.log(C.L); c.out = 0; }
   // unwrap the multiplier's argument so the spiral never jumps
   let arg = Math.atan2(C.lam[1], C.lam[0]);
   if (c.cyc && c.arg !== undefined && c.cyc.p === C.p) { while (arg - c.arg > Math.PI) arg -= 2 * Math.PI; while (arg - c.arg < -Math.PI) arg += 2 * Math.PI; }
-  // back on the principal branch whenever we are near the surface; a spiral that has wound too far triggers a bloom-out
-  if ((c.Z || 0) < 0.02) arg = Math.atan2(C.lam[1], C.lam[0]);
-  if (Math.abs(arg) > 2 * Math.PI) c.out = 1;
-  c.arg = arg; c.cyc = C; c.cc = cc.slice();
+  c.cyc = C; c.cc = cc.slice();
   const lnL = Math.log(C.L), p = C.p;
   // v25: the endless dive re-anchors once the view is at least ~4000x below the set (so the linearised copy matches
   // the true one to well under a pixel at every zoom), within the shader's 64 deep steps
-  const Kw = Math.max(1, Math.min(Math.ceil(Math.log(4000) / lnL), Math.floor(62 / p) - 1));
+  const Kw = Math.max(2, Math.min(Math.ceil(Math.log(4000) / lnL), Math.floor(62 / p) - 1));
   // depth: e-folds per beat, slowed when the cycle spirals hard so the spin stays watchable
   c.bars = (c.bars || 0) + ((F.onBar || F.onSceneBar) ? 1 : 0); c.tOut = (c.tOut || 0) + dt;
   // depth is kept in e-folds, so the zoom stays smooth even while the cycle's multiplier swings as c breathes
-  c.Z = c.Z || 0;
-  if (c.out) {
-    // v25: surfacing from an endless dive can start thousands of times deep: it eases into a rise of at most ~2.5 s per
-    // e-fold-scaled stretch (so it flies up, never snaps); the drop's bloom-out (dropCut) keeps its quick burst
-    if (c.outF) c.Z *= Math.exp(-dt / 0.4);
-    else { const tg = c.outS ? c.Z / 2.2 : Math.max(1.2, c.Z / 2.5); c.ov = (c.ov || 0) + (tg - (c.ov || 0)) * (1 - Math.exp(-dt / 0.5)); c.Z = Math.max(0, c.Z - c.ov * dt); }
-    if (c.Z < 0.04) { c.Z = 0; c.wrap = 0; c.out = 0; c.outS = 0; c.outF = 0; c.ov = 0; c.tOut = 0; const tp = rand() < 0.45 ? c.targetPeriod : 1 + Math.floor(rand() * 4), N = dalaFind(n, cc, c.periodBias, tp, tp === c.targetPeriod ? c.anchor : null); if (N) { c.cyc = N; c.arg = Math.atan2(N.lam[1], N.lam[0]); } }
-  } else {
+  c.Z = c.Z || 0; c.out = 0;
+  {
     // v25: the bass pushes the dive (smoothed, so it surges and never jerks); during a cathedral pull-back the dive keeps
     // drifting in slowly instead of stopping dead; spirals that twist hard are slowed less than before (.55 -> .8)
-    const ef = (0.15 + 0.09 * (c.bS || 0) * dz + 0.18 * F.build + 0.16 * F.drop) * Math.min(1, 0.8 * lnL / Math.max(Math.abs(arg), 0.01)) * (c.wide ? 0.25 : 1);
+    const ef = (0.075 + 0.06 * (c.bS || 0) * dzm + 0.1 * F.build + 0.1 * F.drop) * Math.min(1, 0.8 * lnL / Math.max(Math.abs(arg), 0.01));
     // v13: while the hand pulls the wheel out, the inward dive holds (it would cancel part of the pull-back); it resumes
     // as soon as the zoom rests. Zooming in is left alone (dive and zoom go the same way).
     const zNow = Math.log(typeof PTR !== 'undefined' && PTR.zoom > 0 ? PTR.zoom : 1), zr = dt > 0 && Number.isFinite(c.zLog) ? (zNow - c.zLog) / dt : 0;
@@ -311,12 +297,30 @@ function dalaFrame(V, F, dt) {
     // while the orbit moves one period, so the image is invariant. Count the re-anchors so the shader can
     // unwrap orbit-step-based shading (jewel generations, satellite twinkle, on-set colour); the count wraps at 384
     // (a multiple of 3, so the gem generations never shift) to keep it small in a float.
-    if (c.Z / lnL > Kw + 1) { c.Z -= lnL; c.wrap = ((c.wrap || 0) + 1) % 384; c.laps = (c.laps || 0) + 1; }
+    c.ra = 0; if (c.Z / lnL > Kw + 1) { c.Z -= lnL; c.wrap = ((c.wrap || 0) + 1) % 384; c.laps = (c.laps || 0) + 1; c.ra = 1; }
   }
+  // v26: a multiplier whose argument has wound a whole turn away from its principal value is put back on it and the
+  // mandala's orientation takes up the difference, so the picture does not move (v25 flew the camera to the surface here)
+  const prA = Math.atan2(C.lam[1], C.lam[0]);
+  let jA = c.ra ? arg : 0;   // the re-anchor's own (invisible) turn
+  if (Math.abs(arg - prA) > Math.PI) { jA += (c.Z / lnL) * (arg - prA); c.orient = (c.orient - (c.Z / lnL) * (arg - prA)) % (2 * Math.PI); arg = prA; }
+  c.arg = arg;
+  // v26: deep in a dive the view's turn is depth x the multiplier's angle, so a small, quick change of c (the bass, a
+  // surge) could spin the whole picture by a tenth of a radian in one frame. The turn that c adds is limited to a gentle
+  // rate; the rest goes into the mandala's orientation, which is free, so the picture never whips round. The gentle rate
+  // itself follows the music (eased over a couple of seconds): a quiet passage turns at about a third of a loud one
+  const angI = -(c.Z / lnL) * arg;
+  c.lvR = c.lvR === undefined ? (F.level || 0) : c.lvR + ((F.level || 0) - c.lvR) * (1 - Math.exp(-dt / 1.5));
+  const lvT = Math.min(1, Math.max(0, (c.lvR - 0.15) / 0.45)), lvS = lvT * lvT * (3 - 2 * lvT);
+  if (c.angIP !== undefined) {
+    const dI = angI - c.angIP - jA, lim = 0.35 * (0.3 + 0.7 * lvS) * Math.max(dt, 1e-4) * Math.max(0.3, sp);
+    if (Math.abs(dI) > lim) c.orient = (c.orient - (dI - Math.sign(dI) * lim)) % (2 * Math.PI);
+  }
+  c.angIP = angI;
   c.T = c.Z / Math.log(c.cyc.L);
   const Cy = c.cyc, T = c.T, lnL2 = Math.log(Cy.L), arg2 = c.arg;
   const mag = Math.exp(-T * lnL2), ang = -T * arg2;
-  const Sc = 2.0 * (1 - 0.035 * c.kp * dz) * (1 - 0.05 * (c.bS || 0) * dz) * (1 - 0.15 * c.bloom) * (1 - 0.08 * (c.hold || 0)) / c.wd, rot = c.orient + V.mt * 0.02 + (c.spin || 0);
+  const Sc = 2.0 * (1 - 0.025 * c.kp * dzm) * (1 - 0.04 * (c.bS || 0) * dzm) * (1 - 0.03 * (c.bloomG || 0)) * (1 - 0.05 * (c.hold || 0)) / c.wd, rot = c.orient + (c.fRot || 0) + V.mt * 0.01 + (c.spin || 0);
   const lt = [mag * Math.cos(ang), mag * Math.sin(ang)];
   const A = dalaMul(lt, [Sc * Math.cos(rot), Sc * Math.sin(rot)]);
   const x = Math.min(T / 1.5, 1), m = 1 - x * x * (3 - 2 * x);
@@ -324,10 +328,53 @@ function dalaFrame(V, F, dt) {
   // leans (in the dive's own turning frame, so the lean is as self-similar as the picture and survives every re-anchor)
   // toward where the dust is, found on a coarse grid twice a second and eased; it fades in with depth (none at the surface)
   if (c.aim === undefined || c.Z === 0) { c.aim = [0, 0]; c.aimT = [0, 0]; }
+  // (v26 tried easing the lean away under a fold, to put the fold's centre on the cycle point: the folded view then showed
+  // one small medallion in open field. The lean toward the dust fills the mirrored wedge better, so it stays.)
   const am = 1 - m, aimS = [Sc * c.aim[0] * am, Sc * c.aim[1] * am];
   const B0 = dalaMul(lt, [-Cy.z[0] * m, -Cy.z[1] * m]), B = [B0[0] + dalaMul(lt, aimS)[0], B0[1] + dalaMul(lt, aimS)[1]];
   const P = Cy.pts, q = (i) => P[i % P.length];
   c.aiT = (c.aiT || 0) - dt;
+  // v26b: under a kaleidoscope fold the engine shows only the wedge between angle 0 and pi/n round the screen centre (its
+  // own turn only rotates the mirrored result), so the fold is fed: candidate views (the present centre or the cycle point,
+  // each turned in twelve steps) are scored by how much of that exact wedge is set or filigree, a few per frame (no frame
+  // spike); a clearly better one wins and the view eases there (its turn is free: only the mandala's pattern changes)
+  const fz = typeof FOLD !== 'undefined' && FOLD && FOLD.cur >= 2;
+  if (fz && am > 0.05) {
+    const zU0 = (typeof PTR !== 'undefined' && PTR.zoom > 0 ? PTR.zoom : 1) * (V.kz || 1), px = Math.hypot(A[0], A[1]) / zU0 / 540;
+    const nF = Math.max(2, Math.round(FOLD.cur)), wg = Math.PI / nF;
+    if (!c.fcQ || !c.fcQ.length) {
+      if (c.fcB && c.fcB.k) {
+        const cur = c.fcCur === undefined ? -1 : c.fcCur;
+        c.fcHold = Math.max(0, (c.fcHold || 0) - (V.mt - (c.fcMt || V.mt))); c.fcMt = V.mt;
+        if ((c.fcB.s > cur + 0.08 && !c.fcHold) || cur < 0) { c.fRotT = c.fcB.k[0]; if (c.fcB.k[1]) c.aimT = c.fcB.k[1].slice(); c.fcCur = c.fcB.s; c.fcHold = 4; }
+      }
+      const Q = [];
+      // centres: the present one, the cycle point, and the lit centroid the lean below still finds under a fold
+      for (let j = 0; j < 9; j++) { const ph = (c.fRotT || 0) + (j < 5 ? j : j - 9) * Math.PI / 8; Q.push([ph, 0]); if (am > 0.3) { Q.push([ph, [0, 0]]); if (c.aimL) Q.push([ph, c.aimL]); } }
+      c.fcQ = Q; c.fcQ0 = Q[0]; c.fcB = { s: -1, k: null };
+    }
+    for (let k = 0; k < 3 && c.fcQ.length; k++) {
+      const q0 = c.fcQ.shift(), dph = q0[0] - (c.fRot || 0), ce = Math.cos(dph), se = Math.sin(dph);
+      const d = q0[1] ? dalaMul(lt, [Sc * am * (q0[1][0] - c.aim[0]), Sc * am * (q0[1][1] - c.aim[1])]) : [0, 0];
+      let sc = 0, sw = 0;
+      for (const rr of [0.05, 0.13, 0.24, 0.38, 0.55, 0.78]) for (let j = 0; j < 4; j++) {
+        const an = (j + 0.5) / 4 * wg, ux = rr * Math.cos(an) / zU0, uy = rr * Math.sin(an) / zU0;
+        const av = dalaMul(A, [ux * ce - uy * se, ux * se + uy * ce]);
+        let xx = P[0][0] + av[0] + B[0] + d[0], yy = P[0][1] + av[1] + B[1] + d[1], dx = 1, dy = 0, e = 1;
+        for (let i = 0; i < 200; i++) {
+          let ra = 1, rb = 0; for (let m2 = 1; m2 < n; m2++) { const tt = ra * xx - rb * yy; rb = ra * yy + rb * xx; ra = tt; }
+          const t2 = n * (ra * dx - rb * dy); dy = n * (ra * dy + rb * dx); dx = t2;
+          const t3 = ra * xx - rb * yy; yy = ra * yy + rb * xx + cc[1]; xx = t3 + cc[0];
+          const r2 = xx * xx + yy * yy;
+          if (r2 > 1e8) { const r = Math.sqrt(r2), de = r * Math.log(r) / Math.max(Math.hypot(dx, dy), 1e-300); e = de < 4 * px ? 1 : (de < 10 * px ? 0.3 : 0); break; }
+        }
+        sc += rr * e; sw += rr;
+      }
+      sc = sc / sw - 0.04 * Math.abs(q0[0] - (c.fRotT || 0));
+      if (q0 === c.fcQ0) c.fcCur = sc;
+      if (sc > c.fcB.s) c.fcB = { s: sc, k: q0 };
+    }
+  } else if (!fz) { c.fcQ = null; c.fcB = null; c.fcCur = undefined; }
   if (c.aiT <= 0 && am > 0.05) {
     c.aiT = 0.5; const zU0 = (typeof PTR !== 'undefined' && PTR.zoom > 0 ? PTR.zoom : 1) * (V.kz || 1), px = Math.hypot(A[0], A[1]) / zU0 / 200;
     let sx = 0, sy = 0, sw = 0;
@@ -347,14 +394,17 @@ function dalaFrame(V, F, dt) {
     // the lit centroid in screen units, turned into the dive frame (screen v -> e^{i rot} v), half of it per look
     if (sw > 2) { const cx = 0.5 * sx / sw, cy = 0.5 * sy / sw, cr = Math.cos(rot), sr = Math.sin(rot);
       let ax = c.aim[0] + cx * cr - cy * sr, ay = c.aim[1] + cx * sr + cy * cr; const al = Math.hypot(ax, ay);
-      if (al > 0.32) { ax *= 0.32 / al; ay *= 0.32 / al; } c.aimT = [ax, ay]; }
+      if (al > 0.4) { ax *= 0.4 / al; ay *= 0.4 / al; } if (fz) c.aimL = [ax, ay]; else c.aimT = [ax, ay]; }
   }
-  c.aim = [c.aim[0] + (c.aimT[0] - c.aim[0]) * (1 - Math.exp(-dt / 1.6)), c.aim[1] + (c.aimT[1] - c.aim[1]) * (1 - Math.exp(-dt / 1.6))];
-  c.laT += dt * 0.1 + (F.onHit && F.hit > 0.5 ? 1.1 : 0);
+  // the fold's turn eases, never faster than a slow quarter-radian a second
+  if (c.fRotT !== undefined) { const fd = (c.fRotT - (c.fRot || 0)) * (1 - Math.exp(-dt / 1.8)), fl = 0.25 * dt * Math.max(0.3, sp); c.fRot = (c.fRot || 0) + Math.max(-fl, Math.min(fl, fd)); }
+  const aE = 1 - Math.exp(-dt / 1.6);
+  c.aim = [c.aim[0] + (c.aimT[0] - c.aim[0]) * aE, c.aim[1] + (c.aimT[1] - c.aim[1]) * aE];
+  c.laT += dt * 0.05 + (F.onHit && F.hit > 0.5 ? 0.7 : 0);
   // the light swings on snares; a pointer leans it gently toward itself
   const influence = Number.isFinite(PTR.inf) ? PTR.inf : PTR.inf;
   const laP = c.laT + 0.6 * influence * Math.sin(Math.atan2(PTR.y, PTR.x) - c.laT);
-  c.la += (laP - c.la) * (1 - Math.exp(-dt / 0.25));
+  c.la += (laP - c.la) * (1 - Math.exp(-dt / 0.4));
   c.bloom *= Math.exp(-dt / 0.7);
   // the critical jewel radius: the disc round 0 that maps to within half the critical value's distance from the set
   let w = cc, dw = [1, 0], esc = false, ei = 400;
@@ -367,7 +417,9 @@ function dalaFrame(V, F, dt) {
     c.rjT = (c.rjT || 0) - dt;
     if (c.rjT <= 0 || c.rjG === undefined) { c.rjT = 0.4; c.rjG = esc ? 0 : dalaRhoGlass(n, cc); }
     c.rj = c.rj === undefined ? c.rjG : c.rj + (c.rjG - c.rj) * (1 - Math.exp(-dt / 0.3));
-  } else c.rj = c.rho;
+  // v26 (owner: "the colored circle things ... can just drown out the detail"): dust visits cut their gems from a disc
+  // a little over half the old size, so they are fewer, smaller and sit among the dust instead of over it
+  } else c.rj = 0.58 * c.rho;
   // mirror visits fold the screen into 2n wedges: turn the wedge toward the lit part of the view (the set's filaments,
   // field glow or basin), found on a coarse grid twice a second, so a deep mirror dive never folds empty black space
   if (c.mirror) {
@@ -405,6 +457,11 @@ function dalaFrame(V, F, dt) {
   const dgh = gh - c.ghP; c.ghP = gh;
   if (Math.abs(dgh) < 0.05) c.hueE += dgh;
   c.hueE += (gh - c.hueE) * (1 - Math.exp(-dt / 0.45));
+  // v26b: every visit travels through at least two hue families: a slow turn of the whole colour wheel (about a fifth of
+  // it a minute) and a further step on each new section, eased over several seconds
+  if (F.onSection) c.hDrT = (c.hDrT || 0) + 0.12;
+  c.hDrT = (c.hDrT || 0) + dt * 0.0035 * Math.max(0.3, S.speed || 1);
+  c.hDr = (c.hDr || 0) + (c.hDrT - (c.hDr || 0)) * (1 - Math.exp(-dt / 4));
   // the cathedral round the set: oculus just outside the set's radius bound, medallions sized to hold a whole copy
   const rc = Math.hypot(cc[0], cc[1]); let Rb = 1.6; for (let i = 0; i < 8; i++) Rb -= (Math.pow(Rb, n) - Rb - rc) / (n * Math.pow(Rb, n - 1) - 1);
   Rb = Math.max(1, Math.min(2.2, Rb || 1.5));
@@ -415,5 +472,5 @@ function dalaFrame(V, F, dt) {
   const far = (Math.hypot(P[0][0] + B[0], P[0][1] + B[1]) + 1.02 * Math.hypot(A[0], A[1]) / zU) / Rb;
   const cvR = Math.min(1, Math.max(0, (far - 1.05) / 0.5)) * Math.min(1, Math.max(0, (0.97 - zEff) / 0.12)), cv = cvR * cvR * (3 - 2 * cvR);
   V.m2 = new Float32Array([1.08 * Rb * Math.exp(3.2 * (1 - cv)), c.catM, c.flow, c.rotE, c.rotO, c.catS, Rb / 0.48, c.catPhi, c.catZ]);
-  V.m1 = new Float32Array([Cy.p * T, c.la, c.bloom, c.rho * (1 + 0.35 * (c.lmS || 0) * dz), c.snT, (c.snA || 0) * dz, (c.hc || 0) + pk(c.jbH), c.rj, Math.max(-0.5, Math.min(0.5, c.hueE - gh))]);
+  V.m1 = new Float32Array([Cy.p * T, c.la, c.bloom, c.rho * (1 + 0.35 * (c.lmS || 0) * dz), c.snT, (c.snA || 0) * dz, (c.hc || 0) + pk(c.jbH), c.rj, (() => { const h = Math.max(-0.5, Math.min(0.5, c.hueE - gh)) + (c.hDr || 0); return h - Math.round(h); })()]);
 }

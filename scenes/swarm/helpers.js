@@ -8,6 +8,10 @@ const SWARM_ROLL = [0, 0, 0, 0, 0, 0.75, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];   // scr
 const SWARM_UPR = [0, 0, 0, 0, 0, 1, 0, 0, 0.4, 0, 0.8, 0, 0, 1, 0.2, 1];   // keep the axis upright and in the screen plane
 const SWARM_FR = [1.4, 1.3, 1.45, 1.25, 1.45, 1.7, 1.3, 1.1, 1.6, 1.62, 1.3, 1.4, 1.95, 1.38, 2.1, 1.95];
 // figures that turn to face the viewer (the dancer, the face, the heart; the butterfly mostly)
+// (pass 28 Nov) whole-figure motion: how far each family flies its curved path (butterflies and the serpent all the way, every other
+// figure a gentle drift) and how much it tumbles end over end (the helix)
+const SWARM_FLY = [0.45, 0.45, 0.4, 0.45, 0.35, 0.5, 0.4, 0.4, 0.4, 1, 0.4, 0.45, 0.4, 0.4, 1, 0.4];
+const SWARM_TUM = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const SWARM_FACE = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]; // framing radius: what should fill the frame height
 // v22 choreographies (0 one body): [bodies, how far out their centres go, body scale, core scale]: binary, weave of four, three on a figure-eight,
 // core and three moons, comet train (the same numbers as swSet in the shader)
@@ -58,6 +62,11 @@ function swarmFm(c) {
   let m = c.fmb.pop(); if (m === c.fmB) m = (m + 3) % 7;
   if (c.fmX < 1) c.fmA = c.fmX < 0.5 ? c.fmA : c.fmB; else c.fmA = c.fmB;   // mid-slide: start from whichever it was nearer
   c.fmB = m; c.fmX = 0;
+}
+// pass 9 Dec: the ring figure's next shape, from a shuffled bag of the seven (never the one it holds)
+function swarmGNext(c, cur) {
+  for (let i = 0; i < 3; i++) { if (!c.gbag || !c.gbag.length) c.gbag = swarmShuffle([0, 1, 2, 3, 4, 5, 6], c.r3); const m = c.gbag.pop(); if (m !== cur) return m; }
+  return (cur + 3) % 7;
 }
 function swarmLog(c, n) { c.sp = n; c.spN = (c.spN || 0) + 1; }
 function swarmWave(c, palTo, offTo, speed) {
@@ -170,6 +179,24 @@ function swarmFrame(V, F, dt) {
   }
   else if ((F.onBar || F.onSceneBar) && (c.bars === 2 || c.bars === 6)) { c.sw += (c.r() < 0.5 ? -1 : 1) * 0.35; c.zT = 0.85 + 0.3 * c.r(); }
   else if (hit) swarmWave(c, c.palT, c.offT + 0.06, 6.5);   // v25: a snare walks the colours a quarter stop (.16 flipped the whole figure's hue on every snare: "way too flashy")
+  // pass 9 Dec THE RING FIGURE (drawn analytically in the shader: twenty dotted rings round the sculpture). Which figure it holds (0 a tunnel,
+  // 1 a sphere, 2 a rose window, 3 an atom, 4 a double helix, 5 a galaxy, 6 a fan of nested arcs) and the glide to the next (2.5 to 3.5 s, the rings
+  // flying over one after another) on a section or a drop, or after 30 to 40 s (the first after 16 to 20 s); MURMURATION TURNS (a dark-and-bright band sweeping through the
+  // flocks) on the middle of a phrase, on punches and with every glide; the snare flips the spin of every other ring
+  if (!c.r3) c.r3 = swarmRng((V.seed[2] * 0.613 + V.seed[3] * 0.287 + 0.411) % 1);   // its own generator, so the visit's other choices are undisturbed
+  if (c.gA == null) { c.gA = c.gB = swarmGNext(c, -1); c.gm = 1; c.gT = 0; c.gH = 16 + 4 * c.r3(); c.gBars = 0; c.tnP = 1; c.tnD = 0; c.rsP = 0; c.rsD = 1; }
+  { const live = !F.silent, barG = !!(F.onBar || F.onSceneBar); if (barG) c.gBars++;
+    c.gT += live ? dt * sp : 0;
+    let go = live && c.gm >= 1 && (((drop || sec) && c.gT > 12) || c.gT > c.gH), to = null;
+    if (W.SWARM_GTOUR) { if (W.SWARM_GT0 == null) W.SWARM_GT0 = V.trav; const k = Math.floor((V.trav - W.SWARM_GT0) / W.SWARM_GTOUR) % 7; go = c.gm >= 1 && k !== c.gA; to = k; }
+    if (W.SWARM_GFIG != null) { c.gA = c.gB = W.SWARM_GFIG; c.gm = 1; go = false; }   // review hook: hold this figure
+    if (W.SWARM_GTO != null && c.gm >= 1) { go = true; to = W.SWARM_GTO; W.SWARM_GTO = null; }   // review hook: glide now to this figure
+    if (go) { c.gB = to != null ? to : swarmGNext(c, c.gA); c.gm = 0; c.gDur = 2.5 + c.r3(); c.gT = 0; c.gH = 30 + 10 * c.r3(); c.tnP = 0; c.tnD = (c.tnD + 1 + Math.floor(c.r3() * 6)) % 8; swarmLog(c, 'figure'); }
+    if (c.gm < 1) { c.gm = Math.min(1, c.gm + dt * sp / c.gDur); if (c.gm >= 1) c.gA = c.gB; }
+    if ((live && c.tnP >= 1 && ((barG && c.gBars % 8 === 4) || (imp > 0 && imp < 0.45))) || W.SWARM_TURN) { W.SWARM_TURN = null; c.tnP = 0; c.tnD = (c.tnD + 1 + Math.floor(c.r3() * 6)) % 8; }
+    if (c.tnP < 1) c.tnP = Math.min(1, c.tnP + dt * sp / 2.2);
+    if (hit) c.rsD = -c.rsD;
+    c.rsP = (c.rsP + dt * sp * 0.9 * c.rsD + 64) % 64; }
   c.fmX = Math.min(1, c.fmX + dt / 0.55);
   if (c.wp < 1.7) { c.wp += dt * c.wv; if (c.wp >= 1.7) { c.palF = c.palT; c.offF = c.offT; c.wp = 9; } }
   if (c.mt < 1) { c.mt = Math.min(1, c.mt + dt / c.mDur); if (c.mt >= 1) { c.figA = c.figB; c.mdA = c.mdB; c.slA = c.slB; } }
@@ -254,6 +281,9 @@ function swarmFrame(V, F, dt) {
   c.oy += dt * (0.06 + 0.35 * c.bu * (1 + (c.spA === 'collapse' ? 2.2 : 0)) + 0.3 * c.ex) * sp;
   const tilt = SWARM_TILT[fA] * (1 - mm) + SWARM_TILT[fB] * mm;
   const hx = SWARM_UPR[fA] * (1 - mm) + SWARM_UPR[fB] * mm;   // upright figures keep their axis in the screen plane
+  const wTum = SWARM_TUM[fA] * (1 - mm) + SWARM_TUM[fB] * mm, wFly = SWARM_FLY[fA] * (1 - mm) + SWARM_FLY[fB] * mm;
+  c.tum = wTum > 0 ? (c.tum || 0) + dt * 0.1 * sp * (1 + 0.6 * c.bu) : 0; if (wTum > 0.999 && c.tum > 6.2832) c.tum -= 6.2832;   // the helix cartwheels end over end in the picture plane, about once a minute at rest (never pointing at the lens)
+  c.flt = (c.flt || 0) + dt * 0.1 * sp;                       // the phase of the figure's curved flight path
   const pitch = (c.op + 0.22 * Math.sin(V.mt * 0.05)) * (1 - 0.95 * hx), roll = 0.16 * Math.sin(V.mt * 0.037 + 1) * (1 - 0.7 * hx);
   // camera: beat-locked orbit (speed smoothed so it never lurches), swoops on drops, pulls back in vistas
   const ms = clamp(Number(S.motionSmooth ?? 0.75) || 0, 0, 1), km = 0.55 + 0.6 * ms;   // motion smoothness scales the camera springs
@@ -286,12 +316,19 @@ function swarmFrame(V, F, dt) {
   const zfac = swarmZf(zm), fdMin = 1.5 * Rb * scl / zfac;
   c.fd = c.fd == null ? Math.max(fdT, fdMin) : ease(c.fd, Math.max(fdT, fdMin), dt, 0.8 * km);
   const dist = c.fd * (1 + 0.05 * Math.sin(V.mt * 0.09));   // no lean-in on builds: the figure visibly contracts
-  const pos = [dist * Math.cos(el) * Math.sin(az), dist * Math.sin(el), dist * Math.cos(el) * Math.cos(az)];
+  let pos = [dist * Math.cos(el) * Math.sin(az), dist * Math.sin(el), dist * Math.cos(el) * Math.cos(az)];
+  // (pass 28 Nov) the figure flies as a whole: a slow curved path across the frame and out into depth and back (butterflies and the
+  // serpent swoop far; other figures drift). It only ever moves away from the lens, never closer; folded it stays at the centre
+  let fOff = [0, 0, 0];
+  { const amp = wFly * wFly * (1 - c.foldS) * (1 - 0.7 * (c.flyS || 0)), f = c.flt, d0 = v3.norm(pos), rg = v3.norm(v3.cross([0, 1, 0], d0));
+    const oR = 0.32 * fr * Math.sin(f), oU = 0.12 * fr * Math.sin(f * 1.7 + 1), oD = 0.3 * dist * (0.5 - 0.5 * Math.cos(f * 0.8));
+    fOff = v3.add(v3.add(v3.sc(rg, oR * amp), [0, oU * amp, 0]), v3.sc(d0, -oD * amp)); }
+  pos = v3.add(pos, v3.sc(fOff, -1));
   // v21 composition: the lens aims below the figure's centre (more the lower it is), so the figure hangs in the upper frame and runs
   // out of it, with the sea and its horizon underneath; the aim moves to a new place every phrase. Folded, it aims at the centre.
   c.cyS = ease(c.cyS ?? 0.3, c.cyT ?? 0.3, dt, 1.4 * km); c.cxS = ease(c.cxS ?? 0, c.cxT ?? 0, dt, 1.6 * km);
   const cmp = (1 - c.foldS) * (1 - 0.6 * c.flyS), low = clamp(-el / 0.5, 0, 1);
-  const tg = [0.12 * Math.sin(V.mt * 0.07) + cmp * c.cxS * fr * Math.cos(az), 0.08 * Math.sin(V.mt * 0.05 + 2) + cmp * fr * (0.06 - c.cyS * (0.2 + 0.14 * low)), -cmp * c.cxS * fr * Math.sin(az)];
+  const tg = v3.add([0.12 * Math.sin(V.mt * 0.07) + cmp * c.cxS * fr * Math.cos(az), 0.08 * Math.sin(V.mt * 0.05 + 2) + cmp * fr * (0.06 - c.cyS * (0.2 + 0.14 * low)), -cmp * c.cxS * fr * Math.sin(az)], v3.sc(fOff, -1));
   const fw = v3.norm(v3.add(tg, v3.sc(pos, -1)));
   let rt = v3.norm(v3.cross(fw, [0, 1, 0])), up = v3.cross(rt, fw);
   const rl = 0.07 * Math.sin(V.mt * 0.061) + (c.rollS || 0), cr = Math.cos(rl), sr = Math.sin(rl);   // v14: a different dutch tilt every phrase
@@ -302,7 +339,7 @@ function swarmFrame(V, F, dt) {
   c.voc = ease(c.voc || 0, voT, dt, voT > (c.voc || 0) ? 0.08 : 0.25);
   V.m1 = new Float32Array([...rt, ...up, ripX, c.dust, Math.min(c.hc, 0.999) + 2 * (Math.round(clamp(c.sbu, 0, 1) * 63) + 64 * (c.sbS || 0) + 1024 * (c.hs || 0))]);   // v26: z = hat sparkle clock + 2 * (snare burst 63rds + 64 * burst directions + 1024 * sparkle direction)
   // spin about the figure's own axis first, then lean that axis toward the camera (so a galaxy is seen face-on)
-  const lean = SWARM_ROLL[fA] * (1 - mm) + SWARM_ROLL[fB] * mm;
+  const lean = SWARM_ROLL[fA] * (1 - mm) + SWARM_ROLL[fB] * mm + wTum * c.tum;
   // the dancer turns to face the camera (swaying a little either side)
   const dW = SWARM_FACE[fA] * (1 - mm) + SWARM_FACE[fB] * mm, yT = (W.SWARM_YS || 1) * az + (W.SWARM_YO || 0) + 0.5 * (1 - 0.8 * wF(7) - 0.5 * wF(13)) * Math.sin(V.trav * 0.39);
   const yaw = c.oy + dW * ((((yT - c.oy) % 6.283) + 9.425) % 6.283 - 3.1416);
@@ -321,7 +358,11 @@ function swarmFrame(V, F, dt) {
     swarmSpr(c.nd, 0, 11 * kw, dt); swarmSpr(c.spn, c.spT, 10 * kw, dt); swarmSpr(c.ln, c.lnT, 9 * kw, dt); swarmSpr(c.shv, c.shT, 20 * kw, dt); swarmSpr(c.pm, 0, 12 * kw, dt);
     if (Math.abs(c.shT) > 50) { c.shT -= Math.sign(c.shT) * 6.2832 * 7; c.shv.x -= Math.sign(c.shv.x) * 6.2832 * 7; } }
   const R = swarmMul(swarmMul(swarmAxis(fw, lean + c.ln.x), swarmAxis(rt, tilt + 0.9 * c.nd.x)), swarmMul(rotMat3(pitch, 0, roll), rotMat3(0, yaw + c.spn.x, 0)));
-  V.m2 = swarmT(R); V.m2[6] = c.lv0 * dose; V.m2[7] = c.lv1 * dose; V.m2[8] = c.lv2 * dose;   // z column: per-body bands (the shader rebuilds it from a cross product)
+  V.m2 = swarmT(R);   // z column: per-body bands (the shader rebuilds it from a cross product); pass 9 Dec: and in their 4s the ring figure,
+  { const q = (x) => clamp(x || 0, 0, 3.99);   // the flocks' turn and the spin of the figure's odd rings
+    V.m2[6] = q(c.lv0 * dose) + 4 * (c.gA + 8 * c.gB + 64 * Math.round(clamp(c.gm, 0, 1) * 255));
+    V.m2[7] = q(c.lv1 * dose) + 4 * (Math.round(c.tnP * 255) + 256 * c.tnD);
+    V.m2[8] = q(c.lv2 * dose) + 4 * Math.min(255, Math.floor((c.rsP % 1) * 256)); }
   const enc = (f, md, sl) => (sl || 0) * 128 + md * 16 + f + c.prm[f] * 0.98;   // v20: string-art mode in the 128s
   V.p1 = [enc(fA, dA, c.slA), enc(fB, dB, c.mt < 1 ? c.slB : c.slA), Math.min(mm, 0.999) + Math.round(clamp(c.rest, 0, 1) * 63), scl];   // v27: z = morph (fract) + rest (63rds)
   // y: the helix screw offset, or (100 + growth) while the tree is on screen

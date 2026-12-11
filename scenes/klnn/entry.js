@@ -13,6 +13,7 @@
       shot: [0, 1, 2, 0][Math.floor(((s[0] * 5.13 + s[2] * 2.71) % 1) * 4)], ks: 0,
       // v28 director: mode 0 cruise, 1 arrival (glide into a crossing, stop, look around), 2 sprint (a loud stretch: a rush down the
       // nave), 3 shaft (plunge or climb); bars left in the mode; travel speed; the district being built
+      fam: 0, famN: 0, fT: 0, fLast: 0, snC: 0, hv: 0, hvN: 0,
       mode: 0, mB: 3 + Math.floor(s[1] * 3), spd: 1, spd1: 1, launch: 0, dist: Math.floor(s[3] * 5) % 5, Sold: null, snT: 9, snSide: 1, orb: 0,
       hsty: Math.floor(((s[1] * 4.7 + s[3] * 1.3) % 1) * 6), asp: KLNN_ASP[Math.floor(((s[2] * 3.3 + s[0] * 7.1) % 1) * 3)], sn: 0, ht: 0, fl: 0, lastBar: -1
     }),
@@ -22,6 +23,7 @@
       if (!c.w) c.w = klnnWalker(c.box, c.hd);
       const w = c.w;
       if (c.kv === undefined) c.kv = 0;
+      if (c.hv === undefined) { c.hv = 0; c.hvN = 0; }
       if (c.shot === undefined) c.shot = 0;
       if (c.Sold === null || c.Sold === undefined) c.Sold = c.S;
       if (c.Rt === undefined) { c.Rt = c.R; c.et = c.e; c.saT = c.sa; }
@@ -40,13 +42,38 @@
       const dropEdge = F.onDrop || ((F.drop || 0) > 0.85 && (c.prevDrop || 0) < 0.5); c.prevDrop = F.drop || 0;
       const imp = F.onImpact ? (F.impactStrength ?? 0.5) : 0;
       // the next palette always comes from the other temperature family, so a visit swings between warm and cool
-      const newPal = () => { c.pn = klnnNextPal(c.pi, rand()); };
+      const newPal = () => { const P = KLNN_FPAL[c.fam]; c.pn = P ? P[P[0] === c.pi ? 1 : 0] : klnnNextPal(c.pi, rand()); };
+      // v29 a new fractal family, chosen as a slow sweep starts (a section, or the 16-bar palette turn) and built by its front:
+      // the rose nave is home (at least 12 bars there first); a visit to another family lasts at least 10 bars, then goes home
+      // or on to another family, never the same one twice running
+      const famPick = () => {
+        if (c.famN !== c.fam) return;
+        // the five others come round in a shuffled order, so a song sees all of them before any returns
+        const other = (x) => {
+          if (!c.fBag || !c.fBag.length) c.fBag = KLNN_ROT.filter((g) => g !== x);
+          const g = c.fBag.splice(Math.floor(rand() * c.fBag.length), 1)[0];
+          return g === x ? other(x) : g;
+        };
+        let f = c.fam;
+        // v29b: the nave holds at least 32 s; a visit elsewhere lasts about 20 to 26 s and always comes home (never two others running)
+        if (c.fam === 0) { if (c.fT >= 32 && rand() < 0.8) f = other(0); }
+        else if (c.fT >= 20) f = 0;
+        // v29c: home comes back as another of its variations (classic, pointed vaults, domed, filigree), and a long stay at home
+        // can turn to another variation on a section too, so the nave is never the same twice running
+        const hvNext = () => { if (c.hv !== 0 && rand() < 0.4) return 0; let h; do { h = Math.floor(rand() * KLNN_HVP.length); } while (h === c.hv); return h; };
+        if (f === c.fam) { if (c.fam === 0 && c.fT >= 16 && rand() < 0.35) c.hvN = hvNext(); return; }
+        if (f === 0) c.hvN = hvNext();
+        c.famN = f; c.fT = 0; c.kv = 0;
+        // the camera turns to a new subject as the new family is built (a lookout holds and lets it arrive in front of it)
+        if (c.mode !== 1 && c.mode !== 2) nextShot(true);
+        const P = KLNN_FPAL[f]; c.pn = P ? P[Math.floor(rand() * 2)] : klnnNextPal(c.pi, rand());
+      };
       const pickFrom = (list, bold) => { let n, k = 0; do { n = list[Math.floor(rand() * list.length)]; k++; } while ((n === c.shot || (bold && n === 0)) && k < 12); c.shot = n; };
       const nextShot = (bold) => pickFrom(c.mode === 1 ? KLNN_LOOK : KLNN_CRUISE, bold);
       // a new structure family (the lattice itself morphs over a few seconds): trumpets and feathers need boxes 2/3 for 2
       const famOK = (f) => f < 2 || c.box === KLNN_BOX[2] || c.box === KLNN_BOX[3];
       // v28b: the rose-window nave (family 0) is home: a visit to the trumpets or rosettes is a short excursion that comes back
-      const newFam = () => { if (c.kv !== 0 && rand() < 0.7) { c.kv = 0; return; } let f; do { f = Math.floor(rand() * 3); } while (f === c.kv || !famOK(f)); c.kv = f; };
+      const newFam = () => { if (c.fam || c.famN) { c.kv = 0; return; } if (c.kv !== 0 && rand() < 0.7) { c.kv = 0; return; } let f; do { f = Math.floor(rand() * 3); } while (f === c.kv || !famOK(f)); c.kv = f; };
       // v28 a new district: the inversion size is rebuilt by the palette's sweep front (far first, the camera's bay last), the rims,
       // disc thickness and drift glide to the district's own; fast = an impact (0.8 s sweep), else a section (4 s)
       const startDist = (fast) => {
@@ -54,9 +81,10 @@
         let d; do { d = Math.floor(rand() * KLNN_DIST.length); } while (d === c.dist);
         c.dist = d; const D = KLNN_DIST[d], j = rand() - 0.5;
         c.Sold = c.S; c.S = clamp(D[0] + 0.03 * j, 0.62, 0.85); c.Rt = D[1] + 0.04 * j; c.et = D[2]; c.saT = D[3];
-        c.pgo = fast ? 2 : 1; c.pm = 0; if (c.kv !== 0 ? rand() < 0.8 : rand() < 0.25) newFam();
+        c.pgo = fast ? 2 : 1; c.pm = 0; if (!fast) famPick(); if (c.kv !== 0 ? rand() < 0.8 : rand() < 0.25) newFam();
       };
       if (c.kf === undefined) c.kf = c.kv;
+      c.fT = (c.fT || 0) + dt;
       // ---- the director: what the camera is doing, and why ----
       const setMode = (m, bars) => {
         const was = c.mode; c.mode = m; c.mB = bars; c.mAge = 0;
@@ -77,11 +105,13 @@
       };
       const bi = (F.sceneBarIndex ?? F.barIndex) | 0;
       if ((F.onBar || F.onSceneBar) && bi !== c.lastBar) {
-        c.lastBar = bi; c.mAge = (c.mAge || 0) + 1;
+        c.lastBar = bi; c.mAge = (c.mAge || 0) + 1; 
         if (--c.mB <= 0) nextMode();
         // a new shot every 4 bars: the next flight composition, or in a lookout the next view
         else if (bi % 4 === 0 && build < 0.3 && c.mode !== 2) nextShot(false);
-        if (bi % 16 === 8 && c.pgo === 0 && c.pm < 0.05) c.pgo = 1;
+        if (bi % 16 === 8 && c.pgo === 0 && c.pm < 0.05) { c.pgo = 1; famPick(); }
+        // a visit to another family ends on its own after about 21 s (the way home is the same 4 s sweep)
+        else if (c.fam !== 0 && c.famN === c.fam && c.pgo === 0 && (c.fT || 0) >= 21) { c.pgo = 1; c.pm = 0; famPick(); }
         if (c.eclB > 0) c.eclB--;
         if (bi % 32 === 24 && rand() < 0.3) newFam();
         // rare phrase surprise (not in a build): an eclipse (two bars where the stone goes dark and only the neon burns)
@@ -107,7 +137,7 @@
         // a lookout holds its subject through an impact (the window bursts open in front of the camera); travel takes a bold new shot
         if (c.mode !== 1) nextShot(true);
         c.launch = Math.max(c.launch || 0, big && c.mode !== 1 ? 0.6 : 0);
-        if (c.pgo) { c.pgo = 2; c.distPend = 2; } else startDist(true);
+        if (c.pgo) { if (c.famN === c.fam) c.pgo = 2; c.distPend = 2; } else startDist(true);
       } else if (imp > 0) { c.fl = Math.max(c.fl || 0, 0.45); c.sjT = (rand() < 0.5 ? -1 : 1) * 0.01; }
       c.kf1 = ease(c.kf1 ?? c.kf, c.kv, dt, 0.6); c.kf = ease(c.kf, c.kf1, dt, 0.6);
       const eT = c.eclB > 0 ? 1 : c.bdH ? 0.45 : 0; c.ecl = ease(c.ecl || 0, eT, dt, eT > (c.ecl || 0) ? 0.12 : 0.5);
@@ -115,12 +145,14 @@
       // palette (and district): a drop (fast) or a phrase change (slow) sweeps the next one in from the vanishing point
       c.pm = c.pgo ? Math.min(1, c.pm + dt / (c.pgo === 2 ? 0.8 : 4)) : 0;
       if (c.pgo && c.pm >= 1) {
-        c.pi = c.pn; c.pm = 0; c.pgo = 0; newPal(); c.Sold = c.S;
+        c.pi = c.pn; c.pm = 0; c.pgo = 0; if (c.famN !== c.fam) c.fLast = c.fam; c.fam = c.famN; c.hv = c.hvN || 0; newPal(); c.Sold = c.S;
         if (c.distPend) { const f = c.distPend === 2; c.distPend = 0; startDist(f); }
       }
       c.R = ease(c.R, c.Rt, dt, 1.6); c.e = ease(c.e, c.et, dt, 1.6); c.sa = ease(c.sa, c.saT, dt, 1.6);
+      // v29c: the home variation glides in (the whole lattice slides its parameters over a few seconds, like the structure excursions)
+      { const P = KLNN_HVP[c.hvN || 0]; if (!c.hP) c.hP = P.slice(); for (let i = 0; i < 4; i++) { c.hP1 = c.hP1 || c.hP.slice(); c.hP1[i] = ease(c.hP1[i], P[i], dt, 1.1); c.hP[i] = ease(c.hP[i], c.hP1[i], dt, 1.1); } }
       // snare: a ring of light rushes from the far nave toward the camera, and the gaze gives a small nod to one side
-      if (F.onHit) { c.snT = 0; c.snSide = -(c.snSide || 1); }
+      if (F.onHit) { c.snT = 0; c.snSide = -(c.snSide || 1); c.snC = ((c.snC || 0) + 1) % 48; }
       c.snT = Math.min((c.snT ?? 9) + dt, 9);
       const snPh = clamp(c.snT / 0.8, 0, 1);
       // shots: a lookout slowly looks around (an orbit of the gaze) while it holds
@@ -198,18 +230,19 @@
       // the openings in the great discs: their bars' half-width, breathing with the bass (a smoothed envelope: geometry)
       const kBq = Math.round(2000 * (0.018 + 0.05 * c.bs * c.bs * dose)), kBr = kBq * 0.0005;
       const sMod = 0.05 * Math.sin(mt * 0.11) + 0.03 * Math.sin(mt * 0.043 + 2) + c.sj;
-      const S0 = clamp(c.S + sMod, 0.6, 0.86) + 0.014 * c.bs * dose;
+      const S0 = clamp(c.S + sMod + c.hP[1], 0.6, 0.86) + 0.014 * c.bs * dose;
       // the district being replaced: what the camera's own bay still is until the sweep front reaches it
-      const S0o = clamp(c.Sold + sMod, 0.6, 0.86) + 0.014 * c.bs * dose;
+      const S0o = clamp(c.Sold + sMod + c.hP[1], 0.6, 0.86) + 0.014 * c.bs * dose;
       // bass swells the rose-window rims (smoothed, so the walls breathe rather than jump); v28: the kick punches them open a little
-      const R0 = (c.R + 0.05 * Math.sin(mt * 0.083 + 1)) * (1 + 0.11 * c.bs * dose + (c.mode === 1 ? 0.06 : 0.035) * c.kc * dose);
+      const eV = Math.max(c.e + c.hP[3], 0.025), R0 = (c.R + c.hP[2] + 0.05 * Math.sin(mt * 0.083 + 1)) * (1 + 0.11 * c.bs * dose + (c.mode === 1 ? 0.06 : 0.035) * c.kc * dose);
       // clearance: the largest share of the shot's offset that keeps the camera (and the view just ahead) off the walls
       const TAU = 2 * Math.PI, wrap = (x) => ((x % TAU) + TAU) % TAU, ph0 = c.ph + mt * 0.05;
       const ph = [wrap(ph0 + 0.43 * (w.ox || 0) + 0.31 * (w.oy || 0)), wrap(0.7 * ph0 + 0.27 * (w.ox || 0) - 0.37 * (w.oy || 0))];
       const twoS = Math.abs(S0o - S0) > 1e-4;
+      const fA = c.fam || 0, fB = c.famN || 0;
       const de = (p) => {
-        const d = klnnDE(p, c.box, S0, c.sa, ph, R0, c.e, c.kf, hall, kBr);
-        return twoS ? Math.min(d, klnnDE(p, c.box, S0o, c.sa, ph, R0, c.e, c.kf, hall, kBr)) : d;
+        const d = klnnDE(p, c.box, S0, c.sa, ph, R0, eV, c.kf, hall, kBr, fB, c.hP[0]);
+        return twoS || fA !== fB ? Math.min(d, klnnDE(p, c.box, S0o, c.sa, ph, R0, eV, c.kf, hall, kBr, fA, c.hP[0])) : d;
       };
       const clear = (s) => {
         const o = v3.add(v3.add(v3.sc(side, sw * s), v3.sc(nrm, sv * s)), v3.sc(hOff, s));
@@ -260,9 +293,9 @@
         const za = 0.55 * zq * c.zSd, ca = Math.cos(za), sa = Math.sin(za);
         [fw, uu] = [v3.add(v3.sc(fw, ca), v3.sc(uu, sa)), v3.add(v3.sc(uu, ca), v3.sc(fw, -sa))]; }
       // middle row: the hall (radius, axis y, v28: the snare ring's phase 0..1), camera forward; the shader rebuilds up as right x forward
-      V.m1 = new Float32Array([uu[0], uu[1], uu[2], hR, c.hY, snPh, fw[0], fw[1], fw[2]]);
+      V.m1 = new Float32Array([uu[0], uu[1], uu[2], hR, c.hY, snPh + 2 * (c.snC || 0), fw[0], fw[1], fw[2]]);
       V.p1 = [c.box[0], c.box[1], c.box[2], S0];
-      V.p2 = [pos[0], pos[1], pos[2], c.e];
+      V.p2 = [pos[0], pos[1], pos[2], eV];
       // uP3.z: the visit's hue offset (the hue only reads the fraction) plus, as its integer part, the outgoing district's
       // inversion size in 10000ths (the shader rebuilds the near side of the sweep front with it)
       V.p3 = [R0, 8 * c.wk + ph[1], c.hu + Math.round(S0o * 10000), (0.075 - 0.035 * build + 0.03 * bdn) / (1 + 0.09 * hR)];
@@ -270,7 +303,7 @@
       const drop = F.drop || 0, kick = F.kick || 0;
       V.p4 = [c.bl[0], c.bl[1], c.bl[2], (0.75 + 0.4 * c.bs * dose + 0.3 * build + 0.15 * drop) * (0.7 + 0.3 * dose) * (1 - 0.35 * bdn)];
       V.p5 = [(0.65 + 0.25 * kick * dose) * (1 + 0.15 * drop) * (1 - 0.3 * bdn), 0.3 + (1.4 * c.sn + 0.65 * c.md + 0.55 * c.hi) * dose + 0.35 * drop, 0.35 + 2.0 * c.hi * dose, (0.25 + 1.1 * kick) * dose + 0.35 * drop];
-      // uM2: [palettes pi + 8 pn, eclipse, sweep], [snare, smoothed kick, structure family], [S drift, phase, flash + 2 x bar width]
-      V.m2 = new Float32Array([c.pi + 8 * c.pn, c.ecl, c.pm, c.sn * dose, c.ks * dose, c.kf, c.sa, ph[0], c.fl + 2 * kBq]);
+      // uM2: [palettes pi + 32 pn + 1024 family + 8192 incoming family, eclipse, sweep], [snare, smoothed kick, structure family], [S drift, phase, flash + 2 x bar width]
+      V.m2 = new Float32Array([c.pi + 32 * c.pn + 1024 * (c.fam || 0) + 8192 * (c.famN || 0), c.ecl, c.pm, c.sn * dose, c.ks * dose, c.kf + 4 * Math.round((c.hP[0] + 0.1) * 1000), c.sa, ph[0], c.fl + 2 * kBq]);
     }
   },

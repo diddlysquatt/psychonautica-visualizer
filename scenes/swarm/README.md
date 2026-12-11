@@ -1,6 +1,92 @@
 # SWARM (`swarm`)
 
-A murmuration of light. Tens of thousands of glowing dots form large three-dimensional sculptures (tori, knots, a galaxy, a helix, a lotus, a vortex, wave sheets, a gyroid labyrinth, a chain of rings, hearts, butterflies, a serpent), alone or split into groups of bodies that orbit, weave and chase each other, in a universe of smaller swarms and ringed worlds.
+A murmuration of light. Tens of thousands of glowing dots form large three-dimensional sculptures (tori, knots, a galaxy, a helix, a lotus, a vortex, wave sheets, a gyroid labyrinth, a chain of rings, hearts, butterflies, a serpent), alone or split into groups of bodies that orbit, weave and chase each other, in a universe of smaller swarms and ringed worlds. Round them a figure of dotted rings turns from tunnel to cage, rose window, atom, helix, galaxy disc and crown.
+
+## Pass of 9 Dec 2026: the ring figure, murmuration turns
+The owner liked the 8 Dec round ("I like it a lot"); still owed were "more exciting things". Nothing was removed.
+- The ring figure: round the sculpture, which is its nucleus, turns a figure of twenty dotted rings (sixteen at the base tier), about
+  three quarters of the frame high at home: a tunnel whose rings run away behind the creature, a cage of latitudes and turning
+  meridians, a rose window standing behind it, an atom (three sets of orbits each turning on its own axis), a double helix winding
+  round it (a stack of tilted rings whose tilt winds round), a galaxy disc ringing it like a planet's rings (the inner rings turning
+  faster, a two-armed wave of light winding through them), a crown of nested arcs over it. The beads are fine and many (about a hundred
+  on the outer rings), their sizes varying a little along each ring, so the figure looks made of the swarm. Where the creature's own
+  dots screen the ray no bead is drawn: the rings pass behind it and never cover its body. On a section or a drop, or after 30 to 40 s
+  (the first change after 16 to 20 s), the rings fly one after another into the next figure over 2.5 to 3.5 s: never a cut. Folded,
+  the beads are capped in size and the centre is kept clear for the jewel. Every other ring wears the opposite colour family. Music: the
+  bass breathes the rings and swells the beads, every kick runs a pulse of light from ring to ring, the snare flips the spin of every
+  other ring, the hats sparkle single beads, the mids run the colour round each ring.
+- How it is drawn: each ring exactly (the ray meets the ring's plane once, the nearest of its bead slots is found from the angle, that
+  bead is drawn by closest approach), only inside the figure's bounding sphere. No cell walk, no search.
+- Murmuration turns: a dark band (birds edge-on: dimmed to an eighth, smaller) followed by a bright band (broadside: three times as
+  bright, larger) sweeps right through the flocks with every figure change, on the middle of each phrase and on punches. The mids wave
+  of 8 Dec stays under it.
+- The sparkle dust of 8 Dec is about 30% larger and brighter and less uneven, so it reads as crisp points instead of a dim haze.
+- Tried and not kept: figures drawn as dense strands of points inside the flock walk, and the three flocks steered into figures, with
+  leaders and bass streams (the strands cost 40 to 80% frame time; the steering read too weakly to pay for itself). The code is kept in
+  work/pass-2026-12-09/swarm/ (scene.figwalk.glsl, scene.steer-streams.glsl, r1/).
+
+## Pass of 8 Dec 2026: more points, murmuration waves
+The owner: "It needs more dots going around, though, and more exciting things." Nothing was removed.
+- Sparkle dust: every occupied cell of the bead cloud and of the three wheeling flocks now holds three finer points besides its
+  bead (up to four times the points, for no extra cell walk). Each is a crisp round point of at least about 1.5 px, dimmer than the
+  beads and in the next colour of the palette, sized and faded by depth like them; they swell with the kick ring, the snare bursts
+  and the hat sparkle front.
+- Murmuration waves: bright bands (birds broadside) and dark bands (edge-on) sweep through the cloud and the flocks like starlings
+  turning; the mids set how strong they are, the motion clock how fast they travel.
+- Tried and not kept (frame time): a separate great flock in figures (ring ribbon, double helix, sphere of rings, wave sheet, galaxy,
+  tunnel, two flocks passing through each other) that re-formed when the sculpture morphs, with comets and bass streams. It cost 40
+  to 100% more frame time at Native for a change that read weakly; the code is kept in work/pass-2026-12-08/swarm/ (scene.v1.glsl: the full flock; scene.v4-comets.glsl: comets and streams only).
+
+## Pass of 5 Dec 2026
+- The dots: the big four-pointed star beads in the cloud are gone (they read as tacky crosses), and so are the flat, same-size
+  discs. Every cloud bead is now a fine glowing point (a bright heart, a soft halo of its own light), most tiny and a few
+  larger, from dim to bright, fainter the further behind the figure they lie. Their colours follow the streams of the cloud
+  instead of changing bead by bead. Native no longer cuts large beads into faceted gems. At the base tier the figure's large
+  beads are plain glass (the ringed-eye design is Native and up).
+- The flocks: three new flocks of fine bright points wheel round the sculpture and reach well past it (about three times the
+  figure's size): two leaning, wavy orbits whose points travel in arcs and clumps, and a vortex of three spiral arms winding out
+  from the figure. Only the flock's density moves through fixed points (they swell as a clump arrives and fade as it leaves),
+  so nothing pops. Mids drive the flow, the bass breathes the orbits wider, the kick pushes a pulse out through them, a snare
+  bursts patches outward, the hats sweep a sparkle across them, a build draws them in tight, the drop blows them far out.
+  Each flock is one colour of the palette.
+- The worlds: four great ringed worlds (six at Native) now hang at fixed places in the sky of the visit, one of them a giant.
+  They used to be placed round the camera's own heading and faded out in a cone behind the figure, so they slid about and
+  vanished as the camera turned; and anything behind the figure was blacked out by its silhouette. Now they are always
+  behind the swarm in depth: the figure's dots and the cloud pass in front of them and the world shows through the gaps,
+  only a little dimmed. They are drawn as globes of glass pearls in rows of latitude with weather belts, one great storm
+  that winds its rows into a spiral, lit from one side (a night crescent, a bright limb), with rings of pearl lanes in two
+  tones, two dark divisions, the globe's shadow across the rings and the rings' shadow on the globe. They are much larger
+  than before. Music: the mids drift the rows and grow the storm, the bass turns each globe a notch and breathes the rings
+  out, every kick runs a band of light over the globe and a ripple through the lanes, a snare ruffles the lanes, the hats
+  and highs glint single pearls.
+- Compile time: the galaxies are drawn from one call site now, which paid for part of the new work. Direct3D compile and
+  first draw: base tier 8.2 s before, 9.8 s after; Native 11.6 s before, 10.8 s after.
+
+## Pass of 2 Dec 2026
+- The black sky between the galaxies is gone: glowing emission nebulae fill it, clouds of two palette colours with
+  bright rims, cut by dark dust lanes. They drift very slowly; each kick makes their rims flare and the bass brightens
+  them.
+- Stars crowd where the nebulae are thick, so the clouds read as star-forming regions rather than flat mist.
+- Unchanged: the figures, the formations, the galaxies, the music map and the camera.
+
+## Pass of 1 Dec 2026
+- More, smaller balls: the figures are drawn from a finer grid of smaller dots, and the drifting cloud holds about
+  twice as many, smaller beads.
+- Cooler designs: dots pick up their inner patterns from a smaller size, and one bead in six in the cloud is a
+  four-pointed star that glints with the hats.
+- A new backdrop: a pointillist spiral galaxy made of dust, with dark lanes, a bright core that swells with the
+  bass, arms that turn with the mids, a ring that runs out on the kick and stars that twinkle on the hats. Two
+  small galaxies sit elsewhere in the sky on every tier, and Ultra adds a fourth.
+- The formations round the sculpture use beads about two thirds the size, packed closer, with seven hoops where
+  there were five, so each formation holds about twice as many beads and reads as fine beadwork.
+- Unchanged: the colours, the music map and the camera.
+
+## Pass of 28 Nov 2026
+- The formation rings (the hoops, rosettes, spirals and necklaces of beads round the sculpture) use beads half the size, so they read as fine dotted lines; the smaller beads burn a little brighter, so the formation keeps its light.
+- Whole-figure motion: the helix now cartwheels end over end in the picture plane (about once a minute at rest, faster in a build), never turning its end toward the lens. Every figure drifts along a slow curved path across the frame and a little out into depth and back; the butterflies and the serpent fly that path all the way. Folded, everything stays at the centre as before.
+- Tried and undone: a gimbal of three dotted hoops turning inside the hollow figures (torus, knot, sphere of rings). Even at twice the first size it did not show in the renders, so it was taken out rather than add cost for nothing.
+- The ringed worlds are finer and feel vaster: a third more lines of dots and half again as many ring lanes (so each dot is smaller against the globe), cloud belts of brighter and dimmer dots round each world, one great storm (a ring of bright dots round a dark eye) and a dark division in the rings.
+- Kept: every sculpture, the dots-of-light look, the colours, the camera and the framings.
 
 ## The swarm (v26b)
 Around the sculptures hangs the swarm itself: a dense cloud of small glass beads in many colours at every depth out to five units, thicker in

@@ -16,10 +16,17 @@ const R_MARBL = `
 // splash word: grid x + 64 * grid y + 2048 * q(age beats + .5, 1/48) + 2^19 * ink + 2^22 * size
 // value noise with exactly vnoise()'s hash and fade, vectorised: the four corner hashes of a point in one vec4 (mbVn),
 // or two / four points at once (mbVn2, mbVn4). Each inlined scalar vnoise cost the D3D compiler ~0.1 s at the first draw.
+// (Dec 5) hats are a few tens of ms long: their light holds at full strength through the start of the decay
+#define mbHK clamp(uHat*5.,0.,1.)
+#define mbOZ clamp(uO2.z*4.,0.,1.)
+#define mbOW clamp(uO2.w*4.,0.,1.)
 vec4 mbH4(vec4 x,vec4 y){vec4 qx=fract(x*.1031),qy=fract(y*.1031),d=qx*(qy+33.33)+qy*(qx+33.33)+qx*(qx+33.33);qx+=d;qy+=d;return fract((qx+qy)*qx);}
 float mbVn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec4 h=mbH4(i.x+vec4(0.,1.,0.,1.),i.y+vec4(0.,0.,1.,1.));return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}
 vec4 mbVn4(vec4 X,vec4 Y){vec4 ix=floor(X),iy=floor(Y),fx=fract(X),fy=fract(Y);fx=fx*fx*(3.-2.*fx);fy=fy*fy*(3.-2.*fy);
   return mix(mix(mbH4(ix,iy),mbH4(ix+1.,iy),fx),mix(mbH4(ix,iy+1.),mbH4(ix+1.,iy+1.),fx),fy);}
+// (Dec 5) coverage of a hairline of half width w at distance x, anti-aliased by the pixel size pf; thinner than a pixel it fades
+float mbLm(float x,float w,float pf){return clamp((max(w,.75*pf)-abs(x))/pf+.5,0.,1.);}
+float mbL(float x,float w,float pf){return clamp((max(w,.5*pf)-abs(x))/pf+.5,0.,1.)*min(2.*w/pf,1.);}
 vec2 mbVn2(vec2 a,vec2 b){vec4 i=floor(vec4(a,b)),f=fract(vec4(a,b));f=f*f*(3.-2.*f);
   vec4 ha=mbH4(i.x+vec4(0.,1.,0.,1.),i.y+vec4(0.,0.,1.,1.)),hb=mbH4(i.z+vec4(0.,1.,0.,1.),i.w+vec4(0.,0.,1.,1.));
   return vec2(mix(mix(ha.x,ha.y,f.x),mix(ha.z,ha.w,f.x),f.y),mix(mix(hb.x,hb.y,f.z),mix(hb.z,hb.w,f.z),f.w));}
@@ -134,7 +141,7 @@ vec4 mbFigure(vec2 u,float fp,float sd,out float gf){
       vec2 d=f-(h.xy-.5)*.34;float R=.13+.23*h.w,Rc=.46,q2=dot(d,d),r=sqrt(max(q2,0.)),pu=max(fp/s,1e-6);
       if(r<Rc){
         if(r<R+.6*pu){
-          float a=clamp((R-r)/pu+.5,0.,1.),rp=R/pu,fd=smoothstep(.25,1.,rp),tn=fract(h.w*7.13+fl*.31),rs=rp/MBPQ,lw=(fract(h.w*23.1+fl*.7)<.62+.38*smoothstep(2.5,9.,rs)?1.:.1+.9*min(.3*(uB2.z+uB2.w)+uO2.z+uO2.w,1.))*smoothstep(.3,1.1,rs),af=a*fd;   // (line weight: every large stone carries a full rim, of the fine ones six in ten do, at full strength: the black between them is what keeps a dark ink dark; the hidden ones flash in on the hats and the air)
+          float a=clamp((R-r)/pu+.5,0.,1.),rp=R/pu,fd=smoothstep(.25,1.,rp),tn=fract(h.w*7.13+fl*.31),rs=rp/MBPQ,lw=(fract(h.w*23.1+fl*.7)<.62+.38*smoothstep(2.5,9.,rs)?1.:.1+.9*min(.3*(uB2.z+uB2.w)+mbOZ+mbOW,1.))*smoothstep(.3,1.1,rs),af=a*fd;   // (line weight: every large stone carries a full rim, of the fine ones six in ten do, at full strength: the black between them is what keeps a dark ink dark; the hidden ones flash in on the hats and the air)
           v*=mix(1.,(.62+.8*tn)*(1.12-.34*q2/(R*R)),af);                    // domed: paler at the crown, deeper toward the rim
           if(tn>.78)acc=max(acc,af);
           if(fract(h.w*13.7+fl*.21)<.38&&rs>5.){                           // a tiger eye: a core and fine rays
@@ -196,25 +203,39 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
     t+=float((hs>>6)&255u)*.2734+64.;
     K=int(t);float f=min(fract(t)*(1.3+.12*float((hs>>22)&7u)),1.);pr0=1.-(1.-f)*(1.-f)*(1.-f);pr1=1.;pr2=1.;lag=0;
     int b=int(uint(K)/13u),j=K-b*13;N=(j==0&&pr0<1.)?14:j+1;
+    if(j==0){float s=min(f*4.,1.);pr0*=s*(2.-s);}   // (Dec 10) a pour opens from a point, never as a ready-made disc (see the flood below)
     uint h1=mbBath(sd,b),h0=mbBath(sd,b-1);
     palC=int((h1>>20)%14u);palP=int((h0>>20)%14u);styC=int((h1>>27)&3u);styP=int((h0>>27)&3u);
   }
   // ---- hat spatter (live bath): tiny droplets bloom on top, push the ink aside, then dissolve (not history)
-  vec2 p=p0;float spA=0.,spM=0.;int spR=5,spK=0;
+  vec2 p=p0;float spA=0.,spM=0.,spF=0.,spC=0.;int spR=5,spK=0;
   if(!gal){
     float gs=.075;vec2 cid=floor(p0/gs);
     float h1=h21(cid+11.3),h2=h21(cid*1.7+3.1),h3=h21(cid*2.3+7.7);
     float P=6.,a=mod(uP2.y-h1*P,P),bh=floor(uP2.y-a+.5);
     vec2 bc=vec2(h11(bh*.731)*1.7-.85,h11(bh*1.37+.3)*.9-.45);
     vec2 cc=(cid+.35+.30*vec2(h3,fract(h3*13.7)))*gs;
-    float near=1.-smoothstep(.12,.42,length((cc-bc)*vec2(.75,1.))+.1*(h2-.5));
-    float R=gs*.16*near*(.35+.65*h2*h2)*smoothstep(0.,.35,a)*(1.-smoothstep(P*.35,P*.7,a)),Rc=R*2.1;
+    // (Dec 10) bigger drops in wider sprays, so the hats read at the home framing (the push ring is narrower: it stays inside its cell)
+    float near=1.-smoothstep(.16,.55,length((cc-bc)*vec2(.75,1.))+.1*(h2-.5));
+    float R=gs*.235*near*(.35+.65*h2*h2)*smoothstep(0.,.35,a)*(1.-smoothstep(P*.35,P*.7,a)),Rc=R*1.45;
     if(R>1e-5){
       vec2 v=p0-cc;float q2=dot(v,v),r=sqrt(max(q2,0.));
       if(q2<R*R)p=cc;
       else if(q2<Rc*Rc){float u=(q2-R*R)/max(1.-R*R/max(Rc*Rc,1e-12),1e-4);p=cc+v*sqrt(max(u,0.)/max(q2,1e-12));}
-      spA=smoothstep(.6,-.6,(r-R)/max(px,1e-6))*(1.-smoothstep(P*.25,P*.55,a));
+      spA=smoothstep(.6,-.6,(r-R)/max(px,1e-6))*(1.-smoothstep(P*.25,P*.55,a))*smoothstep(.7,1.6,R/max(px,1e-6));   // (none under a pixel: no speckle)
+      spF=1.-smoothstep(.25,1.4,a);                // fresh: the newest spray flashes on each hat
       spR=h11(bh*5.1)<.45?6:5;spK=int(h11(bh*2.9)*4.99);spM=smoothstep(-.6,.6,(r-R*.55)/max(px,1e-6));
+    }
+    // (Dec 10) the hats rain on the bath: every hat lands a scatter of fine drops whose rings run out through the inks, bending the
+    // marbling a little and catching a thin light. They die away within a second once the hats stop (JS: the hat envelope), and
+    // fade out before a ring gets thinner than a pixel or two (no shimmer far away)
+    float hA=floor(uP2.x/1048576.)/15.;
+    if(hA>.01){
+      float g2=.17;vec2 c2=floor(p0/g2);float ph=uP2.y*.5+h21(c2+5.7),a2=fract(ph),bi=floor(ph);
+      float k2=h21(c2+bi*.37+1.3),k3=h21(c2*1.7+bi*.91+4.1),rw=.012+.02*a2;
+      vec2 rc=(c2+.42+.16*vec2(fract(k2*7.3),k3))*g2,v2=p0-rc;float d2=length(v2),x2=(d2-g2*(.03+.35*sqrt(a2)))/rw;
+      float am=step(.45,k2)*hA*(1.-a2)*(1.-a2)*smoothstep(1.2,3.,rw/max(px,1e-6)),gx=exp(-x2*x2);
+      p+=v2/max(d2,1e-5)*.005*am*x2*gx;spC=am*gx;
     }
   }
   // ---- trace back through the bath
@@ -340,7 +361,9 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
           float Rf=2.4+length(c);
           // (v23: the front ring is never wider than .32: it is the bath's first and deepest ink, and streaming at full width it
           // could cover half a print in near black; what it gives up goes to the ring behind it)
-          float w0=min(Rf*pow(1./float(n),gm),.32);
+          // (Dec 10) and never wider than half the poured radius: in a pour's first frame the front ring was the whole disc, so a print
+          // showed one solid disc of its deepest ink (near black) for a frame at every re-pour; now the next ink shows in its middle at once
+          float w0=min(min(Rf*pow(1./float(n),gm),.32),.5*R);
           int m=R-r<w0?0:max(min(int(floor(float(n)*pow(max(R-r,0.)/max(Rf,1e-6),1./max(gm,1e-4)))),n-1),1);
           rhi=m==1?R-w0:R-Rf*pow(float(m)/float(n),gm);rlo=m==0?R-w0:(m==n-1?0.:max(R-Rf*pow(float(m+1)/float(n),gm),0.));
           rc=mbRing(sq,m);if(m<n-1)inC=mbRing(sq,m+1);if(m>0)ouC=mbRing(sq,m-1);
@@ -422,13 +445,13 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   if(!gal){   // colour wells: every ink is fed by its own band (deep inks by the bass ... pale inks by the air)
     int ik=C0&7;vec4 e1=vec4(equal(ivec4(ik),ivec4(0,1,2,3))),e2=vec4(ik>=6,ik==4,0.,0.);
     float lv=dot(uB1,e1)+dot(uB2,e2)+(ik==5?.5*(uB2.z+uB2.w):0.),
-          on=dot(uO1,e1)+dot(uO2,e2)+(ik==5?max(uO2.z,uO2.w):0.);
+          on=dot(uO1,e1)+dot(uO2,e2)+(ik==5?max(mbOZ,mbOW):0.);
     i0*=.94+.22*lv+.2*on;
   }
   // ---- the ink tide: every ink is fed by its own band (deep inks by the sub and bass ... pale inks by the
   // air), so each frequency range lights and saturates its own family of inks across the whole print
   {int ik=C0&7;vec4 e1=vec4(equal(ivec4(ik),ivec4(0,1,2,3))),e2=vec4(ik>=6,ik==4,0.,0.);
-   float tl2=dot(uB1,e1)+dot(uB2,e2)+(ik>=4?.5*(uB2.z+uB2.w):0.),tn=dot(uO1,e1)+dot(uO2,e2)+(ik==5?max(uO2.z,uO2.w):0.);
+   float tl2=dot(uB1,e1)+dot(uB2,e2)+(ik>=4?.5*(uB2.z+uB2.w):0.),tn=dot(uO1,e1)+dot(uO2,e2)+(ik==5?max(mbOZ,mbOW):0.);
    float tq2=clamp(tn*.45,0.,1.)*.8;i0=mix(i0,i0*i0*1.35+.03,tq2);i1=mix(i1,i1*i1*1.35+.03,tq2);
    i0*=.9+.34*tl2;i1*=.9+.34*tl2;}
   int sty=(C0>>3)==0?styC:styP;
@@ -464,7 +487,7 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   if((C0&7)==6){                                   // metallic ink / gold leaf: sheen that is combed with the ink
     float sf=1.-smoothstep(.2,.6,11.*jn),sv=.5+.5*sin(dot(tl,vec2(.8,.6))*11.+fr*2.5-uTime*.6)*sf;
     vec2 fq=tl*90.,fi=floor(fq);float fl=h21(fi+5.3);       // sparse glints carried by the flow: stars on the highs
-    vec2 fv=(fq-fi-.25-.5*vec2(fl,fract(fl*17.3)))/max(90.*jn,1e-4);float fd=length(fv),hon=uO2.z+uO2.w,rl=1.5+5.*hon;
+    vec2 fv=(fq-fi-.25-.5*vec2(fl,fract(fl*17.3)))/max(90.*jn,1e-4);float fd=length(fv),hon=mbOZ+mbOW,rl=1.5+5.*hon;
     float st=smoothstep(1.6,.4,fd)+.7*(smoothstep(.9,.15,abs(fv.y))*max(0.,1.-abs(fv.x)/rl)+smoothstep(.9,.15,abs(fv.x))*max(0.,1.-abs(fv.y)/rl));
     float tw=step(lfh?.84:.93,fl)*st*(.5+.5*sin(uTime*4.+fl*60.))*(.3+uB2.z+uB2.w+1.6*hon)*(1.-smoothstep(.15,.4,90.*jn));
     c0=i0*(.75+.75*sv*sv)*mix(1.,body,.5)*(1.+.35*uB2.y)+vec3(1.,.9,.7)*(pow(max(sv,0.),10.)*(.45+.5*uO2.y)+tw*lodR*1.5);
@@ -485,7 +508,7 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
       // as long fine streaks along the flow (the 9+ samples a pixel resolve their thin side)
       float gf;vec4 fg=mbFigure(hit?tl:p,sqrt(max(jn*sqrt(abs(determinant(J))+1e-12),1e-12)),float(C0)*.173+float(pal0)*.61,gf);
       float st=wg*.72,ly=dot(i0,vec3(.3,.59,.11)),dk=1.-smoothstep(.04,.26,ly),br=1.-dk;
-      float hi=uB2.z+uB2.w+uO2.z+uO2.w,bl=mix(uB1.w+.4*uB1.z+.5*uB2.x+uO2.x,hi,fg.w);       // big stones ride the mids, fine ones the highs
+      float hi=uB2.z+uB2.w+mbOZ+mbOW,bl=mix(uB1.w+.4*uB1.z+.5*uB2.x+uO2.x,hi,fg.w);       // big stones ride the mids, fine ones the highs
       // tone on tone: a deep shade of the ink itself (darker and more saturated, never greyer), so a figured ink still reads
       // as one colour from across the room
       vec3 nc=c0/max(max(c0.r,max(c0.g,c0.b)),1e-3),deep=c0*mix(vec3(.6),nc,.75)*.8;
@@ -495,7 +518,7 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
       c0=mix(c0,isib*(.8+.5*min(fg.x,1.3))*(1.+.25*hi),st*mix(.68,.055,dk)*fg.y);
       {float sl=dot(isib,vec3(.3,.59,.11));c0+=isib*min(max(1.,.2/max(sl,1e-3)),6.)*st*dk*fg.z*(.26+.7*bl);}   // (a dark sibling ink is lifted to a visible lace, hue kept)
 #if HD>=3
-      c0=mix(c0,gold*(1.1+1.4*(uB2.w+uO2.w+uO2.z))+vec3(.3,.26,.1)*(uO2.w+uO2.z),gf*st);
+      c0=mix(c0,gold*(1.1+1.4*(uB2.w+mbOW+mbOZ))+vec3(.3,.26,.1)*(mbOW+mbOZ),gf*st);
 #endif
     }
   }
@@ -509,21 +532,22 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   else if(sty==2)col=mix(col,gold*(1.3+.8*build+uDrop+lt),vn*.9);
   else if(sty==3)col=mix(col,vec3(1.25,1.22,1.15)*(1.+.4*lt),vn*.7);
   col+=(gold*.35)*(1.-smoothstep(0.,3.,bestE))*(.25*build+.5*uDrop+.4*lt);
-  col+=vec3(1.,.93,.8)*vn*(.32*(uB2.z+uB2.w)+.3*(uO2.z+uO2.w));  // the highs run along the hairlines between inks
+  col+=vec3(1.,.93,.8)*vn*(.32*(uB2.z+uB2.w)+.3*(mbOZ+mbOW));  // the highs run along the hairlines between inks
   // ---- purfling: an inlaid hairline that follows every ink edge at a fixed distance on the sheet (dark in a bright ink,
   // luminous in a dark one); it fades out before it would crowd the edge or the far side of a narrow band. Every tier.
   {float d0=.0062/max(px,1e-6),pf=(1.-smoothstep(.45,1.15,abs(bestE-d0)))*smoothstep(2.6,4.,d0)*smoothstep(d0*2.6,d0*4.,wpx)*lodR;
    float ly=dot(i0,vec3(.3,.59,.11)),dk=1.-smoothstep(.04,.26,ly);
-   float hq=uB2.z+uB2.w+1.5*(uO2.z+uO2.w);                        // (the highs run along the inlay too: the dark line turns to light on a hat)
+   float hq=uB2.z+uB2.w+1.5*(mbOZ+mbOW);                        // (the highs run along the inlay too: the dark line turns to light on a hat)
    col=mix(col*(1.-.42*pf*(1.-dk)*(1.-min(hq*.5,1.)))+vec3(1.,.95,.84)*pf*(1.-dk)*min(.2*hq,.5),col+i1*(.3+.5*(uB2.x+uO2.y)+.3*hq),pf*dk*.8);}
 #if HD>=1
   // ---- the wet ink stands up from the bath: each edge is a meniscus catching the studio light from the top left
   {float bev=exp(-bestE/(1.1+.25*float(HD))),nd=dot(eDir,vec2(-.58,.81))*lodR;
    col*=1.+(.3+.05*float(HD))*nd*bev;
-   col+=vec3(1.,.97,.92)*(.1+.05*float(HD))*max(nd,0.)*max(nd,0.)*exp(-(bestE-.8)*(bestE-.8)/.8)*(1.+uB2.z+uO2.z);}
+   col+=vec3(1.,.97,.92)*(.1+.05*float(HD))*max(nd,0.)*max(nd,0.)*exp(-(bestE-.8)*(bestE-.8)/.8)*(1.+uB2.z+mbOZ);}
 #endif
   // hat spatter on top
-  col=mix(col,mix(sK,sR*(spR==6?1.6:1.3),spM),spA);
+  col=mix(col,mix(sK,sR*(spR==6?1.6:1.3)*(1.+.7*mbHK*spF),spM),spA);
+  col+=vec3(1.,.97,.92)*.2*spC;                    // (the hat rings' crests)
   res=wpx;old=float(C0>>3);
   return col;
 }
@@ -534,16 +558,37 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
 // to the live print's twin
 // (v25) C: the camera. A globe the camera passes close over sinks a little, so it is never sliced by the lens: its top stays
 // under about three fifths of the camera's height, more freely the further it is to the side
-vec4 mbOrb(float k,float kh,float s,float a,float bt,float sw,vec3 C,out vec4 o){
+// (Dec 5) it no longer sinks through the paper. (Dec 8) The owner: make the in and out more natural. A rise, e = 0..1 (a return is
+// the same backwards): the print bulges (a low cap of the print's own paint that grows out of a point), rounds into a ball sitting
+// in the print, lifts off slowly on a neck of paint that thins and pinches (see the neck in the loop), and eases to a hover; the
+// globe's own marbling spreads up over it from the print's as it rounds. out sk: (horizontal stretch, vertical squash, radius)
+// (Dec 10) the owner: still too quick and mechanical. The rise now runs on its own steady clock (JS: 7.5 s from the first stir to
+// the hover; a return runs it backwards), so every stage has its own time and easing. Local time lt (s, each globe a little late):
+// 0-1.6 the print's marbling gathers and dimples toward the spot; .9-2.8 the bulge swells out of it (eased in and out); 1.8-3.4 it
+// rounds into a ball; 3.2-4.3 it is drawn up slowly on its neck and stretches tall; 4.3 the neck pinches, the ball jiggles (stretch,
+// squash, settle) and a ring runs out where the neck snapped back; 4.3-6.3 it is pulled up and overshoots its hover a little before
+// settling. On the way down (dr = 0) it squashes and wobbles where it touches the print instead. o.w = lt.
+vec4 mbOrb(float k,float kh,float s,float a,float bt,float sw,vec3 C,float dr,out vec4 o,out vec3 sk){
   uint h=mbH(uint(max(kh+64.,0.))*2654435761u^uint(max(s+2.,0.))*40503u^0x51f15e7du);
   vec4 f=vec4(float(h&255u),float((h>>8)&255u),float((h>>16)&255u),float(h>>24))/255.;
-  float r=.24+.34*f.x,e=clamp(a*1.7-.7*f.z,0.,1.)*step(.3,f.w);e=e*e*(3.-2.*e);
+  float r=.24+.34*f.x,lt=max(a*7.5-1.1*f.z,0.)*step(.3,f.w);
   float sp=(1.+floor(f.y*2.99))/24.*(f.z<.5?-1.:1.); // (a whole number of turns over the 3600-beat clock, so it never jumps)
   float bob=.06*sin(TAU*(sp*2.*bt+f.x));
   vec2 xy=vec2(s*(1.75+1.25*f.z),k*3.78+(f.w-.5)*1.3);
   float hm=max(.6*C.z-r+.8*max(length(C.xy-xy)-r-.3,0.),-r-.05);
-  float ht=mix(-r-.05,min(r+.32+1.02*f.y+.14*sw+bob,hm),e);  // (rises out of the paper; breathes gently on bass waves)
-  o=vec4(TAU*(sp*bt+f.x),(f.z-.5)*1.7,float(h>>9),e);
+  float hT=min(r+.32+1.02*f.y+.14*sw+bob,hm);                // (risen; breathes gently on bass waves)
+  // squash: a melting globe slumps (and one the lens passes close over flattens rather than sinking); it widens as it slumps
+  float tp=lt-4.3,ep=exp(-2.*abs(tp)),wv=sin(TAU*1.6*abs(tp));
+  // rising: stretched tall on the neck, then a decaying jiggle from the pinch; sinking: squash and wobble from the touch-down
+  float jg=mix(tp<0.?-.2*ep*wv:0.,tp<0.?.15*smoothstep(3.3,4.3,lt):.15*ep*cos(TAU*1.6*tp),dr);
+  float sq=mix(.3,1.,smoothstep(1.8,3.4,lt))*(1.+jg)*clamp((hT+r)/(2.*r),.05,1.),ha=min(inversesqrt(max(sq,.01)),1.65),rv=r*sq;
+  // the lift: a slow pull against the neck, then after the pinch a soft underdamped spring (no jump in speed, about 10% overshoot,
+  // at its top 1.4 s after the pinch)
+  float hl=.2*smoothstep(3.2,4.3,lt)+.8*(tp>0.?1.-exp(-1.6*tp)*(cos(2.2*tp)+.727*sin(2.2*tp)):0.);
+  // the cap grows out of the print: seen from above its footprint widens evenly (eased) over 1.7 s, then it stands up into a ball
+  float fF=smoothstep(.9,2.6,lt),ht=(lt<2.6?-rv*sqrt(max(1.-fF*fF,0.)):rv*smoothstep(2.6,3.4,lt))+max(hT-rv,0.)*hl;
+  o=vec4(TAU*(sp*bt+f.x),(f.z-.5)*1.7,float(h>>9),lt);
+  sk=vec3(ha,sq,r);
   return vec4(xy,ht,r);
 }
 void realm(){
@@ -570,7 +615,7 @@ void realm(){
   px=max(px,length(J0[1]));
   vec2 pW=p;                                       // (the floor point in the world, for the spheres' shadows)
   float build=mod(floor(uP2.x/4096.),256.)/255.;
-  const vec2 SH=vec2(1.42,.88),PP=2.*SH+.13;
+  const vec2 SH=vec2(1.42,.88),PP=2.*SH+.13,SHB=SH+.0325;   // (Dec 4) SHB: the prints reach into half the old gutter, so the mounts are half as wide
   // ---- a print is pulled (uM2[2].z = q48(beats since the pull began) + 1024*hinge side + 4096*flooded):
   // the sheet glows as it rises and leaves a pale ghost of the print on the bath
   float lw=mod(lwf,8192.),la=mod(lw,1024.)/48.,lsd=mod(floor(lw/1024.),4.),gsl=floor(lw/4096.);
@@ -591,8 +636,8 @@ void realm(){
   float rx=floor((p.x-sx)/PP.x+.5);
   vec2 q=p-vec2(rx*PP.x+sx,ry*PP.y),qCell=q;
   bool gal=rx!=0.||(ry!=0.&&ry!=float((c27>>22)*2+6)-6.*step(float(c27>>22),.5));
-  int sd=0,shId=0;float lpx=px,band=0.,wvf=0.;
-  vec2 bx0=abs(q)-SH;
+  int sd=0,shId=0;float lpx=px,band=0.,wvf=0.;mat2 Mq=mat2(1.);   // Mq: world to print coordinates on the floor (Dec 8)
+  vec2 bx0=abs(q)-SHB;
   float dS=max(bx0.x,bx0.y);
   vec2 eN=bx0.x>bx0.y?vec2(q.x<0.?-1.:1.,0.):vec2(0.,q.y<0.?-1.:1.);
   if(gal){
@@ -603,15 +648,18 @@ void realm(){
     float f0=float((hc>>21)&31u)/31.,f1=float((hc>>26)&31u)/31.;
     vec2 sgn=vec2(((hc>>16)&1u)!=0u?1.:-1.,((hc>>31)&1u)!=0u?1.:-1.);
     vec2 qS=q*sgn;
-    vec2 bx=abs(qS)-SH;
+    vec2 bx=abs(qS)-SHB;
     dS=max(bx.x,bx.y);
     eN=bx.x>bx.y?vec2(qS.x<0.?-1.:1.,0.):vec2(0.,qS.y<0.?-1.:1.);
     int arch=int((hc>>17)%10u);
     vec2 shCen=vec2(0.);float shSc=1.,shRot=0.;
-    const float GH=.065;
+    const float GH=.0325;
     if(arch==1){                                   // bevelled octagonal grand museum plaque
-      float cB=(SH.x+SH.y)*.70710678-(.26+.14*f0),hB=dot(abs(qS),vec2(.70710678))-cB;
-      if(hB>dS){dS=hB;eN=vec2(qS.x<0.?-.70710678:.70710678,qS.y<0.?-.70710678:.70710678);}
+      float cB=(SHB.x+SHB.y)*.70710678-(.26+.14*f0),hB=dot(abs(qS),vec2(.70710678))-cB;
+      vec2 nD=vec2(qS.x<0.?-.70710678:.70710678,qS.y<0.?-.70710678:.70710678);
+      // (Dec 4) the four corners cut off the octagon are small prints of their own in their own mounts, never black
+      if(hB<0.){float h=hB+GH;if(h>dS){dS=h;eN=nD;}}
+      else{float h=-hB+GH;if(h>dS){dS=h;eN=-nD;}shId=4+int(qS.x>0.)+2*int(qS.y>0.);shCen=sign(qS)*(SHB-.16);shSc=1.3;shRot=.7;}
     }else if(arch==2||arch==3){                    // diagonal bisected twin sweeping triangles
       float ang=.50+.24*f0,c1=(f1-.5)*.22;vec2 n1=vec2(sin(ang),cos(ang));float L1=dot(qS,n1)-c1;
       if(L1<0.){float h=L1+GH;if(h>dS){dS=h;eN=n1;}shId=1;shCen=vec2(-.46,-.26);shSc=1.18;shRot=-.35;}
@@ -658,7 +706,7 @@ void realm(){
     band=mod(rx+float(shId)*2.3+3.,8.);
     mat2 sR=rot(shRot*sgn.x*sgn.y);
     q=sR*(qCell-shCen*sgn)*shSc;
-    mbJ=sR*J0*shSc;
+    mbJ=sR*J0*shSc;Mq=sR*shSc;
     lpx=px*shSc;
   }else{
     mbJ=J0;
@@ -668,9 +716,10 @@ void realm(){
   // ---- the hovering spheres: the ray from the camera (height 1/zm over the floor, focal length 1) is tested against the globes in the rows
   // it crosses while it is below their highest top, nearest first. A hit is sampled as a print (the one sampling call below) at its point
   // on the globe: the print wraps round it mirrored (left half and right half), its height is the sine of the latitude (equal area).
-  float sA=float((c28&255)|((c28>>18)<<8))/16383.,sw0=floor(uP2.w/4096.)/4095.*1.5,bt=uP1.z,oT=1e9,oE=0.,hal=0.,halT=1e9,osh=0.;
+  float sA=float((c28&255)|((c28>>18)<<8))/16383.,sDr=float(c25&15)/15.,sw0=floor(uP2.w/4096.)/4095.*1.5,bt=uP1.z,oT=1e9,oE=0.,hal=0.,halT=1e9,osh=0.;
   vec3 oN=vec3(0.,0.,1.),oD=vec3(cR*vec2(s0.x,nv),-Dn);
-  bool orb=false;
+  bool orb=false,fp=true;float oZ=0.,dInk=9.,oAO=1.;   // fp: the pixel shows the print's own paint (the floor, a bulge or a neck), at the world point pT
+  float pdB=9.,pW1=0.,rEnv=0.,rBd=0.,oTy=0.,eNk=9.,dSh=1.;vec4 pS=vec4(0.),oNk=vec4(0.);vec3 oK=vec3(1.);vec2 pT=pW;
   if(sA>.001){
     vec3 C=vec3(cpos,1./zm);float dd=max(dot(oD,oD),1e-6),t0=0.,t1=-1.;const float HT=2.3,LY=3.78;
     if(Dn>1e-4){t0=max(0.,(C.z-HT)/Dn);t1=C.z/Dn;}else if(C.z<HT)t1=(HT-C.z)/max(-Dn,1e-4);
@@ -681,34 +730,92 @@ void realm(){
     for(int i=0;i<16;i++){
       float k=ka+kd*float(i>>1);
       if(i>=nI||t1<t0||(k-kb)*kd>.5)break;
-      vec4 o;vec4 S=mbOrb(k,mod(k+float((c27>>17)&31),32.),float(i&1)*2.-1.,sA,bt,sw0,C,o);
-      vec3 oc=C-S.xyz;float b=dot(oc,oD),tc=-b/dd,bd2=max(dot(oc,oc)-b*b/dd,0.),pw=max(tc,1e-3)/max(uRes.y,1.),eP=(S.w-sqrt(bd2))/max(pw,1e-6);
-      float vis=smoothstep(1.5,4.,S.w/max(pw,1e-6))*step(.001,o.w)*step(0.,tc)*step(0.,C.z+tc*oD.z);
+      vec4 o;vec3 sk;vec4 S=mbOrb(k,mod(k+float((c27>>17)&31),32.),float(i&1)*2.-1.,sA,bt,sw0,C,sDr,o,sk);
+      // (Dec 5) traced in the globe's own space, where the squashed globe is round again
+      vec3 kv=vec3(1./sk.x,1./sk.x,1./sk.y),oc=(C-S.xyz)*kv,oDk=oD*kv;float ddk=max(dot(oDk,oDk),1e-6);
+      float b=dot(oc,oDk),tc=-b/ddk,bd2=max(dot(oc,oc)-b*b/ddk,0.),pw=max(tc,1e-3)/max(uRes.y,1.)/sk.x,eP=(S.w-sqrt(bd2))/max(pw,1e-6);
+      // (Dec 10) a cap whose centre is still under the paper is drawn too (only its outline halo needs the centre above): it used to
+      // appear only once its centre crossed the paper, at nearly full width in one go, which made the rise look quick
+      float vis=smoothstep(1.5,4.,S.w/max(pw,1e-6))*step(.001,o.w)*step(0.,tc);
       if(eP>0.){
-        float th=tc-sqrt(max(S.w*S.w-bd2,0.)/dd);
-        if(th>0.&&C.z+th*oD.z>0.&&th<oT&&vis>0.){oT=th;oS=S;oO=o;oE=eP;orb=true;}
-      }else{float hv=(1.-smoothstep(.8,1.8,-eP))*vis;if(hv>hal){hal=hv;halT=tc;}}
-      // its shadow on the floor point of this pixel (and a darker ring where it still sits in the paper)
-      float d=length(pW-S.xy-vec2(.6163,-.7533)*max(S.z,0.)),rc=sqrt(max(S.w*S.w-S.z*S.z,0.));
-      osh=max(osh,o.w*max(.5*smoothstep(S.w*1.25+.12,S.w*.5,d)*(1.-.25*min(S.z,2.)),.6*smoothstep(rc+.06,rc,d)));
+        float th=tc-sqrt(max(S.w*S.w-bd2,0.)/ddk);
+        if(th>0.&&C.z+th*oD.z>0.&&th<oT&&vis>0.){oT=th;oS=S;oO=o;oE=eP;orb=true;oK=sk;oTy=0.;}
+      }else{float hv=(1.-smoothstep(.8,1.8,-eP))*vis*step(0.,C.z+tc*oD.z)*smoothstep(.55,.95,sk.y);if(hv>hal){hal=hv;halT=tc;}}
+      // (Dec 8) the neck: a waisted column of the print's paint round the globe's axis (a hyperboloid: radius^2 = a^2 + b2 (z - zw)^2),
+      // from a wide foot on the print up into the globe's underside. While the globe still sits in the print it is hidden inside it;
+      // as the globe lifts the waist thins to nothing and pinches, and the two halves draw back into the print and into the globe
+      if(o.w>2.&&o.w<4.7){
+        float rv=S.w*sk.y,rh=S.w*sk.x,z1=max(S.z-rv,0.)+.2*rv,r0=rh*mix(.75,1.45,smoothstep(2.6,3.6,o.w))*(1.-.35*smoothstep(3.6,4.7,o.w)),rt=.55*rh,na=.95*rt*(1.-smoothstep(3.2,4.3,o.w)),u=smoothstep(4.3,4.7,o.w);
+        float kp=sqrt((r0*r0-na*na)/max(rt*rt-na*na,1e-7)),zw=z1*kp/(1.+kp),b2=(r0*r0-na*na)/max(zw*zw,1e-7);
+        vec2 dx=C.xy-S.xy;float cz=C.z-zw,A=dot(oD.xy,oD.xy)-b2*oD.z*oD.z,B=dot(dx,oD.xy)-b2*cz*oD.z,Cc=dot(dx,dx)-na*na-b2*cz*cz,dc=B*B-A*Cc;
+        if(dc>0.){
+          float sr=sqrt(dc),tn=Cc/max(sr-B,1e-7),zn=C.z+tn*oD.z;   // (the root where the ray goes in; stable when A is near 0)
+          if(sr-B>1e-7&&tn>0.&&tn<oT&&zn>=0.&&zn<=z1&&(zn<=zw*(1.-u)||zn>=z1-(z1-zw)*(1.-u))){
+            oT=tn;oS=S;oO=o;oK=sk;orb=true;oTy=1.;oNk=vec4(na,b2,zw,r0);
+            float ct=sr/max(abs(A),1e-5);eNk=ct*ct/max(2.*sqrt(na*na+b2*(zn-zw)*(zn-zw)),1e-5)/max(tn/max(uRes.y,1.),1e-6);
+          }
+        }
+      }
+      // its shadow on the floor point of this pixel (a slumped globe casts less of one)
+      float d=length(pW-S.xy-vec2(.6163,-.7533)*max(S.z,0.)),ra=S.w*sk.x;
+      osh=max(osh,smoothstep(1.6,3.2,o.w)*sk.y*.5*smoothstep(ra*1.25+.12,ra*.5,d)*(1.-.25*min(S.z,2.)));
+      // (Dec 8) where it goes into the print (or comes out): the nearest such globe of this floor point (its swirl and ring ripple)
+      if(o.w>.001&&o.w<6.){float rp=sk.z*2.3,dq=length(pW-S.xy)/rp;if(dq<min(pdB,1.)){pdB=dq;pS=vec4(S.xy,rp,o.w);}}
     }
     if(orb){
-      vec3 X=C+oT*oD;oN=(X-oS.xyz)/max(oS.w,1e-5);
-      // the hit point's footprint on the globe for one pixel step in x and in y
-      vec3 d1=vec3(cR*vec2(1.,0.),0.),d2=vec3(cR*vec2(0.,csT),snT);float nd=min(dot(oN,oD),-1e-4);
-      vec3 a1=oT/max(oS.w,1e-5)*(d1-dot(oN,d1)/nd*oD),a2=oT/max(oS.w,1e-5)*(d2-dot(oN,d2)/nd*oD),nl=oN;
-      mat2 Rs=rot(oO.x),Rt=rot(oO.y);
-      nl.xy=Rs*nl.xy;nl.yz=Rt*nl.yz;a1.xy=Rs*a1.xy;a1.yz=Rt*a1.yz;a2.xy=Rs*a2.xy;a2.yz=Rt*a2.yz;
-      float lon=atan(nl.y,abs(nl.x)<1e-6?1e-6:nl.x),sl=lon<0.?-1.:1.,kx=sl*2./PI*SH.x*.98/max(dot(nl.xy,nl.xy),1e-4),ky=SH.y*.98;
-      q=vec2((abs(lon)/PI*2.-1.)*SH.x*.98,nl.z*ky);
-      mbJ=mat2(kx*(nl.x*a1.y-nl.y*a1.x),ky*a1.z,kx*(nl.x*a2.y-nl.y*a2.x),ky*a2.z)/max(uRes.y,1.);
-      lpx=max(max(length(mbJ[0]),length(mbJ[1])),1e-6);
-      gal=true;sd=int(oO.z)&0xffff;band=mod(floor(oO.z/7.),8.);
+      vec3 X=C+oT*oD;vec2 v=X.xy-oS.xy;float rv=oS.w*oK.y,e=oO.w;oZ=X.z;
+      if(oTy>.5){
+        // the neck: the print's paint drawn up from the ring under its foot, twisting a little as it rises; continuous with the print at
+        // its foot, and in the globe's shade under it
+        float lv2=length(v);oE=eNk;oAO=1.-.5*smoothstep(.3,1.,X.z/max(oS.z-rv,1e-3));   // (in the globe's shade under it)
+        oN=normalize(vec3(v,-oNk.y*(X.z-oNk.z)));
+        pT=oS.xy+rot(1.1*X.z/max(rv,.05))*v*(oNk.w/max(lv2,1e-4));
+      }else{
+        vec3 kv=vec3(1./oK.x,1./oK.x,1./oK.y),ns=(X-oS.xyz)*kv/max(oS.w,1e-5);   // (Dec 5) the point on the round globe
+        oN=normalize(ns*kv);
+        // (Dec 8) its paint: the print's own, swelling up out of it (stretched from the middle of the bulge, meeting the print exactly where
+        // the bulge meets it), giving way from the middle out to the globe's own marbling in swirling tongues with an ink edge as the bulge
+        // rounds; by the time it is a ball sitting in the print it is all its own (so no part of a raised globe takes a neighbour's paint)
+        float fo=smoothstep(.8,4.2,e),cr=oS.w*oK.x*sqrt(max(1.-oS.z*oS.z/max(rv*rv,1e-6),0.))*step(oS.z,rv);
+        vec2 nz=mbVn2(ns.xy*2.3+fract(oO.z*.00137)*40.+oO.x*.3,ns.yz*4.1+3.7);
+        // (out from the middle of the globe as seen from above, so a low flat dome changes over as gradually as a round one)
+        float rx2=oS.w*oK.x,fl=.7*(1.-length(v)/max(rx2,1e-5))+.45*(nz.x-.5)*2.+.2*(nz.y-.5)-mix(1.25,-.75,fo),pe=2.6*oT/max(uRes.y,1.)/max(rx2,1e-5);
+        dInk=mix(9.,abs(fl)/max(pe,1e-5),step(.001,fo)*step(fo,.999));
+        if(fl<0.){pT=oS.xy+v*mix(.55,1.,clamp(length(v)/max(cr,1e-3),0.,1.));}
+        else{
+          fp=false;
+          vec3 oDk=oD*kv,d1=vec3(cR*vec2(1.,0.),0.)*kv,d2=vec3(cR*vec2(0.,csT),snT)*kv;float nd=min(dot(ns,oDk),-1e-4);
+          vec3 a1=oT/max(oS.w,1e-5)*(d1-dot(ns,d1)/nd*oDk),a2=oT/max(oS.w,1e-5)*(d2-dot(ns,d2)/nd*oDk),nl=ns;
+          mat2 Rs=rot(oO.x),Rt=rot(oO.y);
+          nl.xy=Rs*nl.xy;nl.yz=Rt*nl.yz;a1.xy=Rs*a1.xy;a1.yz=Rt*a1.yz;a2.xy=Rs*a2.xy;a2.yz=Rt*a2.yz;
+          float lon=atan(nl.y,abs(nl.x)<1e-6?1e-6:nl.x),sl=lon<0.?-1.:1.,kx=sl*2./PI*SH.x*.98/max(dot(nl.xy,nl.xy),1e-4),ky=SH.y*.98;
+          q=vec2((abs(lon)/PI*2.-1.)*SH.x*.98,nl.z*ky);
+          mbJ=mat2(kx*(nl.x*a1.y-nl.y*a1.x),ky*a1.z,kx*(nl.x*a2.y-nl.y*a2.x),ky*a2.z)/max(uRes.y,1.);
+          lpx=max(max(length(mbJ[0]),length(mbJ[1])),1e-6);
+          gal=true;sd=int(oO.z)&0xffff;band=mod(floor(oO.z/7.),8.);
+        }
+      }
+    }
+    if(fp){
+      // (Dec 8) where a globe goes into the print (or comes out) the print's marbling swirls round the spot, and a ring ripple runs out
+      // through it (in on a rise: the paint gathers into the bulge); the swirl settles as the last of the globe goes in
+      if(pdB<1.){
+        float e=pS.w,m=1.-smoothstep(0.,2.8,e);rEnv=smoothstep(0.,.7,e)*(1.-smoothstep(2.2,2.9,e));
+        vec2 dv=pT-pS.xy;float lv=length(dv),rr=lv/pS.z,R1=.1+.7*m;rBd=(rr-R1)/.08;float bn=exp(-rBd*rBd)*rEnv;
+        // (Dec 10) the plop: a ring runs out from where the neck snapped back into the print (rising), or from where the globe came
+        // down onto its paint (sinking); and the dimple: the surface sinks a little round the spot before the bulge swells out of it
+        float tq=mix(4.3-e,e-4.3,sDr);
+        if(tq>0.){float b2=(rr-.2-.75*tq)/.06,pb=1.4*exp(-b2*b2-1.8*tq)*(1.-smoothstep(.8,1.,rr));if(pb>bn){bn=pb;rBd=b2;}}
+        float g=rr/.42;dSh=1.-.8*smoothstep(0.,.8,e)*(1.-smoothstep(1.,2.2,e))*g*exp(-g*g)*dot(dv/max(lv,1e-6),vec2(-.4417,.5399));
+        pT=pS.xy+rot(rEnv*1.7*max(1.-rr,0.)*max(1.-rr,0.)+.3*bn)*dv*(1.-.06*rBd*bn);
+        pW1=bn;
+      }
+      q+=Mq*(pT-pW);
     }
   }
   float dB=dS+.0055*(mbVn(qCell*23.)-.5);          // crisp deckled edge on every polygonal/triangular/rectangular shard
   float shm=smoothstep(.5,-.5,dB/lE),dB0=dB;
-  if(orb){shm=1.;dB0=-1.;dS=-1.;}                  // (a globe is all print: no sheet edge or flat mount)
+  if(orb&&!fp){shm=1.;dB0=-1.;dS=-1.;}            // (a globe is all print; the print's own paint on a bulge keeps its mount)
   float pxF=lE;
   vec3 col=vec3(0.);
   // ---- collage: torn prints laid over the live one (amount and seed from JS)
@@ -815,29 +922,71 @@ void realm(){
     float caust=pow(max(cWave,0.),2.8)*(1.-smoothstep(.022,.085,pxF));
     vec3 bath=vec3(.007,.011,.020)*(1.+.75*rg*smoothstep(.4,3.,rr))*(1.+.65*uB1.y+.5*sw0);
     bath+=vec3(.022,.058,.082)*caust*(.28+.85*sw0+.45*uB1.x);
-    bath*=.35+.65*smoothstep(0.,.11,dB0-.015);
-    col=mix(bath,col,shm);
+    // (Dec 5) the mount is black again (the owner did not like the gilt), still narrow and still filling every gap, with fine
+    // white engraving on it: a hairline fillet on the print, a meeting rule, and down the middle of each print's half one of four
+    // small motifs (a pearl chain, a running scroll with seeds, a lozenge chain, a twisted cord), chosen per print; a small white
+    // rosette at every plate corner. The hats flash the pearls and seeds, the snare runs a sheen along the white, the kick lifts
+    // the fillet, the mids put a faint blue breath in the black. Too small to draw sharp (far away), it fades to its average.
+    // (Dec 8) the owner: the borders read grey zoomed out; "just have them be black". The grey was the engraving's sub-pixel
+    // hairlines dimmed to their coverage plus a tenth of its white as the far average, the bath's blue caustics showing
+    // through the black, and the shard rim's white glow, which grew as the camera backed off. Now the black is black at every
+    // distance; the engraving is drawn only while its finest motif spans about six pixels or more, in full white lines at
+    // least 1.5 px wide, and fades to plain black (never to grey) before it gets too small to be crisp.
+    vec3 mount;
+    {float d=max(dS,0.),pf=max(pxF,1e-5),G=.0325,dm=.0168;
+     float swv=.5+.5*cos(eAlong*3.6+dot(p,vec2(.55,-.42))*2.1-uMT*1.35);
+     float snSheen=pow(max(swv,0.),3.)*(.18+.72*uHit+.42*uO2.y+.25*uO2.x);
+     float fine=smoothstep(.00135,.00085,pf);
+     vec3 ink=vec3(.005,.0045,.0065)+vec3(.006,.01,.025)*(uB1.w+.6*uB1.z)*swv*fine;   // the black, with a faint sheen on the mids close up
+     vec3 Wt=vec3(.95,.93,.88)*(.62+.22*lv+.3*on+.55*snSheen+.6*wvf+.9*mbHK);                  // the white ink
+     float sty=floor(h11(float(ryI)*.731+rx*.377+.113)*4.);
+     float al=eAlong,x=d-dm;
+     // hairlines: the fillet on the print (it lifts on the kick) and the meeting rule
+     float ln=mbLm(d-.0021,.00045,pf)*(1.+.7*uKick),dot2=0.;
+     ln=max(ln,.75*mbLm(d-G,.0004,pf));
+     float orn=0.;
+     if(sty<.5){        // pearl chain: pearls with a seed between each pair
+       float a=(fract(al/.0064)-.5)*.0064,a2=(fract(al/.0064+.5)-.5)*.0064;
+       dot2=max(mbLm(length(vec2(a,x)),.0017,pf),.8*mbLm(length(vec2(a2,x)),.0006,pf));
+     }else if(sty<1.5){ // running scroll: a wave of hairline with a seed curled in every loop
+       float ph=TAU*al/.024,w=.0052*sin(ph);
+       orn=mbLm(x-w,.00042,pf);
+       float a=(fract(al/.012+.25)-.5)*.012,sg=(fract(al/.024+.25)<.5?-1.:1.);
+       dot2=mbLm(length(vec2(a,x+sg*.0024)),.0012,pf);
+     }else if(sty<2.5){ // lozenge chain: hairline diamonds with a seed in each
+       float a=(fract(al/.0105)-.5)*.0105;
+       orn=mbLm(abs(a)*.62+abs(x)-.0042,.0004,pf);
+       dot2=mbLm(length(vec2(a,x)),.0009,pf);
+     }else{             // twisted cord: two hairlines crossing, a seed at every crossing
+       float ph=TAU*al/.0155,w=.0036*sin(ph);
+       orn=max(mbLm(x-w,.0004,pf),mbLm(x+w,.0004,pf));
+       float a=(fract(al/.00775)-.5)*.00775;
+       dot2=.8*mbLm(length(vec2(a,x)),.0008,pf)*step(.0001,abs(x)+.0002);
+     }
+     float hf=1.+2.4*mbHK+.9*(mbOZ+mbOW);                 // the seeds and pearls flash on the hats
+     vec3 mf=ink;
+     mf=mix(mf,Wt,clamp(ln+.85*orn,0.,1.));
+     mf=mix(mf,Wt*hf,clamp(dot2,0.,1.));
+     // the corner: a small white rosette (a ring, eight petals, a seed) on black
+     vec2 cb=abs(qCell)-SHB;
+     if(cb.x>0.&&cb.y>0.){
+       vec2 cq=cb-G*.5;float cr=length(cq),ca=atan(cq.y,cq.x);
+       float pet=cr-.0075*(.55+.45*abs(cos(ca*4.)));
+       float ro=max(mbLm(cr-.0118,.0004,pf),mbLm(pet,.0004,pf));
+       mf=mix(ink,Wt,clamp(ro,0.,1.));
+       mf=mix(mf,Wt*hf,mbLm(cr,.0016,pf));
+     }
+     mount=mix(ink,mf,fine);}
+    col=mix(mount,col,shm);
     // crisp deckled shard rim + hi-hat pinpoint pearl glints along every polygonal/triangular shard edge
-    float rim=exp(-abs(dB0)/max(1.5*lE,1e-6))*(1.-.65*shm)*smoothstep(.88,.48,zm/.86);
-    col+=rim*vec3(1.,.86,.62)*(.04+.32*on);
+    float rim=exp(-abs(dB0)/max(1.5*lE,1e-6))*.35*shm*smoothstep(.88,.48,zm/.86);
+    col+=rim*vec3(1.,.97,.92)*(.03+.26*on);
     if(!orb){
       float eProx=smoothstep(2.2,.2,abs(dB0)/max(lE,1e-6))*(1.-smoothstep(.016,.052,lE));
       float eSpark=pow(max(0.,.5+.5*sin(eAlong*26.+float(sd)*1.7+uTime*2.4)*cos(eAlong*11.-uTime*1.7)),6.);
-      float hatGlint=.14*(uB2.z+uB2.w)+.82*uHat+.5*(uO2.z+uO2.w);
-      col+=vec3(1.,.95,.84)*eSpark*eProx*min(hatGlint,1.4)*.52;
+      float hatGlint=.14*(uB2.z+uB2.w)+.82*mbHK+.5*(mbOZ+mbOW);
+      col+=vec3(1.,.95,.84)*eSpark*eProx*min(hatGlint,1.4)*.52*shm;
     }
-    // gilded fillet mount following the exact polygonal/triangular/diamond/rectangular shard border:
-    // inner rule, 3D beaded pearl trim, outer rule — swept by warm champagne-gold sheen on snares & re-pours
-    {float d=dS,al=eAlong;
-     float v1=smoothstep(.35,1.,.0036/pxF),v2=smoothstep(.9,2.2,.011/pxF);
-     float r1=(1.-smoothstep(.0018,.0018+pxF,abs(d-.017)))*v1,r2=(1.-smoothstep(.0011,.0011+pxF,abs(d-.050)))*v2;
-     vec2 bv=vec2((fract(al/.03)-.5)*.03,d-.034);float bl=length(bv),pe=(1.-smoothstep(-.5,.5,(bl-.0062)/pxF))*v2;
-     float sh=.55+.75*clamp(dot(bv,vec2(-.58,.81))/.0062,-1.,1.)*.5+.6*smoothstep(.0035,.0005,length(bv-vec2(-.0019,.0026)));
-     float swv=.5+.5*cos(al*3.6+dot(p,vec2(.55,-.42))*2.1-uMT*1.35);
-     float snSheen=pow(max(swv,0.),3.)*(.18+.72*uHit+.42*uO2.y+.25*uO2.x);
-     vec3 gCol=mix(vec3(1.,.80,.42),vec3(1.18,1.02,.70),clamp(snSheen*.7,0.,1.));
-     float gPow=min(.42+.40*lv+.72*on+snSheen+1.2*wvf,1.9);
-     col+=gCol*(r1*.50+r2*.36+pe*.62*sh*(1.+1.6*uHat+.8*(uO2.z+uO2.w)))*gPow*(1.-shm)*step(0.,d);}   // (v25: the pearls of every mount flash on the hats and the air)
   }
   if(!gal){                                      // the falling drops and the crown over the bath, ripple crests
     col+=vec3(1.,.97,.9)*crest*.5*(.6+.4*uB1.y);
@@ -878,15 +1027,24 @@ void realm(){
     if(orb){
       vec3 Vd=-normalize(oD),hv=normalize(L+Vd+vec3(0.,0.,1e-5)),hv2=normalize(L2+Vd+vec3(0.,0.,1e-5));
       float lam=max(dot(oN,L),0.),fr=1.-max(dot(oN,Vd),0.);float fr2=fr*fr,fr3=fr2*fr;
-      col*=.48+.72*lam;
-      col+=vec3(.13,.095,.07)*max(-oN.z,0.)*(.45+.55*uB1.y);
-      col+=vec3(1.,.95,.86)*pow(max(dot(oN,hv),0.),42.)*(.30+.55*uO2.y+.28*uB2.y+.42*uHat);
-      col+=vec3(.96,.98,1.)*pow(max(dot(oN,hv2),0.),72.)*(.12+.75*uHat+.50*(uO2.z+uO2.w));
+      // (Dec 8) where a bulge or a neck meets the print it is lit as the print is, so there is no edge at the waterline
+      float w=smoothstep(0.,.25*oK.z,oZ),ig=oTy>.5?0.:smoothstep(.4,.9,oK.y);
+      col*=mix(1.,.48+.72*lam,w);
+      col+=w*vec3(.13,.095,.07)*max(-oN.z,0.)*(.45+.55*uB1.y);
+      w*=oTy>.5?1.:mix(.3,1.,smoothstep(.45,.85,oK.y));   // (Dec 10) a low flat bulge takes the print's light, not a glossy veil
+      col+=w*vec3(1.,.95,.86)*pow(max(dot(oN,hv),0.),42.)*(.30+.55*uO2.y+.28*uB2.y+.42*mbHK);
+      col+=w*vec3(.96,.98,1.)*pow(max(dot(oN,hv2),0.),72.)*(.12+.75*mbHK+.50*(mbOZ+mbOW));
       float irPh=oN.z*.65+dot(oN.xy,vec2(.35,-.28))+uMT*.085+.24*uMid;
       vec3 irid=.5+.5*cos(TAU*(irPh+vec3(0.,.33,.67)));
-      col+=irid*(fr3*(.20+.42*(uB1.w*.5+uB2.x*.5+uMid*.5)+.45*(uO2.z+uO2.w)+.25*uHat)+fr2*.08*(.4+uMid));
-      col*=.12+.88*smoothstep(0.,1.2,oE);           // (the edge: dark ink, anti-aliased against the outline outside it)
-    }else col*=1.-osh;
+      col+=ig*irid*(fr3*(.20+.42*(uB1.w*.5+uB2.x*.5+uMid*.5)+.45*(mbOZ+mbOW)+.25*mbHK)+fr2*.08*(.4+uMid));
+      col*=mix(1.,.12+.88*smoothstep(0.,1.2,oE),oTy>.5?w:smoothstep(.55,.95,oK.y));   // (the edge: dark ink, anti-aliased; a bulge has none)
+      col*=oAO;
+      col=mix(col,vec3(.015,.012,.024),(1.-smoothstep(.6,1.7,dInk))*.85);         // the ink edge of the globe's paint spreading over the print's
+    }else{
+      col*=1.-osh;
+      // (Dec 8) the ring ripple catches the light: a bright crest and a dark trough running out through the marbling
+      if(pdB<1.){col*=(1.+.55*(-rBd)*pW1)*dSh;col+=vec3(1.,.97,.92)*.1*pW1*max(-rBd,0.);}
+    }
     if(halT<oT)col=mix(col,vec3(.012,.01,.018),hal*.9);
   }
   // ---- the bass lifts the print from underneath: only inks with headroom take the light, so nothing washes out

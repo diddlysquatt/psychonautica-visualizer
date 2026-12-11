@@ -3,7 +3,7 @@
   "name": "UMI POP",
   "description": "An enormous whirlpool of thousands of little squid and their sea friends, pouring down forever",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
   "show": "{ z: [.24, .55, 1.6], c: .55, w: .5, k: { p: .2, s: [12, 8], o: [6, 16], z: .9 } }"
 }

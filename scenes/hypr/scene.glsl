@@ -199,17 +199,22 @@ float yDs,yFs,yMd;
 // v29 (Nov 25): the fractals fractal. yGr is the growth of every recursive design: it climbs a step on each beat through the first half
 // of the 8-bar phrase and folds back through the second (kick and impacts punch it), so generation after generation of children
 // grows out and folds in again with the music. yZp is the Julia's zoom phase: one generation per 8 beats, stepping on the beat.
-float yGr,yZp,yTri,yDF,yCpx,yFam0,yBendR;vec2 yBendC;   // yFam0: the seed of a disc's family, the same over the whole disc   // yCpx: the pixel size at the disc's centre (so a disc picks one level of detail, not two halves)   // yDF: how far the dots fill with colour (the beat, the bands)
+float yGr,yZp,yTri,yDF,yCpx,yFam0,yBendR,yTr,yTr0,yTp;vec2 yBendC;   // yTr (v33): -1 for a round disc; in a tile face filled edge to edge, the face's outline turned half a sector, in design units (yTr0: its corner-to-side ratio, yTp: the tiling's p)
+// yFam0: the seed of a disc's family, the same over the whole disc   // yCpx: the pixel size at the disc's centre (so a disc picks one level of detail, not two halves)   // yDF: how far the dots fill with colour (the beat, the bands)
 #if HD>=1
 #define Y_CHP 2.5
+#define Y_CHD 18.
 #define Y_NG 7
 #define Y_NZ 6
 #define Y_IT 60
+#define Y_DG 4
 #else
 #define Y_CHP 4.
+#define Y_CHD 20.
 #define Y_NG 5
 #define Y_NZ 4
 #define Y_IT 40
+#define Y_DG 3
 #endif
 // v29: a ringed dot that carries dots (the owner's "dot system"): an ink disc, a neon ring and a pip; from about 9 px radius its ring
 // breaks into k small ringed dots, which get pips of their own as they grow. xy: offset from the dot centre, a: radius, px: pixel size
@@ -218,17 +223,179 @@ float yGr,yZp,yTri,yDF,yCpx,yFam0,yBendR;vec2 yBendC;   // yFam0: the seed of a 
 // and the sub swell them all
 float yPopS,yPopK,yPopPh;   // set once per pixel in realm()
 float yPop(float idx){return yPopS+yPopK*abs(fract(idx*.125-yPopPh)-.5);}
-vec3 yDot(vec2 xy,float a,float px,float k){
+// v30 (5 Dec): the dot is a fractal of circles round circles (the owner: the designs in the circles "more detailed, more of them,
+// more intricate", DALA62's look, "less kitschy": a big dot was a flat cartoon flower). Once a dot's ring of k small dots is large
+// enough, each small dot is drawn as a whole dot again (its own ring of k dots and its own centre), and the dot's centre holds a
+// smaller copy of the whole dot turned half a step (its ring sits in the gaps), generation after generation down to a few pixels; each
+// generation fades in as it grows, and from the second on each dot gets a fine rim (the circle round the circles). The lines alternate
+// two hues by generation: .y the first, .w the second. A dot under about 15 px radius looks as before.
+vec4 yDot(vec2 xy,float a,float px,float k,out float tm){
+  float cov=clamp(.5-(length(xy)-a)/px,0.,1.),W=1.,l0=0.,l1=0.,pip=0.,par=0.,ev=1.;tm=0.;
+  for(int i=0;i<Y_DG;i++){
+    float r=length(xy),sz=a/max(px,1e-7);
+    float an=atan(xy.y,xy.x+1e-9)/TAU*k,j=floor(an+.5),o=(an-j)*TAU/k;
+    vec2 v=vec2(r*cos(o)-.68*a,r*sin(o));float b=.19*a,lb=length(v),iS=step(lb,b);
+    // the next generation: the small dot the pixel is in, or the centre copy; each fades in as it grows
+    float lst=step(float(Y_DG)-1.5,float(i));   // the last generation draws itself whole (no half-grown children left undrawn)
+    float fS=iS*smoothstep(4.5,8.,b/px)*(1.-lst),fC=step(r,.44*a)*smoothstep(5.,9.,.44*a/px)*(1.-lst),f=max(fS,fC);
+    // v31b (6 Dec round 2: the medallion dots read as craft flowers: filled round petals round a big coloured heart) every generation
+    // is linework on ink: a fine rim and a second rim inside it, its ring of k circles drawn as outlines each holding a smaller circle
+    // and a jewel pip, a ring of k jewels (tiny ringed beads) in the gaps between them, a fine circle round the centre and a small pip
+    float o2=(fract(an)-.5)*TAU/k;vec2 vj=vec2(r*cos(o2)-.68*a,r*sin(o2));float lj=length(vj),jr=.055*a;
+    // under about 22 px the k circles would be specks (they read as a flower's round petals): the dot is concentric fine rings
+    // with a bead of light on its ring at each child's place instead, and the circles appear as they can be drawn as circles
+    float rg=yLn(r-.68*a,.03*a,px)+(yLn(r-.44*a,.02*a,px)*smoothstep(6.,10.,sz)+yLn(r-.22*a,.02*a,px)*smoothstep(9.,14.,sz))*(1.-fC)
+      +clamp(.5-(lb-max(.045*a,.55*px))/px,0.,1.)*smoothstep(3.,6.,sz);
+    float sub=(yLn(lb-.82*b,.07*b,px)+yLn(lb-.45*b,.05*b,px)*smoothstep(4.,7.,b/px)+clamp(.5-(lb-.13*b)/px,0.,1.)*smoothstep(2.5,5.,b/px))*(1.-fS);
+    rg=mix(rg,sub,smoothstep(18.,28.,sz))*smoothstep(2.,4.5,sz)+yLn(r-.95*a,.022*a,px)*smoothstep(5.,9.,sz);
+    float sec=(yLn(r-.87*a,.012*a,px)*smoothstep(12.,20.,sz)+yLn(lj-jr,.3*jr,px)*smoothstep(1.4,2.6,jr/px)+yLn(r-.47*a,.012*a,px)*smoothstep(9.,15.,sz)*(1.-fC))*(1.-fS);
+    pip+=W*clamp(.5-(lj-.35*jr)/px,0.,1.)*smoothstep(1.,2.,jr/px)*(1.-fS);
+    pip+=W*mix(clamp(.5-(r-a)/px,0.,1.)*.2,clamp(.5-(r-.09*a)/px,0.,1.),smoothstep(1.5,3.5,sz))*(1.-fC);   // a smaller pip (a big bright pip read as a cartoon flower's heart)
+    l0+=W*(rg*ev+sec*(1.-ev));l1+=W*(rg*(1.-ev)+sec*ev);
+    // the music's tint of the ink, by generation: a dot's own ink takes a third of it, the circles inside it (its ring of dots, its
+    // centre copy) all of it, theirs a third again, so a tinted dot reads as circles in circles, not a flat sequin
+    tm+=W*(1.-f)*mix(mix(mix(1.,.15,smoothstep(3.,8.,sz)),.3,1.-ev),mix(.3,.2,1.-ev),max(iS*smoothstep(1.,3.,b/px),step(r,.44*a)*smoothstep(1.,3.,.44*a/px)));
+    if(f<.001)break;
+    W*=f;par=1.;ev=1.-ev;
+    xy=mix(yC(xy,vec2(cos(PI/k),sin(PI/k))),v,iS);a=mix(.44*a,b,iS);
+  }
+  tm*=cov;
+  return vec4(cov,l0,pip,l1);
+}
+// v31 (6 Dec, "a bit more loving"): the spandrel beads were a thick flat ring round a flat pip (a sequin). From about 9 px radius a
+// bead is now circles round circles in two generations, every line about a pixel: a fine rim, a ring of k small circles each with
+// its own inner circle and pip, and in the middle a smaller ring of k circles turned half a step round a pip. Straight arithmetic,
+// no loop (the looping dot cost 2.7 s of compile here). .y = first-generation lines, .w = second (the second hue).
+vec4 yDot0(vec2 xy,float a,float px,float k){
   float r=length(xy),sz=a/max(px,1e-7);
   float cov=clamp(.5-(r-a)/px,0.,1.);
   float pip=clamp(.5-(r-.26*a)/px,0.,1.);
   float rg=yLn(r-.68*a,.075*a,px);
-  float an=atan(xy.y,xy.x+1e-9)/TAU*k,j=floor(an+.5),o=(an-j)*TAU/k;
-  vec2 v=vec2(r*cos(o)-.68*a,r*sin(o));float b=.19*a,lv=length(v);
-  float sub=clamp(.5-(lv-b)/px,0.,1.)*.2+yLn(lv-.62*b,.15*b,px)+clamp(.5-(lv-.24*b)/px,0.,1.)*smoothstep(2.5,5.,b/px);
-  rg=mix(rg,sub,smoothstep(9.,15.,sz))*smoothstep(2.,4.5,sz);
-  pip=mix(cov*.75,pip,smoothstep(1.5,3.5,sz));
-  return vec3(cov,rg,pip);
+  float an=atan(xy.y,xy.x+1e-9)/TAU*k,j=floor(an+.5),o=(an-j)*TAU/k,o2=(fract(an)-.5)*TAU/k;
+  vec2 v=vec2(r*cos(o)-.66*a,r*sin(o)),v2=vec2(r*cos(o2)-.33*a,r*sin(o2));float b=.21*a,lv=length(v),lv2=length(v2),c=.12*a;
+  float fd=smoothstep(8.,14.,sz),fi=smoothstep(5.,9.,b/px),fc=smoothstep(2.2,4.,c/px);
+  float g1=yLn(lv-.86*b,.06*b,px)+yLn(r-.95*a,.022*a,px)*fd;
+  float g2=yLn(lv-.5*b,.05*b,px)*fi+yLn(lv2-.8*c,.08*c,px)*fc+yLn(r-.48*a,.015*a,px)*fd;
+  float pp=clamp(.5-(lv-.18*b)/px,0.,1.)*smoothstep(2.5,5.,b/px)+clamp(.5-(lv2-.2*c)/px,0.,1.)*fc+clamp(.5-(r-.1*a)/px,0.,1.);
+  rg=mix(rg,g1,fd)*smoothstep(2.,4.5,sz);
+  pip=mix(cov*.75,mix(pip,min(pp,1.),fd),smoothstep(1.5,3.5,sz));
+  return vec4(cov,rg,pip,g2*fd);
+}
+// v32 (8 Dec; the owner: "really dope designs that don't just end up looking like these little flower things", DALA62's fractal
+// look, "go all in"). The medallion dots (a ring of circles round a dot: the little flowers) give way to five fractal designs drawn
+// as DALA62's bold bands with keylines on ink: 1 a fractal tree branching to the rim, 2 polygons nested inward (each turned half a
+// step and streaming outward with the bass), 3 a circle limit (the world's own hyperbolic tiling inside the tile, a star in every
+// tile), 4 a Koch lace (every construction level of a snowflake drawn, nested inward), 5 spirals of spirals (a log-polar lattice of
+// whirls). Each keeps the disc's fold symmetry (ng-fold, and mirror-symmetric where mr is 1: the vertex medallions), since a disc
+// is drawn one fold sector at a time. A design gives d (the distance to its lines, disc units), lv (the generation of the nearest
+// line), wq (its band weight) and fz (its footprint: lines fade before their spacing nears a pixel, so a far tile is a clean emblem
+// and never speckle), and fine second lines d2 (f2); one shading below. q: point in the unit disc, p: pixel size, sd: the disc's
+// class, A B D: its three hues.
+#if HD>=1
+#define Y_TR 10
+#define Y_HY 14
+#define Y_KO 6
+#else
+#define Y_TR 8
+#define Y_HY 11
+#define Y_KO 5
+#endif
+vec3 yDes(vec2 q,float p,float dn,float ng,vec3 A,vec3 B,vec3 D,float sd,float mr){
+  float tm=uM1[1].x,r0=length(q),d=9.,lv=0.,wq=1.,fz=1.,d2=9.,f2=0.,sl=9.,pf=0.,pc=0.,nI=8.+min(uDetail,0.),N=max(ng*mix(1.,.5,step(8.5,ng)),3.),md=min(yMd,1.),tile=step(0.,yTr);   // (a 10- or 12-fold disc is drawn 5- or 6-fold: its tile needs no more, and 12 polygons crowd)
+  float rs=(mod(yFs+sd,2.)*2.-1.)*PI/N*(mod(yFs,2.)-smoothstep(0.,1.,clamp(uHit*1.3,0.,1.)))*(1.-mr);
+  q=yC(q,vec2(cos(rs),sin(rs)));
+  float an0=atan(q.y,q.x+1e-9);
+  if(dn<1.5){ // tree: a branching star, its tips reaching the rim (in a tile, the long trunks run into the tile's corners)
+    float sa=TAU/N,k=floor(an0/sa+.5);vec2 w=yC(q,vec2(cos(k*sa),-sin(k*sa)));w.y=abs(w.y);
+    float th=(.3+.16*fract(sd*.71+floor(yDs)*.37)+.22*md*(.6+.4*sin(tm*.8+sd)))*min(1.,7./N),f=.62+.03*sin(tm*.3),L=.3,s=1.;
+    w.x-=.12;
+    for(int i=0;i<Y_TR;i++){
+      if(float(i)>=nI+float(Y_TR-8))break;
+      float ds=length(w-vec2(clamp(w.x,0.,L),0.))/s,b=step(2.5*p*s,L)*step(ds,d);
+      lv=mix(lv,float(i),b);d=mix(d,ds,b);
+      w.x-=L;w.y=abs(w.y);w=yC(w,vec2(cos(th),-sin(th)))/f;s/=f;
+    }
+    wq=1.4*pow(f,lv);sl=.3*pow(f,lv);d2=abs(r0-.12);f2=1.;
+  }else if(dn<2.5){ // nested polygons, hard-cornered
+    float u=2.*fract(uM1[1].z*.2),r=max(r0,1e-5);
+    if(tile>.5){
+      // in a tile: copies of the tile's own outline nested inward (its corners stay sharp), streaming outward with the bass
+      float sg=.66+.08*md,ls=log(sg),k0=floor(log(r/.9)/ls+u);
+      for(int j=0;j<3;j++){
+        float k=k0-1.+float(j),kk=k-u,R=.9*exp(kk*ls),dd=abs(r-R)+9.*step(kk,-.001),b=step(dd,d);
+        lv=mix(lv,k,b);d=min(d,dd);fz=mix(fz,smoothstep(1.5,4.,R*(1.-sg)/p)*smoothstep(0.,.4,kk),b);
+      }
+      sl=.9*exp((lv-u)*ls)*(1.-sg);
+    }else{
+      // in a disc: N-gons, each turned half a step on the last
+      float ce=cos(PI/N),sg=ce*(mix(.8,.7,smoothstep(5.,8.,N))+.12*md+.05*sin(tm*.4+sd)),ls=log(sg),k0=floor(log(r/.95)/ls+u);
+      for(int j=0;j<3;j++){
+        float k=k0-1.+float(j),kk=k-u,R=.95*exp(kk*ls),ph=mod(an0-mod(k,2.)*PI/N,TAU/N)-PI/N;
+        float dd=abs(r*cos(ph)-R*ce)+9.*step(kk,-.001),b=step(dd,d);
+        lv=mix(lv,k,b);d=min(d,dd);fz=mix(fz,max(smoothstep(1.5,4.,R*(1.-sg)/p),.8*step(kk,1.6))*smoothstep(0.,.4,kk),b);
+      }
+      sl=.95*exp((lv-u)*ls)*(1.-sg);
+    }
+    wq=1.3;
+  }else if(dn<3.5){ // circle limit {P,Q}: a polygonal tiling inside the tile, alternate cells filled
+    float P=N*mix(1.,2.,step(N,4.5)),Q=mix(4.,3.,step(6.5,P));
+    vec4 Gh=yGeom(P,Q);float sa=2.*Gh.x,cd=Gh.y,cr=Gh.z,acc=1.,n=0.,go=1.;vec2 z=q;
+    for(int i=0;i<Y_HY;i++){
+      if(float(i)>=nI+float(Y_HY-8)||go<.5)break;
+      float k=floor(atan(z.y,z.x+1e-9)/sa+.5)*sa;z=yC(z,vec2(cos(k),-sin(k)));
+      vec2 dz=z-vec2(cd,0.);float qq=max(dot(dz,dz),1e-9),g=go*step(qq,cr*cr)*step(p,.07*acc);
+      z=mix(z,vec2(cd,0.)+cr*cr*dz/qq,g);acc*=mix(1.,cr*cr/qq,g);n+=g;go=g;
+    }
+    float k=floor(atan(z.y,z.x+1e-9)/sa+.5)*sa;z=yC(z,vec2(cos(k),-sin(k)));
+    float tz=(cd-cr)/acc,ph=abs(atan(z.y,z.x+1e-9)),rz=length(z);
+    d=abs(length(z-vec2(cd,0.))-cr)/acc;lv=n;wq=.8/(1.+.3*n);sl=.9*tz;fz=smoothstep(3.,7.,tz/p);
+    float sr=(.42+.12*md)*(cd-cr);
+    d2=abs(rz*cos(mod(ph,.5*sa)-.25*sa)-sr*cos(.25*sa))/acc;f2=smoothstep(7.,14.,tz/p);
+    pf=smoothstep(3.,8.,tz/p);pc=mod(n,2.);   // every cell a tinted pane (the generations alternate two hues): a tiling of polygons, not a ring of holes
+    float kg=n-(1.-uKick)*5.,kp=exp(-kg*kg)*uKick;wq*=1.+1.2*kp;
+  }else if(dn<4.5){ // Koch lace: a jagged snowflake nested inward (in a tile, p-fold: its points on the tile's corners)
+    N=mix(N,yTp,tile);
+    float R=.86,kN=max(0.,floor(log(max(r0,1e-6)/(.46*R))/log(.42)+1.)),ps=pow(.42,kN),ra=kN*PI/N;
+    vec2 w=yC(q,vec2(cos(ra),-sin(ra)))/ps;
+    float sa=TAU/N,k=floor(atan(w.y,w.x+1e-9)/sa+.5)*sa;w=yC(w,vec2(cos(k),-sin(k)));
+    float h=R*sin(PI/N),s=1.;vec2 uv=vec2(w.y,w.x-R*cos(PI/N))/h,nn=vec2(-.8660254,.5);
+    for(int i=0;i<Y_KO;i++){
+      if(float(i)>=nI+float(Y_KO-8))break;
+      float ds=length(uv-vec2(clamp(uv.x,-1.,1.),0.))*h*ps/s,b=step(4.*p*s,h*ps)*step(ds,d);
+      lv=mix(lv,float(i)+2.*kN,b);d=mix(d,ds,b);
+      uv.x=abs(uv.x)-1./3.;uv-=2.*max(dot(uv,nn),0.)*nn;uv=uv*3.-vec2(1.,0.);s*=3.;
+    }
+    float lk=lv-2.*kN;sl=h*ps*pow(1./3.,max(lk,0.))*1.5;wq=mix(.6,pow(.62,max(lk-1.,0.)),step(.5,lk))*mix(1.,.75,step(.5,kN));fz=mix(.6,1.,step(.5,lk));
+    d2=abs(length(w)-R)*ps;f2=smoothstep(4.,8.,R*ps/p*sin(PI/N));
+  }else{ // spirals: N bold arms one way, finer ones the other (a log-polar lattice), flowing out with the bass
+    float N1=N*max(1.,floor(8./N)),N2=N*(mod(sd+floor(yDs),2.)*2.-1.),dn2=N1*N1+N2*N2;
+    vec2 e1=TAU*vec2(N2,N1)/dn2,e2=vec2(-e1.y,e1.x);
+    float r=max(r0,1e-5);vec2 w=vec2(log(r),an0)-fract(uM1[1].z*.3)*e1;
+    float dtm=e1.x*e2.y-e1.y*e2.x,sc=(w.x*e2.y-w.y*e2.x)/dtm,tc=(e1.x*w.y-e1.y*w.x)/dtm,m=length(e1),cpx=m*r/p;
+    d=abs(fract(tc+.5)-.5)*m*r;lv=floor(tc+.5);sl=m*r;wq=2.2;fz=smoothstep(3.,7.,cpx);
+    d2=abs(fract(sc+.5)-.5)*m*r;f2=smoothstep(6.,12.,cpx);
+  }
+  // v33 (round 2: "bold banded fractals, not hairlines"): each line is a fat band of saturated colour with a bright hairline on top,
+  // ink, a second band either side in the other hue, ink, and a keyline in the third (DALA62's bands); the bass and the kick swell the
+  // bands, the hats and the highs light the keylines and the hairlines (and lift the bands a little)
+  float hiB=uB2.z+uB2.w,bw=min(.04*wq*(1.+.15*fract(sd*.3+floor(yDs)*.13)),.16*sl)*(1.+.5*uB1.x+.35*uB1.y+.2*uKick),   // (a band never fills its cell)
+   hw=max(bw,.75*p),g=max(.3*hw,1.1*p),rm=step(1.5*p,bw),li=mod(lv,2.),h2=.6*hw,o2=hw+g+h2;
+  vec3 c1=mix(A,B,li),c2=mix(B,A,li);
+  float core=yLn(d,hw,p)*(.82+.18*clamp(1.-d*d/(hw*hw),0.,1.)),b2=yLn(d-o2,h2,p)*rm,key=yLn(d-(o2+h2+.8*g+.6*p),.6*p,p)*rm,hair=yLn(d,.45*p,p)*step(3.*p,hw);
+  float kr=(r0-1.15*(1.-uKick))/.16,kp=exp(-kr*kr)*uKick,fin=1.+(.8*yHr+.3*uB2.w)*smoothstep(1.,4.,lv);
+  // the highs and the hats: the band brightens, its dark gap glows in the band's colour (a halo), the keyline and the hairline light
+  float halo=clamp(yLn(d,hw+1.6*g,p)-core,0.,1.)*rm*(1.-b2);
+  vec3 col=(c1*core*(1.2+.3*md+.35*yHr+.25*hiB)+c2*b2*(.95+.3*yHr+.2*hiB)+c1*halo*(.3*hiB+.6*yHr)+(D*key*(.7+2.4*yHr+1.2*hiB)+mix(c1,vec3(1),.6)*hair*(.2+2.*yHr+.9*hiB))*fin)*fz*(1.+1.5*kp);
+  col+=mix(D,c1,.4)*yLn(d2,.6*p,p)*f2*(.25+1.2*yHr+.3*md+.2*hiB)*(1.-core)*(1.-b2)*(1.+kp);
+  col+=mix(c2,D,pc)*pf*(1.-core)*(1.-b2)*(.3+.15*uB1.y);
+  // the rim: a bold band along the edge (in a tile, the tile's outline) and a keyline outside it
+  float hr=max(.024*(1.+.5*uB1.x+.3*uB1.y),.75*p);
+  col=col*(1.-yLn(r0-(.975-hr-1.5*p),hr+1.2*p,p))+A*yLn(r0-(.975-hr),hr,p)*(1.25+.4*uKick+.3*hiB+.3*yHr)+D*yLn(r0-.99,.6*p,p)*(.7+2.*yHr+.9*hiB);
+  // far: a tile a few pixels across is a filled jewel of three bands in its own outline (saturated colour, not a speck)
+  {float rp=1./max(p,1e-6),tny=smoothstep(14.,7.,rp);
+   vec3 jw=A*yLn(r0-.74,.2,p)*(1.15+.4*uKick+.3*uB1.y+.3*hiB+.3*yHr)+B*yLn(r0-.37,.12,p)*(1.+.3*yMd+.35*hiB)+D*clamp(.5-(r0-.14)/p,0.,1.)*(1.+1.2*yHr);
+   col=mix(col,jw,tny);}
+  return col;
 }
 vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float sd){
   // v29: three fractal families: 0 the Julia mandala, 1 a nested star (spokes ending in rings that each hold the star again), 2 rings
@@ -242,31 +409,35 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
   F=mix(F,2.*rv,isM);fam=mix(fam,2.*rv,isM);
   // v29b: every small disc (under about 40 px radius) is a ring of rings, its generations growing with the bass and the phrase, so
   // every disc in view answers the music with its structure; they shrink away as the disc grows past ~40 px into its own design
-  float smR=(1.-step(.5,fam))*(1.-step(1.5,F))*smoothstep(48.,32.,1./max(yCpx,1e-6));
+  float smR=0.;   // v32: small discs are no longer forced to rings of rings (a ring of small circles round a dot: a flower)
   fam=max(fam,2.*step(1.5,F));
   fam=max(fam,2.*step(.001,smR));
   float p=pq,L=0.,cid=sd,lit=1.,ln=0.,dg=N,r0=length(q),kidR=0.,pc=yCpx;
   vec3 lc=vec3(0);
-  float lmax=step(.5,fam)*min(3.+2.*log2(max(uDetail,1.)),6.);
+  float fl=step(0.,yTr);   // v33: a tile face filled edge to edge (no rings of children: the design is the whole tile)
+  float lmax=step(.5,fam)*min(3.+2.*log2(max(uDetail,1.)),6.)*(1.-fl);
   for(int i=0;i<Y_NG;i++){
     if(L>=lmax)break;
     // v29: each generation of children grows in after the last as yGr climbs, and folds back as it falls
     float gw=clamp(yGr-L,0.,1.);gw=gw*gw*(3.-2.*gw)*mix(1.,smR,step(.001,smR));
     float r=length(q),a=atan(q.y,q.x+1e-9)+rt*(2.*mod(L,2.)-1.);
-    float Nl=max(dg,6.),sa=TAU/Nl,ss=sin(PI/Nl),ch=cos(PI/Nl);
+    float Nl=max(dg,6.)+2.*step(.5,L),sa=TAU/Nl,ss=sin(PI/Nl),ch=cos(PI/Nl);
     float k=floor(a/sa+.5),f=a-k*sa,sg=f<0.?-1.:1.;
     vec2 qs=r*vec2(cos(f),sin(f));
     float R=.75,rr0=min(R*ss*.86,.23),rr=rr0*gw,g0=max((1.+R*R-2.*R*ch-rr0*rr0)/(2.*(1.+rr0-R*ch)),.001),g=g0*.8*step(1.5,fam)*gw;
     vec2 gcn=(1.-g0)*vec2(ch,sg*ss);
     float dR=length(qs-vec2(R,0))-rr,dG=mix(9.,length(qs-gcn)-g,step(1.5,fam));
     // each child's rim: a fine neon ring in the child's colour (it fades as the child shrinks to a few pixels)
-    float lf=smoothstep(2.,6.,rr/p);
+    float lf=smoothstep(14.,22.,rr/p);   // v32: a ring of children shows only where each is large enough to hold a design
     vec3 cc=yK(cid+1.+mod(k,2.)+step(dG,0.),6.);
     float rl=yLn(min(abs(dR),abs(dG)),.006,p)*lf;
+    // (6 Dec) from about 8 px a child's rim is doubled: a finer second circle just inside it, so each circle round the circle
+    // is drawn as a pair of lines (DALA62's echo), not one
+    rl=max(rl,.7*yLn(min(abs(dR+.12*rr),abs(dG+.12*g)),.0035,p)*smoothstep(8.,14.,rr/p));
     lc=mix(lc,cc*(1.4+1.6*uKick+.8*uB1.y+1.*(uB2.z+uB2.w)+1.4*yHr+.8*yMd),rl);ln=max(ln,rl);
-    kidR=rr*step(Y_CHP*p,rr);   // children too small to draw leave the parent's own dots in place
-    if(dR<0.&&rr>Y_CHP*p){q=(qs-vec2(R,0))/rr;p/=rr;pc/=rr;cid+=1.+mod(k,2.);kidR=0.;if(L<.5){float b=mod(k,8.);lit=.75+.8*yLv(int(b))+1.6*yOn(int(b));}}
-    else if(dG<0.&&g>Y_CHP*p){q=(qs-gcn)/g;p/=g;pc/=g;cid+=3.;kidR=0.;if(L<.5)lit=.8+1.2*uB2.z+1.*yHt;}
+    kidR=rr*step(Y_CHD*p,rr);   // children too small to draw leave the parent's own dots in place
+    if(dR<0.&&rr>Y_CHD*p){q=(qs-vec2(R,0))/rr;p/=rr;pc/=rr;cid+=1.+mod(k,2.);kidR=0.;if(L<.5){float b=mod(k,8.);lit=.75+.8*yLv(int(b))+1.6*yOn(int(b));}}
+    else if(dG<0.&&g>Y_CHD*p){q=(qs-gcn)/g;p/=g;pc/=g;cid+=3.;kidR=0.;if(L<.5)lit=.8+1.2*uB2.z+1.*yHt;}
     else break;
     dg=3.+mod(cid,4.);L+=1.;
   }
@@ -288,7 +459,21 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
   float ph=uM1[1].x*.6;
   // v29: a Julia disc under about 40 px radius was a glowing blob (its filigree is sub-pixel): it becomes a dot medallion instead
   float rpx=1./max(pc,1e-6);   // this disc's radius in pixels, measured at its centre
-  float useK=step(.5,F)*step(F,1.5),useJ=(1.-useK)*smoothstep(26.,60.,rpx),useM=1.-useJ-useK;   // v29b: every large disc that is not a nested star is a Julia mandala   // (a wide blend: inside a jewel the scale changes across a disc)
+  // v32: each disc deals one design: 0 the Julia mandala (DALA62's kind; large discs only), 1-5 the fractal designs (yDes), 6 the
+  // nested star (large discs only). The design seed picks it (new with most restyles, which wipe across the disc as a wave): the
+  // tiles of a tiling share one, the small jewels, the vertex medallions and each generation of children take others. (Not by colour
+  // class: deep in a jewel the class can differ between the sectors of one disc, which split discs into half one design, half
+  // another.) The vertex medallions keep their Julia flower (1.png), one time in four a design.
+  // Spirals are not mirror-symmetric, so the medallions (mirrored) take another.
+  float trust=0.,dkey=floor(yDs)*3.+mat*5.+yFam0*2.+trust*sd+(cid-sd),dn=mod(dkey,7.);
+  dn=mix(dn,rv*(1.+mod(dkey,4.)),isM);
+  // v33 (round 2): a tile takes its design by its colour class, so neighbouring tiles always differ (the perfect colouring gives
+  // neighbours different classes, and a class is the same over the whole tile); the section's design seed shifts the deal
+  dn=mix(dn,1.+mod(floor(cid+.5)+floor(yDs),5.),fl);
+  float isJ=step(dn,.5),isK=step(5.5,dn);
+  float useK=isK*step(40.,rpx),useJ=isJ*mix(smoothstep(220.,300.,rpx),smoothstep(26.,60.,rpx),isM),useM=1.-useJ-useK;
+  float dnD=mix(dn,1.+mod(dkey+floor(yDs*.5),5.-isM),isJ+isK);
+  dnD=mix(dnD,1.+mod(dkey,4.),step(4.5,dnD)*step(rpx,45.)*(1.-fl));   // small spirals read as a ring of beads (a flower): a small disc takes another design   // v29b: every large disc that is not a nested star is a Julia mandala   // (a wide blend: inside a jewel the scale changes across a disc)
   vec3 col=vec3(0);
   if(useJ>.001){
     vec2 qj=q;float pj=p;
@@ -316,14 +501,18 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
     vec2 c=mix(cc1,cc2,fb)*(.965+.014*fract(h*11.3)+.015*uB1.y)+yBendC;   // v29d: the mids bend it (a small loop: the petals swell and pinch, the family stays)   // v29: kept inside the set's edge (outside it the Julia is dust: a flat blob)
     vec2 cc3=mix(vec2(-.01,1.)+.012*vec2(cos(th),sin(th)),vec2(.285,.01)+.006*vec2(cos(th),sin(th)),step(.91,h));
     c=mix(c,cc3*(1.+.006*uB1.y),fd);
-    c=mat>.5?vec2(mix(mix(mix(.26,-.755,step(.3,h)),-1.25,step(.55,h)),-1.5437,step(.8,h))-yBendR,0.):c;   // (the bend only moves inward: outward the flower dissolves into dust)   // the medallions keep their 22 Nov flowers (1.png)
+    c=mat>.5?vec2(mix(mix(mix(.245,-.755,step(.3,h)),-1.25,step(.55,h)),-1.5437,step(.8,h))-yBendR,0.):c;   // (the bend only moves inward: outward the flower dissolves into dust)   // the medallions keep their 22 Nov flowers (1.png)
     float rq=max(length(qj),1e-6),aq=atan(qj.y,qj.x+1e-9);
     vec2 z=S*exp(m*log(rq))*vec2(cos(m*aq),sin(m*aq));
     vec2 du=vec2(cos((m-1.)*aq),sin((m-1.)*aq));   // the direction of the derivative (its size is dz)
     float dz=S*m*exp((m-1.)*log(rq)),tr=9.,tk=9.,st=.5,st0=.5,n=0.,r2=dot(z,z),sk=2.+floor(h2*4.);
     float IT=min(30.+10.*log2(max(uDetail,1.)),float(Y_IT));
+    // v30: DALA62's critical jewels: the first time the orbit enters the disc round the critical point marks a pulled-back copy of that
+    // disc (gW: the point in the copy, gWd: its scale), so every lobe of the set holds a jewel, smaller and smaller toward the edge
+    float gH=0.,gHi=0.,gWd=1.;vec2 gW=vec2(0);
     for(int i=0;i<Y_IT;i++){
       if(n>=IT||r2>256.)break;
+      {float hit=(1.-gH)*step(r2,.0729)*step(.5,n);gW=mix(gW,z/.27,hit);gWd=mix(gWd,dz/.27,hit);gHi=mix(gHi,n,hit);gH=max(gH,hit);}
       dz*=2.*sqrt(r2);du=yN(yC(z,du));
       z=vec2(z.x*z.x-z.y*z.y,2.*z.x*z.y)+c;
       r2=dot(z,z);
@@ -339,8 +528,12 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
     float stv=mix(st0,st,fract(mu)),s2=stv*stv*stv;
     // the neon filament on the boundary (about a pixel wide at every zoom), its hue running along the potential
     float fk=mix(.42,1.,smoothstep(.09,.035,pD));   // a small mandala's filament covers only part of each pixel
-    float fil=esc*exp(-dp*dp*1.2/(mw*mw))*1.3*fk,halo=esc*.05*exp(-dp*.5/mw)*fk;
+    float bpx0=1./(1.386*max(dp,1e-3));
+    float fil=esc*exp(-dp*dp*2./(mw*mw))*1.3*fk,halo=esc*.02*exp(-dp*.9/mw)*fk;   // v30: a finer filament, a tighter halo (more ink between)
     vec3 FA=mix(A,D,.5+.5*sin(mu*.9+ph));
+    // v30: dust finer than a pixel no longer reads as a flat sheet: its glow follows the escape time in bands (DALA62's glittering
+    // nebula), evened out where the bands themselves crowd below a pixel
+    {float gl=.5+.5*cos(mu*1.9-ph*2.-1.5*uKick);gl*=gl;gl=mix(gl,.4,smoothstep(.35,1.1,bpx0));fil*=mix(1.,.2+.8*gl,smoothstep(1.4,.35,dp));}
     // each arm its own frequency band, spread over the spectrum
     float b8=mod(abs(floor(atan(qj.y,qj.x+1e-9)/TAU*2.*m+.5))*3.+5.,8.),bl=.7+.8*yLv(int(b8))+1.8*yOn(int(b8));
     vec3 cj=FA*(fil*(1.6+1.6*uKick+1.4*yHr+.6*(uB2.z+uB2.w)+.8*uB1.x+1.4*yMd)+halo*(1.+1.2*(uB2.z+uB2.w)+1.5*yHr+2.5*uHit))*bl;
@@ -353,12 +546,14 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
       cj+=B*cl*near*(.9+1.6*yMd+.9*uB2.y)*bl*(.35+.65*tl);
       float cl2=smoothstep(.07,.02,abs(fract(mu*.5-ph-.6*uKick+.5)-.5));
       cj+=mix(B,D,.5)*cl2*near*2.2*yHr*tl;
-      cj+=mix(A,B,.5)*s2*s2*exp(-de*6.)*esc*(.35+2.2*(uB2.z+uB2.w))*tl;
+      // v30: the stripe crests are drawn as fine rungs (one line per escape band) instead of a broad wash
+      float rg2=clamp(1.-abs(fract(mu+.5)-.5)/max(bpx,1e-4),0.,1.)*smoothstep(.35,.15,bpx);
+      cj+=mix(A,B,.5)*smoothstep(.6,.92,stv)*rg2*exp(-de*6.)*esc*(.8+2.8*(uB2.z+uB2.w))*tl;
     }else if(sty<1.5){
       // lace: rings at every band edge crossed by external rays that double toward the set (DALA62's leaded glass), each a pixel
       // wide; light runs out along the rings with the mids. v29: the faint checker in the cells is gone (ink between the leads)
       float eq=abs(fract(mu+.5)-.5),K=4.*exp2(floor(h2*2.)),an=atan(z.y,z.x)/TAU*K,ea=abs(fract(an+.5)-.5)*TAU/K;
-      float lq=clamp(.2+mw-eq/max(bpx,1e-4),0.,1.)*smoothstep(.5,.2,bpx),lr=clamp(1.2-ea/max(apx,1e-5),0.,1.)*smoothstep(2.,5.,TAU/K/max(apx,1e-5));
+      float lq=clamp(.6+.6*yMd-eq/max(bpx,1e-4),0.,1.)*smoothstep(.3,.12,bpx),lr=clamp(1.2-ea/max(apx,1e-5),0.,1.)*smoothstep(2.,5.,TAU/K/max(apx,1e-5));
       float fo=exp(-de*1.6),fr2=exp(-de*7.),wv=.55+.45*cos(TAU*(mu*.25-ph*.5));
       cj+=ex*(fo*B*lq*(1.2+1.2*uKick+1.6*yMd)*wv+fr2*D*lr*(1.+1.2*uB2.y+1.5*yHr))*bl;
     }else if(sty<2.5){
@@ -368,7 +563,8 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
       vec3 Nn=normalize(vec3(u*slope,1.)),Lt=normalize(vec3(cos(uM1[0].x),sin(uM1[0].x),.75));
       float dif=max(dot(Nn,Lt),0.),spc=pow(max(dot(reflect(-Lt,Nn),vec3(0,0,1)),0.),40.);
       vec3 alb=mix(B,D,.5+.5*cos(mu*.55+ph));
-      float rib=smoothstep(.56,.86,stv),fo2=exp(-de*2.5);
+      float rib=smoothstep(.7,.93,stv),fo2=exp(-de*2.5);   // v30: narrower welts, deeper ink between (DALA62's v25)
+      rib*=1.-.7*clamp(1.-abs(fract(mu*2.+.5)-.5)/max(2.*bpx,1e-4),0.,1.)*smoothstep(.3,.12,2.*bpx);   // v30: engraved across every half band
       cj+=ex*fo2*(alb*rib*(.06+1.2*nO*(.85+.4*uB2.x))*(.25+.95*dif)+mix(alb,vec3(1),.3)*spc*nO*rib*(.5+1.6*yHr+.6*uB2.w))*bl;
     }else{
       // stalks: neon crosses where the orbit grazes the axes, threading out of the set; the hats light them
@@ -382,6 +578,35 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
      float hc=abs(fract(mu*2.+.5)-.5);eg+=clamp(1.-hc/max(2.*bpx,1e-4),0.,1.)*smoothstep(.25,.08,bpx);
      eg=min(eg,1.)*ex*exp(-de*9.);cj=cj*(1.-.3*eg)+mix(A,B,.5)*eg*(.2+.5*uB2.w+.5*yHr);}
 #endif
+    // v30: DALA62's echo lines: the level sets of the distance to the set, one per octave from 3 to about 400 px, fine deep-toned lines
+    // on the ink that ring every lobe and merge into ever larger copies of its outline further out; they stream outward with the mids
+    // and step on the bass (only where the field is dark, so they never lift the lit work)
+    {float lq=log2(max(dp,1e-3))-ph*.5-.3*uB1.y,fwq=1.4427/max(dp,1e-3);
+     float eln=(1.-smoothstep(.5*fwq,1.2*fwq,fract(lq)))*smoothstep(8.,14.,dp)*(1.-smoothstep(160.,420.,dp))*esc*inD;   // from 8 px out (closer in the octaves are too narrow: they filled as bands)
+     vec3 ec=mix(B,D,fract(floor(lq)*.382));
+     cj+=ec*eln*(.3+.55*yMd+.45*uB1.y+.5*yHr+.6*uHit+.3*uB2.z)*(1.-smoothstep(.04,.2,dot(cj,vec3(.3,.5,.2))))*bl;}
+    // v30: the jewels (see the loop): every pulled-back copy of the critical disc is a neon medallion on ink: a rim, a ring of beads
+    // (circles round the circle), an inner ring and a pip, and from about 40 px an inversion-fold engraving between (orn, the
+    // engine's ornament, as DALA62 engraves its gems). Each generation (orbit step mod 3) takes its own colour and its own band (bass,
+    // mids, highs) and flares on that band's onsets; the kick lights the rims, the hats the beads.
+    if(gH>.5){
+      float jr=length(gW),jfw=max(pJ*gWd,1e-6),jpx=1./jfw,ja=atan(gW.y,gW.x+1e-9),K=6.+2.*floor(h2*3.);
+      float jv=smoothstep(3.5,8.,jpx)*inD*smoothstep(.99,.9,rq0)*(1.-esc);
+      float gj=mod(gHi+floor(yFs*.5),3.);vec3 gs=vec3(step(gj,.5),step(abs(gj-1.),.5),step(1.5,gj));
+      vec3 jc=A*gs.x+B*gs.y+D*gs.z,jc2=B*gs.x+D*gs.y+A*gs.z;
+      float jb=dot(gs,vec3(.8*uB1.y+.4*uB1.x+1.3*max(uO1.x,uO1.y),yMd+1.3*max(uO1.z,uO1.w),uB2.z+.6*uB2.w+1.3*max(uO2.y,uO2.z)));
+      float jcv=clamp(.5-(jr-1.)/jfw,0.,1.);
+      // every line about a pixel wide at any size (lines in jewel units smeared into filled rings on the mid-sized ones)
+      float rimL=yLn(jr-.93,.6*jfw,jfw)*smoothstep(5.,9.,jpx);
+      float in1=yLn(jr-.56,.5*jfw,jfw)*smoothstep(12.,20.,jpx);
+      float o2=(fract(ja/TAU*K)-.5)*TAU/K;vec2 pv=jr*vec2(cos(o2),sin(o2))-vec2(.76,0.);
+      float bd=yLn(length(pv)-.105,.5*jfw,jfw)*smoothstep(18.,30.,jpx)+clamp(.5-(length(pv)-.035)/jfw,0.,1.)*smoothstep(30.,45.,jpx);
+      float jp=clamp(.5-(jr-.13)/jfw,0.,1.)*smoothstep(5.,10.,jpx);   // (the size is measured per pixel: a pip that grew on small ones filled wedges of large ones)
+      float eng=0.;
+      if(jpx>32.&&jr<.5){eng=orn(gW*2.4+vec2(.17,.31),jfw*2.4,sd*.37+gHi*.13)*smoothstep(.15,.22,jr)*smoothstep(.5,.44,jr)*smoothstep(32.,60.,jpx);}
+      cj=cj*(1.-jcv*jv*smoothstep(3.,6.,jpx))+jv*(jc*(rimL*(1.3+1.5*jb+1.1*uKick+.6*uHit)+in1*(.8+1.2*yHr+.6*jb))
+        +jc2*(bd*(.9+1.8*yHr+.8*uB2.w+.6*jb)+eng*(.45+.9*yMd+.6*jb))+mix(jc,jc2,.5)*jp*(1.+1.4*jb+.8*uKick))*(.8+.4*bl);
+    }
     // inside the set: ink with crisp rings where the orbit passes a trap circle (one pixel wide at every depth), lit by the hats
     float trp=tr/pJ;
     cj+=(1.-esc)*C*(.4+.9*yHr)*exp(-trp*trp*2.)*smoothstep(.05,.02,pD);
@@ -423,6 +648,10 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
     col+=kc*(lnK*(1.2+1.2*yMd+.6*uB1.x+1.2*(uB2.z+uB2.w))+glK)*lvV*blk*(1.+1.6*uKick*newest)*useK;
     col+=mix(kc,D,.5)*clamp(.5-dt/p,0.,1.)*(.7+2.4*yHr+.8*uB2.w)*useK;
   }
+  if(useM>.001){
+    vec3 Dk=yK(cid+1.+yFs,6.);Dk=Dk*(.25+.75*Dk);
+    col+=yDes(q,p,dnD,dg,A,B,Dk,trust*sd+(cid-sd)+3.*yFam0,isM)*useM*smoothstep(1.,.975,rq0);   // (its shape from what is the same over the whole disc: a jewel's class can differ by sector)
+  }
   // v29: the dot system in the disc, one dot per pixel (one call): in a dot medallion its centre dot (a ringed dot carrying a ring of
   // dots) or one of the ring of dg ringed dots round it; in every disc without children at its edge, the rows of ringed dots lining
   // the inside of the rim, each row half the size of the last toward the rim. The medallion's ring turns with the mids and its centre
@@ -436,14 +665,18 @@ vec3 yFrac(vec2 q,float N,float pq,vec3 tint,float fam,float mat,float rt,float 
    float inRim=step(.785,rq0)*step(0.,di)*(1.-sm)*(1.-isM*(1.-rv)),inC=max(step(rq0,.4),sm);
    vec2 xy=mix(mix(vec2(rq0*cos(o)-.6,rq0*sin(o)),q,inC),vec2((fract(t)-.5)*TAU*rr/cnt,rq0-rr),inRim);
    float ra=mix(mix(aR*yPop(j),aC,inC),.36*pt*yPop(floor(t)),inRim),kk=mix(mix(8.,Nd,inC),6.,inRim);
-   float wD=mix(useM,smoothstep(1.,2.2,.72*pt/p)*smoothstep(.12,.05,kidR),inRim);
+   float wD=inRim*useJ*smoothstep(1.,2.2,.72*pt/p)*smoothstep(.12,.05,kidR);   // v32: the medallion dots (the flowers) are gone; the rim rows line the Julia discs
    if(wD>.001){
-     vec3 dd=yDot(xy,ra,p,kk)*wD;
+     float tmD;vec4 dd=yDot(xy,ra,p,kk,tmD)*wD;tmD*=wD*mix(.4,.5,inRim);   // (round 2) a medallion's dots barely fill: linework
+     // (6 Dec) the music's colour fill of the dots is about a fifth of what it was: small discs were filled coloured petals round a
+     // heart (a craft flower); now every dot is circles drawn in light on ink (DALA62), and the rims pulse with the bass and the snare
      float bj=mix(mod(j*3.+5.,8.),mod(ix*2.+3.,8.),inRim),blj=.7+.8*yLv(int(bj))+1.8*yOn(int(bj));
      float chs=mix(1.,.55+.45*cos(TAU*(floor(t)/cnt*3.-uM1[1].x*.4)),inRim);
      vec3 rc=mix(mix(mix(B,D,mod(j+floor(uM1[1].x*1.5),2.)),A,inC),mix(B,A,mod(ix,2.)),inRim);   // the mids re-colour the ring as they turn it
      float gL=mix(1.2+1.6*yMd+.9*uKick*inC,1.+1.6*yMd,inRim)+1.8*yHr+1.5*uHit,gP=.7+2.4*yHr+.6*uB1.x+.8*uB1.y+.9*uKick+1.4*yMd+1.*uHit+1.3*uB2.z;
-     col=col*(1.-dd.x)+rc*dd.x*yDF*mix(1.,.35,smoothstep(1.5,3.,ra/p))+(rc*dd.y*(gL+2.2*(uB2.z+uB2.w)+1.2*uKick)*mix(1.,blj,1.-inC)*chs+mix(rc,D,.5)*dd.z*(gP+1.2*uB2.w));
+     vec3 rc2=mix(mix(A,B,inC),D,inRim);   // v30: the second hue of the dot's generations
+     gL*=1.+.5*uKick+.4*uB1.y+.3*yMd+.4*uHit+.3*yHr+.2*uB2.z;gP*=1.+.4*uKick+.3*uB1.y+.3*uHit+.4*yHr;
+     col=col*(1.-dd.x)+rc*tmD*yDF*mix(.22,.14,smoothstep(1.5,3.,ra/p))*(1.+.6*uB1.y+.4*uB1.x+1.1*uHit+.4*yMd+.3*uB2.z)+((rc*dd.y+rc2*dd.w)*(gL+2.2*(uB2.z+uB2.w)+1.2*uKick)*(1.+.6*uB1.x+.6*uB1.y+1.*uHit)*mix(1.,blj,1.-inC)*chs+mix(rc,D,.5)*dd.z*(gP+1.2*uB2.w));
    }}
   col=col*lit;
   col=mix(col,lc,ln);
@@ -585,6 +818,21 @@ float yRoom(vec2 zc,int motif,float style,vec4 G,float sv,float inR,float mp,flo
   return min(mix(rW,rS,float(motif==1)),dEc);
 }
 float yRimPx,yRimRel,yDim,yCam;vec3 yGlow;
+// v33: a tile face filled edge to edge. The ray from the tile centre along u (folded into the half sector) meets the curve lying b
+// inside the geodesic circle (c, r) (|c|^2 - r^2 = 1; b in yGeo's units) at t: returns (t, dt/dangle), or t = 9 if it misses
+vec2 yRay(vec2 u,vec2 c,float r,float b){
+  float uc=dot(u,c),br=b*r,ds=uc*uc-1.+br*br,sq=sqrt(max(ds,1e-9));
+  return mix(vec2(9.,0.),vec2(uc-sq,(1.-uc/sq)*(u.x*c.y-u.y*c.x))/(1.+br),step(0.,uc)*step(0.,ds));
+}
+// the face bounded (in the half sector 0..a) by two geodesic circles, inset by b: T (the design's rim on this ray; the design is drawn
+// at q = z / T, so its circles become copies of the face's outline), how fast T turns (the footprint's stretch), the outline turned
+// half a sector in design units, and the outline's corner-to-side ratio. One call site.
+vec4 yFace(vec2 zz,float a,vec2 c1,float r1,vec2 c2,float r2,float b){
+  vec2 u=yN(zz+vec2(1e-7,0.)),ea=vec2(cos(a),sin(a)),v=vec2(dot(ea,u),ea.y*u.x-ea.x*u.y);
+  vec2 A1=yRay(u,c1,r1,b),A2=yRay(u,c2,r2,b),At=A1.x<A2.x?A1:A2;
+  float Tv=min(yRay(v,c1,r1,b).x,yRay(v,c2,r2,b).x),T0=min(yRay(vec2(1,0),c1,r1,b).x,yRay(vec2(1,0),c2,r2,b).x),Ta=min(yRay(ea,c1,r1,b).x,yRay(ea,c2,r2,b).x);
+  return vec4(At.x,abs(At.y)/max(At.x,1e-6),Tv/max(At.x,1e-6),Ta/max(T0,1e-6));
+}
 vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
   int i0=int(meta.x+.5),i1=int(meta.y+.5);
   int P=i0&15,Q=(i0>>4)&15,motif=(i0>>8)&3,md=(i0>>11)&3;
@@ -686,7 +934,7 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
       vec2 e=vec2(cos(2.*FG.x*k),-sin(2.*FG.x*k));
       z=yC(z,e);Dr=yC(Dr,e);tp=yC(tp,e);
       vec2 dz=z-vec2(FG.y,0);
-      int km=int(mod(k,float(ordR))+.5);
+      float pk=floor(PI/FG.x+.5);int km=int(mod(k,pk<8.5?pk:float(ordR))+.5);   // (v33) reduce by p (R^p is the identity in every colouring): split tiles came from the ordR reduction
       if(dot(dz,dz)>=FG.z*FG.z){
         float r=length(z),ez=ph*(1.-r*r)*.5;
         vec2 zb=vec2(z.x,abs(z.y)),vtb=ySv(FG)*vec2(cos(FG.x),sin(FG.x)),ub=yD(zb-vtb,vec2(1,0)-yC(yJ(vtb),zb));
@@ -755,13 +1003,13 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
 #if HD>=1
     float spk=abs(fract(atan(z.y,z.x)/(2.*FG.x)*14.+.5)-.5);lc+=yLn(spk*FG.x*.5*min(1.,r/max(rho,.01)),.006*inRM,ph)*smoothstep(.05,.2,dJ/inRM);
 #endif
-    col+=mix(mix(acc,c1,.45),c1.gbr,uHit)*lc*(.45+1.12*uB2.x+.7*uKick+.30*max(yJl-.45,0.)+1.4*uHit+1.4*yMd);   // v28: the snare flashes the spandrel lace in a second hue
-    col+=mix(acc,c1,.4)*yLn(dE2,.0045*inRM,ph)*(.25+1.2*uB1.y+1.2*kick+.8*uO2.z+1.2*yMd);
+    col+=mix(mix(acc,c1,.75),c1.gbr,uHit)*lc*(.45+1.12*uB2.x+.7*uKick+.30*max(yJl-.45,0.)+1.4*uHit+1.4*yMd);   // v28: the snare flashes the spandrel lace in a second hue
+    col+=mix(acc,c1,.7)*yLn(dE2,.0045*inRM,ph)*(.25+1.2*uB1.y+1.2*kick+.8*uO2.z+1.2*yMd);
     // Dyadic bead courses. The largest row is set away from the bezel; both
     // its radius and radial pitch halve at each step towards the populated pane.
     // Logarithmic lookup costs one row evaluation at any magnification.
     float di=abs(dJ),pitch0=.076*inRM;
-    col=mix(col,mix(acc,c1,.45)*(.56+.42*lt),yLn(dJ,.0055*inRM,ph));
+    col=mix(col,mix(acc,c1,.75)*(.56+.42*lt),yLn(dJ,.0055*inRM,ph));
     // v29: one course of larger dots further out in the spandrel (the owner: more of the dot system, all in)
     if(dJ>0.&&di<4.*pitch0&&ph<pitch0){
       float ix=max(-1.,-floor(log2(max(di/pitch0,1.e-8))));
@@ -786,14 +1034,14 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
         float vis=smoothstep(.64,1.18,diamPx)*smoothstep(.005*inRM,.005*inRM+max(.6*ph,.16*radius),room);
         float nx=xy.x/max(radius,ph*.5),ny=xy.y/max(radius,ph*.5);
         float key=clamp(.58-.21*nx+.34*ny,0.,1.);
-        vec3 bead=mix(mix(acc,c1,.27),mix(c1,acc,.37),.38+.28*cos(ix*1.72+la));   // v28: the second tone is the neon accent (was a pale glass highlight)
+        vec3 bead=mix(mix(acc,c1,.7),mix(c1,c1.gbr,.3),.38+.28*cos(ix*1.72+la));   // (v33) mostly the jewel's own colour: the accent (often lavender) led the far views   // v28: the second tone is the neon accent (was a pale glass highlight)
         // v27: large dots are neon rings round a bright pip on a dark disc (no glassy highlight: less "bedazzled"); small ones
         // stay plain coloured dots
         // v29: the large ones are dots that carry dots: their ring breaks into a ring of small ringed dots (yDot), which get pips of
         // their own as they grow; the hats light the pips
-        float big=smoothstep(4.,8.,diamPx);vec3 dd=yDot(xy,radius,ph,8.);
-        col=mix(col,mix(bead*(.6+.5*key+.21*yJl),bead*(.04+yDF*mix(1.,.35,smoothstep(1.5,3.,radius/ph))),big),vis*cover);
-        col+=mix(bead,bead.gbr,uHit)*((1.5+.8*yJl+.8*uKick+2.*uHit+1.8*yMd+1.3*(uB2.z+uB2.w)+1.8*yHr)*dd.y+(1.3+.6*yJl+2.4*yHr+.8*uKick+1.*uB2.w+1.2*uB2.z+1.2*yMd)*dd.z)*vis*big;
+        float big=smoothstep(4.,8.,diamPx);vec4 dd=yDot0(xy,radius,ph,8.);
+        col=mix(col,mix(bead*(.6+.5*key+.21*yJl),bead*(.04+yDF*mix(1.,.1,smoothstep(1.5,4.,radius/ph))),big),vis*cover);
+        col+=mix(mix(bead,c1,dd.w/max(dd.y+dd.w,1e-4)),bead.gbr,uHit)*((1.5+.8*yJl+.8*uKick+2.*uHit+1.8*yMd+1.3*(uB2.z+uB2.w)+1.8*yHr)*(dd.y+dd.w*.9)+(1.3+.6*yJl+2.4*yHr+.8*uKick+1.*uB2.w+1.2*uB2.z+1.2*yMd)*dd.z)*vis*big;
       }
     }
     // The vertex brooch: a cut rosette in a halo of smaller stones, on dark enamel.
@@ -826,7 +1074,8 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
       float NQ=float((i0>>17)&15);NQ*=NQ<5.5?2.:1.;
       rc=mix(rc,cv*(1.2+.6*rl+.8*kick),yLn(tv-.87,.009,pv));
       gM=wk*clamp(.5+(.862-tv)/pv,0.,1.);gQ=u/(Ru*.862);gN=NQ;gRt=0.;gT=mix(jc,cv,.3);gPq=pv/.862;yCpx=gPq/max(1.-uu*uu,.02);yFam0=float(lev);gFr=1.;gMat=1.;gFam=mod(float(lev+jg),3.);
-      yKx=float(jg+2*lev);gG=drive;gF=mix(jc,acc,.23)*ro*.5*clamp(.5+(.3-tv)/pv,0.,1.);
+      yKx=float(jg+2*lev);gG=drive;gF=mix(jc,acc,.23)*ro*.7*(yLn(tv-.3,.012,pv)+yLn(tv-.19,.009,pv));   // (round 2) the onset flash is two fine rings (it was a filled
+      // yellow disc: the heart of a craft flower)
       col=mix(col,rc,wk);
     }
   }else if(kind<.5){
@@ -893,11 +1142,12 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
     float roomC=yRoom(zc,motif,float(style),G,sv,inR,mpW,grout,cen);
     fdA=min(fdA*yPop(floor(tq)+3.*ix),.92*roomC-.4*lp);
     float fdV=step(.5*lp,fdA)*smoothstep(.8,1.6,pt/lp);
-    vec3 fdD=yDot(fdXY,max(fdA,1e-6),lp,mix(8.,nb,cen))*fdV;
+    float fdT;vec4 fdD=yDot(fdXY,max(fdA,1e-6),lp,mix(8.,nb,cen),fdT)*fdV;fdT*=fdV;
     float fdRow=ix+3.*cen,fdCh=.6+.4*cos(TAU*(floor(tq)*mix(.11,3./cn,inV)-mph*.5));
-    float fdGL=(.8+1.6*yMd+.8*yOn(int(mod(fdRow*2.+1.,8.)))+.6*uB1.x+2.2*uHit+1.4*(uB2.z+uB2.w)+.6*kick+1.8*hat)*fdCh,fdGP=.6+2.8*hat+1.2*uB2.w+1.3*uB2.z+1.1*kick+.8*uB1.y+1.4*yMd+1.*uHit,fdGF=yDF*mix(1.,.35,smoothstep(1.5,3.,fdA/lp));
+    float fdGL=(.8+1.6*yMd+.8*yOn(int(mod(fdRow*2.+1.,8.)))+.6*uB1.x+2.2*uHit+1.4*(uB2.z+uB2.w)+.6*kick+1.8*hat)*fdCh,fdGP=.6+2.8*hat+1.2*uB2.w+1.3*uB2.z+1.1*kick+.8*uB1.y+1.4*yMd+1.*uHit,fdGF=yDF*mix(.22,.14,smoothstep(1.5,3.,fdA/lp))*(1.+.6*uB1.y+.4*uB1.x+1.1*uHit+.4*yMd+.3*uB2.z);
     vertexDrive=.35+(3.5*hat+1.6*uB2.z)*(.45+.55*smoothstep(.15,.7,band))+2.*uO2.w+1.3*kick+.6*uB1.y;
     vertexLight=mix(acc*1.3,vec3(1),.22-.12*hat);
+    vec2 fcA=vec2(2,0),fcB=vec2(2,0);float frA=1.7,frB=1.7,fbz=0.;   // v33: the two circles bounding the design's face in the half sector, and its inset
     if(motif==1){
       // STAR: interlaced hankin strapwork through every edge midpoint, stained glass between the straps.
       float tt0=.6+.06*float(style);
@@ -918,7 +1168,7 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
         float sg2=min(abs(dP),abs(dM));
         col=deep*1.4+pc*(.06+.1*uHit+.4*exp(-sg2/(.02*inR)))+pc*.3*exp(-dV/(.1*inR))*isA
           +acc*(.35+.9*uB1.z)*exp(-dP0*2./(1.-mm*mm)/(.1*inR))*isD;
-        col=col*(1.-fdD.x)+pc*fdD.x*fdGF+mix(pc,mix(alt,acc,.3),mod(fdRow,2.))*fdD.y*fdGL+mix(pc,acc,.5)*fdD.z*fdGP;
+        col=col*(1.-fdD.x)+pc*fdT*fdGF+(mix(pc,mix(alt,acc,.3),mod(fdRow,2.))*fdD.y+mix(alt,pc,mod(fdRow,2.))*fdD.w)*fdGL+mix(pc,acc,.5)*fdD.z*fdGP;
       }
       float sw=.075*inR,ow=.03*inR;
       // over/under: near the midpoint crossing one strap is on top, near the vertex star the other
@@ -936,6 +1186,7 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
       gM=step(cnt,.5)*(1.-max(yLn(dU,sw+ow,lp),yLn(dO,sw+ow,lp)));
       float nC=float(P<5?2*P:P);
       gQ=z/(mm*.92);gN=nC;gRt=mph*.3;gT=base;gPq=ph*max(1.-r2,.02)*.5/(mm*.92);yCpx=ph*.5/(mm*.92);yFam0=0.;yKx=float(x);
+      fcA=cP;frA=rP;fcB=2.*dot(cP,ea)*ea-cP;frB=rP;fbz=sw+ow;   // the central star: inside the straps (and their mirror images)
       vec2 dUq=yN(Dr);
       gTl=.14*tp+yC(vec2(cos(float(x)*2.4),sin(float(x)*2.4))*.1+vec2(.1*ring,.06*uHit),dUq);
       gG=(.92+.75*es+.3*uB1.z)*(1.+.9*onb)*(1.+.2*kick+.45*uHit+.9*fw);
@@ -961,7 +1212,7 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
       // outline. (v28 drew them with echo-line chevrons, the "vector designs" the owner wants gone; before that a glossy pane.)
       vec3 fcN=mix(mix(mix(jc,base,.55),acc,.25),mix(alt,acc,.15),fM);   // the class colour: the snare's colour wave steps the dots too
       vec3 pane=deep*1.4+fcN*(.06+.04*kd*bev+.12*uHit)*(.8+.4*smoothstep(0.,.3*inR,de))+fcN*.5*exp(-de/(.018*inR))*(.6+.6*kd)+mix(acc,fcN,.5)*shine*.2;
-      pane=pane*(1.-fdD.x)+fcN*fdD.x*fdGF+mix(fcN,mix(alt,acc,.3),mod(fdRow,2.))*fdD.y*fdGL*(.85+.3*kd)+mix(fcN,acc,.5)*fdD.z*fdGP;
+      pane=pane*(1.-fdD.x)+fcN*fdT*fdGF+(mix(fcN,mix(alt,acc,.3),mod(fdRow,2.))*fdD.y+mix(alt,fcN,mod(fdRow,2.))*fdD.w)*fdGL*(.85+.3*kd)+mix(fcN,acc,.5)*fdD.z*fdGP;
       float pale=yPaleGround(pane+vertexLight*vg*vertexDrive);
       recess=(1.-fC)*(1.-fM)*max(pale,.6);
       cO=pane;
@@ -982,9 +1233,16 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
       if(mod(float(x),2.)>.5&&nC<7.)nC*=2.;
       vec2 dU=yN(Dr);
       gM=fC*step(b1,de);gQ=z/(rf*.875)*(1.+.22*ring);gN=nC;gRt=mph*.3;gT=base;gPq=pz;yCpx=pz/max(1.-r2,.02);yFam0=0.;yKx=float(x);
+      fcA=vec2(g1,0.);frA=q1;fcB=g2*ea;frB=q2;fbz=b1;   // the centre face: inside its bezel
       gTl=.14*tp+yC(vec2(cos(float(x)*2.4),sin(float(x)*2.4))*.1+vec2(.1*ring,.06*uHit),dU);
       gG=(.92+.75*es+.3*uB1.z)*(1.+.9*onb)*(1.+.2*kick+.45*uHit+.9*fw);gF=base*onb*.12;
     }
+    // v33 (8 Dec, round 2: "the tile IS the design"): the design fills its face edge to edge. It is drawn at q = z / T, T the distance
+    // from the tile centre to the face's inner edge along this ray, so the design's rim is the face's outline and its circles become
+    // copies of it (it was a disc inscribed in the face, a medallion in an empty black tile). The footprint grows where T turns fast
+    // (toward the corners); the size that picks the level of detail (yCpx) stays the inscribed one, the same over the whole tile.
+    {vec4 F=yFace(vec2(z.x,abs(z.y)),a,fcA,frA,fcB,frB,fbz);float kr=1.+.1*ring;
+     gQ=z/F.x*kr;gPq=ph*max(1.-r2,.02)*.5/F.x*min(sqrt(1.+F.y*F.y),2.5)*kr;yTr=F.z;yTr0=F.w;yTp=float(P);}
   }else if(kind>4.5){
     // a stone only a few pixels across: the table flashes on its band's onset
     float pz=ph*max(1.-dot(z,z),.05)*.5;
@@ -1041,7 +1299,7 @@ vec3 yRender(vec2 p,float px,vec4 meta,vec4 cam,vec2 rr,float opening){
 }
 
 void realm(){
-  yDs=0.;yFs=0.;yCpx=1.;yFam0=0.;yMd=clamp(.7*uB1.z+.7*uB1.w+.4*uB2.x,0.,1.6);ySK=0;yKx=0.;ySym=1.;ySpk=1.;yZ=int(step(1e9,uDetail));yHr=clamp(floor(uM1[2].y/64.+.001)*.01,0.,1.);yHt=yHr*yHr;yFl=uO2.w;
+  yDs=0.;yFs=0.;yCpx=1.;yFam0=0.;yTr=-1.;yTr0=1.;yTp=4.;yMd=clamp(.7*uB1.z+.7*uB1.w+.4*uB2.x,0.,1.6);ySK=0;yKx=0.;ySym=1.;ySpk=1.;yZ=int(step(1e9,uDetail));yHr=clamp(floor(uM1[2].y/64.+.001)*.01,0.,1.);yHt=yHr*yHr;yFl=uO2.w;
   // v29: the growth of the fractals: beats through the 8-bar phrase, each one a quick step (on the beat) then held; up through the
   // first half, back down through the second, punched by the kick and by impacts
   {float bp=fract(uPhrase)*32.,bs=floor(bp)+smoothstep(0.,.3,fract(bp));

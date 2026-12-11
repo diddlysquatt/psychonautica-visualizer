@@ -16,8 +16,17 @@ const R_PETRI = `
 // uP4 [famA+vsA, hat env, event+progress, colour shift*4 + snare wave]  uP5 [famB+vsB, presence env, beat clock, magn.]
 // uM1, uM2: six jewel colours (linear)
 // jewel colour i (cyclic; the six stain jewels arrive pre-mixed from JS)
+// (Dec 5) the hat follower rises slowly and peaks low on short hats: its light is scaled so a hat reads at full strength
+#define diHt min(fract(uP4.y)*2.,1.)
+#define diOW clamp(uO2.w*4.,0.,1.)
 vec3 diC(float i){float k=floor(i+.5);k-=6.*floor(k/6.);
   return k<2.5?(k<.5?uM1[0]:k<1.5?uM1[1]:uM1[2]):(k<3.5?uM2[0]:k<4.5?uM2[1]:uM2[2]);}
+// (Dec 8) each cell wears its own three-colour scheme (primary, secondary, accent) out of the six stain jewels, so
+// the frame holds several hue families side by side instead of every cell carrying all six
+float gSn=0.;vec3 gSc=vec3(2.,4.,1.);
+vec3 diS(float i){float k=floor(i+.5);k-=3.*floor(k/3.);return diC(k<.5?gSc.x:k<1.5?gSc.y:gSc.z);}
+vec3 diSch(float s){float k=floor(s+.5);k-=6.*floor(k/6.);
+  return k<.5?vec3(2.,5.,1.):k<1.5?vec3(5.,1.,2.):k<2.5?vec3(3.,2.,5.):k<3.5?vec3(4.,0.,2.):k<4.5?vec3(1.,5.,2.):vec3(0.,5.,4.);}
 float diAt(float y,float x){float ax=abs(x),ay=abs(y),t=min(ax,ay)/max(max(ax,ay),1e-20),s=t*t;
   float r=((-.0464964749*s+.15931422)*s-.327622764)*s*t+t;r=mix(r,1.5707963-r,step(ax,ay));r=mix(r,3.1415927-r,step(x,0.));return r-2.*r*step(y,0.);}
 vec4 diH(vec2 id,float L){return fract(sin(vec4(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9)),dot(id,vec2(113.5,271.9)))+L*7.31)*43758.545);}
@@ -40,9 +49,9 @@ vec2 diCe(vec2 q,float t){return vec2(q.x,q.y+(.16+.1*sin(t*1.3))*(q.x*q.x-.25))
 // a spine / arm length: radiolarian axopods extend and retract in a wave running round the cell (longer with the highs);
 // the star's arms are pseudopods that flow in and out (longer with the presence band)
 float diSpk(float k,float sp,float ty,float t){float wv=sin(k*2.1-t*1.4);
-  return ty<1.5?mix(.66+.2*sp+.07*wv,.53+.03*wv,mod(k,2.)):.54+.2*sp+.09*wv+.1*uP5.y;}
+  return ty<1.5?mix((.6+.2*sp+.07*wv)*(.8+.22*sin(t*.31)),.53+.03*wv,mod(k,2.))-.16*gSn:.54+.2*sp+.09*wv+.1*uP5.y-.2*gSn;}
 // a flower-cluster cell's offset: the cells bulge in a wave round the cluster and pull together on the kick
-float diPet(float k,float kp,float t){return .5-.07*kp+.045*sin(k*2.1-t*1.4);}
+float diPet(float k,float kp,float t){return .5-.07*kp-.07*gSn+.045*sin(k*2.1-t*1.4);}
 // the ciliate's leaf body: round at the back, drawn to a point at the front (approximate distance)
 float diLeaf(vec2 e){return diEl(vec2(e.x,e.y*(1.6+.75*e.x)),vec2(.82,.52))*.72;}
 // is a candidate centre c (with radius rb) blocked by an already placed organism (centre S.xy, semi-axes S.zw along
@@ -95,8 +104,8 @@ void diLay(float ty,float j,out vec4 A,out vec4 B,out float E,out float Fl){
     else if(j<1.5){A=vec4(0.,.21,10.,1.);B=vec4(.033,.033,1.,0.);Fl=-.35;}}
   else{
     if(j<.5){A=vec4(0.,.8,16.,1.5);B=vec4(.065,.065,8.,0.);Fl=.12;}                     // dot sunburst, twinkle
-    else if(j<1.5){A=vec4(0.,.42,10.,3.5);B=vec4(.06,.06,7.,0.);Fl=-.3;}
-    else if(j<2.5){A=vec4(0.,0.,1.,2.);B=vec4(.2,.2,8.,0.);}}
+    else if(j<1.5){A=vec4(0.,.7,10.,3.5);B=vec4(.05,.05,7.,0.);Fl=-.3;}
+    }
 }
 // the footprint of an organism (semi-axis across, in units of its radius) for the poster spacing
 float diAy(float ty,float w){float isL=step(ty,.5)+step(abs(ty-3.),.5)+step(abs(ty-4.),.5);
@@ -120,7 +129,7 @@ void diOrg(vec2 x,float L,float px,vec4 F,vec4 G,vec4 H,out vec2 q,out vec2 cC,o
     // whole arrangement flows slowly outward from the centre rosette
     float rr=max(length(x),1e-6),N=floor(7.*pow(G.y,4.-L)+.5),lh=.85;
     float yy=(log(rr)-H.w*.02)*N/TAU/lh,j=floor(yy+.5),dj=mod(j,2.)*2.-1.;
-    float xx=diAt(x.y,x.x)/TAU*N+dj*H.z*nt*min(.5,.09*N/TAU)+j*.5,cx=floor(xx+.5);
+    float xx=diAt(x.y,x.x)/TAU*N+dj*H.z*nt*min(.5,.09*N/TAU)+j*.5+step(.93,G.x)*H.z*.22*yy,cx=floor(xx+.5);
     v=vec2(xx-cx,(yy-j)*lh);id=vec2(cx-N*floor(cx/N),j);J=rr*TAU/N;lane=1.;
     dist=rr*exp(-v.y*TAU/N);
   }
@@ -130,6 +139,8 @@ void diOrg(vec2 x,float L,float px,vec4 F,vec4 G,vec4 H,out vec2 q,out vec2 cC,o
   // mandala rings: one organism type, size and colour per ring, colours alternating round the ring
   h=mix(h,vec4(hr.x,hr.y,hr.z,hr.w+.5*mod(id.x,2.)*step(.5,fract(hr.x*7.))),fMan);
   h.y=mix(h.y,hs.y,fCur*step(3.5,L)*step(.35,fract(h.x*5.1)));
+  // (Dec 8) the lattice slide: one kind of cell per row, set square on the grid
+  float lat=step(1.87,G.y)*fSl;h.y=mix(h.y,fract(hr.y*3.7+.1),lat);h.zw=mix(h.zw,vec2(.5),lat*.85);
   float f3=floor(h.y*3.),t8=floor(h.y*8.);ty=floor(h.y*7.);
   // slide heroes are the reference's cast (pennate, lace radiolarian, paisley ciliate, stained-glass wheel); the big
   // layer mixes everyone
@@ -157,6 +168,7 @@ void diOrg(vec2 x,float L,float px,vec4 F,vec4 G,vec4 H,out vec2 q,out vec2 cC,o
   float sdir=step(.5,fract(h.z*9.1))*2.-1.;
   ang=h.z*TAU*7.+sdir*nt*PI/max(n,5.)*(1.-isL)+isL*.45*sin(mt*.13+h.w*6.);
   ang=mix(ang,mix(sdir*nt*PI/max(n,5.),PI*.5,isL),fMan);
+  ang=mix(ang,mix(sdir*nt*PI/max(n,5.),mod(id.y,2.)*PI+.12*sin(mt*.4+id.x),isL),lat);
   ang=mix(ang,mix(roll/Rl,.5*PI-flip*.5*PI+.1*sin(mt*2.+h.w*6.)+.4*(fract(h.x*3.7)-.5),isL),fCur);
   q=rot(-ang)*off/Rl;
   q.y-=step(ty,.5)*(fract(h.w*3.3)-.5)*.5*w*sin(PI*q.x);
@@ -193,22 +205,24 @@ vec3 diAre(vec3 col,vec2 q,float dr0,float lng,float pu,float amt,float kk){
 #endif
     float r=length(q),ir=floor(r/dr),rc=(ir+.5)*dr,n=max(floor(TAU*rc/dr),1.);
     vec2 dP=vec2((fract(diAt(q.y,q.x)*n/TAU+.37*ir)-.5)*TAU*rc/n,r-rc);
-    float d=mix(length(dP),length(diHex(q/dr).xy)*dr,lng)-(.27+.1*kk)*dr,m=diA(d,pu)*fad*(1.-cov);
+    vec4 hx=diHex(q/dr);float d=mix(length(dP),length(hx.xy)*dr,lng)-(.27+.1*kk)*dr,m=diA(d,pu)*fad*(1.-cov);
     float mx=max(max(col.r,max(col.g,col.b)),.05);
-    col=mix(col,mix(col*col/mx*.6,col*1.3+.04,kk),m);cov=max(cov,diA(d-dr*.25,pu));
+    vec2 pid=mix(vec2(ir,floor(diAt(q.y,q.x)*n/TAU+.37*ir)),hx.zw,lng);
+    float spk=step(.8,fract(sin(dot(pid,vec2(12.9898,78.233))+floor(uTime*9.)*1.37)*43758.545))*diHt;
+    col=mix(col,mix(mix(col*col/mx*.6,col*1.3+.04,kk),col*2.6+.22,spk),max(m,diA(d-.1*dr,pu)*fad*spk));cov=max(cov,diA(d-dr*.25,pu));
   }
   return col;
 }
 vec4 diPond(vec2 p0,float P,float zm,float vs,vec3 OC,vec3 BG){
   vec4 po=vec4(0.);
-  float zP=exp2(log2(max(zm,.01))*mix(.55,1.,P/5.)),g=.11*exp2(P*.5),kp=uP1.z,ht=uP4.y,bs=uP3.y,stm=uP1.w,mt=uMT;
+  float zP=exp2(log2(max(zm,.01))*mix(.55,1.,P/5.)),g=.11*exp2(P*.5),kp=fract(uP1.z),ht=diHt,bs=uP3.y,stm=uP1.w,mt=uMT;
   vec2 u=rot(P*2.4+vs*6.)*p0/(zP*g);float row=floor(u.y),hr=fract(row*.618+P*.37),sd=(mod(row,2.)*2.-1.)*(.5+.6*hr);
   u.x+=uP1.x*sd*.16+hr*9.+stm*sd*.05;
   vec2 id=floor(u);vec4 h=diQ(id+vec2(P*17.,P*31.));
 #if HD>=1
-  if(h.x<mix(.9,.26,P/5.)*gPG){
+  if(h.x<mix(.34,.16,P/5.)*gPG){
 #else
-  if(h.x<mix(.9,.26,P/5.)){
+  if(h.x<mix(.34,.16,P/5.)){
 #endif
     float R=mix(.17,.3,h.y),ty=floor(h.z*8.),T=mt*(.7+.6*h.w)+h.w*TAU,dr=sign(sd),px=1./(uRes.y*zP*g),pu=px/R;
     vec2 v=fract(u)-.5;v.y-=.09*sin(T*.7)*(1.-R*2.);v.x*=-dr;
@@ -240,9 +254,9 @@ vec4 diPond(vec2 p0,float P,float zm,float vs,vec3 OC,vec3 BG){
     if(hl>.0&&dd>0.&&lodp>.01){float ha=abs(fract(e.x*8.+(.3+.8*ht)*sin(e.x*5.-uP1.y*TAU))-.5)/8.;
       al=max(al,diA(ha-.011,pu)*(1.-smoothstep(hl*(.45+.5*ht),hl*(.7+.5*ht),dd))*lodp);c=mix(OC*.95,c,step(dd,0.));}
 #if HD>=1
-    float dpth=mix(.5,1.,max(P,0.)/3.5);po=vec4(mix(BG*.7,c,min(dpth,1.))*mix(.6,1.,min(max(P,0.)/3.,1.))*(.9+.5*max(uO2.w,ht)*step(.7,h.w)),al*step(1.5,R*zP*g*uRes.y)*mix(.9,.5,step(3.5,P))*(1.-.4*step(P,0.)));
+    float dpth=mix(.5,1.,max(P,0.)/3.5);po=vec4(mix(BG*.7,c,min(dpth,1.))*mix(.6,1.,min(max(P,0.)/3.,1.))*(.9+.5*max(diOW,ht)*step(.7,h.w)),al*step(1.5,R*zP*g*uRes.y)*mix(.9,.5,step(3.5,P))*(1.-.4*step(P,0.)));
 #else
-    float dpth=mix(.5,1.,P/3.5);po=vec4(mix(BG*.7,c,min(dpth,1.))*mix(.6,1.,min(P/3.,1.))*(.9+.5*max(uO2.w,ht)*step(.7,h.w)),al*step(1.5,R*zP*g*uRes.y)*mix(.9,.5,step(3.5,P)));
+    float dpth=mix(.5,1.,P/3.5);po=vec4(mix(BG*.7,c,min(dpth,1.))*mix(.6,1.,min(P/3.,1.))*(.9+.5*max(diOW,ht)*step(.7,h.w)),al*step(1.5,R*zP*g*uRes.y)*mix(.9,.5,step(3.5,P)));
 #endif
   }
   return po;
@@ -269,14 +283,15 @@ void realm(){
   float wr=uP3.x,dc=length(p0),inB=step(dc,wr);
   float C=mix(uP4.x,uP5.x,inB);
   float ev=floor(uP4.z),evp=fract(uP4.z),fam=floor(C),vs=fract(C),csN=floor(uP4.w/4.),ramp=uP4.w-4.*csN;
-  float tr=uP1.x,kick=uP1.z,bass=uP3.y,sp=uP3.z,aiA=floor(uP3.w*.5)*.01,dfl=uP3.w-2.*floor(uP3.w*.5),tb=uP5.z,mt=uMT,hat=uP4.y,stm=uP1.w;
+  // (Dec 8) uP1.z = kick-ring clock*250 + kick envelope; uP4.y = snare*100 + hat envelope
+  float tr=uP1.x,kick=fract(uP1.z),tk=floor(uP1.z)/250.,bass=uP3.y,sp=uP3.z,aiA=floor(uP3.w*.5)*.01,dfl=uP3.w-2.*floor(uP3.w*.5),tb=uP5.z,mt=uMT,hat=diHt,stm=uP1.w;
+  gSn=floor(uP4.y)*.01;
   float fMan=step(abs(fam-1.),.5),fCur=step(abs(fam-2.),.5),fSl=1.-fMan-fCur;
-  float zm=uZoom*uP5.w;
+  float zm=uZoom;
   // V18 liquid warp: the slide is seen through moving water; the (smoothed) bass pushes a radial swell through it
   vec2 lw0=vec2(sin(p0.y*3.1+mt*.35+1.3*sin(p0.x*1.7-mt*.2)),sin(p0.x*2.7-mt*.28+1.1*sin(p0.y*2.3+mt*.17)));
-  vec2 pw=p0+lw0*(.012+.028*bass)+p0*(.05*bass*sin(dc*7.-mt*1.6));
+  vec2 pw=p0+lw0*(.008+.02*bass)+p0*(.04*bass*sin(dc*7.-mt*1.6));
   vec2 p=pw/zm;float px=1./(uRes.y*zm);
-  float rr=max(length(p),1e-6);
   float c0=mix(.88,.98,fract(vs*7.31)),gr=mix(1.8,1.92,fract(vs*3.17));
   float rate=1.-.5*step(.75,fract(vs*2.71)),gd=step(.5,fract(vs*4.1))*2.-1.;
   float nt=floor(tb*rate)+diBack(fract(tb*rate)),sw=nt+(tr-tb)*rate;
@@ -286,88 +301,97 @@ void realm(){
   float eHero=step(.5,ev)*(1.-eDiv),hTy=mix(mix(3.,1.,step(2.5,ev)),0.,step(3.5,ev));
   vec2 hp=mix(vec2(mix(-1.6,1.6,evp),.12*sin(evp*5.+ev)),vec2(.35*sin(evp*4.),mix(-1.35,1.35,evp)),eRad);
   float hR=mix(.56,.46,eRad),hang=mix(.1875*cos(evp*5.+ev),nt*TAU/12.,eRad);
-  // no event: a free swimmer (ciliate, chain or pennate) cruises a curved path across the slide, propelled by its
-  // beating cilia, on its own focal plane above the slide
+  // no event: a free swimmer (ciliate, chain or pennate) cruises a curved path and (Dec 8) dives in and out through the
+  // planes of the slide, hidden behind the nearer ones and in front of the deeper ones
   float cr=1.-eHero,th0=tb*.05+vs*40.,cT=floor(fract(vs*13.7)*3.);
   vec2 cp=vec2(1.3*sin(th0),.3*sin(1.7*th0+vs*9.)),cv=vec2(1.3*cos(th0),.51*cos(1.7*th0+vs*9.));
   hp=mix(hp,cp,cr);hR=mix(hR,mix(.16,.2,step(.5,cT)),cr);hang=mix(hang,diAt(cv.y,cv.x),cr);
   hTy=mix(hTy,cT<.5?3.:cT<1.5?4.:0.,cr);
-  vec2 hq=rot(-hang)*(p0/uZoom-hp)/hR;
-  vec2 tC=vec2(0.);float tL=-9.,tTy=0.,tRs=1.,tD=1.,tW=.3,tN=8.,tBand=0.,tDist=0.,tHero=0.,halo=0.;
-  vec2 tq=vec2(0.);vec4 th=vec4(0.);float tM=0.,tBu=0.,dNear=1e3;
-  vec4 FF=vec4(fSl,fMan,fCur,vs),GG=vec4(c0,gr,sw,rate),HH=vec4(nt,mt,gd,tb);
-  vec4 S1=vec4(0.),S2=S1,S3=S1,S4=S1;vec2 D1=vec2(1.,0.),D2=D1,D3=D1,D4=D1;
-  // ---- one loop with one silhouette call, big to small (the first hit is on top): iteration 0 is the event hero,
-  // then the giant, big, mid, small and tiny layers. On the slide and in the current a candidate is rejected if it
-  // would touch one of its ancestors (the organisms of the enclosing bigger cells, already decided in this same pass):
-  // heroes stand alone with navy around them and small folk fill only the gaps, with no cut-off shapes.
-  // zoomed out, the slide grows giant organisms above the usual cast (up to two layers, each twice the size of the
-  // one below): ever bigger cells with the whole field of smaller life packed round them
-  float ex=clamp(ceil(-log2(max(zm,.01))-.05),0.,2.);
-  int nA=6+int(ex);
+  // (Dec 8) DEPTH: the slide is a stack of planes in deep water, one plane per unit of depth. Zoom flies the camera through
+  // them (part focal length, part a dolly); the camera also sinks slowly on its own (faster in builds) and pulls focus on
+  // phrases. A plane nearer than DMIN has passed the camera: its cells slide out to the edges and shrink away.
+  const float DMIN=.42;
 #if HD>=1
-  float sDrop=0.;int nSd=int(float(HD==1?14:HD==2?20:HD==3?28:HD==4?36:56)*clamp(uDetail/float(HD==1?2.:HD==2?3.:HD==3?4.5:HD==4?6.5:10.),.5,1.6));
+  const int NPL=7;
+#else
+  const int NPL=6;
 #endif
-  for(int i=0;i<nA;i++){
-    float fi=float(i),isH=step(fi,.5),L=max(5.+ex-fi,0.);
+  float zf=pow(zm,.45),cz=log2(max(zm,.01))*.75+uP5.w,jb=floor(cz+DMIN);
+  vec2 cam=vec2(.8*sin(mt*.029+vs*6.)+sw*.012*gd,.5*sin(mt*.021+vs*3.));
+  // the swimmer's depth (in planes from the camera) and its screen scale
+  float hz=mix(DMIN+.2,1.15+2.2*(.5+.5*sin(th0*.83+vs*4.)),cr),hsc=mix(1.,1.35/hz,cr);
+  vec2 hq=rot(-hang)*(p0/(uZoom*hsc)-hp)/hR;
+  vec2 tC=vec2(0.);float tL=-9.,tTy=0.,tRs=1.,tD=1.,tW=.3,tN=8.,tBand=0.,tDist=0.,tHero=0.,halo=0.;
+  vec2 tq=vec2(0.);vec4 th=vec4(0.);float tM=0.,tBu=0.,dNear=1e3,tPx=px,tFd=0.,tFi=1.,tKc=0.,tJ=0.;vec3 ringC=vec3(0.);
+  vec4 GG=vec4(c0,gr,sw,rate),HH=vec4(nt,mt,gd,tb);
+  // ---- one loop with one silhouette call per plane, near to far (the first hit is on top); the swimmer slots in
+  // between the planes at its own depth. Each plane holds one well-spaced layer of cells; planes differ in cast and
+  // cell size (heroes, the mixed cast, small round folk), so size and depth together give the hierarchy.
+  float kP=0.,hPend=1.;
+  int nIt=NPL+1+int(min(uZoom,0.));   // (a run-time bound: Direct3D keeps it a loop instead of unrolling seven copies)
+  for(int i=0;i<nIt;i++){
+    float jj=jb+1.+kP,dz=jj-cz;
+    float isH=hPend*max(step(hz,dz),step(float(NPL)-.5,float(i)));
+    hPend-=isH;kP+=1.-isH;
+    vec4 hpl=diH(vec2(mod(jj,64.),3.7),0.);
+    float L=mix(mix(2.,3.,step(.38,hpl.x)),4.,step(.7,hpl.x));
+    float Cp=mix(mix(.4,.56,step(2.5,L)),.8,step(3.5,L)),cl=c0*exp2(L-4.),s0=cl/Cp;
+    float nf=smoothstep(DMIN,DMIN+.8,dz),E=1.+1.6*(1.-nf)*(1.-nf);
+    float sc=zf/dz,fd=clamp((dz-1.)/(float(NPL)-1.5),0.,1.),fi=smoothstep(DMIN+float(NPL),DMIN+float(NPL)-1.,dz);
+    vec2 pofs=(cam+(hpl.yz-.5)*40.)*(1.-fMan);
+    vec2 xl=(pw/(sc*E)+pofs)*s0;float pxl=s0/(uRes.y*sc*E),fS=sc*E/s0;
     vec2 q,cC;vec4 h;float ty,Rs,ang,w,n,pres,bnd,dist;
-    diOrg(p,L,px,FF,GG,HH,q,cC,h,ty,Rs,ang,w,n,pres,bnd,dist);
-    // poster spacing (not for the mandala's rings or the hero)
-    // poster packing: a candidate next to a bigger organism shrinks to fit the free space (folk-art nestling);
-    // if less than 45% of it would fit it is left out
-    float re=mix(mix(.95,.6,step(abs(ty-1.),.5)+step(abs(ty-6.),.5)),.55,step(ty,.5)+step(abs(ty-3.),.5)+step(abs(ty-4.),.5));
-    float gp=min(min(diGap(cC,S1,D1),diGap(cC,S2,D2)),min(diGap(cC,S3,D3),diGap(cC,S4,D4)))-.006;
-    pres*=1.-step(4.5,L)*fMan;
-    float fit=mix(clamp(gp/(Rs*re*1.05),0.,1.),1.,max(fMan,isH));
-    pres*=step(.3,fit);Rs*=fit;q/=max(fit,.01);
-    // v13: a giant layer added below zoom 2^-(L-4) grows in over a zoom span (each organism at its own moment)
-    float zA=.966*exp2(4.-L),gz=mix(1.,smoothstep(zA,zA*.6,zm*(.85+.3*h.x)),step(4.5,L)*(1.-isH));
-    pres*=step(.02,gz);Rs*=gz;q/=max(gz,.01);
-    vec4 Sn=vec4(cC,Rs*mix(1.,.6,step(abs(ty-1.),.5)+step(abs(ty-6.),.5)),Rs*diAy(ty,w))*pres*(1.-isH)*(1.-fCur*step(4.5,L));vec2 Dn=vec2(cos(ang),sin(ang));
-    float k4=step(3.5,L)*(1.-isH),k3=step(abs(L-3.),.5),k2=step(abs(L-2.),.5),k1=step(abs(L-1.),.5);
-    S4=mix(S4,Sn,k4);D4=mix(D4,Dn,k4);S3=mix(S3,Sn,k3);D3=mix(D3,Dn,k3);
-    S2=mix(S2,Sn,k2);D2=mix(D2,Dn,k2);S1=mix(S1,Sn,k1);D1=mix(D1,Dn,k1);
-    float dd=dist*zm;
-    // the event hero replaces the generator in the first iteration
-    q=mix(q,hq,isH);ty=mix(ty,hTy,isH);Rs=mix(Rs,hR*uZoom/zm,isH);w=mix(w,.3,isH);n=mix(n,16.,isH);dd*=1.-isH;
-    h=mix(h,vec4(0.,.5,.5,fract(vs*5.7)),isH);pres=mix(pres,step(1.5,hR*uZoom/zm/px),isH);
+    diOrg(xl,L,pxl,vec4(fSl,fMan,fCur,fract(vs+mod(jj,64.)*.1373)),GG,HH,q,cC,h,ty,Rs,ang,w,n,pres,bnd,dist);
+    // fewer cells per plane, and a third of them half size; the mandala keeps its rings whole
+    pres*=step(fract(h.x*13.7+h.y*3.1),mix(mix(.6,.5,step(L,2.5)),.42,fMan));
+    float smc=mix(1.,.56,step(fract(h.y*7.3+.2),.3)*(1.-fMan));
+    // passing the camera: the cells shrink away and slide outward (keeping their size on screen while they spread)
+    smc*=max(nf,.01)/E;Rs*=smc;q/=smc;pres*=step(.03,nf);
+    float dd=length((cC/s0-pofs)*sc*E);
+    // the kick sends a ring of pressure through the planes, near to far: each plane gets it a moment later, its cells
+    // pump as the ring passes them
+    float ka=tk-(dz-DMIN)*.075,kAg=step(0.,ka)*exp(-max(ka,0.)*2.4),rS=ka*.95*zf/dz;
+    float kc=max(kick*(1.-.45*fd),kAg*(.55*exp(-ka*3.)+exp(-abs(dd-rS)*9.))*(1.-.35*fd));
+    // the swimmer replaces the generator in its slot
+    float hRs=hR;
+    q=mix(q,hq,isH);ty=mix(ty,hTy,isH);Rs=mix(Rs,hRs,isH);w=mix(w,.3,isH);n=mix(n,16.,isH);dd*=1.-isH;
+    h=mix(h,vec4(0.,.5,.5,fract(vs*5.7)),isH);
+    float pxI=mix(pxl,1./(uRes.y*uZoom*hsc),isH);fS=mix(fS,uZoom*hsc,isH);
+    pres=mix(pres,step(1.5,hRs/pxI),isH);fd=mix(fd,clamp((hz-1.)/(float(NPL)-1.5),0.,1.)*cr,isH);fi=mix(fi,1.,isH);
     // mitosis: ahead of a phrase wipe, in the division bloom and on drops the cell divides into two daughters
     float mF=smoothstep(wr+.85,wr+.05,dd)*step(1e-4,wr)*(1.-inB);
     float ph1=clamp((evb-1.-2.2*dd)/1.6,0.,1.),ph2=clamp((evb-5.-2.2*dd)/1.6,0.,1.);
     float m=max(mF,eDiv*smoothstep(0.,1.,ph1)*(1.-smoothstep(0.,1.,ph2)))*(1.-isH);
     float born=mix(1.,smoothstep(wr-.02,wr-.3,dd),inB*step(1e-4,wr)*(1.-isH));
-    float sc=(1.-.38*m)*mix(.45,1.,born),fy=step(ty,.5)+step(abs(ty-4.),.5);
+    float scD=(1.-.38*m)*mix(.45,1.,born),fy=step(ty,.5)+step(abs(ty-4.),.5);
     // (the first third of a division is the nucleus alone: prophase, metaphase; then the body pinches in two)
-    vec2 qa=mix(q,q.yx,fy);qa.x=abs(qa.x)-.47*smoothstep(.3,1.,m);q=mix(qa,qa.yx,fy)/sc;
+    vec2 qa=mix(q,q.yx,fy);qa.x=abs(qa.x)-.47*smoothstep(.3,1.,m);q=mix(qa,qa.yx,fy)/scD;
     // living bodies (the glass diatoms excepted): they breathe with their own clock and swell big with the bass,
     // squash and stretch as they swim, the colonies contract on the kick, and the membrane ripples (harder with the
     // bass, a sharp shiver when the snare's burst wave passes)
     float tO=mt*(.5+.4*h.x)+h.w*TAU,soft=1.-step(ty,.5)-step(abs(ty-2.),.5)-.6*step(abs(ty-1.),.5),rip=step(4.5,ty);
     float bu=clamp(1.-abs(ramp-dd*1.2-.02)*5.,0.,1.)*step(ramp,2.5)*(1.-isH);
-    float kp=kick*step(3.5,ty)*step(ty,5.5),sq=soft*sin(tO*1.7),bb=(1.+(.2*soft+.07)*bass+.03*sq)*(1.-.12*kp-.07*kick*soft);
-    Rs*=sc*bb;q*=vec2(1.+.07*sq,1.-.07*sq)/bb;
-    pres*=step(.02,sc);
-    float d=diSil(q,ty,w,n,sp,kick,tO,rip*(.012+.025*bass+.06*bu))*Rs;
-    d=mix(1e3,d,pres);dNear=min(dNear,d);
-#if HD>=1
-    if(pres>.5&&Rs/px>3.&&d<Rs*1.5){float sS=0.;
-      for(int sI=int(min(uZoom,0.));sI<nSd;sI++){float fs=float(sI)+.5,ra=sqrt(fs/float(nSd)),an=fs*2.39996;
-        float dS=diSil(q-(vec2(.11,.17)+vec2(cos(an),sin(an))*ra*.07),ty,w,n,sp,kick,tO,rip*(.012+.025*bass+.06*bu));
-        sS+=diA(dS*Rs,px*1.5);}
-      sDrop=max(sDrop,sS/float(nSd));}
-#endif
+    float kp=kc*step(3.5,ty)*step(ty,5.5),sq=soft*sin(tO*1.7),bb=(1.+(.26*soft+.1)*bass+.03*sq)*(1.-.12*kp-.09*kc*soft);
+    Rs*=scD*bb;q*=vec2(1.+.07*sq,1.-.07*sq)/bb;
+    pres*=step(.02,scD);
+    float d=diSil(q,ty,w,n,sp,kc,tO,rip*(.012+.025*bass+.06*bu))*Rs;
+    d=mix(1e3,d,pres);dNear=min(dNear,d*fS);
     if(tL<-8.){
-      if(d<0.){tC=cC;tL=mix(L,8.,isH);tq=q;tTy=ty;tRs=Rs;tD=d;th=h;tW=w;tN=n;tDist=dd;tBand=bnd;tM=m;tBu=bu;}
-      else halo=max(halo,.75*diA(d-max(.014*Rs,1.1*px),px)*smoothstep(2.,6.,Rs/px)*(1.-.8*step(2.5,ty)*step(ty,4.5)));
+      if(d<0.){tC=cC;tL=mix(L,8.,isH);tq=q;tTy=ty;tRs=Rs;tD=d;th=h;tW=w;tN=n;tDist=dd;tBand=bnd;tM=m;tBu=bu;tPx=pxI;tFd=fd;tFi=fi;tKc=kc;tJ=jj;}
+      else{halo=max(halo,.8*diA(d-max(.016*Rs,1.3*pxI),pxI)*smoothstep(2.,6.,Rs/pxI)*(1.-.7*step(2.5,ty)*step(ty,4.5)));
+        // this plane's pressure ring, seen in the water in front of whatever lies deeper
+        ringC+=diC(jj*2.+1.)*(1.3*diA(abs(length(pw)-rS)-.0009*(1.+1.2/dz),1./uRes.y))*exp(-ka*1.8)*step(0.,ka)*(1.-.6*fd)*(1.-isH);}
     }
   }
-  // the mandala's centre rosette: a centric wheel whose eight segments are the eight bands
-  float cR=.15*(1.+.06*kick);vec2 cq=rot(-nt*TAU/16.*gd)*p/cR;
+  // the mandala's centre rosette: a centric wheel whose eight segments are the eight bands; (Dec 8) it pumps with the
+  // bass as well as the kick
+  float cR=.24*(1.+.07*kick+.09*bass);
+ vec2 cq=rot(-nt*TAU/16.*gd)*p/cR;
   float dcr=mix(1e3,(length(cq)-.9)*cR,fMan);
-  if(dcr<0.){tL=7.;tq=cq;tTy=2.;tRs=cR;tD=dcr;th=vec4(.5,.5,.5,fract(vs*3.3));tN=8.;tDist=0.;tHero=1.;halo=0.;tM=0.;tBu=0.;}
+  if(dcr<0.){tL=7.;tq=cq;tTy=2.;tRs=cR;tD=dcr;th=vec4(.5,.5,.5,fract(vs*3.3));tN=8.;tDist=0.;tHero=1.;halo=0.;tM=0.;tBu=0.;tPx=px;tFd=0.;tFi=1.;tKc=kick;}
   else halo=max(halo,diA(dcr-max(.035*cR,1.2*px),px));
   // ---- shading
-  vec3 BG=uP2.rgb*(1.32+.18*uB1.x),INK=BG*.42+vec3(.001,.001,.004);
+  vec3 BG=uP2.rgb*(1.32+.18*uB1.x),WAT=uP2.rgb*.085+vec3(.001,.005,.006),INK=WAT*.55+vec3(.0005,.001,.002);
   vec3 OC=mix(vec3(1.95,1.85,1.55),diC(floor(uP2.w))*1.2+.4,fract(uP2.w))*(1.+.2*dfl);
   vec3 col=BG,pF=vec3(0.);float fA=0.;int nSh=2+int(uRes.x<0.),nTi=3+int(uRes.x<0.),nP=6+int(uRes.x<0.);
   // V18 LIVING TISSUE: the slide lies on a sheet of real cells (Voronoi): gel walls in shifting interference colours with
@@ -403,14 +427,14 @@ void realm(){
       if(nzo>.003){vec2 nv=rot(stm*.2*(hC.x-.5))*tCm/nS;float nvr=length(nv),nk=floor(diAt(nv.y,nv.x)*12./TAU+.5);
         vec2 nb=rot(-nk*TAU/12.)*nv-vec2(.7,0.);
         tc=mix(tc,BG*.4,diA((abs(nvr-.42)-.035)*nS,pxT)*nzo);
-        tc=mix(tc,cFilm*(.7+1.3*uP4.y*mod(nk,2.))+.15,diA((length(nb)-.11)*nS,pxT)*nzo);
+        tc=mix(tc,cFilm*(.7+1.3*diHt*mod(nk,2.))+.15,diA((length(nb)-.11)*nS,pxT)*nzo);
         tc=mix(tc,cCy*1.25+.1,diA((length(nv-vec2(.1,.08))-.2)*nS,pxT)*nzo);}
       tc=mix(tc,cFilm*1.1+.25,diA(abs(d1-.17*hb-.36*(1.-kick))-.01,pxT)*kick*smoothstep(0.,.06,ed));}
     // wall: a bright gel seam with moving beads (the hats sparkle them)
     float wg=smoothstep(.0,.05,ed-pxT);
     vec3 wc=cFilm*(.55+.3*hC.x);
     float bk=abs(fract((tp.x+tp.y)*5.+stm*.2)-.5);
-    tc=mix(mix(tc,wc,.55+.45*step(.25,bk))*(.9+.9*uP4.y*step(.5,bk)),tc,wg);
+    tc=mix(mix(tc,wc,.55+.45*step(.25,bk))*(.9+.9*diHt*step(.5,bk)),tc,wg);
     tc=mix(tc,BG*.5,diA(abs(ed-.07)-.012,pxT)*.5);
 #if HD>=1
     tc=diPrint(tc,tp,pxT,hC.x+fs,cCy*.75,cFilm*.7,.26);
@@ -425,31 +449,26 @@ void realm(){
     tc*=1.+.55*uB1.x;wc*=1.;col=mix(col,tc,fs<.5?1.:smoothstep(.55,.1,d1)*.55*(1.-step(.03,ed)*0.)+wg*0.);
 #endif
    }
+   // (Dec 8) the tissue is the deepest backdrop now: faint structure in dark water
+   col=WAT+col*.17;
    // the planes of swimmers behind the organisms
 #if HD>=1
    gPG=.11;{int nX=HD+2+int(min(uZoom,0.));for(int ip=int(min(uZoom,0.));ip<nX;ip++){vec4 po=diPond(p0,-.6-.22*float(ip),zm,vs,OC,BG);col=mix(col,po.rgb,po.a);}}gPG=1.;
 #endif
    for(int ip=0;ip<nP;ip++){float Pi=float(ip);vec4 po=diPond(p0,Pi,zm,vs,OC,BG);
-#if HD>=1
-     if(Pi<3.5){int nPS=int(float(HD==1?16:HD==2?28:HD==3?36:HD==4?56:96)*clamp(uDetail/float(HD==1?2.:HD==2?3.:HD==3?4.5:HD==4?6.5:10.),.5,1.6));float sA=0.;
-       for(int sI=int(min(uZoom,0.));sI<nPS;sI++){float fs=float(sI)+.5,ra=sqrt(fs/float(nPS)),an=fs*2.39996;
-         vec2 off=(vec2(.0045,.007)+vec2(cos(an),sin(an))*ra*.0028)*exp2(Pi*.5);
-         sA+=diPond(p0-off,Pi,zm,vs,OC,BG).a;}
-       col=mix(col,col*.5+BG*.06,.55*sA/float(nPS));}
-#endif
-     if(Pi<3.5)col=mix(col,po.rgb,po.a);else{pF=pF*(1.-po.a)+po.rgb*po.a;fA=1.-(1.-fA)*(1.-po.a);}}
+     if(Pi<3.5)col=mix(col,po.rgb*.6,po.a);else{pF=pF*(1.-po.a)+po.rgb*po.a;fA=1.-(1.-fA)*(1.-po.a);}}
   }
-#if HD>=1
-  col=mix(col,col*.5+BG*.08,.62*sDrop);
-#endif
   // the stain ground: tiny jewels sprinkled everywhere (they twinkle with the air band)
 
   if(tL>-8.){
-    vec2 q=tq;float Rs=tRs,pu=px/Rs,dep=-tD/Rs,r=length(q),a=diAt(q.y,q.x),ty=tTy;
+    float kick=tKc;
+    vec2 q=tq;float Rs=tRs,pu=tPx/Rs,dep=-tD/Rs,r=length(q),a=diAt(q.y,q.x),ty=tTy;
     vec4 h=th;float cs=floor((csN+floor(fract(h.z*7.3)*3.)+step(tDist*1.2+.02,ramp)*step(ramp,2.5))/3.),tO=mt*(.5+.4*h.x)+h.w*TAU;
-    float ci=floor(h.w*6.)+cs,lw=max(.024,1.1*pu),ow=max(.025,.9*pu),lod=smoothstep(4.,14.,1./pu);
-    vec3 J0=diC(ci),J1=diC(ci+1.),J2=diC(ci+2.),J3=diC(ci+3.),J4=diC(ci+4.),J5=diC(ci+5.);
-    vec3 oc=mix(J1*1.3,OC,smoothstep(5.,18.,1./pu));
+    gSc=diSch(floor(fract(h.w*5.3+h.z*.7+tJ*.31)*6.)+tHero*(2.+cs));
+    float ci=floor(h.w*6.)+cs+step(.45,gSn)*step(fract(h.z*3.3+tJ*.17),.45),lw=max(.024,1.1*pu),ow=max(.025,.9*pu),lod=smoothstep(4.,14.,1./pu);
+    vec3 J0=diS(ci),J1=diS(ci+1.),J2=diS(ci+2.),J3=diS(ci+3.),J4=diS(ci+4.),J5=diS(ci+5.);
+    // (Dec 8) coloured line work: each cell is drawn in a light tint of its own accent, not one cream for the whole slide
+    vec3 oc=mix(J2*1.25+.14,OC,.22*(1.-tHero)+.45*tHero);
     float bnd=tBand,on=diOn(bnd),lv=diBand(bnd),w=tW,gmask=1.,mid=max(uB1.z,uB1.w);
     float k=floor(a*tN/TAU+.5);vec2 s=rot(-k*TAU/tN)*q,gq=q;
     float pfz=smoothstep(9.*DZ,14.*DZ,lw/pu);vec3 pfc=mix(INK*1.6,J2*1.7,kick);
@@ -458,7 +477,7 @@ void realm(){
       // dotted cytoplasm and a fine raphe
       float R0=(1.+w*w)/(2.*w),hw=max(sqrt(max(R0*R0-q.x*q.x,0.))-(R0-w),1e-3),fb=.44*w;
       float nr=mix(38.,46.,h.z),rr2=smoothstep(1.5,3.,1./(nr*pu)),rib=diA(abs(fract(q.x*nr)-.5)/nr-.2/nr,pu)*rr2+.4*(1.-rr2);
-      col=mix(oc,mix(INK*1.5,J4*1.3,hat*smoothstep(.2,1.,sin(q.x*7.-uP1.y*TAU))),rib*step(lw*2.6,dep));  // hats glint along the comb
+      col=mix(oc*(1.+1.7*mid*pow(.5+.5*sin(q.x*5.-stm*1.6),6.)),mix(INK*1.5,J4*1.3,hat*smoothstep(.2,1.,sin(q.x*7.-uP1.y*TAU))),rib*step(lw*2.6,dep));  // hats glint along the comb
       col=mix(col,J2*1.4,diA(fb-dep,pu));
       vec3 tb2=J4*1.1;float bx=fract(q.x/.034)-.5;
       tb2=mix(tb2,oc,diA(length(vec2(bx*.034,dep-fb-.09*w))-.007,pu)*lod);
@@ -474,40 +493,73 @@ void realm(){
       float ln=diSpk(k,sp,1.,tO);
       if(r>.455){
         col=oc*.95;
-        col=mix(col,diC(ci+k)*(1.1+1.6*hat),diA(abs(s.y)-.005-.005*hat,pu)*step(s.x,ln-.06)*(1.-mod(k,2.))*lod);
+        col=mix(col,diS(ci+k)*(1.1+1.6*hat),diA(abs(s.y)-.005-.005*hat,pu)*step(s.x,ln-.06)*(1.-mod(k,2.))*lod);
         // granules stream out along the axopods
         float ax=(fract((s.x-stm*.12)/.075)-.5)*.075;
-        col=mix(col,diC(ci+k+2.)*(1.3+1.2*hat)+.15,diA(length(vec2(ax,s.y))-.014,pu)*step(s.x,ln-.07)*(1.-mod(k,2.))*lod);
+        col=mix(col,diS(ci+k+2.)*(1.3+1.2*hat)+.15,diA(length(vec2(ax,s.y))-.014,pu)*step(s.x,ln-.07)*(1.-mod(k,2.))*lod);
       }else{
         float ri=floor((r-.2)/.085),rc=.2+(ri+.5)*.085,nh=max(floor(TAU*rc/.08),6.),kh=floor(a*nh/TAU+.5);
         vec2 hq=rot(-kh*TAU/nh)*q-vec2(rc,0.);float hrd=.026+.004*ri,res=smoothstep(1.,2.5,hrd/pu);
-        col=mix(oc,mix(INK*1.6,diC(ci+ri+4.)*1.2,.75*hat*step(.5,fract(kh*.37+ri*.5))),(diA(length(hq)-hrd,pu)*res+.42*(1.-res))*step(.2,r));
+        col=mix(oc,mix(INK*1.6,diS(ci+ri+4.)*1.2,.75*hat*step(.5,fract(kh*.37+ri*.5))),(diA(length(hq)-hrd,pu)*res+.42*(1.-res))*step(.2,r));
         // bead rings round the holes swell and glow with the bass
-        col=mix(col,diC(ci+ri+2.)*(.45+1.3*uB1.y),diA(abs(length(hq)-hrd*1.42)-hrd*(.14+.12*uB1.y),pu)*res*step(.2,r));
+        col=mix(col,diS(ci+ri+2.)*(.45+1.3*uB1.y),diA(abs(length(hq)-hrd*1.42)-hrd*(.14+.12*uB1.y),pu)*res*step(.2,r));
         {float lz=smoothstep(8.*DZ,13.*DZ,hrd/pu)*step(.2,r),lh=length(hq);
          col=mix(col,oc*.92,diA(abs(lh-hrd*.56)-hrd*.085,pu)*lz);
-         col=mix(col,diC(ci+ri+1.)*(1.+1.6*max(uB2.z,uB2.w)),diA(lh-hrd*.24,pu)*lz);}
+         col=mix(col,diS(ci+ri+1.)*(1.+1.6*max(uB2.z,uB2.w)),diA(lh-hrd*.24,pu)*lz);}
         col=mix(col,oc,diA(r-.205,pu));
         col=mix(col,J5*(.5+.9*mid),diA(r-.205+lw,pu));
         col=mix(col,oc,diA(abs(r-.135)-lw*.3,pu)*lod);
       }
     }else if(ty<2.5){
-      // CENTRIC DIATOM: a stained-glass wheel; segments alternate colours behind cream spokes and rows of dots. It
-      // blooms on its band's onset (the mandala rosette: segment k = band k)
-      float bk=mix(bnd,k,tHero),bl=mix(1.,.55+.9*diBand(bk),tHero)+1.3*diOn(bk)+(.3*lv+.45*uB2.y)*(1.-tHero);
+      // CENTRIC DIATOM (Dec 4): a layered, engraved shell. The outer and inner rings of stained-glass panels turn against
+      // each other (the outer with the mids' stream, the inner the other way and kicked round by the bass), every panel
+      // holds rows of pores between fine radial ribs, an engraved toothed ring parts them with neon comets running round
+      // it on the highs, the rim is engraved with fine ticks and sparks race round it on the hats, and a fluted rose with a
+      // kick-pumped heart sits in the middle. It blooms on its band's onset (the mandala rosette: segment k = band k)
+      float ob=step(.5,r),roO=stm*.09+tO*.045,roI=-stm*.075-tO*.04-.22*bass;
+      vec2 qo=rot(mix(roI,roO,ob))*q;float ao=diAt(qo.y,qo.x),kc=floor(ao*tN/TAU+.5);vec2 sc2=rot(-kc*TAU/tN)*qo;
+      float bk=mix(bnd,kc,tHero),bl=mix(1.,.55+.9*diBand(bk),tHero)+1.3*diOn(bk)+(.3*lv+.45*uB2.y)*(1.-tHero);
       col=INK*1.2+J5*.12;
-      // two stained-glass bands per segment, cream-and-navy leading between the panels, a cream ring between bands
-      float ob=step(.5,r);
-      vec3 sa=mix(J3,J4,mod(k,2.))*bl*(.4+1.15*uB1.y)*mix(1.05,.8,clamp((r-.22)/.28,0.,1.)),sb=mix(J1,J5,mod(k,2.))*bl*(.55+.95*uP5.y)*mix(1.15,.8,clamp((r-.5)/.26,0.,1.));
-      vec3 sc=mix(sa,sb,ob);
+      vec3 sa=mix(J3,J4,mod(kc,2.))*bl*(.4+1.15*uB1.y)*mix(1.05,.8,clamp((r-.22)/.28,0.,1.)),sb=mix(J1,J5,mod(kc,2.))*bl*(.55+.95*uP5.y)*mix(1.15,.8,clamp((r-.5)/.26,0.,1.));
+      vec3 sc=mix(sa,sb,abs(ob-step(.4,gSn)));
       col=mix(col,oc,diA(r-.76,pu));col=mix(col,sc,diA(r-.76+lw,pu));
-      vec2 dq=vec2(s.x-mix(.36,.63,ob),mix(s.y,abs(s.y)-.075*r/.63*(10./tN),ob));
-      col=mix(col,oc,diA(length(dq)-mix(.045,.036,ob)-.008*bl,pu)*step(r,.74));
-      col=mix(col,sc*.6,diA(length(dq)-mix(.022,.017,ob),pu)*step(r,.74)*lod);
-      float sd=abs(s.x*sin(PI/tN)-abs(s.y)*cos(PI/tN)),rl=abs(r-.5);
-      col=mix(col,INK*1.2,diA(min(sd,rl)-lw*1.1,pu)*step(.2,r)*step(r,.76));
-      col=mix(col,oc,diA(min(sd,rl)-lw*.4,pu)*step(.2,r)*step(r,.76));
-      col=mix(col,oc,diA(r-.22,pu));col=mix(col,J2*.8,diA(r-.22+lw,pu));
+      // fine radial ribs (cream hairlines, six to a panel), shown only where they can be drawn sharp
+      float nRb=tN*6.,rbd=abs(fract(ao*nRb/TAU)-.5)*TAU/nRb*r,hl=max(.0032,.45*pu);
+      col=mix(col,mix(sc*.55,oc,.55)*(1.+2.*mid*pow(.5+.5*sin(r*19.-stm*1.3),6.)),diA(rbd-hl,pu)*smoothstep(2.,4.,TAU*r/nRb/pu)*step(.24,r)*step(r,.74)*(1.-step(abs(r-.5),.03)));
+      // rows of pores: three rows in each ring; dark wells with a lit lip, the hats light a scatter of them neon
+      {float base=mix(.255,.535,ob),ri=clamp(floor((r-base)/.07),0.,2.),rc=base+(ri+.5)*.07,nh=max(floor(TAU*rc/.06/tN)*tN,tN);
+       float kh=floor(ao*nh/TAU+.5),ah=kh*TAU/nh;vec2 hq=qo-rc*vec2(cos(ah),sin(ah));
+       float pr=.0175*(1.+.18*ob)*(1.+.25*bass),pl=length(hq),pres=smoothstep(1.2,2.5,pr/pu);
+       float lit=step(.55,fract(kh*.618+ri*.37+kc*.21));
+       vec3 pc=mix(sc*.22+INK*.5,diS(ci+kh+ri)*(1.4+2.2*hat)+.12,lit*hat);
+       col=mix(col,mix(oc,sc*1.35+.06,.45),diA(abs(pl-pr)-max(.0035,.4*pu),pu)*pres*step(.22,r)*step(r,.75));
+       col=mix(col,pc,diA(pl-pr+.0035,pu)*pres*step(.22,r)*step(r,.75));
+       col=mix(col,sc*.5,(1.-pres)*.35*step(.22,r)*step(r,.75));}
+      // panel leading: cream-and-navy spokes and the ring between the two bands
+      float sd=abs(sc2.x*sin(PI/tN)-abs(sc2.y)*cos(PI/tN)),rl=abs(r-.5);
+      col=mix(col,INK*1.2,diA(sd-lw*1.1,pu)*step(.2,r)*step(r,.76)*step(.035,rl));
+      col=mix(col,oc,diA(sd-lw*.4,pu)*step(.2,r)*step(r,.76)*step(.035,rl));
+      // the engraved toothed ring between the bands: a dark groove carrying cream teeth that turn their own way
+      {float ag=diAt(q.y,q.x)+stm*.05-tO*.07,td=abs(fract(ag*48./TAU)-.5)*TAU/48.*r;
+       col=mix(col,INK*1.35,diA(rl-.032,pu));
+       col=mix(col,oc*.95,diA(max(td-.011,rl-.02),pu));
+       col=mix(col,oc,diA(abs(rl-.032)-lw*.35,pu));
+       // three neon comets run round the groove (the highs feed them), each with a fading tail
+       float cph=fract((diAt(q.y,q.x)-tO*.85-stm*.14)*3./TAU),cg=pow(cph,9.)*smoothstep(.05,.0,rl);
+       col+=(diS(ci+2.)*1.6+.35)*cg*(.45+1.4*uB2.z+.7*uB2.w)*smoothstep(3.,8.,1./pu);}
+      // engraved rim: a ring of fine ticks, every fourth one long, with sparks racing the other way on the hats
+      {float at=diAt(q.y,q.x),tk=abs(fract(at*96./TAU)-.5)*TAU/96.*r,lg=step(fract(floor(at*96./TAU+.5)/4.),.1);
+       col=mix(col,oc*.8,diA(max(tk-max(.0028,.4*pu),abs(r-mix(.872,.86,lg))-mix(.014,.026,lg)),pu)*smoothstep(1.5,3.,TAU*r/96./pu)*step(r,.9));
+       col=mix(col,oc,diA(abs(r-.893)-lw*.3,pu)*lod);
+       float sph=fract((at+tO*1.1+stm*.1)*5./TAU),sg=pow(sph,14.)*smoothstep(.035,0.,abs(r-.872));
+       col+=(diS(ci+4.)*1.5+.3)*sg*(.3+1.8*hat+.8*diOW)*smoothstep(3.,8.,1./pu);}
+      // the heart: a fluted rose of ribbed petals turning with the inner ring, and a jewel that pumps on the kick
+      {vec2 hq2=rot(roI*1.8)*q;float ah2=diAt(hq2.y,hq2.x),fl=.5+.5*cos(ah2*9.);
+       vec3 rose=J2*(.55+.4*fl)*(.75+.6*mid);
+       rose=mix(rose,oc*.85,diA(abs(fract(ah2*18./TAU)-.5)*TAU/18.*r-max(.003,.4*pu),pu)*smoothstep(2.,4.,TAU*r/18./pu)*step(.07,r));
+       col=mix(col,oc,diA(r-.22,pu));col=mix(col,rose,diA(r-.22+lw,pu));
+       float hj=.055*(1.+.45*kick);
+       col=mix(col,oc,diA(r-hj-lw*.5,pu));col=mix(col,diS(ci+3.)*(1.1+1.4*kick)+.08,diA(r-hj,pu));}
     }else if(ty<3.5){
       // CILIATE: a paisley leaf cell. Hairs fringe it in a metachronal wave (faster with the hats), a comb rim of cream
       // ribs, a pink bead line, a lime body with a pink bead midrib and tilted leaf chloroplasts lit by the mids
@@ -520,7 +572,7 @@ void realm(){
       }else{
         float de=-dB,res=smoothstep(1.5,3.,.036/pu),rib=diA((abs(fract(ea*90./TAU)-.5)-.2)*.036,pu)*res+.4*(1.-res);
         col=J3*mix(1.15,.65,clamp(de/.3,0.,1.))*(.7+.9*mid);
-        col=mix(col,mix(J5*.9,oc,rib),diA(de-.085,pu));
+        col=mix(col,mix(J5*.9,oc*(1.+1.7*mid*pow(.5+.5*sin(ea*3.-stm*1.5),6.)),rib),diA(de-.085,pu));
         col=mix(col,oc,diA(abs(de-.09)-lw*.3,pu));
         float eb=ea-stm*.25,kb=floor(eb*44./TAU+.5);vec2 bq=vec2((eb-kb*TAU/44.)*.55,de-.115);
         col=mix(col,J2*(1.+1.4*uP5.y),diA(length(bq)-.016-.008*uP5.y,pu)*lod);
@@ -536,26 +588,45 @@ void realm(){
         col=mix(col,oc*(.9+.5*hat),diA(abs(q.x-xj-dB*(.6+2.*hat)*sin(uP1.y*TAU+xj*4.))-max(.008,.5*pu),pu)*step(abs(xj),.6)*(1.-smoothstep(.05,.075,dB))*lod);
       }else{
         col=J3*.3;
+        // (Dec 4) the jelly sheath: fine cross striae and gel granules streaming along it with the mids
+        col=mix(col,J3*.55,diA(abs(fract(q.x*26.)-.5)/26.-max(.003,.4*pu),pu)*smoothstep(1.5,3.,1./(26.*pu)));
+        {vec2 gg=fract((q-vec2(stm*.06*sign(q.y+1e-4),0.))/.055)-.5;col=mix(col,J5*(.55+.8*mid),diA(length(gg)*.055-.008,pu)*lod);}
         col=mix(col,oc,diA(-dB-lw,pu));
         col=mix(col,pfc,diA(abs(-dB-lw*.5)-lw*.11,pu)*pfz);
       }
     }else if(ty<5.5){
       // FLOWER CLUSTER: petal cells pressed together, each with a dotted fill; they spread and glow on the kick
       vec2 pq=s-vec2(diPet(k,kick,tO),0.);float dp=length(pq)-.36;
-      vec3 pc=diC(ci+k)*(.7+.5*kick+.7*mid);
+      vec3 pc=diS(ci+k)*(.7+.5*kick+.7*mid);
       vec2 g=fract((pq-vec2(stm*.08,0.))/.07)-.5;
       col=mix(pc*mix(1.15,.7,length(pq)/.36),pc*.5+1.,diA(length(g)*.07-.012,pu)*lod);
       float th2=PI/tN,dsec=s.x*sin(th2)-abs(s.y)*cos(th2);
+      col=mix(col,mix(pc*.6,oc,.5),diA(abs(pq.y)-max(.004,.4*pu),pu)*step(-.3,pq.x)*step(pq.x,.26)*lod);   // (Dec 4) a vein down each petal cell
       col=mix(col,oc,max(diA(dsec-lw*.5,pu),diA(-dp-lw,pu))*step(.3,r));
     }else if(ty<6.5){
       // STAR RADIOLARIAN: jewel arms with bead lines, pin tips, a dotted core
       float ln=diSpk(k,sp,6.,tO),fx=s.x-stm*.06,tbd=fx-floor(fx/.13+.5)*.13;
       col=mix(J2,J3,mod(k,2.))*mix(1.1,.65,clamp(s.x/ln,0.,1.))*(.65+.8*mid);
       col=mix(col,oc,diA(length(vec2(tbd,s.y))-.032*(1.-.5*s.x/ln),pu)*step(.3,r)*step(s.x,ln-.03)*lod);
+      // (Dec 4) fine cross striae down every arm (the silica rods), a ring of pores round the core and a lit eye in each
+      col=mix(col,col*.6+oc*.25,diA(abs(fract((s.x-stm*.06)/.045)-.5)*.045-max(.003,.35*pu),pu)*step(.32,r)*step(s.x,ln-.05)*smoothstep(1.5,3.,.045/pu));
       col=mix(col,oc,diA(r-.3,pu));col=mix(col,J4,diA(r-.3+lw,pu));
+      {float kpo=floor(a*9./TAU+.5);vec2 pq=rot(-kpo*TAU/9.)*q-vec2(.19,0.);
+       col=mix(col,oc*.9,diA(length(pq)-.042,pu)*lod);col=mix(col,diS(ci+kpo)*(1.+1.6*max(hat,uB2.z))+.08,diA(length(pq)-.026,pu)*lod);}
+      col=mix(col,J5*(1.1+.9*kick),diA(r-.08*(1.+.3*kick),pu));
     }else{
       // MICRO ROSETTE: a jewel ringed with tiny beads and a sunburst of dots; twinkles on the air band
       col=J0*mix(1.15,.7,r/.62)*(.6+.8*uB2.y+.6*hat);
+      // (Dec 4) a spiral shell: five arms of jewel beads wind out from a bright eye, turning with the mids; the hats light them
+      {float lr=log(max(r,.02)),sph=a*7./TAU-lr*.95-stm*.12,sa=abs(fract(sph)-.5)*TAU*r/7.,aw=.05*clamp(r/.45,.35,1.);
+       float inA=step(.1,r)*step(r,.6),arm=diA(sa-aw,pu)*inA;
+       float bp=fract(lr*7.-stm*.25),bd=length(vec2(sa,(bp-.5)*r*.9))-aw*.72;
+       col=mix(col,col*.55,diA(abs(sa-aw)-max(.006,.4*pu),pu)*inA);        // the engraved groove beside each arm
+       col=mix(col,mix(J2,J3,step(.5,fract(floor(sph)*.5)))*1.25*(.8+.5*mid),arm);
+       col=mix(col,oc,diA(abs(sa-aw)-max(.003,.3*pu),pu)*inA*lod);
+       col=mix(col,J4*(1.2+2.*hat)+.12,diA(bd,pu)*inA*lod);                 // beads riding out along the arms
+       float stA=abs(fract(a*7./TAU)-.5),stR=.06+.07*(1.-2.*stA);                // a small seven-point star at the heart
+       col=mix(col,oc,diA(r-stR-lw*.6,pu));col=mix(col,J5*(1.2+1.3*hat)+.1,diA(r-stR,pu));}
       col=mix(col,oc,diA(.62-lw-r,pu));col=mix(col,BG,diA(.62-r,pu));
     }
     {float mxc=max(max(col.r,max(col.g,col.b)),.05),sat=1.-min(col.r,min(col.g,col.b))/mxc;
@@ -606,13 +677,13 @@ void realm(){
       // by column, 8 twinkle, 9 equaliser (bead k = band k), 10 contractile vacuole (empties on the kick)
       float bs=B.z,eqb=kb+hn+mix(0.,2.,step(6.5,bs)*step(bs,7.5)),eql=diBand(eqb),eqo=diOn(eqb);
       float br=bs<.5?1.:bs<1.5?.7+1.2*uP5.y:bs<2.5?.7+1.1*kick:bs<3.5?.9+2.*hat:bs<4.5?.6+1.2*uB1.y:bs<5.5?1.+.8*uO1.y:
-        bs<6.5?.9+.8*on:bs<7.5?.5+.8*mid+.5*eql+.7*eqo:bs<8.5?1.+1.5*max(uO2.w,hat)*step(.6,h.y):bs<9.5?.4+1.1*eql+.9*eqo:1.2+1.2*kick;
+        bs<6.5?.9+.8*on:bs<7.5?.5+.8*mid+.5*eql+.7*eqo:bs<8.5?1.+1.5*max(diOW,hat)*step(.6,h.y):bs<9.5?.4+1.1*eql+.9*eqo:1.2+1.2*kick;
       vec2 sz=vec2(B.x,B.y<0.?max(.6*w*(.62-cxp*cxp),.012):B.y)*(1.+.14*clamp(br-1.,-.5,1.2))*(1.-.5*kick*step(9.5,bs));
       // rows: each cell (colony cell, chloroplast) jostles and now and then divides into two and fuses back
       float dv=B.w*step(.5,A.x)*step(A.x,1.5)*pow(max(0.,sin(tO*.7-kb*1.3)),4.);
       lq.x=mix(lq.x,abs(lq.x-.03*B.w*sin(tO*1.3+kb*1.9))-dv*sz.x*.55,step(.5,A.x)*step(A.x,1.5));sz.x*=1.-.35*dv;
       float cw=floor(A.w)+mix(0.,mod(kb,2.),step(.4,fract(A.w)))+mix(0.,kb+kr-mod(kb,2.),step(.7,fract(A.w)));
-      vec3 jc=A.w<0.?oc:diC(ci+cw)*br;
+      vec3 jc=A.w<0.?oc:diS(ci+cw)*br;
       float dj=diEl(lq,sz);dj=mix(1e3,dj,gmask);
       float rad=min(sz.x,sz.y);vec2 nq=lq/sz;
       col=mix(col,oc,diA(dj,pu));
@@ -629,7 +700,7 @@ void realm(){
       // v20 millgrain: and its cream setting milled into a ring of grains; one in five is lit and they run round with the hats
       {float mgz=smoothstep(8.*DZ,12.*DZ,ow/pu)*step(0.,A.w)*step(abs(dj+ow*.5),ow*.7);
        if(mgz>.003){float ja=diAt(nq.y,nq.x),jN=max(floor(TAU*rad/(ow*1.3)),8.),jk=floor(ja*jN/TAU+.5);
-         col=mix(col,mix(INK*1.5,diC(ci+cw+2.)*1.7,step(mod(jk-floor(uP1.y*6.),5.),.5)*min(1.,.25+hat)),diA(length(vec2((ja-jk*TAU/jN)*rad,dj+ow*.5))-ow*.27,pu)*mgz);}}
+         col=mix(col,mix(INK*1.5,diS(ci+cw+2.)*1.7,step(mod(jk-floor(uP1.y*6.),5.),.5)*min(1.,.25+hat)),diA(length(vec2((ja-jk*TAU/jN)*rad,dj+ow*.5))-ow*.27,pu)*mgz);}}
     }
     if(abs(ty-3.)<.5){
       // the ciliate's two contractile vacuoles: star-shaped, they fill between kicks and empty on the kick (the
@@ -664,7 +735,7 @@ void realm(){
     col=mix(col,pfc,diA(abs(dep-lw*.5)-lw*.11,pu)*gen*pfz);
     // and jewel granules streaming out along the radiolarian's spines (mids move them, hats light them)
     if(abs(ty-1.)<.5&&r>.455){float ax=(fract((s.x-stm*.12)/.05)-.5)*.05;
-      col=mix(col,diC(ci+k+2.)*(1.+1.6*hat),diA(length(vec2(ax,s.y))-.0045,pu)*step(s.x,diSpk(k,sp,1.,tO)-.07)*smoothstep(1.6*DZ,2.6*DZ,.0045/pu));}
+      col=mix(col,diS(ci+k+2.)*(1.+1.6*hat),diA(length(vec2(ax,s.y))-.0045,pu)*step(s.x,diSpk(k,sp,1.,tO)-.07)*smoothstep(1.6*DZ,2.6*DZ,.0045/pu));}
     float gen2=gen*(1.-step(abs(ty-1.),.5)-step(abs(ty-6.),.5))*smoothstep(10.,24.,1./pu);
     col=mix(col,J2*(1.2+1.4*kick),diA(abs(dep-lw*1.5)-lw*(.42+.3*kick),pu)*gen2);
     col=mix(col,oc,diA(abs(dep-lw*2.25)-lw*.3,pu)*gen2);
@@ -679,15 +750,38 @@ void realm(){
     // V18 volume: a glassy dome light on each body, a darkfield rim that runs through interference colours (the mids move
     // it), and a hot specular that catches the highs
     {float dmF=clamp(dep/.4,0.,1.);dmF=sqrt(dmF*(2.-dmF));float rf=1.-dmF;vec2 lq=q-vec2(-.34,.42);
-     col*=mix(.72,1.12,dmF);
+     col*=mix(.72,1.12+.3*kick,dmF);   // (Dec 4) the kick swells the light through each dome
      col+=(.5+.5*cos(6.283*(rf*1.1+a*.16+stm*.08+h.w+vec3(0.,.33,.67))))*rf*rf*rf*(.12+.38*mid)*smoothstep(12.,40.,1./pu);
      col+=vec3(1.3,1.25,1.1)*(.16+.75*hat)*exp(-dot(lq,lq)*18.)*step(0.,dep);}
+    // (Dec 4) the hats sweep bands of shimmer across every body, and the highs throw a glitter of white flecks over them
+    {float shb=pow(max(0.,sin(dot(q,vec2(4.,2.6))*3.-mt*4.-h.w*6.)),6.);
+     col+=(J4*.55+.18)*shb*(1.1*hat+.4*diOW)*step(0.,dep);
+     vec2 gc=floor(q/.06);float gf=step(.86,fract(sin(dot(gc,vec2(12.9898,78.233))+floor(mt*5.)*3.17)*43758.545));
+     col+=vec3(1.,1.,1.1)*gf*(1.3*uB2.z+.6*uB2.w)*diA(length(fract(q/.06)-.5)*.06-.011,pu)*lod*step(0.,dep);}
+    // (Dec 4) the snare's colour-step wave flashes each organism as its front passes over it
+    col*=1.+.6*exp(-abs(tDist*1.2+.02-ramp)*6.)*step(ramp,2.5);
+    // (Dec 8) depth: deeper planes are darker and cooler, the near ones a touch brighter; the deepest fades in from the water
+    col*=mix(vec3(1.1),vec3(.42,.56,.86),tFd)*tFi*(1.+.5*kick);
   }
   // V18 Becke fringes: every organism rings the water round it with rainbow interference (bass pushes them outward)
-  if(tL<-8.&&dNear<.3){float dd=dNear*zm;
-    col+=(.5+.5*cos(6.283*(dd*5.5-mt*.09-stm*.06+vec3(0.,.33,.67))))*(.18+.7*bass)*.26*exp(-dd*14.)*smoothstep(0.,.008,dd)*(.55+.45*cos(dd*150.-bass*4.-mt*1.3));}
-  if(tL<-8.&&dNear<.3)col=mix(col,OC*1.1,diA(abs(dNear*zm-.006-.035*(1.-kick))-.0016,1./uRes.y)*kick*.85);
+  if(tL<-8.&&dNear<.3)col=mix(col,OC*1.1,diA(abs(dNear-.006-.035*(1.-kick))-.0016,1./uRes.y)*kick*.85);
   col=mix(col,INK,halo);
+  col+=ringC;
+  // (Dec 4) neon parts orbit the mandala's centre rosette on two counter-turning tracks: six capsules on the inner one
+  // swell with the bass and the kick throws them outward, ten sparks on the outer one flare on the hats and the highs
+  if(fMan>.5){float cr=length(p)/cR,ca=diAt(p.y,p.x),pxr=px/cR;
+    if(cr<1.6){
+      col=mix(col,BG*.3+INK*.4,(1.-smoothstep(1.46,1.6,cr))*smoothstep(.88,.92,cr));   // a clear dark moat for the orbits
+      float R1=1.13+.1*kick,a1=ca-mt*.3-stm*.12,k1=floor(a1*6./TAU+.5);vec2 l1=rot(-k1*TAU/6.)*vec2(cos(a1),sin(a1))*cr-vec2(R1,0.);
+      float d1=length(vec2(l1.x,max(abs(l1.y)-.08,0.)))-.04*(1.+.45*bass);
+      vec3 n1=diC(k1+csN)*1.5+.25;
+      col=mix(col,OC,diA(abs(cr-R1)-.006,pxr)*.25);
+      col=mix(col,n1,diA(d1,pxr));col+=n1*.35*exp(-max(d1,0.)/.07)*(.5+.8*bass);
+      float R2=1.36,a2=ca+mt*.45+stm*.16,k2=floor(a2*10./TAU+.5);vec2 l2=rot(-k2*TAU/10.)*vec2(cos(a2),sin(a2))*cr-vec2(R2,0.);
+      float d2=length(l2)-.026*(1.+.7*hat),fl=.45+1.6*hat+.9*uB2.z+.6*diOW;
+      vec3 n2=diC(k2+csN+3.)*1.4+.3;
+      col=mix(col,OC,diA(abs(cr-R2)-.004,pxr)*.2);
+      col=mix(col,n2,diA(d2,pxr));col+=n2*.3*exp(-max(d2,0.)/.05)*fl;}}
   // the near pond planes swim over the slide
   col=col*(1.-fA)+pF;
   // the stain front: a cream membrane sweeps outward with every new slide
@@ -695,7 +789,7 @@ void realm(){
   col=mix(col,OC*1.3,diA(abs(dc-wr)-.009,1./uRes.y)*wm);
   col*=1.+.1*dfl;
   // V18 hue wash: colour runs over the slide in slow continents; the mids push it along, drops surge it
-  {float hA=1.7*(sin(p0.x*1.1+stm*.08+mt*.05)+sin(p0.y*1.6-mt*.07+.9*sin(p0.x*.8+stm*.06)))*.5+1.4*dfl,hc=cos(hA),hs=sin(hA);
+  {float hA=.6*(sin(p0.x*1.1+stm*.08+mt*.05)+sin(p0.y*1.6-mt*.07+.9*sin(p0.x*.8+stm*.06)))*.5+1.4*dfl,hc=cos(hA),hs=sin(hA);
    col=max(col*hc+cross(vec3(.57735),col)*hs+vec3(.57735)*dot(vec3(.57735),col)*(1.-hc),0.);}
   // v13 air / hats: polarised-light shimmer, a slowly flowing web of interference light over the slide; brightness = the air level and
   // the hat activity (light only: it lifts the colour underneath, its strongest channel most, so hue and saturation stay)

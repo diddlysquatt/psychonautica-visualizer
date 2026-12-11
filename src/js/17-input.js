@@ -226,6 +226,10 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'Escape') { toggleHelp(false); setPanel(false); }
 });
 ['pointerdown', 'keydown', 'wheel'].forEach((ev) => window.addEventListener(ev, activity, { passive: true }));
+// MOBILE: touch ways in to what only a key did (the buttons exist on phones and tablets only; the help says "Gestures")
+$('#dropBtn').addEventListener('click', () => { activity(); if (D.cur) triggerDrop(true); });
+$('#zoomHomeBtn').addEventListener('click', () => { activity(); AUTOZ.userT = TIME; PTR.zoomT = realmHome(D.nxt || D.cur); toast('Scene framing reset'); });
+if (MOBILE) { $('#panelHelpBtn').textContent = 'Gestures'; $('#panelHelpBtn').title = 'Touch gestures'; }
 document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button'); if (b && e.detail > 0) b.blur(); });
 // An AudioContext created outside a gesture (e.g. from a file drop) starts suspended; wake it on the next interaction.
 ['pointerdown', 'keydown', 'touchend'].forEach((ev) => window.addEventListener(ev, () => { if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume(); }, { passive: true }));

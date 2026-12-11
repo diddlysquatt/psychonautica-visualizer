@@ -6,7 +6,7 @@
   init:s=>{
     const s0=s&&Number.isFinite(s[0])?s[0]:.23,s1=s&&Number.isFinite(s[1])?s[1]:.41,s2=s&&Number.isFinite(s[2])?s[2]:.67,s3=s&&Number.isFinite(s[3])?s[3]:.19;
     const r=solRng(s0*.731+s1*.193+s2*.057+s3*.011);
-    const A=solComp(r,Math.floor(Math.abs(s1)*5)%5,0),pid=Math.floor(Math.abs(s2)*solPals.length)%solPals.length;
+    const A=solComp(r,Math.floor(Math.abs(s1)*8)%8,0),pid=Math.floor(Math.abs(s2)*solPals.length)%solPals.length;
     return {r,A,B:A,wipe:2,wipeSpd:1,bars:0,pd:0,k:0,sn:0,build:0,brk:0,df:0,csN:0,ramp:-1,blT:9,ev:0,evS:0,evD:8,evQ:0,unf:-1,
       mo:[0,0,0,0],wm:0,wmL:-1,wd:0,wT0:0,wt:0,wB:8,wpr:0,trv:0,syl:0,sylH:0,sylB:0,act:0,actH:0,pv:0,ph:0,pvT:0,phT:0,
       bs:0,mS:0,kS:0,ha:0,ai:0,hpA:0,dAmS:0,sr:.95,sA:0,pid,pal:solPals[pid].map(c=>c.slice()),palT:1};
@@ -59,9 +59,9 @@
     // drops: new composition and palette, revealed by a neon ring wipe; flowers spin a full turn; kaleidoscope burst or giant face
     const drop=!!(F&&(F.onDrop||fDrop>c.pd+.4));c.pd=fDrop;
     if(drop){solNext(c,true,true);c.df=1;}
-    // v21: a new section or an impact brings a new composition of the same family (new layout, palette and transition),
-    // at most once every four bars
-    else if(F&&(F.onSection||F.onImpact)&&c.wipe>=2&&c.bars-(c.nB==null?-99:c.nB)>=4)solNext(c,false,false);
+    // v21: a new section or an impact brings a new composition, at most once every four bars. v22: a new section or a strong
+    // impact (0.45 and up) moves to a new place (family); a weak impact keeps the family with a new layout and palette
+    else if(F&&(F.onSection||F.onImpact)&&c.wipe>=2&&c.bars-(c.nB==null?-99:c.nB)>=4)solNext(c,!!(F.onSection||(F.impactStrength||0)>=.45),false);
     // phrases: new palette/variant every 8 bars, new family every 16, a synchronised blink every 4.
     // Surprise events sweep the field; builds call the chorus; giant faces arrive on phrases and after drops.
     if(c.ev&&(trav-c.evS)/Math.max(c.evD,1)>=1)c.ev=0;
@@ -71,7 +71,8 @@
       if(!c.ev&&cur&&!G.done&&G.rt>=G.thr&&G.clock-G.last>=480&&c.wipe>=1.6&&c.bars%4===1){solStartEv(c,5,trav);G.done=true;G.last=G.clock;}
       else if(!c.ev&&c.bars%8===5&&(c.r()<.6||c.bars<8)){const P=solEvPool[c.B.fam];solStartEv(c,P[Math.floor(c.r()*P.length)],trav);}
       else if(!c.ev&&c.bars%16===10&&c.r()<.45)solStartEv(c,[8,9,10,13][Math.floor(c.r()*4)],trav);
-      if(c.bars%8===0&&(c.bars%16===0||c.bars-(c.nB==null?-99:c.nB)>=4))solNext(c,c.bars%16===0,false);else if(c.unf>=0&&c.bars>=c.unf&&c.wipe>=1.6)solUnfold(c);
+      // v22: every phrase (8 bars) is a new place unless a section changed it in the last four bars
+      if(c.bars%8===0&&c.bars-(c.nB==null?-99:c.nB)>=4)solNext(c,true,false);else if(c.unf>=0&&c.bars>=c.unf&&c.wipe>=1.6)solUnfold(c);
       if(c.bars%4===3)c.blT=0;}
     // the hoop runs on its own clock; the flower wave and the fan glide along the groove, with a time fallback when music stops
     if(c.wipe<2){if(c.wm){c.wt+=d;c.wpr=Math.min(1,Math.max(0,(trav-c.wT0)/Math.max(c.wB,1),c.wt/Math.max(c.wB*.9,.1)));c.wipe=c.wpr>=1?2:1.6*c.wpr;}

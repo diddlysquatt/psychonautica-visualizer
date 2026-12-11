@@ -83,6 +83,11 @@ vec3 gB;          // half size x, top, half size z of the tier it was nearest to
 float gCell;      // 1 when that point was in a building cell, 0 street
 float gPer;       // 1 when it was nearest to a person
 float gDs;        // how far its tower has dissolved (0 whole)
+float gTr;vec3 gTrL;float gTrK;   // pass 1 Dec: 1 when the point was nearest the sky train or its rail; its car frame; which car
+float gTk;vec3 gTkL;   // (4 Dec) 1 when the point was nearest a rooftop water tank; its frame (x, height over the roof, z)
+float gSg;        // (4 Dec) 1 when it was nearest a rooftop sign
+float gTkR;       // (5 Dec) that tank's radius
+float gPa;        // pass 28 Nov: how present the person last seen is (0 gone .. 1), for its fade and translucency
 
 // ---- font: 64 glyphs, 5x7 dots. Selection by masks (no indexed arrays: fast on Direct3D)
 vec2 tcFont(float c){
@@ -124,6 +129,78 @@ vec2 tcRune(float s){
   a|=768*((n>>10)&1);
   b|=320*((n>>11)&1);
   return vec2(float(a),float(b));
+}
+// (pass 1 Dec, owner: "random characters, numbers, and Japanese and Chinese symbols") 48 glyphs drawn for this pass on
+// the same 5x7 grid: 29 katakana and 19 kanji / hanzi. Code 1000000 + i
+// アイウエカキクコサシスセソタチツトナノハホミムヨラリロワン日月木山田中口十上下王土大人水火目雨電
+const vec4 TKA0=vec4(414239.,340240.,542692.,136160.),TKB0=vec4(1092.,8457.,2184.,31876.);
+const vec4 TKA1=vec4(676836.,1020900.,542534.,541664.),TKB1=vec4(26194.,4228.,3208.,32272.);
+const vec4 TKA2=vec4(338922.,544259.,139807.,621634.),TKB2=vec4(2184.,3208.,554.,28746.);
+const vec4 TKA3=vec4(543281.,284238.,1020152.,541365.),TKB3=vec4(3208.,1092.,2180.,3208.);
+const vec4 TKA4=vec4(333890.,136164.,270864.,567616.),TKB4=vec4(2114.,1092.,1092.,561.);
+const vec4 TKA5=vec4(693220.,540175.,67716.,1032735.),TKB5=vec4(4245.,16864.,32297.,32272.);
+const vec4 TKA6=vec4(556063.,575025.,575456.,541247.),TKB6=vec4(2184.,4368.,1009.,2184.);
+const vec4 TKA7=vec4(541249.,1033791.,621150.,463844.),TKB7=vec4(3208.,32305.,26206.,4245.);
+const vec4 TKA8=vec4(709764.,1038015.,710628.,575456.),TKB8=vec4(32437.,32437.,4255.,1009.);
+const vec4 TKA9=vec4(1020036.,159876.,667807.,1020063.),TKB9=vec4(4228.,31876.,4228.,31876.);
+const vec4 TKA10=vec4(162948.,162948.,331908.,401028.),TKB10=vec4(31876.,17962.,17962.,6326.);
+const vec4 TKA11=vec4(135844.,589375.,720031.,491199.),TKB11=vec4(17738.,32319.,22203.,20938.);
+vec2 tcKana(float c){
+  float k=floor(c*.25),j=c-4.*k;
+  vec4 m=step(abs(vec4(0.,1.,2.,3.)-j),vec4(.5));
+  vec2 r=vec2(dot(TKA0,m),dot(TKB0,m))*step(abs(k-0.),.5);
+  r+=vec2(dot(TKA1,m),dot(TKB1,m))*step(abs(k-1.),.5);
+  r+=vec2(dot(TKA2,m),dot(TKB2,m))*step(abs(k-2.),.5);
+  r+=vec2(dot(TKA3,m),dot(TKB3,m))*step(abs(k-3.),.5);
+  r+=vec2(dot(TKA4,m),dot(TKB4,m))*step(abs(k-4.),.5);
+  r+=vec2(dot(TKA5,m),dot(TKB5,m))*step(abs(k-5.),.5);
+  r+=vec2(dot(TKA6,m),dot(TKB6,m))*step(abs(k-6.),.5);
+  r+=vec2(dot(TKA7,m),dot(TKB7,m))*step(abs(k-7.),.5);
+  r+=vec2(dot(TKA8,m),dot(TKB8,m))*step(abs(k-8.),.5);
+  r+=vec2(dot(TKA9,m),dot(TKB9,m))*step(abs(k-9.),.5);
+  r+=vec2(dot(TKA10,m),dot(TKB10,m))*step(abs(k-10.),.5);
+  r+=vec2(dot(TKA11,m),dot(TKB11,m))*step(abs(k-11.),.5);
+  return r;
+}
+// (5 Dec, owner: "letters in all sorts of languages") 64 more glyphs on the same grid, eight scripts of eight each:
+// Greek (two rows), Cyrillic (two rows), Hebrew, Arabic (coarse isolated forms), Devanagari (hung from the head bar),
+// Hangul syllable blocks. Code 2000000 + i. (Source: work/pass-2026-12-05/termcity/intl.py)
+const vec4 TIA0=vec4(33855.,338052.,1033774.,338052.),TIB0=vec4(1057.,32305.,14897.,17969.);
+const vec4 TIA1=vec4(458783.,575039.,266335.,480949.),TIB1=vec4(31744.,17969.,31812.,4228.);
+const vec4 TIA2=vec4(710084.,575022.,317440.,302374.),TIB2=vec4(4565.,27978.,22825.,1521.);
+const vec4 TIA3=vec4(301102.,200835.,359424.,567296.),TIB3=vec4(14897.,17706.,18762.,10933.);
+const vec4 TIA4=vec4(492607.,338254.,146101.,410158.),TIB4=vec4(15921.,18410.,22190.,14896.);
+const vec4 TIA5=vec4(714289.,608860.,710084.,304425.),TIB5=vec4(17971.,18002.,4238.,17385.);
+const vec4 TIA6=vec4(1001009.,710325.,710325.,640561.),TIB6=vec4(16912.,32437.,17397.,20149.);
+const vec4 TIA7=vec4(999982.,775849.,1001022.,714282.),TIB7=vec4(14896.,9909.,18004.,17971.);
+const vec4 TIA8=vec4(348753.,541199.,270604.,270623.),TIB8=vec4(17961.,32272.,9548.,8456.);
+const vec4 TIA9=vec4(573983.,135302.,710325.,608847.),TIB9=vec4(17969.,4228.,14381.,20050.);
+const vec4 TIA10=vec4(574464.,557376.,139822.,532608.),TIB10=vec4(4110.,465.,14626.,14896.);
+const vec4 TIA11=vec4(541184.,709632.,395340.,266512.),TIB11=vec4(3208.,6415.,14370.,14897.);
+const vec4 TIA12=vec4(702623.,608863.,276767.,468287.),TIB12=vec4(4238.,16914.,8456.,8456.);
+const vec4 TIA13=vec4(139407.,743103.,277791.,1001023.),TIB13=vec4(8322.,16916.,8456.,16912.);
+const vec4 TIA14=vec4(551650.,32015.,795407.,583217.),TIB14=vec4(30786.,15599.,1092.,497.);
+const vec4 TIA15=vec4(583223.,972471.,974517.,871060.),TIB15=vec4(23.,535.,535.,16949.);
+vec2 tcIntl(float c){
+  float k=floor(c*.25),j=c-4.*k;
+  vec4 m=step(abs(vec4(0.,1.,2.,3.)-j),vec4(.5));
+  vec2 r=vec2(dot(TIA0,m),dot(TIB0,m))*step(abs(k-0.),.5);
+  r+=vec2(dot(TIA1,m),dot(TIB1,m))*step(abs(k-1.),.5);
+  r+=vec2(dot(TIA2,m),dot(TIB2,m))*step(abs(k-2.),.5);
+  r+=vec2(dot(TIA3,m),dot(TIB3,m))*step(abs(k-3.),.5);
+  r+=vec2(dot(TIA4,m),dot(TIB4,m))*step(abs(k-4.),.5);
+  r+=vec2(dot(TIA5,m),dot(TIB5,m))*step(abs(k-5.),.5);
+  r+=vec2(dot(TIA6,m),dot(TIB6,m))*step(abs(k-6.),.5);
+  r+=vec2(dot(TIA7,m),dot(TIB7,m))*step(abs(k-7.),.5);
+  r+=vec2(dot(TIA8,m),dot(TIB8,m))*step(abs(k-8.),.5);
+  r+=vec2(dot(TIA9,m),dot(TIB9,m))*step(abs(k-9.),.5);
+  r+=vec2(dot(TIA10,m),dot(TIB10,m))*step(abs(k-10.),.5);
+  r+=vec2(dot(TIA11,m),dot(TIB11,m))*step(abs(k-11.),.5);
+  r+=vec2(dot(TIA12,m),dot(TIB12,m))*step(abs(k-12.),.5);
+  r+=vec2(dot(TIA13,m),dot(TIB13,m))*step(abs(k-13.),.5);
+  r+=vec2(dot(TIA14,m),dot(TIB14,m))*step(abs(k-14.),.5);
+  r+=vec2(dot(TIA15,m),dot(TIB15,m))*step(abs(k-15.),.5);
+  return r;
 }
 // one dot of a glyph: col 0..4, row 0..6 from the top
 float tcBit(vec2 ab,float col,float row){
@@ -179,11 +256,13 @@ float tcBand(float i){
 // colour schemes: three roles each. Five schemes; 3 = a hot triad that drifts, 4 = the engine's live palette.
 vec3 tcScheme(float s,float role,float h){
   vec3 c;
-  if(s<.5)c=role<.5?vec3(.15,1.,.32):role<1.5?vec3(.12,.5,1.):vec3(1.,.18,.72);        // PHOSPHOR: green, blue, magenta
+  if(s<.5)c=role<.5?vec3(.1,.32,1.):role<1.5?vec3(.1,.72,1.):vec3(1.,.18,.72);        // PHOSPHOR (pass 1 Dec, no green): deep blue, cyan, magenta
   else if(s<1.5)c=role<.5?vec3(1.,.5,.05):role<1.5?vec3(.1,.78,1.):vec3(1.,.12,.3);    // AMBER: amber, cyan, red
   else if(s<2.5)c=role<.5?vec3(.08,.75,1.):role<1.5?vec3(1.,.1,.6):vec3(1.,.85,.08);   // CYBER: cyan, magenta, yellow
   else if(s<3.5){c=.5+.5*cos(TAU*(uTime*.03+floor(fract(h*7.)*3.)*.3+role*.33+vec3(0.,.33,.67)));c*=c;c/=max(max(c.r,c.g),max(c.b,.05));}
   else c=pal(h*.6+role*.23);
+  // (pass 1 Dec, owner: "no Matrix green") the drifting and live schemes never land on green: a green-led colour turns azure
+  c=mix(c,vec3(c.r,c.g*.6,max(c.b,c.g)),smoothstep(0.,.25,c.g-max(c.r,c.b)));
   return c;
 }
 // ---- the folded city
@@ -209,14 +288,27 @@ float tcBend(vec3 P,out vec3 q){
   return sc;
 }
 const vec2 TCPER=vec2(24.,16.);
+#ifndef TC_EDGES
+#define TC_EDGES 0
+#endif
+// (6 Dec, owner: "make it feel massive, enormous") the colossi: on the camera's avenue one every 23 blocks (368 m), on
+// one side or the other by turns, so one is in view down the street most of the time; off the avenue one block in thirty
+float tcColo(vec2 id){
+  float near=step(abs(id.x+.5),2.),k=floor(id.y/23.);
+  float av=step(abs(id.y-k*23.-12.),.5)*step(abs(id.x-mix(-2.,1.,step(.5,h11(k*1.7+.3)))),.5);
+  return max(av,step(.967,h21(id*.53+1.9))*(1.-near));
+}
 float tcHeight(vec2 id){
   float h=h21(id*.731+3.7),h2=h21(id+9.1);
   float near=step(abs(id.x+.5),2.);                   // the camera's own avenue is lined with the giants
-  float hgt=16.+150.*h*h*h+30.*h2+90.*near*h2*h2+170.*step(.93,h)*h2;
+  // (pass 1 Dec, owner: "feel more massive"): a fifth taller, and the avenue's giants taller still
+  float hgt=(16.+150.*h*h*h+30.*h2+130.*near*h2*h2+200.*step(.93,h)*h2)*1.2;
+  float co=tcColo(id);
+  hgt=mix(hgt,560.+120.*h2,co);                       // (the colossi: 560 to 680 m, as far as the fold allows)
   hgt*=1.+.22*tcBand(mod(id.y,8.))*near;              // avenue towers breathe with their own frequency band
-  hgt*=1.+.08*uP3.x*fract(h*13.);                     // kick: the towers jump
+  hgt*=1.+.1*uP3.x*fract(h*13.);                     // kick: the towers jump
   hgt*=1.-.5*uP3.w*step(.5,fract(h*7.3));             // collapse: half of them drop and spring back
-  return min(hgt,.78*min(1./max(uP1.z,1e-4),1./max(uP1.y,1e-4)));
+  return min(min(hgt,mix(.78,.85,co)*min(1./max(uP1.z,1e-4),1./max(uP1.y,1e-4))),698.);
 }
 float tcStreet(vec2 id){return max(max(step(mod(id.x,4.),.5),step(abs(id.x+1.),.5)),step(mod(id.y,5.),.5));}   // the camera's avenue is two cells wide
 float tcBox(vec3 p,vec3 b){vec3 w=abs(p)-b;return length(max(w,0.))+min(max(w.x,max(w.y,w.z)),0.);}
@@ -242,14 +334,26 @@ float tcDE(vec3 P){
   float tall=smoothstep(40.,80.,h);
   float y1=mix(h,h*mix(.35,.6,h21(id+5.)),tall),y2=mix(h,h*mix(.62,.85,h21(id+6.)),tall);
   vec2 hb2=hb*mix(1.,.8,tall),hb3=hb*mix(1.,.6,tall);
-  float ss=uM1[0][0],sl=uP3.z*2.4;
+  float ss=uM1[0][0],sl=uP3.z*2.8;
   vec2 o1=(vec2(h21(id+ss),h21(id*1.3+ss))-.5)*sl,o2=(vec2(h21(id+ss+3.),h21(id*1.7+ss))-.5)*sl,o3=(vec2(h21(id+ss+5.),h21(id*2.1+ss))-.5)*sl;
   float d1=tcBox(vec3(lc.x-o1.x,q.y-y1*.5,lc.y-o1.y),vec3(hb.x,y1*.5,hb.y));
   float d2=tcBox(vec3(lc.x-o2.x,q.y-y2*.5,lc.y-o2.y),vec3(hb2.x,y2*.5,hb2.y));
   float d3=tcBox(vec3(lc.x-o3.x,q.y-h*.5,lc.y-o3.y),vec3(hb3.x,h*.5,hb3.y));
   // an antenna on the tallest
-  float hs=step(110.,h)*h*.16;
+  float hs=step(85.,h)*h*.16;   // (4 Dec: antennas on more of the tall towers, 85 m and up; was 110)
   float d4=tcBox(vec3(lc.x-o3.x,q.y-h-hs*.5,lc.y-o3.y),vec3(.45,hs*.5+.01,.45))+1e3*step(hs,.5);
+  // (4 Dec, owner: "details on the building tops (antennas, water tanks, signs)"): a water tank on a stub of legs on a
+  // quarter of the roofs, a sign standing on the roof's edge on a fifth
+  float rTk=h21(id*2.71+.9),tsg=h21(id*1.13+4.4)<.5?-1.:1.;
+  vec2 tkC=lc-o3-vec2(hb3.x*.45*tsg,-hb3.y*.4*tsg);
+  float tkR=min(2.6,min(hb3.x,hb3.y)*.32);
+  // (5 Dec: on two roofs in five, and a third of them tall round stacks)
+  float tkHh=mix(2.1,5.2,step(.62,h21(id*4.1+.2)));gTkR=tkR;
+  float d6=max(length(tkC)-tkR,abs(q.y-h-.8-tkHh)-tkHh)+1e3*step(.42,rTk)+1e3*step(.5,hs);
+  d6=min(d6,max(length(tkC)-tkR*.7,abs(q.y-h-.4)-.4)+1e3*step(.42,rTk)+1e3*step(.5,hs));   // its plinth
+  vec2 sgO=o3+vec2(0.,hb3.y*.62*tsg);
+  float sgH=mix(4.,7.,h21(id+2.2));
+  float d7=tcBox(vec3(lc.x-sgO.x,q.y-h-1.-sgH*.5,lc.y-sgO.y),vec3(hb3.x*.62,sgH*.5,.22))+1e3*step(.2,h21(id*1.77+.3))+1e3*step(.5,hs);
   // towers that show and dissolve upward: from the top down they come apart floor by floor, each floor drifting up,
   // shrinking and scattering (inside its own lot), then they build back. A third of the towers, each on its own delay.
   float dsel=step(h21(id*3.71+uP5.x),.36)*(1.-st);
@@ -258,7 +362,7 @@ float tcDE(vec3 P){
   gDs=du;
   if(du>0.){
     float yF=h*(1.-du);
-    d1=max(d1,q.y-yF);d2=max(d2,q.y-yF);d3=max(d3,q.y-yF);d4=1e3;
+    d1=max(d1,q.y-yF);d2=max(d2,q.y-yF);d3=max(d3,q.y-yF);d4=1e3;d6=1e3;d7=1e3;
     float mxH=min(700.,.92*min(1./max(uP1.z,1e-4),1./max(uP1.y,1e-4)));
     float P=min(3.6+9.*du,max((mxH-yF)/7.,3.));
     float ys=q.y-yF,k=clamp(floor(ys/P),0.,6.),ly=ys-(k+.5)*P;
@@ -273,6 +377,8 @@ float tcDE(vec3 P){
   m=step(d3,dm);bb=mix(bb,vec3(hb3.x,h,hb3.y),m);oo=mix(oo,o3,m);dm=min(dm,d3);
   m=step(d4,dm);bb=mix(bb,vec3(.45,h+hs,.45),m);dm=min(dm,d4);
   m=step(d5,dm);bb=mix(bb,b5,m);oo=mix(oo,o5,m);dm=min(dm,d5);
+  m=step(d7,dm);bb=mix(bb,vec3(hb3.x*.62,h+1.+sgH,.22),m);oo=mix(oo,sgO,m);dm=min(dm,d7);gSg=m;
+  m=step(d6,dm);gTk=m;gSg*=1.-m;gTkL=vec3(tkC.x,q.y-h,tkC.y);dm=min(dm,d6);
   gB=bb;gLc=lc-oo;
   float bx=mix(dm,1e3,st);
   gCell=1.-st;
@@ -283,12 +389,51 @@ float tcDE(vec3 P){
   float maxH=min(700.,.92*min(1./max(uP1.z,1e-4),1./max(uP1.y,1e-4)))+6.;
   float dd=max(max(min(bx,bound),max(av,cs)),q.y-maxH);
   dd=min(dd,q.y);
+  // (pass 1 Dec, owner: "an elevated sci-fi train... high up, but well below the skyscraper tops, crossing over the
+  // highway and through the city, with numbers along its sides"): over every tenth cross street a slender rail 46 to
+  // 62 m up runs through the city and over the avenue, and a six-car train glides along it. Near the camera the rail
+  // and the train open out (a gap 25 m round the lens), so the camera can never be inside them.
+  gTr=0.;
+  {float zc=q.z-8.,kk=floor(zc/160.+.5),tz=zc-160.*kk,trk=mod(kk,40.);
+   float yT=46.+16.*h11(trk*1.37+.5),dir=h11(trk*2.1)<.5?-1.:1.;
+   vec2 bq=abs(vec2(q.y-yT+2.55,tz))-vec2(.42,1.25);
+   float dB=length(max(bq,0.))+min(max(bq.x,bq.y),0.);
+   float xT=mod(uP5.z*26.*dir+trk*317.,560.)-280.;   // (pass 2 Dec) three trains on each line, was one: one is over the street more often than not
+   float xr=mod(q.x-xT+40.,186.67)-40.,kc=clamp(floor(xr/17.2),0.,5.),lx=xr-(kc+.5)*17.2;
+   float dC=tcBox(vec3(lx,q.y-yT,tz),vec3(7.6,1.55,1.35))-.28;
+   // (4 Dec, owner: "train tracks with sleepers, rails and lit signals... overhead wires... station platforms now and
+   // then"): a signal mast every 120 m on alternate sides, a gantry every 60 m carrying two contact wires 3.6 m over
+   // the rail (drawn at least a pixel and a half wide wherever they are), and on one line in three a station: a
+   // platform each side of the rail for 70 m with a canopy over it
+   float dcam=length(P-vec3(uM2[2][0],uM2[2][1],uM2[2][2]));
+   float wr=max(.035,dcam*1.6/uRes.y);
+   float yR=yT-2.13;                                   // the rail's top
+   float gx=mod(q.x+30.,60.)-30.;
+   float dW=min(length(vec2(q.y-yT-3.6,tz-.62)),length(vec2(q.y-yT-3.6,tz+.62)))-wr;
+   dW=min(dW,tcBox(vec3(gx,q.y-yT-3.85,tz),vec3(.12,.12,2.2)));                         // the gantry's beam
+   dW=min(dW,tcBox(vec3(gx,q.y-(yR+yT+3.85)*.5,abs(tz)-2.2),vec3(.12,(yT+3.85-yR)*.5,.12)));   // its two posts
+   float sx=mod(q.x+60.,120.)-60.,sgs=mod(floor((q.x+60.)/120.),2.)<.5?1.:-1.;
+   float dS=min(tcBox(vec3(sx,q.y-yR-1.6,tz-2.05*sgs),vec3(.1,1.6,.1)),tcBox(vec3(sx,q.y-yR-3.5,tz-2.05*sgs),vec3(.28,.62,.24)));
+   float stn=step(mod(trk,3.),.5),stx=mod(q.x+190.,380.)-190.;
+   float dP=tcBox(vec3(stx,q.y-yR+.25,abs(tz)-3.25),vec3(35.,.25,1.6))+1e3*(1.-stn);
+   dP=min(dP,tcBox(vec3(stx,q.y-yT-2.9,abs(tz)-3.25),vec3(35.,.08,1.7))+1e3*(1.-stn));     // the canopy
+   dP=min(dP,tcBox(vec3(mod(stx+5.,10.)-5.,q.y-yT-1.2,abs(tz)-4.6),vec3(.1,1.7,.1))+1e3*(1.-stn)+1e3*step(35.,abs(stx)));
+   // (8 Dec, owner: "the trains are kind of getting cut off in parts": the camera kept 10 m from the rail and the rail and
+   // its trains were cut away 25 m round the lens. helpers.js now keeps the camera 18 m under or 20 m over the rail, so
+   // the cut is only a 7 m safety that never shows)
+   float gap=mix(7.,4.5,uM1[2][0]);
+   dW+=1e3*step(450.,dcam);dS+=1e3*step(700.,dcam);   // (far off the wires and signals are left out: a line a pixel wide every 160 m merged into sheets)
+   float dX=min(min(dW,dS),dP);
+   float dT=max(min(min(dB,dC),dX),gap-dcam);
+   if(dT<dd){gTr=1.;bool rl=dB<dC;gTrL=rl?vec3(q.x,q.y-yT,tz):vec3(lx,q.y-yT,tz);gTrK=rl?-1.-trk:kc+trk*7.;
+     if(dX<min(dB,dC)){gTrK=dW<min(dS,dP)?-1000.:dS<dP?-2000.-sgs:-3000.;gTrL=vec3(dS<dP?sx:q.x,q.y-yT,tz);}}   // (the rail: its x along the city, a negative tag; the wires, the signals and the platforms their own tags)
+   dd=min(dd,dT);}
   // the people: stick figures 3.6 m tall (tiny beside the towers, big enough to read as figures), here and there on
   // the streets walking or dancing on the spot, and now and then one on a rooftop. One figure per slot; the slot's
   // bound keeps the march honest, and above head height the figure is only a floor to step down to.
   gPer=0.;
-  float pd=1e3,pOn=0.,pw=0.,pph=0.;vec3 pp=vec3(0.);
-  float roofP=(1.-st)*step(h21(id*1.91+.7),.3)*step(du,0.);
+  float pd=1e3,pOn=0.,pw=0.,pph=0.,pA=1.;vec3 pp=vec3(0.);
+  float roofP=(1.-st)*step(h21(id*1.91+.7),.1)*step(du,0.);   // (pass 1 Dec: a few, one roof in ten; was three)
   if(st>.5){
     pd=q.y-3.9;
     if(q.y<4.3){
@@ -298,28 +443,39 @@ float tcDE(vec3 P){
       vec2 sid=vec2(cx,mod(sy,800.));
       vec2 sl2=vec2(q.x-(cx+.5)*6.,zz-(sy+.5)*8.);
       pd=min(3.-abs(sl2.x),4.-abs(sl2.y))+2.;
-      pOn=step(h21(sid*.913+vec2(3.1,uSeed.w*7.)),.045);
+      // pass 28 Nov: half as many, and each lives a few seconds: it fades in, walks, fades out (and is gone before it
+      // comes near the lens)
+      pOn=step(h21(sid*.913+vec2(3.1,uSeed.w*7.)),.0225);
+      float lf=fract(uP5.z*.11+h21(sid*1.71+.4));
+      // (pass 1 Dec, owner: off the street "except for maybe far down"): only beyond about 200 m
+      pA=smoothstep(0.,.14,lf)*(1.-smoothstep(.56,.7,lf))*smoothstep(170.,260.,length(P));
+      pOn*=step(.02,pA);
       pp=vec3(sl2.x,q.y,sl2.y);pw=wsp;pph=zz*1.6+h21(sid)*6.28;
     }
   }else if(roofP>.5&&q.y>h-1.){
     pd=q.y-h-3.9;
     if(q.y<h+4.3){
-      vec2 rp=lc-o3-hb3*vec2(.45,-.35)*sign(h21(id+8.)-.5);
+      // pass 28 Nov: the rooftop figure paces back and forth along the roof edge, turning at the ends
+      float pz0=uP5.z*.32+h21(id*1.3)*6.28,pzs=sin(pz0);
+      vec2 rp=lc-o3-hb3*vec2(.45,-.35)*sign(h21(id+8.)-.5)-vec2(0.,pzs*min(hb3.y*.55,5.));
       pd=1e3;                                         // one figure per roof: the cell's own bound covers the rest
-      pOn=1.;pp=vec3(rp.x,q.y-h,rp.y);pw=0.;pph=h21(id)*6.28;
+      pOn=1.;pp=vec3(rp.x,q.y-h,rp.y);pw=2.*sign(cos(pz0))*step(.25,abs(cos(pz0)));pph=pzs*min(hb3.y*.55,5.)*1.6+h21(id)*6.28;
+      // (pass 1 Dec) far off and fainter, gone a little before the camera reaches them
+      pA=.6*smoothstep(90.,170.,length(P));
     }
   }
   if(pOn>.5){
     float walk=step(.5,abs(pw)),sn=sin(pph),dn=uP5.w*(1.-walk);
+    float th=mix(.45,1.,pA);   // strokes thin out as the figure fades
     // head: a ring facing the street (an "o"), spine, two legs with a readable gait, two arms (up on the kick)
-    float pe=length(vec2(length(pp.xy-vec2(0.,3.3))-.28,pp.z))-.075;
-    pe=min(pe,tcCap(pp,vec3(0.,1.85,0.),vec3(0.,2.95,0.),.085));
-    pe=min(pe,tcCap(pp,vec3(0.,1.85,0.),vec3(-.32-.22*sn*walk,.45*max(sn,0.)*walk,.35*sn*walk),.08));
-    pe=min(pe,tcCap(pp,vec3(0.,1.85,0.),vec3(.32-.22*sn*walk,.45*max(-sn,0.)*walk,-.35*sn*walk),.08));
+    float pe=length(vec2(length(pp.xy-vec2(0.,3.3))-.28,pp.z))-.075*th;
+    pe=min(pe,tcCap(pp,vec3(0.,1.85,0.),vec3(0.,2.95,0.),.085*th));
+    pe=min(pe,tcCap(pp,vec3(0.,1.85,0.),vec3(-.32-.22*sn*walk,.45*max(sn,0.)*walk,.35*sn*walk),.08*th));
+    pe=min(pe,tcCap(pp,vec3(0.,1.85,0.),vec3(.32-.22*sn*walk,.45*max(-sn,0.)*walk,-.35*sn*walk),.08*th));
     vec3 hl=mix(vec3(-.6,1.75+.35*sn*walk,0.),vec3(-.85,3.75,0.),dn),hr=mix(vec3(.6,1.75-.35*sn*walk,0.),vec3(.85,3.75,0.),dn);
-    pe=min(pe,tcCap(pp,vec3(0.,2.75,0.),hl,.075));
-    pe=min(pe,tcCap(pp,vec3(0.,2.75,0.),hr,.075));
-    gPer=step(pe,dd);
+    pe=min(pe,tcCap(pp,vec3(0.,2.75,0.),hl,.075*th));
+    pe=min(pe,tcCap(pp,vec3(0.,2.75,0.),hr,.075*th));
+    gPer=step(pe,dd);gPa=pA;
     pd=min(pd,pe);
   }
   dd=min(dd,pd);
@@ -333,32 +489,11 @@ float tcStripeI(float x,float P,float w){float k=floor(x/P);return k*w+clamp(x-k
 float tcStripe(float x,float P,float w,float a){a=max(a,1e-4);return (tcStripeI(x+.5*a,P,w)-tcStripeI(x-.5*a,P,w))/a;}
 // ---- the glyph renderer. ONE call site: (lp: position in the character cell in dots, x 0..6, y 0..9 up;
 // code: 0 blank, 1..63 font, 64+ rune; aw: anti-alias width in dots; split: red/blue offset in dots)
-// ---- marks: where letters are too small to draw, writing steps down through coarser marks, each a lit bar with
-// black around it: words as bars, runs of words, blocks of runs, big blocks. A level shows while its cells are at
-// least about five pixels, then hands over to the next. ONE call site. p: position in metres (x along the line of
-// text, y across lines), f: its pixel footprint, c: the first cell (a word slot by a line), m: growth per level,
-// fc: the hat clock (marks flip with it). Returns (coverage, the visible mark's hash, how far it has stepped down).
-vec3 tcMarks(vec2 p,vec2 f,vec2 c,vec2 m,float sd,float fc){
-  // the level: how many times the cell must grow before it is at least about seven pixels (0 words .. 3 big blocks);
-  // only that level and the next are drawn, blended
-  vec2 lg=log2(max(f/(c*.14),vec2(1e-3)))/log2(m);
-  float L=clamp(max(lg.x,lg.y),0.,3.999),k=floor(L),w=smoothstep(0.,.63,fract(L));
-  vec2 ca=c*pow(m,vec2(k)),cb=ca*m;
-  vec2 ia=floor(p/ca),ib=floor(p/cb);
-  float ha=h21(ia+sd+k*4.3),hb=h21(ib+sd+k*4.3+4.3),ka=h21(ia*1.3+sd+k*1.7),kb=h21(ib*1.3+sd+k*1.7+1.7);
-  // hats flip a share of the marks on and off, each at its own step of the hat clock (fewer at the coarser levels)
-  float fa=step(.55+.07*k,ka),fb=step(.62+.07*k,kb);
-  float oa=step(.3+.03*k,fract(ha+floor(fc*1.5+ka*5.)*.37*fa)),ob=step(.33+.03*k,fract(hb+floor(fc*1.5+kb*5.)*.37*fb));
-  float ga=.68+.04*k,gb=ga+.04;
-  float va=oa*tcStripe(p.x,ca.x,ca.x*ga,f.x)*tcStripe(p.y,ca.y,ca.y*(ga+.08),f.y)*(.5+.4*ka);
-  float vb=ob*tcStripe(p.x,cb.x,cb.x*gb,f.x)*tcStripe(p.y,cb.y,cb.y*(gb+.08),f.y)*(.5+.4*kb);
-  // past the biggest blocks: they too are under a few pixels, and fade to a dark mean
-  vb=mix(vb,.1,step(3.,k)*smoothstep(.35,1.,max(f.x/cb.x,f.y/cb.y)));
-  return mix(vec3(va,ha,k),vec3(vb,hb,k+1.),w);
-}
 vec3 tcGlyph(vec2 lp,float code,vec2 aw,float split){
   vec2 ab=tcFont(min(code,63.));
   if(code>63.5)ab=tcRune(code);
+  if(code>999999.)ab=tcKana(code-1e6);
+  if(code>1999999.)ab=tcIntl(code-2e6);
   float row=6.-floor(lp.y-1.);
   vec2 f=fract(lp)-.5;
   vec2 a2=max(aw,vec2(.03));
@@ -375,6 +510,70 @@ vec3 tcGlyph(vec2 lp,float code,vec2 aw,float split){
   // and lines thinner than a pixel: the average ink of the letter
   float avg=step(.5,code)*.24;
   return mix(cov,vec3(avg),smoothstep(1.5,2.2,a2.y));
+}
+// (10 Dec) a bold letter of the font for the street's writing, box filtered over the pixel (each pixel weighs the up
+// to four dots it covers, exactly), so its edges stay clean down to about a pixel per dot. Every stroke is a dot wider
+// (bold), so the strokes still read when the picture's red / blue fringe doubles thin lines; seen large, the dots part
+// by a fine seam like the LED letters on the walls. lp: dots (x 0..6, y 1..8 up), a: the pixel's size in dots
+float tcBitB(vec2 ab,float c,float r){return min(tcBit(ab,c,r)+tcBit(ab,c-1.,r),1.);}
+float tcGlyphR(vec2 lp,float code,vec2 a){
+  vec2 ab=tcFont(clamp(code,0.,63.));
+  vec2 a2=clamp(a,vec2(.05),vec2(1.)),lo=lp-.5*a2,c0=floor(lo);
+  float g=.09*(1.-smoothstep(.12,.3,max(a.x,a.y)));
+  vec2 w0=clamp(min(lo+a2,c0+1.-g)-max(lo,c0+g),0.,1.)/a2,w1=clamp(min(lo+a2,c0+2.-g)-max(lo,c0+1.+g),0.,1.)/a2;
+  float r0=7.-c0.y,r1=6.-c0.y;
+  return w0.x*(w0.y*tcBitB(ab,c0.x,r0)+w1.y*tcBitB(ab,c0.x,r1))+w1.x*(w0.y*tcBitB(ab,c0.x+1.,r0)+w1.y*tcBitB(ab,c0.x+1.,r1));
+}
+// (10 Dec) one size of the street's writing: lines of words and figures across the half road, read left to right,
+// every letter upright up the street. xq: metres from the half road's left edge as the camera sees it, raM: the half
+// road's width, W: a letter's width (m), ry: along the street in dots (9 to a line), bD: a dot's length along the street
+// (m), fp: the pixel's size on the road (across, along; m), sd: a seed per half street. Returns the letters' coverage,
+// far off its calm form (each line a faint dash where its words are, box filtered), a hash per character, per word.
+vec4 tcRoadW(float xq,float raM,float W,float ry,float bD,vec2 fp,float sd){
+  float nC=floor((raM-.4)/W),cx=(xq-.5*(raM-nC*W))/W,col=floor(cx),li=floor(ry/9.);
+  vec2 lp=vec2((cx-col)*7.,ry-9.*li);
+  float lh=h21(vec2(li,sd*91.));
+  // (each line starts at the edge or one letter in, words in slots of seven letters, or of the whole width where the
+  // road is narrower than that)
+  float sw=min(7.,nC+1.),ind=floor(fract(lh*7.7)*2.),cc=col-ind,slot=floor(cc/sw),pos=cc-sw*slot,s0=ind+sw*slot;
+  float ws=h21(vec2(slot*1.37+li*.71,sd*53.+3.));
+  vec2 wf=tcWord(floor(ws*128.));
+  float wL=step(.5,tcUnpack(wf.x,0.))+step(.5,tcUnpack(wf.x,1.))+step(.5,tcUnpack(wf.x,2.))+step(.5,tcUnpack(wf.x,3.))+step(.5,tcUnpack(wf.y,0.))+step(.5,tcUnpack(wf.y,1.));
+  // a word from the lexicon, or a figure (the lexicon's punctuation groups become figures on the road)
+  float isFig=max(step(.74,fract(ws*5.3)),step(36.5,tcUnpack(wf.x,0.)));
+  wL=mix(wL,2.+floor(fract(ws*11.7)*3.99),isFig);
+  wL=min(wL,min(nC-s0,sw-1.));   // (10 Dec, lead: the road full on every width: a word too long for the room left is cut short)
+  float hc=h21(vec2(col*1.7,li)+sd*5.);
+  float code=mix(tcUnpack(pos<3.5?wf.x:wf.y,mod(pos,4.)),27.+floor(hc*9.99),isFig);
+  // (every line has its first word; a later slot is left empty one time in seven)
+  float wOk=step(0.,cc)*max(step(slot,.5),step(.15,fract(lh*3.1+slot*.37)));
+  code*=wOk*step(pos,wL-.5);
+  // snare: letters scramble for a moment, as on the walls; the Easter egg: some lines read STONED APE
+  float sh=h21(vec2(col,li)+floor(uTime*24.)*.37+sd);
+  code=mix(code,1.+floor(fract(sh*7.1)*35.99),step(sh,uP3.y*.7)*step(.5,code));
+  {float mf=col<3.5?3732755.:col<7.5?262405.:336.;code=mix(code,tcUnpack(mf,mod(col,4.)),step(.5,fract(uM1[2][2]))*step(lh,.3)*step(0.,col)*step(col,11.5));}
+  vec2 aP=vec2(fp.x*7./W,fp.y/bD);   // the pixel's size in dots (across, along)
+  float inR=step(0.,cx)*step(cx,nC);
+  float aC=max(fp.x/W,1e-3);
+  float dash=clamp((s0+wL-.15-cx)/aC+.5,0.,1.)*clamp((cx-s0)/aC+.5,0.,1.)*wOk;
+  dash=mix(dash,.42,smoothstep(1.,3.,aC));
+  return vec4(tcGlyphR(lp,code,aP)*inR,tcStripe(ry-1.,9.,7.,aP.y)*(.1+.28*dash)*inR,hc,ws);
+}
+// (4 Dec) the ground's own frame at a physical point, from the bend alone (no marching): its up, the direction across
+// the city's avenues (flat x) and along them (flat z). The road's pixel footprint is worked out from these and the
+// ray, not from screen derivatives of the hit point, which the march leaves noisy where the road is seen at a low angle.
+void tcGroundFrame(vec3 P,out vec3 nU,out vec3 eX,out vec3 eZ){
+  float kT=max(uP1.y,1e-4),rT=1./kT;
+  vec2 d=vec2(P.x,P.y-rT);float r=max(length(d),1e-3);
+  vec3 rad=vec3(-d/r,0.);                 // toward the tube's axis: up, in the tube
+  eX=vec3(-d.y/r,d.x/r,0.);
+  float kR=max(uP1.z,1e-4),rR=1./kR,zR=uP1.w;
+  float qy=rT-r,dz=P.z-zR,dy=qy-rR;
+  vec2 uyz=vec2(1.,0.);
+  if(dz>0.){float rr=max(length(vec2(dz,dy)),1e-3);uyz=vec2(-dy,-dz)/rr;}
+  else if(dy>0.)uyz=vec2(-1.,0.);
+  nU=uyz.x*rad+uyz.y*vec3(0.,0.,1.);
+  eZ=-uyz.y*rad+uyz.x*vec3(0.,0.,1.);
 }
 void realm(){
   vec2 sp=scr();
@@ -401,14 +600,33 @@ void realm(){
     t+=d;
     if(t>tmax)break;
   }
+  // (4 Dec) a ray that skims the road closes on it by smaller and smaller steps and runs out of them before it lands:
+  // the street showed as blocks of flat colour. When the road is the nearest thing, the rest of the way is taken in
+  // one step, if nothing stands in between
+  if(dl>=1.&&t<tmax){
+    vec3 P=ro+rd*t,nU,eX,eZ;tcGroundFrame(P,nU,eX,eZ);
+    float d0=tcDE(P),hq=gQ.y,s=-dot(rd,nU);
+    if(s>.002&&hq>0.&&hq<2.5&&d0>hq*.85){
+      float t2=t+hq/s,ok=1.;
+      // (5 Dec: two looks between instead of three, and one call for where the ray stops whether it lands or not:
+      // fewer copies of the city for the Direct3D compiler, the same picture)
+      for(int k=1;k<3;k++)ok*=step(0.,tcDE(ro+rd*mix(t,t2,float(k)/3.)));
+      ok*=step(t2,tmax);
+      t=mix(t,t2,ok);
+      float d5=tcDE(ro+rd*t);   // (the surface data of where the ray stopped)
+      dl=mix(dl,min(d5/eh,.5),ok);
+    }
+  }
   float hit=step(t,tmax);      // a ray that ran out of steps shows what it reached (far city), never a hole
   float conv=1.-smoothstep(1.,2.5,dl);   // ... but only as that tower's average colour: its surface data is not a surface
   vec3 q=gQ;vec2 lc=gLc,id=gId;vec3 bb=gB;
   // ---- what surface
-  float onB=gCell*hit*(1.-gPer)*step(.05,q.y);
+  float isTr=hit*gTr*(1.-gPer);
+  float isTk=hit*gTk*gCell*(1.-gPer)*(1.-isTr);   // (4 Dec) a rooftop water tank
+  float onB=gCell*hit*(1.-gPer)*(1.-isTr)*(1.-isTk)*step(.05,q.y);
   float fx=bb.x-abs(lc.x),fz=bb.z-abs(lc.y),fy=bb.y-q.y;
   float isRoof=onB*step(fy,min(fx,fz)),isX=onB*(1.-isRoof)*step(fx,fz),isZ=onB*(1.-isRoof)*(1.-step(fx,fz));
-  float isP=hit*gPer,isG=hit*(1.-onB)*(1.-isP),isF=isX+isZ;
+  float isP=hit*gPer,isG=hit*(1.-onB)*(1.-isP)*(1.-isTr)*(1.-isTk),isF=isX+isZ;
   vec3 nF=vec3(sign(lc.x)*isX,isRoof+isG,sign(lc.y)*isZ);
   float cosI=max(abs(dot(rd,nF)),.1);
   // face coordinates (metres), a seed per face and per tower
@@ -417,10 +635,13 @@ void realm(){
   float fseed=h21(id+vec2(nF.x*3.1,nF.z*5.7)+11.),tsd=h21(id*1.37+2.);
   // colour districts: each block of the city (between avenues, ten towers long) leads with one colour of the scheme
   float rot=floor(h21(floor(id/vec2(4.,10.))+3.3)*2.99);
+  // (8 Dec, owner: the buildings "kind of blend into each other"): about two towers in five lead with the district's next
+  // colour, so neighbours of one district are not all one hue
+  rot=mod(rot+step(.6,h11(h21(id*1.37+2.)*2.21+.4))*(1.-step(.5,tcStreet(id))),3.);
   // each tower its own type. 0 code tower (mid-size code scrolling up a line per beat), 1 panes of tiny text with
   // ticker bands, 2 panes and a rune spine of giant glyphs, 3 rain tower (columns of runes streaming down)
   // (code 30%, panes 25%, spine 20%, rain 25%: most towers carry text big enough to read)
-  float sh9=h11(tsd*9.1),sty=step(.3,sh9)+step(.55,sh9)+step(.75,sh9);
+  float sh9=h11(tsd*9.1),sty=step(.3,sh9)+step(.55,sh9)+step(.75,sh9);   // (pass 1 Dec: rain back to a quarter; it was a third on 28 Nov)
   float FH=mix(3.3,4.6,h11(tsd*3.3)),BW=mix(1.9,3.8,h11(tsd*5.7));
   float tA=mix(.2,.32,h11(tsd*7.1)),tM=mix(.6,1.05,h11(tsd*4.3));
   if(isRoof>.5){uv=vec2(lc.x+bb.x,lc.y+bb.z);sty=1.;FH=3.;BW=3.;tA=.5;}
@@ -436,24 +657,70 @@ void realm(){
   float band=step(.5,sty)*step(sty,2.5)*isF*step(abs(mod(fl+floor(tsd*7.),6.)-3.),.5);
   float isW=step(.5,sty)*step(sty,2.5)*onB*(1.-band);
   float isC=step(sty,.5)*isF,isR=step(2.5,sty)*step(sty,3.5)*isF;
+  // (4 Dec) a rooftop sign: one line of big running text, read from the top of the board
+  float isSg=gSg*isF;
+  band=max(band*(1.-gSg),isSg);isW*=1.-gSg;isC*=1.-gSg;isR*=1.-gSg;isT*=1.-gSg;isV*=1.-gSg;isTV*=1.-gSg;
+  if(isSg>.5){uv.y=q.y-bb.y+.3;FH=2.6;}
   float tx=mix(tA,tM,isC+isR);
   tx=mix(tx,FH,band);
   tx=mix(tx,mix(.42,.8,h11(tsd*6.1+zi*.37)),isTV);
-  float laneBand=0.,side2=isG*gCell;
+  float laneBand=0.,side2=isG*gCell,laneGap=0.,ra=0.,lane=0.,g2d=0.;
+  vec2 fq=fwidth(q.xz);
+  float avn=max(step(mod(id.x,4.),.5),step(abs(id.x+1.),.5));
+  vec2 fg=avn>.5?fq:fq.yx;
+  // (4 Dec) the road's pixel footprint from the ground's own frame (screen derivatives of a hit point the march left
+  // noisy at a low angle gave blocks of flat colour)
+  {vec3 nU,eX,eZ;tcGroundFrame(ro+rd*t,nU,eX,eZ);
+   float cG=max(abs(dot(rd,nU)),.012),pf=t*px/focal;
+   vec2 fa=pf*sqrt(1.+vec2(dot(rd,eX),dot(rd,eZ))*vec2(dot(rd,eX),dot(rd,eZ))/(cG*cG));
+   fa*=1.+.2*step(.5,uP2.y*1e4);   // (the flare stretches the city a little; allow for it)
+   fg=mix(fg,avn>.5?fa:fa.yx,isG);}
+  // (pass 1 Dec, owner: black sidewalks either side of the street and a black line down the middle; on the right half
+  // about two thirds of the writing runs away ahead, on the left half about two thirds comes back toward the camera)
+  float mainAv=step(abs(id.x+.5),1.);
+  float wl=avn>.5?mix((fract(q.x/TCPER.x)-.5)*TCPER.x,q.x,mainAv):(fract(q.z/TCPER.y)-.5)*TCPER.y;
+  float hwS=avn>.5?mix(TCPER.x*.5,TCPER.x,mainAv):TCPER.y*.5,swS=avn>.5?mix(2.6,3.8,mainAv):2.1;
+  float swE=hwS-swS-abs(wl);   // > 0 on the road, < 0 on the sidewalk
+  float mOff=avn>.5?mix(.3,1.3,mainAv):.3;   // half the median (the main avenue's is 2.6 m wide)
+  float rSty=0.,rScr=0.;   // (4 Dec) each group of lanes its own kind of writing: words, figures or a script
   if(isG>.5){
-    // the streets: lanes of flowing characters, each lane one band of the spectrum; avenues run along z, cross
-    // streets along x
-    vec2 g2=max(step(mod(id.x,4.),.5),step(abs(id.x+1.),.5))>.5?q.xz:q.zx;
-    // (lanes of letters 0.8 m tall, each lane its own speed and way)
-    // (lanes run in groups of three: a group shares its way, its pace and its band of the spectrum, so far off the
-    // road still steps down into blocks of writing that move together)
-    float lane=floor(g2.x/.8),lg=floor(lane/3.);
-    laneBand=mod(lg,8.);
-    tx=.8;sty=4.;fseed=h11(lane*.37+17.);
-    uv=vec2(g2.y*(h11(lg*3.1)<.5?1.:-1.)-uP4.y*(.3+1.1*h11(lg)),g2.x);
+    // (8 Dec, owner: "the words on the street below are way too big a lot of the times... it goes big and small, big,
+    // small as you're going in and out"; "it kind of reminds me of a broken mirror kind of view... Have it be going
+    // across in straight lines") THE STREET: one steady size everywhere, no steps of size, no stretching, no giant
+    // letters. From the middle line outward the road is laid out in traffic lanes 3.2 m wide: three rows of small
+    // flowing letters (0.62 m tall, in rows 0.8 m apart) and a dashed lane line, so the lanes run straight to the
+    // vanishing point. Far off, where the letters get too small to read, each row melts into a thin even strip of its
+    // own light (the same brightness as its letters, so there is no seam), between lane lines that stay sharp
+    vec2 g2=avn>.5?q.xz:q.zx;g2d=g2.y;
+    float sgn=wl<0.?-1.:1.;
+    ra=abs(wl)-mOff;
+    lane=floor(ra/.8);
+    float lg=floor(lane/4.);
+    laneBand=mod(lg+step(sgn,0.)*3.,8.);
+    tx=.8;sty=4.;fseed=h11(lane*.37+17.+step(sgn,0.)*5.1);
+    rSty=floor(h11(lg*7.7+3.1+sgn*1.9)*5.);rSty=rSty==1.?0.:rSty;   // words (three in five), figures, or a script
+    rScr=floor(h11(lg*2.9+.7+sgn*1.3)*5.);
+    float dW=h11(lg*3.1+sgn*.7)<.667?1.:-1.;
+    // (the far half is the near half turned round, so the letters are never mirrored)
+    uv=vec2(g2.y*sgn-uP4.y*(.3+1.1*h11(lg+sgn*2.3))*dW,ra);
+    laneGap=step(2.5,lane-4.*lg)+step(ra,0.);
   }
   if(hit<.5){uv=vec2(atan(rd.x,rd.z),rd.y)*60.;tx=.5;sty=4.;fseed=.37;cosI=1.;}
+  // the train's sides: a line of numbers along each car (read the right way round from either side)
+  float trSide=isTr*step(-.5,gTrK)*step(abs(gTrL.z),2.)*smoothstep(1.35,1.6,abs(gTrL.z));
+  if(isTr>.5){uv=vec2(gTrL.x*sign(gTrL.z),gTrL.y+.62);tx=1.05;sty=4.;fseed=fract(gTrK*.137);cosI=1.;}
+  // (5 Dec, owner: "the round smokestack-like tops: keep them round but with words going around them"): between the
+  // hoops of every rooftop tank and stack runs a line of words round it, each line its own way, on the terminal clock
+  vec3 tkL=gTkL;float tkRa=length(tkL.xz);
+  vec2 tku=vec2(atan(tkL.z,tkL.x)*tkRa,tkL.y),tka=max(fwidth(tku),vec2(1e-3));
+  float tkHh=mix(2.1,5.2,step(.62,h21(id*4.1+.2)));   // (a third of them are tall stacks)
+  float onTk=isTk*step(.8,tkL.y)*step(tkL.y,.8+2.*tkHh);
+  if(onTk>.5){uv=vec2(tku.x,tkL.y-1.2);tx=.95;sty=4.;fseed=h21(id*3.3+.7);cosI=1.;}
+  isTV=max(isTV,onTk);
   vec2 aw=max(fwidth(uv),vec2(1e-4));
+  // (6 Dec: on the road the screen-space footprint is noisy where the march lands at a low angle, and the letters fell to
+  // their flat average ink: flat lanes of colour. The road takes its footprint from the ground's own frame instead)
+  if(isG>.5&&hit>.5)aw=max(vec2(fg.y,fg.x),vec2(1e-4));
   // ---- architecture: dark slabs between floors, panes between mullions, a lit ledge every eighth floor
   float slab=tcStripe(uv.y,FH,.6,aw.y)*isW;
   float belt=tcStripe(uv.y-.5,FH*8.,.1,aw.y)*isF*(1.-band);
@@ -464,10 +731,27 @@ void realm(){
   float farW=smoothstep(.25,.7,max(aw.x/BW,aw.y/FH));
   float dark=step(wh,.1)*isW*(1.-farW),hot=step(.975,wh)*isW*(1.-farW);
   // hats: a scattering of panes flashes on each hat (light may snap; nothing moves)
-  float hfl=step(.9,h21(vec2(bay,fl)+fseed*7.+floor(uP5.y*6.)))*uHat*(1.-dark)*isW*(1.-farW);
+  float hfl=step(.84,h21(vec2(bay,fl)+fseed*7.+floor(uP5.y*6.)))*uHat*(1.-dark)*isW*(1.-farW);
+  // (5 Dec, owner: "more building detail"): on the pane towers a fin every third to fifth bay, dark with a fine lit line
+  // down each edge, and a row of small lamps along the top of every floor slab that the hats chase
+  float finP=BW*(3.+floor(h11(tsd*4.9)*3.)),finM=isW*(1.-farW)*step(.3,h11(tsd*6.6));
+  float fin=tcStripe(uv.x+.3,finP,.6,aw.x)*finM;
+  float finE=(tcStripe(uv.x+.3,finP,.06,aw.x)+tcStripe(uv.x+.84,finP,.06,aw.x))*finM;
+  float lampS=tcStripe(uv.x+.3,1.25,.18,aw.x)*tcStripe(uv.y-.08,FH,.12,aw.y)*isW*(1.-farW)*smoothstep(.6,.2,aw.y);
+  float lampH=step(.5,fract(uv.x/9.-uP5.y*.5+fl*.31));
   // ---- lines and characters (text running up or down the wall reads along the wall's height)
-  float cw=tx*6./9.;
   vec2 tuv=mix(uv,vec2(uv.y,-uv.x),isV),awT=mix(aw,aw.yx,isV);
+  // (8 Dec, owner: "too gritty"): a tower only a pixel or two wide on screen (far down the twist) would show its
+  // writing and outlines only as dot noise: there the wall shows its even light instead
+  float grit=smoothstep(3.,1.2,faceW/max(max(aw.x,aw.y),1e-4))*(1.-isG);
+  // (8 Dec, owner: "the buildings don't look well enough defined... it just kind of becomes one giant glitch"): the
+  // 6 Dec letters that doubled up to 64 times and stretched up to 8 times on far and edge-on walls (letters floors tall,
+  // smeared into streaks) are gone. Every tower's writing keeps one size; where it gets too small to read it becomes
+  // clean lit rows (see the glyph call)
+  float cw=tx*6./9.;
+  // (big letters on a pane tower run over the panes: the slabs and mullions give way to them)
+  float bigL=smoothstep(.28,.55,tx/FH)*isW;
+  slab*=1.-bigL;mull*=1.-bigL;fin*=1.-bigL;finE*=1.-bigL;dark*=1.-bigL;hot*=1.-bigL;
   vec2 cuv=tuv/vec2(cw,tx);
   float ci0=floor(cuv.x);
   // code towers scroll up a line per beat; rain columns stream down, each at its own pace, a step per beat
@@ -477,13 +761,19 @@ void realm(){
   // tickers (the bands, and some lines of tiny text) run sideways on the hats
   float tk=max(band,step(.86,lh2)*isW);
   cuv.x+=tk*uP5.y*(2.+3.*h11(li*.7))*(h11(li*3.3)<.5?-1.:1.);
+  // (pass 1 Dec, owner: "very occasionally... a fast 'Stoned Ape' on the larger billboards"): now and then, for a few
+  // seconds, one of a tower's ticker bands races the name past, fast
+  // (5 Dec, owner: "very occasionally say Stoned Ape (Easter egg)"): about once a minute or two (helpers.js times it), for
+  // five seconds, near signs, near ticker bands, the words round the rooftop tanks and the road's giant letters read it,
+  // slowly enough to read
+  float ape=fract(uM1[2][2])*max(max(max(band*step(h21(vec2(tsd*31.7+fl*.137,3.)),.5),isSg),isG*step(rSty,.5)*step(lane,2.5)),onTk)*(1.-smoothstep(220.,320.,t));
   // terminal lines (and the columns that run up or down) scroll on their own clock, mids and kicks drive it
   cuv.x+=isTV*uP2.w*(1.+3.*h11(li*2.3+fseed))*sign(h11(li*1.7+fseed*3.)-.5);
   // snare: whole lines of text slip sideways by a few characters
   cuv.x+=floor((h21(vec2(li,uM1[0][0]))-.5)*9.)*step(.3,uP3.z)*step(.45,h21(vec2(li*.3,uM1[0][0]+1.)))*(1.-isG);
   float ci=floor(cuv.x);
   vec2 lp=vec2(fract(cuv.x)*6.,fract(lineV)*9.);
-  float blank=step(lh,.07)*(1.-isG)*(1.-isR)*(1.-band);
+  float blank=max(step(lh,.07)*(1.-isG)*(1.-isR)*(1.-band),laneGap);
   float indent=floor(lh2*4.)*2.*isC,nw=mix(999.,2.+floor(h11(lh*9.)*6.),isC);
   float cc=ci-indent,slot=floor(cc/9.),pos=cc-slot*9.;
   float wseed=h21(vec2(slot+li*13.,fseed*53.));
@@ -498,32 +788,64 @@ void realm(){
   vec2 wf=tcWord(floor(wseed*128.));
   float lexc=tcUnpack(pos<3.5?wf.x:wf.y,mod(pos,4.))*step(pos,7.5);
   float rnd=1.+floor(h21(vec2(ci,li)+fseed*5.+hf)*62.99);
+  // (pass 1 Dec) three in ten of the scrambled characters are katakana or kanji
+  float rk=h21(vec2(ci*1.31,li*.77)+fseed*3.+hf);
+  rnd=mix(rnd,mix(2e6+floor(fract(rk*5.3)*63.99),1e6+floor(fract(rk*5.3)*47.99),step(fract(rk*11.3),.4)),step(.7,fract(rk*3.9)));
   float run=64.+floor(h21(vec2(ci*1.31,li*.77)+fseed*3.+hf)*40.)+floor(tsd*500.)*40.;
+  // (5 Dec, owner: "letters in all sorts of languages") each tower writes in its own script: three in eight their own
+  // invented runes, the others Greek, Cyrillic, Hebrew and Arabic, Devanagari and Hangul, or katakana and kanji; and three
+  // in ten of the scrambled characters come from any of them
+  float tScr=floor(h11(tsd*8.37+.4)*8.),rg=fract(rk*7.77);
+  run=mix(run,mix(2e6+(tScr-3.)*16.+floor(rg*15.99),1e6+floor(rg*47.99),step(6.5,tScr)),step(2.5,tScr));
   // (terminals: half lexicon words, the rest runes and scrambles)
   float wkL=mix(step(.9,wk),step(wk,.5),isTV);
   float code=mix(wk<.6?run:rnd,lexc,wkL);
   code=mix(code,mix(run,rnd,step(.8,wk)),isTV*(1.-wkL));
   code*=okL*mix(step(pos,2.5+floor(h11(wseed*7.)*5.99)),1.,wkL)*(1.-blank);
+  {float mi=mod(floor(cuv.x),12.),mf=mi<3.5?3732755.:mi<7.5?262405.:336.;code=mix(code,tcUnpack(mf,mod(mi,4.)),step(.5,ape));}
+  {float th=h21(vec2(ci,gTrK*1.7));code=mix(code,step(.22,th)*(27.+floor(fract(th*7.3)*9.99))*step(abs(li),.5)*step(abs(cuv.x*cw),6.6),trSide);}
   // rain: every column carries streams of runes with gaps between them, brightest at the leading glyph
   float rph=fract((li+h11(ci*1.3+fseed)*40.)/(8.+floor(h11(ci*.71+fseed)*10.)));
   // (columns thinner than a pixel show their average, never a streak per column)
   float lodR=smoothstep(.3,1.,awT.x/cw);
-  code=mix(code,run,isR);
+  // (pass 1 Dec) the streams mix katakana and kanji (half), figures (a quarter) and any character
+  code=mix(code,rk<.5?1e6+floor(fract(rk*7.31)*47.99):rk<.75?27.+floor(fract(rk*13.7)*9.99):rnd,isR);
+  float kc2=mix(2e6+(rScr-1.)*16.+floor(fract(rk*5.3)*15.99),1e6+floor(fract(rk*5.3)*47.99),step(rScr,.5));
+  code=mix(code,mix(kc2,27.+floor(fract(rk*13.7)*9.99),step(abs(rSty-2.),.5)),isG*step(1.5,rSty)*step(rSty,3.5)*step(.5,code));
   float rHead=mix(1.,mix(step(.35,rph)*(.25+1.5*(1.-smoothstep(.35,1.,rph))),.6,lodR),isR);
   // snare scrambles letters into runes; the impact wave flips everything it passes
   float sh=h21(vec2(ci,li)+floor(uTime*24.)*.37+fseed);
   code=mix(code,64.+floor(sh*3000.),step(sh,uP3.y*.7+step(.3,iw))*step(.5,code));
-  float spark=step(1.-uHat*.08-uO2.w*.04,h21(vec2(ci*1.1,li)+floor(uP5.y*7.)))*step(.5,code);
+  float spark=step(1.-uHat*.11-uO2.w*.04,h21(vec2(ci*1.1,li)+floor(uP5.y*7.)))*step(.5,code);
   // ---- colour: each word its own syntax colour, led by the district's colour
   float wh2=h21(vec2(slot,li)+fseed*7.);
   float role=mod((wh2<.62?0.:wh2<.88?1.:2.)+rot,3.);
   vec3 tcol=mix(tcScheme(schA,role,wh2+tsd),tcScheme(schB,role,wh2+tsd),schT);
+  // pass 28 Nov (owner: "a slight Matrix look"): the rain towers (a third of the city) stream green, the leading glyph
+  // of each run pale green, whatever the colour scheme
+  // (pass 1 Dec, owner: "don't use the Matrix stuff on any of it"): no green; the streams are a dark blue over black, each
+  // leading glyph a paler blue
+  tcol=mix(tcol,mix(vec3(.05,.16,.8),vec3(.4,.62,1.),step(.35,rph)*(1.-smoothstep(.35,.47,rph))),isR);
   vec3 tint=mix(tcScheme(schA,rot,tsd),tcScheme(schB,rot,tsd),schT);
   vec3 acc=mix(tcScheme(schA,mod(rot+2.,3.),.3+tsd),tcScheme(schB,mod(rot+2.,3.),.3+tsd),schT);
   // words smaller than a couple of pixels take the district's average colour (no rainbow speckle far away)
   vec3 tavg=mix(tint,acc,.3);
-  float lodW=smoothstep(.25,.9,max(awT.x/(5.*cw),awT.y/tx));
+  tavg=mix(tavg,vec3(.04,.12,.6),isR);
+  // (8 Dec, owner: "Before it had this really cool blue glow and vibe, and there was this magic to it"): blue is the
+  // city's home colour. Far off every district drifts toward it (blue air between the viewer and the far city), and
+  // the warm word colours (amber, red, yellow) stay as accents, a little quieter than the cool ones
+  vec3 home=vec3(.1,.34,1.);
+  tavg=mix(tavg,home*.85,.4*smoothstep(140.,650.,t));
+  // (8 Dec: and writing too small to read, drawn as rows, is all in its tower's one colour: far off each tower reads as one
+  // block of its own hue, not confetti of every word's colour, so neighbours stand apart)
+  float lodW=max(max(smoothstep(.25,.9,max(awT.x/(5.*cw),awT.y/tx)),max(smoothstep(.2,.32,awT.y/tx),smoothstep(.24,.38,awT.x/cw))),grit);
   tcol=mix(tcol,tavg,lodW);
+  tcol*=1.-.3*clamp((tcol.r-tcol.b)*1.4,0.,1.);
+  // (pass 1 Dec) the blue rain stays dark at rest and pulses with the music: the bass and the low mids swell it, the kick
+  // and the snare flash it
+  tcol*=1.+isR*(.6*uBass+.45*uB1.w+1.*uKick+1.8*uP3.y);
+  tcol*=1.+(1.-isR)*(.5*uHit+.35*uP3.y);   // the snare flashes every tower's words, not only the rain
+  tcol=mix(tcol,mix(acc,vec3(1.),.45)*1.3,ape*(1.-lodW));   // the name burns bright
   // ---- the rune spine: giant glyphs, six to twelve storeys each, stacked up the middle of a facade; every lit dot
   // of a glyph is made of tiny letters
   // Most roofs carry a line of the same giant glyphs, readable from the vista and down the shaft.
@@ -536,62 +858,252 @@ void realm(){
   float sbit=tcBit(sab,floor(su.x),6.-floor(su.y-sgi*9.-1.))*sIn;
   vec2 sf=abs(fract(su)-.5);
   float sfar=smoothstep(.5,1.5,max(aw.x,aw.y)/D);
-  float sdot=mix(sbit*clamp((.44-max(sf.x,sf.y))*D/max(aw.x,aw.y)+.5,0.,1.),.3*sIn,sfar);
+  float sdot=sbit*clamp((.44-max(sf.x,sf.y))*D/max(aw.x,aw.y)+.5,0.,1.)*(1.-sfar);   // (6 Dec: fades out far off, no bar of colour)
   float sgl=.8+1.3*smoothstep(.75,1.,fract(sgi*.21-uP4.y*.015));   // mids run a chase of light up the spine
   // ---- edges: tower corners and the tops of the tiers; the band is at least as wide as the hit point is uncertain
   float edU=isX*fz+isZ*fx+isRoof*fx,edV=isF*abs(fy)+isRoof*fz;
-  vec2 ew=max(aw*.9,vec2(eh*1.6));
+  // (pass 28 Nov: thinner, about two thirds of the old band)
+  vec2 ew=max(aw*1.3,vec2(eh*1.1));   // (8 Dec: about a pixel and a half, was 0.6 of a pixel: at his 0.6 scale a sub-pixel line is speckle)
   float ed=min(edU/ew.x,edV/ew.y)+(1.-onB)*1e3;
+#if TC_EDGES==1
+  // the alternative: the roof line and the top of each corner only (a corner's line fades out below the upper part)
+  ed=min(edU/ew.x+(1.-isRoof)*10.*(1.-smoothstep(bb.y*.55,bb.y*.85,q.y)),edV/ew.y)+(1.-onB)*1e3;
+#endif
   // (far off, an outline a pixel or two wide on every one of thousands of towers is only speckle: it fades out first)
-  float edge=onB*clamp(1.-ed,0.,1.)*exp(-t*.0018)*smoothstep(7.,20.,min(mix(faceW,2.*bb.x,isRoof)/ew.x,mix(bb.y,2.*bb.z,isRoof)/ew.y));
+  float edge=onB*clamp(1.-ed,0.,1.)*.7*(1.-grit)*exp(-t*.0018)*smoothstep(7.,20.,min(mix(faceW,2.*bb.x,isRoof)/ew.x,mix(bb.y,2.*bb.z,isRoof)/ew.y));
   // ---- one glyph call
   vec2 awd=awT/vec2(cw,tx)*vec2(6.,9.);
-  vec3 cov=tcGlyph(lp,code,awd,uP3.y*.9);
-  // words under a pixel or two across, lines under a pixel tall: an even glow of text (word by word they alias into
-  // speckle); letters of two to four pixels keep their words, softened so they do not read as hard dashes
-  // where the writing is too small to draw, the marks take over, black between them. On the road (letters under
-  // about four pixels): words as bars, runs of words, blocks, big blocks. On a facade (only once whole words are
-  // under a couple of pixels): lit and dark panes, then blocks of panes and of floors, on the facade's own grid.
-  float gL=mix(max(smoothstep(.8,1.4,awT.y/tx),smoothstep(.45,.9,awT.x/(9.*cw))),max(smoothstep(.5,1.,awT.y/tx),smoothstep(.18,.3,awT.x/cw)),isG);
-  // (the snare slides whole rows of marks sideways and flips a share of them, as it slips and scrambles the letters)
-  vec2 mc=mix(vec2(BW,FH),vec2(9.*cw,tx),isG);
-  float mrow=floor(uv.y/mc.y);
-  vec2 mpos=uv+vec2(floor((h21(vec2(mrow,uM1[0][0]))-.5)*5.)*mc.x*step(.3,uP3.z)*step(.4,h21(vec2(mrow*.7,uM1[0][0]+2.))),0.);
-  vec3 mk=tcMarks(mpos,aw,mc,mix(vec2(3.,2.),vec2(3.),isG),fseed*17.+tsd*5.,uP5.y+2.*uP3.y);
-  cov=mix(cov,vec3(mk.x*mix(mix(.45,.8,smoothstep(150.,450.,t)),1.,isG)),gL);
-  // far marks take the colours of their district, one or the other per mark
-  tcol=mix(tcol,mix(mix(tavg,tint,isG),acc,step(.66,mk.y)),gL*mix(1.,step(.5,mk.z),isG));
+  vec3 cov=tcGlyph(lp,code,awd,0.);   // (pass 28 Nov: no red / blue split on the towers; 4 Dec: none on the road either, it fringed the letters)
+  float gL=max(max(smoothstep(.2,.32,awT.y/tx),smoothstep(.24,.38,awT.x/cw)),grit);   // (6 Dec: letters fade before they would smear, on the road and the towers alike)
+  // (8 Dec, owner: "it all blends together in this weird way, and the buildings don't look well enough defined";
+  // "it goes to static", lead: far writing turned to dot noise) Writing too small to read (letters under about five
+  // pixels) is drawn as what a line of text is from afar: a thin lit row, broken where the words break while a word is
+  // still a few pixels long, then one even row; rows under a pixel become the wall's even glow. Every step is box
+  // filtered over the pixel, so nothing aliases into speckle. Rain columns become thin lit columns the same way. On the
+  // road each row of letters melts into an even strip of its own light, between lane lines that stay sharp.
+  {float awL=awT.y/tx,awC=awT.x/cw;
+   float pp=cuv.x-indent-slot*9.,wl0=mix(3.+floor(h11(wseed*7.)*5.99),8.,wkL);
+   float dash=clamp((wl0-pp)/max(awC,1e-3)+.5,0.,1.)*clamp(pp/max(awC,1e-3)+.5,0.,1.)*okL;
+   dash=mix(dash,.55,smoothstep(1.2,3.,awC));
+   float rowC=tcStripe(lineV-.32,1.,.36,awL)*mix(1.-blank,.93,smoothstep(.4,.9,awL))*mix(1.,.35,smoothstep(.7,2.5,awL));
+   float colC=tcStripe(cuv.x-.2,1.,.6,awC)*mix(rHead,.6,smoothstep(.3,.8,awL));
+   float far=mix(rowC*dash*.75,colC*.45,isR);
+   far*=1.+1.6*uHat*step(.72,h11(wseed*13.1+li*.71+floor(uP5.y*7.)))+.5*uP3.y;   // far off, words twinkle on the hats
+   far*=1.-isG;
+   cov=mix(cov,vec3(far),gL);}
+  // (9 Dec, owner: "the street in the center... it's just straight color bars for the most part"; 10 Dec: "I'm still not
+  // seeing a lot of the letters or numbers on the main street. It still shows up weird there. I didn't want you to change
+  // it around") THE STREET'S WRITING. Its rows of small letters ran along the lanes, lying on their sides: seen down the
+  // street the road squeezes them along its length, so a few metres off they were thin strips of light (the colour bars),
+  // and the 9 Dec patch of bigger words, stretched columns and headings cross-faded by distance came out as big chunky
+  // blocks. Now the road is written the way a road is painted: lines of words and figures across each half of the road,
+  // read left to right from the ride, every letter upright up the street and drawn 2.4 times as long as it is wide, so
+  // the driver's perspective squares it up: letters 1.4 m wide on the avenues (1.1 m on the cross streets), lines 4.3 m
+  // apart, the same word logic as the walls (the lexicon, some figures), bold, box filtered (tcRoadW, tcGlyphR). The
+  // lane lines, the road's colours and its glow are as they were.
+  float rdC=0.,rdH=0.,rdS=0.,rdF=0.,sgR=wl<0.?-1.:1.;
+  if(isG*hit>.5){
+    float raM=max(hwS-swS-mOff,2.),sX=q.x<0.?-1.:1.;
+    float al=avn>.5?q.z:sX*q.x,ac=avn>.5?wl:-sX*wl;   // along (the letters' up: on the avenues up the street the ride travels; on a cross street away from the avenue) and across (reading)
+    float W=avn>.5?1.4:1.1,aD=W/7.,bD=aD*2.4,hR=step(0.,ac);
+    float xq=ac+mix(mOff+raM,-mOff,hR);   // metres from the half road's left edge as the camera sees it
+    float sd=h11(floor(avn>.5?q.x/TCPER.x:q.z/TCPER.y)*3.7+hR*1.3+avn*.7);   // (each half of each street its own text)
+    // mids: the right half's lines flow away up the street, the left half's come toward the camera
+    float ry=(al-uP4.y*(.5+.6*sd)*(2.*hR-1.))/bD;
+    vec4 r1=tcRoadW(xq,raM,W,ry,bD,fg,sd),r2=r1;
+    // where those letters get under about a pixel a dot (far up the street; sooner at a low angle) the same writing
+    // takes over at one and a half times the width and three times the length (on the same lines), so the road reads
+    // much further up; past that, each of its lines becomes a faint dash of word light, then the lane's even glow
+    float m1=max(fg.x/aD,fg.y/bD),m2=max(fg.x/(1.5*aD),fg.y/(3.*bD)),f1=smoothstep(.75,1.05,m1);
+    if(f1>.001)r2=tcRoadW(xq,raM,1.5*W,ry/3.,3.*bD,fg,fract(sd+.5));
+    rdC=mix(r1.x,mix(r2.x,r2.y,smoothstep(.75,1.1,m2)),f1);
+    rdH=mix(r1.z,r2.z,step(.5,f1));rdS=mix(r1.w,r2.w,step(.5,f1));rdF=smoothstep(.6,1.2,m2);
+  }
   // ---- light: bright neon letters over black
   // (a dissolving tower burns brighter, and flashes on the kick)
   float dsv=gDs*onB;
-  float br=(2.1+.7*uKick+.5*uP3.w+2.5*iw)*(.75+.25*cosI)*(1.+dsv*(.9+1.2*uKick))*(1.+.35*uM1[0][2]);   // (the fold-over lights the city up)
-  vec3 txt=(tcol*cov*rHead*(1.+1.6*hfl)+tint*(.07+.12*hfl)*isW)*br*mix(1.,.06,dark)*mix(1.,.9,farW*isW);
+  float br=(mix(.8,1.,isG)*(2.1+2.5*iw)+2.8*uKick+.5*uP3.w+.8*uBass+.5*uB1.x+.8*uB1.z+.8*uB1.w+1.9*uP3.y+.6*uHit+.45*uHigh+.3*uB2.z+.4*uHat)*(.75+.25*cosI)*(1.+dsv*(.9+1.2*uKick))*(1.+.35*uM1[0][2]);   // (the fold-over lights the city up)
+  vec3 txt=(tcol*cov*rHead*(1.+1.6*hfl)+tint*(.045+.12*hfl)*isW)*br*mix(1.,.06,dark)*mix(1.,.9,farW*isW);
   txt=mix(txt,acc*(.32-.3*cov.g)*br,hot);                      // a lit pane: dark letters on colour
-  txt*=(1.-slab)*(1.-mull);
+  txt*=(1.-slab)*(1.-mull)*(1.-fin);
   txt=mix(txt,acc*(.12+1.7*min(cov.g,.6))*br*sgl,sdot);        // the rune spine over everything
   txt+=spark*tcol*2.*cov.g*(1.-slab)*(1.-smoothstep(.5,1.2,max(awd.y/9.,awd.x/6.)));
-  vec3 col=tint*(.012+.02*slab)*hit+txt;
+  // (6 Dec, owner: "it's still too dark in the foreground"): the tower bodies carry a little of their colour, more near the
+  // camera, so the front of the picture is never black
+  // (8 Dec: each tower its own body value, from deep ink to a clear glow, so towers stand apart from their neighbours)
+  float bodyV=mix(1.,mix(.25,1.1,h11(tsd*3.91+.2)),onB);
+  vec3 col=mix(tint,home,.55)*(.04+.02*slab+.1*smoothstep(160.,15.,t))*bodyV*(1.+.8*uBass+.5*uB1.w)*hit+txt;   // (and it breathes with the bass and the mids)
   // hats: half the lit ledges flash on each hat, a fresh half each time (they read from any distance)
   float bsel=step(.5,h21(vec2(floor((uv.y-.5)/(FH*8.)),floor(uP5.y*6.))+fseed*3.));
-  col+=tint*belt*(1.4+.7*uKick+4.5*uHat*bsel);
-  col+=tint*edge*(.7+.8*uBass);
+  col+=tint*belt*(.9+.9*uKick+4.5*uHat*bsel+.35*uB2.z+.5*uB1.w+.6*uBass);   // (pass 28 Nov: the resting light dimmer, the music's pulses as strong as before)
+  // (6 Dec: the outlines swell with the bass, the low mids and the kick; a colossus is outlined brighter and seen from
+  // much further, and its crown carries rings of light that the bass and the kick pulse, so it catches the eye far off)
+  float colo=tcColo(id)*onB;
+  float edgeC=colo*onB*clamp(1.-ed,0.,1.)*exp(-t*.0005)*(1.-exp(-t*.0018));
+  col+=tint*(edge+edgeC)*(.4+1.5*uBass+.6*uB1.z+.6*uKick+1.*uHat)*(1.+1.5*colo);
+  float crown=colo*isF*smoothstep(bb.y*.84,bb.y*.88,q.y)*tcStripe(q.y+uP4.x*.5,8.,1.6,max(aw.y,1e-3));
+  col+=mix(acc,vec3(1.),.3)*crown*(.6+1.6*uBass+1.*uKick+.5*uHat);
+  col+=acc*finE*(.35+.7*uB2.x+.6*uKick)+mix(tint,vec3(1.),.4)*lampS*(.25+(.6+1.6*uHat)*lampH);
   // streets: lane brightness is that lane's band of the spectrum; sidewalks are dark tiles
   if(isG>.5){
-    float tiles=max(tcStripe(q.x,2.,.06,aw.x),tcStripe(q.z,2.,.06,aw.y));
-    col=mix((txt+tcol*.05*br*(1.-gL))*(.3+1.5*tcBand(laneBand)),tint*(.01+.06*tiles),side2);
+    // pass 28 Nov (owner: "black sidewalks with a thin dim kerb"): the sidewalk is black, with a thin dim line along
+    // its edge where it meets a street
+    vec2 lc0=q.xz-(id+.5)*TCPER,ke=TCPER*.5-abs(lc0);
+    vec2 nid=id+(ke.x<ke.y?vec2(sign(lc0.x),0.):vec2(0.,sign(lc0.y)));
+    float kd=min(ke.x,ke.y),kf=max(max(fq.x,fq.y),1e-3);
+    float kerb=clamp((.3-kd)/kf+.5,0.,1.)*clamp((kd-.05)/kf+.5,0.,1.)*tcStreet(nid);
+    // (5 Dec, owner: "the black ground is too much, looks clipped") the road is not black between its letters. (6 Dec,
+    // owner: "the broken street part where it's all broken-glass look": that glow was each word's own colour, so the road
+    // between the letters was a patchwork of coloured tiles. Now it is one even dim light of the district's colour.)
+    // (8 Dec, owner: "the street in the center at the bottom, you can't even tell it's a street anymore because it's too
+    // dark") the road itself is lit now: an even surface of the district's colour, clearly brighter than the walks
+    vec3 asph=mix(mix(tint,home,.5),vec3(.62,.66,.82),.35)*(.07+.03*uBass+.03*uKick);   // (8 Dec: lit, in the cool home light)
+    // (9 Dec) a darker road body under writing that glows: the bass breathes a blue light in it
+    asph=asph*.7+mix(tint,home,.6)*.022*(1.+1.4*uBass+.5*uB1.w);
+    // the writing: each word in its own colour of the scheme (leaning to the home blue), far off the lane's colour; lit by
+    // its lane's band of the spectrum; hats flicker single characters; on each kick a bright line of characters runs up
+    // the street from the camera
+    float roleR=mod(floor(ra/3.2)+rot+step(sgR,0.),3.),roleW=mod(step(.62,fract(rdS*3.7))+step(.88,fract(rdS*3.7))+rot,3.);
+    vec3 lcR=mix(tcScheme(schA,roleR,tsd),tcScheme(schB,roleR,tsd),schT);
+    vec3 lcW=mix(lcR,mix(tcScheme(schA,roleW,rdS+tsd),tcScheme(schB,roleW,rdS+tsd),schT),1.-rdF);
+    lcW=mix(lcW,home,.3);lcW*=1.-.3*clamp((lcW.r-lcW.b)*1.4,0.,1.);
+    float rdW=rdC*(1.+2.*uHat*step(.85,h11(rdH*91.7+floor(uP5.y*7.))));
+    float kA=uM1[2][1],kL=exp(-pow((t-(8.+kA*230.))/(5.+.05*t),2.))*(1.-smoothstep(.45,1.2,kA));
+    vec3 rdL=lcW*rdW*br*(.45+1.2*tcBand(laneBand))*(.85+.35*uBass+.6*uKick);
+    // (under the writing each lane glows faintly in its own colour, leaning blue, breathing with the bass)
+    rdL+=mix(lcR,home,.45)*.02*br*(.45+1.2*tcBand(laneBand))*(1.+.8*uBass);
+    rdL+=mix(lcW,vec3(1.),.55)*rdC*kL*(1.2+.8*uKick);
+    col=mix(asph+rdL,tint*(.05+.25*kerb),side2);
+    // (pass 1 Dec) the road's own sidewalks and the centre line: black, a thin dim kerb where the road meets the walk
+    float kf2=max(max(fq.x,fq.y),1e-3);
+    float xing=1.-side2-avn*step(mod(id.y,5.),.5);   // (no walk or line across an intersection)
+    float walk=max(xing,0.)*clamp(.5-swE/kf2,0.,1.),cl=max(xing,0.)*avn*clamp((mix(.3,1.3,mainAv)-abs(wl))/kf2+.5,0.,1.);   // (the main avenue: a black median 2.6 m wide)
+    float kerb2=max(xing,0.)*clamp((.22-abs(swE+.12))/kf2+.5,0.,1.);
+    col=mix(col,tint*.035,max(walk,cl));   // (6 Dec: plain dim walks, no paving joints)
+    col+=tint*.3*kerb2*(1.+2.*uBass+1.5*uHat);
+    // (8 Dec) the lane lines: a dashed line between every two lanes and a solid line in the accent colour each side of the
+    // median, at least about a pixel and a half wide however far, so the lanes run straight to the vanishing point
+    float onR=max(xing,0.)*step(0.,swE)*step(0.,ra)*(1.-side2);
+    float wq=max(.14,1.4*fg.x),laneL=tcStripe(ra-2.8+.5*wq,3.2,wq,fg.x)*sqrt(.14/wq)*mix(tcStripe(g2d+3.,8.,3.5,fg.y),.44,smoothstep(1.,4.,fg.y))*step(2.,ra);
+    float wm=max(.12,1.4*fg.x),medL=clamp((.5*wm-abs(ra-.2))/fg.x+.5,0.,1.)*sqrt(.12/wm);
+    col+=onR*(mix(vec3(1.,.94,.84),tint,.25)*laneL*(.55+.35*uBass+.5*uHat)+mix(acc,vec3(1.),.2)*medL*(.6+.5*uBass+.4*uKick));
   }
-  // the people: crisp strokes, hot in the accent colour, brighter on the kick
-  if(isP>.5)col=mix(acc,vec3(1.),.45)*(1.8+.8*uKick);
+  // the train: a dark hull, its numbers lit in the accent colour, a band of lit windows above them, lamps at each end
+  vec2 trF=max(fwidth(gTrL.xz),vec2(1e-3));   // (4 Dec) footprints across the rail's top, the platforms (taken outside the branches)
+  if(isTr>.5){
+    float wy=gTrL.y-1.,wb=clamp((.32-abs(wy))/max(aw.y,1e-3)+.5,0.,1.)*trSide;
+    float mw=tcStripe(gTrL.x+.4,1.6,.24,aw.x);
+    float lamp=smoothstep(.6,.2,length(vec2(abs(gTrL.x)-7.6,gTrL.y+.3)))*step(7.,abs(gTrL.x));
+    // (4 Dec, owner: "train windows with silhouettes"): in about half the windows a passenger's head and shoulders
+    // stand dark against the light, each at its own place in the window
+    float wid=floor((gTrL.x+.4)/1.6);
+    vec2 wq=vec2((fract((gTrL.x+.4)/1.6)-.5)*1.6,wy);
+    float px2=(h21(vec2(wid*1.7,gTrK+.3))-.5)*.5;
+    float sil=step(h21(vec2(wid,gTrK)),.55)*max(smoothstep(.13,.09,length(wq-vec2(px2,.07))),smoothstep(.05,0.,length(max(abs(wq-vec2(px2,-.3))-vec2(.17,.1),0.))-.08));
+    col=mix(tint,acc,.4)*.07+mix(acc,vec3(1.),.35)*cov*trSide*(1.8+.9*uKick)+mix(tint,vec3(1.),.3)*wb*(1.-mw)*(1.-.88*sil)*(.55+.5*uBass+.35*uHigh)+vec3(1.,.95,.8)*lamp*1.6;
+    // (pass 2 Dec) seen from the street the train showed only its dark belly, a black bar across the sky. The belly now
+    // carries two neon strips the length of each car and a row of underlights between them; a chase runs down the train
+    // with the music (the kick sends it, the bass lifts the strips, the hats spark the lights), so it reads as a train
+    // passing overhead
+    { float bel=smoothstep(1.2,1.45,abs(gTrL.y))*step(abs(gTrL.z),1.3);   // the belly from the street, the roof from above
+      float sx=gTrL.x,sz=abs(gTrL.z);
+      float strip=clamp((.16-abs(sz-.82))/max(aw.y,1e-3)+.5,0.,1.)*clamp((7.2-abs(sx))/max(aw.x,1e-3),0.,1.);
+      vec2 uq=vec2((fract(sx/1.8)-.5)*1.8,gTrL.z);
+      float ul=smoothstep(.3,.1,length(uq))*step(abs(sx),7.);
+      float chs=pow(.5+.5*cos(6.2832*((sx+(gTrK-floor(gTrK/7.)*7.)*17.2)/40.-uP5.z*1.4)),6.);
+      col=mix(col,mix(tint,acc,.5)*(.07+.12*uBass+.15*uKick),bel)+bel*(mix(acc,vec3(1.),.3)*strip*(.7+.9*uBass+1.4*chs+.6*uKick)+mix(tint,vec3(1.),.5)*ul*(.35+1.3*chs+1.2*uHat));
+    }
+    if(gTrK<-.5){   // the rail: dark, with a row of guide lights down each flank that a chase of light runs along (kick and hats)
+      float rx=gTrL.x,ry=gTrL.y+2.55,sideF=smoothstep(1.05,1.2,abs(gTrL.z));
+      vec2 lq=vec2((fract(rx/3.2)-.5)*3.2,ry);
+      float gl=smoothstep(.22,.08,length(lq))*sideF*smoothstep(.9,.3,aw.x),chase=pow(.5+.5*cos(6.2832*(rx/90.-uP5.z*.9+gTrK*.37)),8.);
+      float strip=smoothstep(.06,.0,abs(abs(ry)-.38))*sideF;
+      // (8 Dec, owner: "the train tracks from above just look like a black line going across"): the guideway is lit all
+      // over: lit flanks, a deck of the district's colours with a bright strip along each edge, so from above, below or
+      // far off it reads as a lit structure, never a black bar
+      col=mix(tint,acc,.35)*(.16+.08*uBass)+mix(acc,vec3(1.),.25)*(gl*(.35+1.6*chase+.9*uKick+.7*uHat)+strip*(.25+.6*chase+.4*uBass));
+      // (pass 2 Dec) and under the rail a centre row of lights, so the rail reads as a lit guideway from below
+      float under=step(.3,abs(ry))*smoothstep(.3,.1,length(vec2(lq.x,gTrL.z)))*smoothstep(.9,.3,aw.x);
+      float ustr=step(.3,-ry)*clamp((.75-abs(gTrL.z))/max(aw.y,1e-3)+.5,0.,1.);
+      // (4 Dec) on top: sleepers across the guideway and two running rails, each rail at least a pixel wide at any distance
+      float topF=step(.3,ry)*(1.-sideF);
+      float slp=tcStripe(rx,1.,.34,trF.x)*step(abs(gTrL.z),1.05);
+      float rw=max(.05,trF.y*.75);
+      float rails=clamp((rw-abs(abs(gTrL.z)-.55))/trF.y+.5,0.,1.);
+      float deckE=clamp((max(.1,trF.y*.8)-abs(abs(gTrL.z)-1.12))/trF.y+.5,0.,1.);
+      col+=topF*(mix(tint,acc,.5)*(.12+.08*uBass)*(1.-.5*slp)+mix(acc,vec3(1.),.55)*rails*(.45+1.1*chase+.5*uHigh+.6*uKick)+mix(tint,vec3(1.),.35)*deckE*(.5+.8*chase+.5*uKick+.4*uHat));   // a continuous strip that carries it from afar (top and underside: the camera looks down on it as often as up)
+      col+=mix(acc,vec3(1.),.4)*(under*(.3+1.4*chase+.6*uKick+1.2*uHat)+ustr*(.55+1.1*chase+.6*uKick+.5*uBass+.6*uB2.z+.7*uHat)*(1.-.5*under));
+    }
+    if(gTrK<-999.5&&gTrK>-1500.){   // (4 Dec) the overhead wires and their gantries: the wires a fine bright line, sparks on the hats
+      float onW=smoothstep(.25,.1,abs(gTrL.y-3.6))*step(abs(abs(gTrL.z)-.62),.3);
+      float spk=step(.93,h21(vec2(floor(gTrL.x/4.),floor(uP5.y*8.))))*uHat;
+      float wch=pow(.5+.5*cos(6.2832*(gTrL.x/70.-uP5.z*1.1)),10.);
+      col=tint*.03+onW*mix(acc,vec3(1.),.6)*(.4+.9*uHigh+1.2*wch+5.*spk)+(1.-onW)*tint*.05;
+    }
+    if(gTrK<-1999.5&&gTrK>-2500.){   // (4 Dec) a signal: a dark mast and head, a red and a green lamp; the hats switch them
+      float sgz=gTrL.z-2.05*(gTrK<-2000.5?-1.:1.);
+      float hz=min(abs(gTrL.x),abs(sgz));
+      float sst=step(.5,fract(uP5.y*.18+h11(floor((gTrL.x+60.)/120.)*.71)));
+      float lr=smoothstep(.16,.1,length(vec2(hz,gTrL.y-1.65))),lg=smoothstep(.16,.1,length(vec2(hz,gTrL.y-1.1)));
+      col=tint*.025+vec3(1.,.12,.08)*lr*(.2+2.4*sst+1.2*uKick)+vec3(.15,1.,.45)*lg*(.2+2.4*(1.-sst)+.8*uHat);
+    }
+    if(gTrK<-2999.5){   // (4 Dec) a station: platforms with a lit edge and tiles, a canopy with strip lights under it
+      float az=abs(gTrL.z),pTop=step(abs(gTrL.y+2.13),.06);
+      float edgeL=clamp((max(.12,trF.y*.7)-abs(az-1.8))/trF.y+.5,0.,1.)*pTop;
+      float tiles=tcStripe(gTrL.x,1.2,.05,trF.x)*pTop+tcStripe(az,1.2,.05,trF.y)*pTop;
+      float canU=step(gTrL.y,2.85)*step(2.7,gTrL.y);
+      float lamps=clamp((max(.1,trF.y*.7)-abs(az-3.25))/trF.y+.5,0.,1.)*canU*step(.4,fract(gTrL.x/5.));
+      col=tint*.04+tint*.06*tiles+mix(acc,vec3(1.,.9,.5),.5)*edgeL*(.8+.8*uKick)+mix(tint,vec3(1.),.6)*lamps*(.9+.5*uBass+.6*uHigh);
+    }
+  }
+  // the people: crisp strokes, hot in the accent colour, brighter on the kick; a little translucent, and fading in and
+  // out over their short lives (pass 28 Nov)
+  // (4 Dec) a rooftop water tank: dark staves bound by hoops that glow with the bass and the kick
+  if(isTk>.5){   // (5 Dec: and the words round it)
+    vec3 L=tkL;vec2 tu=tku,ta=tka;
+    float tTop=.8+2.*tkHh,body=step(.8,L.y)*step(L.y,tTop);
+    float hoop=tcStripe(L.y-1.15,.95,.1,ta.y)*body,stave=tcStripe(tu.x,.45,.04,ta.x)*body;
+    float rim=clamp((.25-abs(tkRa-gTkR))/max(ta.x,1e-3)+.5,0.,1.)*step(tTop-.05,L.y);
+    col=tint*(.02+.05*stave)+acc*hoop*(.25+.6*uBass+.6*uKick)+tint*.04*step(tTop,L.y)+acc*rim*(.5+.8*uBass+1.2*uHat);
+    col+=tcol*cov*br*.85*(1.-hoop)*body;
+  }
+  // (4 Dec) an aircraft lamp on the tip of every antenna: red, blinking on the hat clock, each at its own time
+  col+=vec3(1.,.08,.04)*onB*step(bb.x,.5)*step(bb.y-q.y,1.)*smoothstep(170.,90.,t)*conv*step(dl,1.)*(.4+2.6*step(.55,fract(uP5.y*.35+tsd*3.7)));
+  if(isP>.5)col=mix(tavg*.25,mix(acc,vec3(1.),.35)*(1.5+.8*uKick),.6*gPa);
   // far towers stand apart: their outlines turn dark with distance (black between the blocks of the city)
-  col*=1.-.8*onB*clamp(1.5-min(edU/aw.x,edV/aw.y),0.,1.)*smoothstep(120.,420.,t);
+  col*=1.-.8*onB*clamp(1.5-min(edU/aw.x,edV/aw.y),0.,1.)*smoothstep(120.,420.,t)*(1.-colo);   // (not the colossi: their outlines are lit)
   // a ray that ran out of steps: that tower's colour in lit and dark bands of floors, never one flat colour
-  col=mix(tavg*(.18+.25*step(.4,h21(id+3.1)))*(.35+.65*step(.35,fract(q.y/(4.*FH)+h21(id))))*(1.+.3*uKick),col,conv);
-  // distance fades toward a dim glow of the district's colour (never a white haze, never a black hole); the sky is
-  // that colour with a faint script in it
-  vec3 fogc=tavg*.06;
+  // (8 Dec, owner: "the center spiral thing is ruined... It used to be so good in the center where it was going and they
+  // would twist up"): this is the 2 Dec far end again. Every ray that runs out shows the tower it reached as bands of its
+  // floors in its own colour, so down a tube or a spiral the far city goes on as streaks of light that wind round the
+  // twist into the middle: lit, never black, never one flat haze (the 5-6 Dec haze and rings are gone)
+  float fbx=q.y/(4.*FH)+h21(id),fba=max(aw.y/(4.*FH),1e-3);   // (8 Dec: the floor bands box filtered, so far down the twist they are streaks, not dither)
+  float fbI=(floor(fbx+.5*fba)*.65+max(fract(fbx+.5*fba)-.35,0.)-floor(fbx-.5*fba)*.65-max(fract(fbx-.5*fba)-.35,0.))/fba;
+  col=mix(mix(tavg,home,.2)*(.18+.25*step(.4,h21(id+3.1)))*(.35+.65*fbI)*(1.+.3*uKick),col,conv);
+  // distance fades toward a dim light of the district's colour (never a white haze, never a black hole)
+  vec3 fogc=mix(tavg,home,.6)*.12;   // (8 Dec: the air is blue)
   // (over the top of the fold the air clears: the city curved overhead is the view)
-  float fog=(1.-exp(-t*mix(.0012,.0008,fr)*(1.+.4*uTension)))*.7*(1.-.6*uM1[0][2]);
+  float fog=(1.-exp(-t*mix(.001,.0007,fr)*(1.+.4*uTension)))*.6*(1.-.6*uM1[0][2]);
+  fog*=1.-.55*smoothstep(.2,.8,abs(fw.x));   // (6 Dec, owner: looking left or right the view reaches much further)
   col=mix(col,fogc,fog*hit);
   if(hit<.5)col=fogc+txt*.08;
+  // (4 Dec) NIGHT RAIN, a mood that comes with some sections: the city a little darker, the road wet (its letters
+  // brighter), and three depths of rain falling slantwise in front, each streak a pixel and a half wide; the highs
+  // and the hats light the rain
+  float rn=uM1[1][1];
+  vec3 rcol=mix(vec3(.55,.7,1.),tavg*2.,.3);
+  col*=1.-.28*rn*(1.-isG);
+  col*=1.+.22*rn*isG*(1.+uHigh);   // the wet road: its letters a little brighter, the black between them still black
+  {float pxs=max(fwidth(sp.x),1e-5),rC=uM1[1][2],rs=0.;
+   vec2 p=vec2(sp.x+sp.y*.16,sp.y);
+   vec3 RS=vec3(13.,24.,41.),RV=vec3(2.4,1.7,1.15),RL=vec3(.34,.22,.13),RB=vec3(1.,.7,.45);
+   for(int k=0;k<3;k++){
+     float sk=RS[k],cI=floor(p.x*sk),fxp=(fract(p.x*sk)-.5)/sk;
+     float hh=h21(vec2(cI,float(k)*7.3+1.1));
+     float u=fract(p.y*.8+rC*RV[k]+hh*9.);
+     float stk=smoothstep(0.,.015,u)*smoothstep(RL[k],RL[k]*.25,u)*step(hh,.6);
+     rs+=stk*clamp(.8-abs(fxp)/pxs,0.,1.)*RB[k];
+   }
+   col+=rcol*rs*rn*(.32+.9*uHigh+.6*uHat+.2*uKick);}
   fragColor=vec4(max(col,0.),0.);
 }`;

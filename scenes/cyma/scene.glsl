@@ -313,6 +313,41 @@ float cyGrL(vec2 q,float G3,float px,float D,float sd){
 #endif
 // v20b: a ring's place in the palette: even rings sit at one end (stops 0-1), odd rings at the other (stops 3-4)
 float cyHbZ(float z){return (mod(z,2.)<.5?.5:1.5)+.05*sin(z*2.4);}
+// 5 Dec: the floor slabs' inlays. Each slab carries one of eight engraved motifs (the old double diamond is only one of them):
+// a rosette, an interlaced knot, a small tessellation of triangles, a worn engraving of nested squares, a mosaic of tesserae,
+// three sound waves and a ripple. Neighbouring slabs tend to share a motif, so the floor reads in quiet patches of
+// workmanship rather than one stamp repeated. f is the slab position (-.5..5), aa a pixel in slab units, so every cut is a
+// hairline of constant width. Returns 0..about 1.7 of inlay
+float cyLn(float d,float aa){return smoothstep(aa,0.,abs(d));}
+float cyInl(vec2 f,int k,float h,float aa,float ph){
+  float r=length(f),o=0.,bx=max(abs(f.x),abs(f.y));
+  if(k==0){float d=abs(f.x)+abs(f.y);o=cyLn(d-.3,aa)+.7*cyLn(d-.16,aa);}
+  else if(k==1){   // rosette: a ring of petals, open at the heart
+    float a=atan(f.y,f.x),n=h>.5?6.:8.,c=abs(cos(a*n*.5)),pr=.15+.15*c;
+    float g=sqrt(1.+pow(.15*n*.5*sqrt(max(1.-c*c,0.))/max(r,.04),2.));
+    o=cyLn((r-pr)/g,aa)*smoothstep(.03,.07,r)+.6*cyLn(r-.35,aa);}
+  else if(k==2){   // knot: four interlaced loops in a square
+    vec2 q=abs(f);float d1=abs(length(q-vec2(.13,0))-.14),d2=abs(length(q-vec2(0,.13))-.14);
+    o=cyLn(min(d1,d2),aa)+.55*cyLn(bx-.36,aa);}
+  else if(k==3){   // a small tessellation of triangles, framed
+    vec2 q=f*3.4;float l1=abs(fract(q.y)-.5),l2=abs(fract(.866*q.x+.5*q.y)-.5),l3=abs(fract(-.866*q.x+.5*q.y)-.5);
+    o=.75*cyLn((.5-max(max(l1,l2),l3))/3.4,aa)*step(bx,.34)+.7*cyLn(bx-.36,aa);}
+  else if(k==4){   // worn engraving: nested squares, rubbed away in places by feet
+    float w=.5+.5*sin(f.x*13.+h*40.)*sin(f.y*11.-h*23.);
+    o=(cyLn(bx-.33,aa)+cyLn(bx-.22,aa)+.8*cyLn(bx-.11,aa))*smoothstep(.25,.55,w)*.7;}
+  else if(k==5){   // mosaic: a disc of tesserae in running bond
+    vec2 q=f*6.;q.x+=.5*mod(floor(q.y),2.);vec2 e=.5-abs(fract(q)-.5);
+    o=.6*cyLn(min(e.x,e.y)/6.,aa)*step(r,.33)+.8*cyLn(r-.34,aa);}
+  else if(k==6){   // three sound waves across the slab, the middle one loudest, drifting slowly
+    float env=smoothstep(.38,.2,abs(f.x)),s=0.;
+    for(int j=0;j<3;j++){float y=float(j-1)*.15,A=(j==1?.075:.045)*env,w=TAU*(1.3+.4*float(j)),x=f.x*w+h*6.+ph*(1.+.3*float(j));
+      s=max(s,cyLn((f.y-y-A*sin(x))/sqrt(1.+pow(A*w*cos(x),2.)),aa));}
+    o=s*step(abs(f.x),.38)+.5*cyLn(bx-.38,aa);}
+  else {           // ripple: arcs spreading from one corner of the slab, as from a drop in sand at its edge
+    vec2 c=sign(vec2(fract(h*7.)-.5,fract(h*13.)-.5))*.42;float rr=length(f-c);
+    o=cyLn((.5-abs(fract(rr*6.-.25*ph)-.5))/6.,aa)*smoothstep(.4,.36,bx)*smoothstep(.02,.06,rr);}
+  return o;
+}
 #if HD>=1
 // what a plate reflects: the temple floor's glass tiles under it (palette only, no music, so a mirror bounce stays cheap)
 vec3 cyFlr(vec2 p,float px){
@@ -1095,12 +1130,17 @@ void realm(){
       // w4: the tiles are cut stone (basalt, one in four of lapis, jade, bronze or dark gold); the ring's band lights them with
       // its energy, and the tiles on the great figure's nodal lines carry it across the whole temple
       float acT=step(.72,fract(hT*7.13))*sh2;
-      vec3 tS=mix(stn*(.26+.8*tb)*(.75+.8*cyQ+.6*cyLB.x+.45*cyLB.y+.3*min(cyHop,1.5)),cyMatC(floor(hT*40.))*tL*(.2+.4*tb)*(.8+.5*cyQ+1.*cyLB.w+.6*cyLB.z+.4*cyHat),acT);   // the stone answers too: basalt to the upper mids, jewel tiles to the highs (material light, capped)
+      float snT=uP2.y*step(.5,fract(hT*7.7+mod(floor(uP2.z),1000.)*.371));   // (Dec 5, round 5) each snare lights half the slabs, a fresh half each time
+      vec3 tS=mix(stn*(.26+.8*tb)*(.75+.8*cyQ+.6*cyLB.x+.45*cyLB.y+.3*min(cyHop,1.5)+2.6*snT),cyMatC(floor(hT*40.))*tL*(.2+.4*tb)*(.8+.5*cyQ+1.*cyLB.w+.6*cyLB.z+.4*cyHat+2.*snT),acT);   // the stone answers too: basalt to the upper mids, jewel tiles to the highs (material light, capped)
       vec3 tc=(tS*.8+.02)*gc*1.05;
       // one tile in several hundred carries the hallmark, engraved small across it
       if(tsz>48.&&fract(hT*913.7)>.9955){float hm=cyMkr(vec2((tf.y+.423)*71.,3.5-tf.x*71.));tS=mix(tS,tS*.25+gc*.4,hm);}
-      float inl=0.,gem=0.;
-      if(tsz>9.){float dia=abs(tf.x)+abs(tf.y),aa=1.1/tsz;inl=smoothstep(aa,0.,abs(dia-.3))+smoothstep(aa,0.,abs(dia-.16))*.7;gem=smoothstep(.1+aa,.1-aa,length(tf))*step(.55,hT);}
+      float inl=0.,gem=0.,wr=1.;
+      if(tsz>9.){   // 5 Dec: eight inlay motifs in patches (see cyInl); the gem sits in the heart of the slabs whose motif has no ring round it (a ring and a gem would read as an eye)
+        vec2 rg=floor(ti/vec2(5.,7.));float hR=h21(vec2(rg.x,mod(rg.y,12.))+3.7);
+        int ik=int(floor((fract(hT*29.3)<.62?hR:fract(hT*3.71))*7.999));
+        inl=cyInl(tf,ik,fract(hT*53.1),1.1/tsz,cyFlo*.35);wr=mix(.4,1.,fract(hT*17.9));   // wr: how worn the cut is at rest (the energy still runs the whole line)
+        gem=smoothstep(.1+1.1/tsz,.1-1.1/tsz,length(tf))*step(.55,hT)*float(ik!=1&&ik!=5);}
       float lP=mix(.25,smoothstep(.55,.9,hT),sh2);
       float lit=tb*(.03+.26*(hero?uLevel:P.lv)+.3*P.on)+gN*(.2+.8*cyQ+1.25*cyBs+(.85*uB1.x+.85*uB1.y)*gN*gN+1.2*wk+.4*cyFlash)*mix(.4,1.,tb);
       lit=lit*1.15/(1.+.42*lit)*(1.+.5*acT);   // v19: the same knee on the floor, so loud passages keep the dark leading and the tile contrast
@@ -1108,8 +1148,9 @@ void realm(){
       // v19: the resting light sits on the lit tiles only, in the palette's neighbouring hue: the gaps and leading stay dark
       F+=tc*lead*mix(lP,.35+.65*lP,cyQ)*tb*(.03+.2*cyQ)*(hero?.95:1.);
       // 22 Nov: the inlay is dull bronze; the energy runs through it in travelling streams (faster and brighter with the mids)
+      // (Dec 5) the sub glows in every inlay along the streams, a snare lights the inlay of two slabs in five and a hat a quarter of them, a different set each time
       float iRun=pow(.5+.5*cos(th*4.+lr*3.-cyFlo*1.1),4.);
-      F+=(vec3(.36,.26,.11)*tL*inl*.3+gc*inl*(.02*cyQ+gN*(.3+.9*cyBs+.5*uB1.y)+.5*wk+.15*cyHat+(1.5*cyLA.w+.5*uO1.w)*(.3+.7*iRun))+cTr*gem*(.12+.7*P.on+.5*cyHat))*lead*(hero?.8:1.)*sh2;   // every tile is inlaid: the inlay carries the energy
+      F+=(vec3(.36,.26,.11)*tL*inl*wr*.3+gc*inl*(.02*cyQ+gN*(.3+.9*cyBs+.5*uB1.y)+.5*wk+.15*cyHat+(1.5*cyLA.w+.5*uO1.w)*(.3+.7*iRun)+.6*cyLA.x*(.35+.65*iRun)+1.1*uP2.y*step(fract(hT*11.7+floor(uTime*2.)*.37),.4)+.8*min(cyHat*3.,1.)*step(.75,fract(hT*5.3+floor(uTime*4.)*.29)))+cTr*gem*(.12+.7*P.on+.5*cyHat))*lead*(hero?.8:1.)*sh2;   // every tile is inlaid: the inlay carries the energy
       // 22 Nov: the floor slabs are carved. One in three bears a rune of the old script, one in five is cracked; both are cut dark
       // and IGNITE as the kick's wave runs over them, glow along the great figure's nodal lines and blaze in a drop's discharge
       if(tsz>11.){

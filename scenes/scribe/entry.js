@@ -92,7 +92,8 @@
     c.kgap+=dt;c.kickA=Math.min(9,c.kickA+dt);
     if(!silent && F.onKick && (F.kick||0)>.28 && c.kgap>.14){c.kgap=0;c.kickA=0;c.hdT+=1;c.kq+=.25;c.kc+=1;c.rotq+=1;}
     c.rotq+=dt*.12*c.energyS*spd;   // music with no kick still turns the world, slowly
-    scribeSpr(c,'rot',c.rotq,11/(1+.6*sm),dt);if(c.rotq>=9072&&c.rot>=9072){c.rotq-=9072;c.rot-=9072;}
+    scribeSpr(c,'rot',c.rotq,7/(1+.6*sm),dt);   // v28: a softer step (the owner found the motion jerky)
+    if(c.rotq>=9072&&c.rot>=9072){c.rotq-=9072;c.rot-=9072;}
     scribeSpr(c,'rk',c.kc,15/(1+.5*sm),dt);if(c.kc>=8&&c.rk>=8){c.kc-=8;c.rk-=8;}
     scribeSpr(c,'kp',c.kq,9/(1+sm),dt);if(c.kq>=512&&c.kp>=512){c.kq-=512;c.kp-=512;}
     c.hdT+=dt*c.bassS*c.bassS*.5*spd;
@@ -122,9 +123,10 @@
     let turn=null;
     const free=c.pt<=0 && c.turnR<=0;
     if(imp>0){
-      c.impA=0;c.impS=imp>=.8?2:(imp>=.45?1:.45);
+      c.impA=0;c.impS=(imp>=.8&&F.onDrop)?2:(imp>=.45?1:.45);
       if(imp>=.45&&c.ip>=1){c.is++;c.ip=0;}
-      if(imp>=.8&&free&&c.sinceTurn>6){turn={fam:0,lay:.5,pal:1,bor:.6,mode:.8,drop:true,plate:true};}
+      if(imp>=.8&&F.onDrop&&free&&c.sinceTurn>6){turn={fam:0,lay:.5,pal:1,bor:.6,mode:.8,drop:true,plate:true};}   // 9 Dec: only a real drop throws the page up in fragments
+      else if(imp>=.5&&free&&c.sinceTurn>4){turn={fam:0,lay:.6,pal:.7,bor:.5,mode:.5,plate:c.plateAge>8};}   // 9 Dec: a strong impact turns a leaf
     }
     c.noteGap+=dt;
     if(F.onNote && !silent){
@@ -155,12 +157,14 @@
       if(!c.deck.length)c.deck=scribeDeck(r,c.B.plate);
       if(turn.plate||c.plateAge>48){c.A.plate=c.deck.pop();c.plateAge=0;}else c.A.plate=c.B.plate;
       c.bcur=c.line*64+Math.floor(c.cell);c.turnR=.001;c.sinceTurn=0;
-      if(!turn.drop){c.pt=.001;c.ptD=clamp(4.5*bs,1.8,2.8);}
+      if(!turn.drop){c.pt=.001;c.ptD=clamp(2*bs,.95,1.25);}   // 9 Dec: about a second (was 1.8 to 2.8 s)
+      c.lvs=(c.lvs||0)+1;
       c.pass++;c.line=0;c.cell=c.cT=0;c.fill=-1;c.closing=false;c.lineT=0;
       if(c.ip>=1){c.is++;c.ip=0;}
       c.goSt=true;
     }
     if(c.pt>0){c.pt+=dt/c.ptD;if(c.pt>=1)c.pt=0;}
+    {const tg=.5+.42*Math.sin((c.lvs||0)*.83+(c.pt>0?.83*c.pt:0)-.4);c.stk=(c.stk??tg)+(tg-(c.stk??tg))*(1-Math.exp(-dt/.35));}
     if(c.turnR>0){c.turnR+=dt*(1.5+3/zoom);if(c.turnR>3+16/zoom&&c.pt<=0&&!(c.impS>1.5&&c.impA<2.8)){c.turnR=0;c.B=c.A;}}
     // ---- the seal: once in a while, a span of a finished line resolves into the maker's mark for two seconds
     c.sigGap+=dt;
@@ -178,11 +182,12 @@
      c.stA+=dt*c.dir*(.012+.03*c.energyS)*spd;
      if(c.stA>1000||c.stA<-1000){const w=Math.round(c.stA/(2*Math.PI))*2*Math.PI;c.stA-=w;c.az-=w;}
      const GS=6,ST=[[0,-.25,0,.98],[-.535*GS,0,.28,.92],[.36*GS,1.05,-.22,.96],[.88*GS,.56*GS,.5,.92],[0,-6.6,.18,.78],[0,-1.1,-.36,.62],[-4.6,-4.9,.7,.66],[0,-9.2,0,.68]][c.st];
-     const g=scribeSS(.55,1.3,zoom),tx=ST[0]*g,ty=ST[1]*g-GS*.12*(1-g);
+     c.drift=((c.drift||0)+dt*spd)%10000;const dr=c.drift;
+     const g=scribeSS(.55,1.3,zoom),tx=ST[0]*g+.5*Math.sin(dr*.071+1.1),ty=ST[1]*g-GS*.12*(1-g)+.4*Math.sin(dr*.053);   // 9 Dec: the point looked at drifts slowly
      const sw=1.6/(1+sm);
      for(let i=0;i<2;i++){const o={x:c.cam[i],xv:c.camv[i]};scribeSpr(o,'x',i?ty:tx,sw,dt);c.cam[i]=o.x;c.camv[i]=o.xv;}
      const zf=scribeSS(.2,1.6,zoom);
-     const elT=clamp(1.06-.24*zf+(ST[3]-.9)*g,.55,1.28),azT=c.stA+ST[2]*g;
+     const elT=clamp(.95-.2*zf+(ST[3]-.9)*g+.06*Math.sin(dr*.047+.6),.55,1.28),azT=c.stA+ST[2]*g+.12*Math.sin(dr*.031);   // 9 Dec: and the eye sways, so near and far slide   // 8 Dec: a little lower (was 1.06 - .24 zf), so the book's depth and the hoops read
      scribeSpr(c,'az',azT,sw,dt);scribeSpr(c,'el',elT,sw,dt);}
     if(c.dbg){const d=c.dbg;if(d.cam){c.cam=d.cam.slice();c.camv=[0,0];}if(d.A)Object.assign(c.A,d.A);if(d.B)Object.assign(c.B,d.B);for(const k of ['line','cell','cT','fill','pass','hd','hdT','gl','glT','ip','turnR','impA','impS','sigV','snA','kickA','pt','az','el','rot'])if(d[k]!=null)c[k]=d[k];}
     // ---- uniforms
@@ -194,7 +199,7 @@
     const q8=x=>Math.min(255,Math.round(clamp(x,0,1)*255));
     V.p1=[c.line+clamp(c.highS,0,.9995),c.cell,c.pass+fr(c.hw,8),c.fill];
     V.p2=[c.hd,c.hdP+fr(c.sn,2),c.gl,c.glP+fr(c.rk,8)];
-    V.p3=[c.wall,c.ip,c.lt,c.kickA];
+    V.p3=[c.wall,Math.min(c.ip,.999)+2*Math.round(clamp(c.stk??.5,0,1)*100),c.lt,c.kickA];
     V.p4=[c.impA,c.impA<6?c.impS*Math.exp(-c.impA*.35):0,c.kp,c.snA];
     V.p5=[c.turnR,c.pt>0?c.pt:0,4096*c.plateBar+512*c.leafBars+Math.floor(c.fp*512)+clamp(c.ten,0,.995),q8(c.kickE)*65536+q8(c.snareE)*256+q8(c.hatE)];
     m1[6]=c.az;m1[7]=c.el;m1[8]=c.rot;V.m1=m1;

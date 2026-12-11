@@ -18,4 +18,4 @@ What I think is still weak:
 - [ ] `node tools/check-scene.mjs <key>` passes, and I looked at the contact sheet at thumbnail size and at full size
 - [ ] I watched it for several minutes with music and the Auto Show on
 - [ ] The scene only draws: no network requests, storage, DOM access, timers or `eval`
-- [ ] This scene is my own original work (no copied shaders, no recreations of other people's art), and I license it under AGPL-3.0-or-later, the licence of this repository
+- [ ] This scene is my own original work (no copied shaders, no recreations of other people's art), and I license it under MIT, the licence of this repository

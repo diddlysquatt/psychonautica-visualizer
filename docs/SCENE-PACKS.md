@@ -26,7 +26,7 @@ built-in in this browser (removing the pack brings the built-in back).
 
 ```
 python tools/pack.py aurora                      # writes dist/scenes/aurora.scene.js
-python tools/pack.py aurora my.scene.js --author "your name" --license "AGPL-3.0-or-later"
+python tools/pack.py aurora my.scene.js --author "your name" --license "MIT"
 node tools/check-scene.mjs dist/scenes/aurora.scene.js
 ```
 
@@ -40,7 +40,7 @@ HyperVisualizer.registerScene({
   key: 'aurora',
   name: 'AURORA',
   author: 'Your name',
-  license: 'AGPL-3.0-or-later',
+  license: 'MIT',
   description: 'curtains of light that lean into the bass',
   glsl: String.raw`
 void realm(){ vec2 p=scr()/uZoom; fragColor=vec4(pal(length(p)+uTime*.1)*(.2+uKick),0.); }
@@ -65,7 +65,7 @@ function auroraInit(seed){ return { t: seed[0] * 10 }; }
 | `key` | yes | 2 to 24 lowercase letters / digits, starting with a letter. The scene's identity: file name, playlists, links, storage. |
 | `name` | yes | The name shown in the menu (1 to 40 characters). |
 | `author` | no | Shown before the scene is added. |
-| `license` | no | Shown before the scene is added. Scenes in this repository use `AGPL-3.0-or-later`. |
+| `license` | no | Shown before the scene is added. Scenes in this repository use `MIT`. |
 | `description` | no | One line: shown before adding and as the tooltip. |
 | `glsl` | yes | The shader text: what is between the backticks in `scene.glsl`. Must define `void realm()`. |
 | `helpers` | no | JavaScript source: the contents of `helpers.js`. May be empty. |

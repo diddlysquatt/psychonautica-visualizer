@@ -3,8 +3,8 @@
   "name": "DALA62",
   "description": "Living jewelled mandala",
   "author": "Stoned Ape / Psychonautica",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "builtin": true,
-  "show": "{ z: [.4, .7, 1.1], c: .5, w: .4, k: { p: 1, a: 1, s: [4, 3, 2], o: [6, 8, 1], z: .9, wide: .80 } }",
-  "auto": "{ tier: 2, kind: 'flat', kal: [0, 6, 8, 12], bars: 32, tr: ['kaleido', 'vortex'], fx: { warp: 0.4 } }"
+  "show": "{ z: [.64, .7, .77], c: 0, w: 0, k: { p: 1, a: 1, s: [4, 3, 2], o: [6, 8, 1], z: .9, wide: .80 } }",
+  "auto": "{ tier: 2, kind: 'flat', kal: [0, 6, 8, 12], bars: 32, tr: ['kaleido', 'vortex'], fx: { warp: 0.4, bloom: 0.62 } }"
 }

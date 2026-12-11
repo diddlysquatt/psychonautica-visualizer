@@ -54,38 +54,76 @@ const LED6 = {
       }
     }
     const rb = Math.tanh(dCell / 2), nbr = faces.map((f) => LED6.toHyp(v3.sc(f, rb)));
-    return { A, B, Cn, S, rho, R, dCell, nbr, faces, D, P2 };
+    // v24: three independent face normals and the inverse of their 3x3 matrix (columns), for snapRot()
+    const kb = [0]; for (let i = 1; i < faces.length && kb.length < 2; i++) if (Math.abs(v3.dot(faces[i], faces[0])) < 0.99) kb.push(i);
+    { const n01 = v3.norm(v3.cross(faces[kb[0]], faces[kb[1]])); let bi = -1, bd = 0; for (let i = 0; i < faces.length; i++) { const d = Math.abs(v3.dot(faces[i], n01)); if (d > bd) { bd = d; bi = i; } } kb.push(bi); }
+    const c0 = faces[kb[0]], c1 = faces[kb[1]], c2 = faces[kb[2]], r0 = v3.cross(c1, c2), r1 = v3.cross(c2, c0), r2 = v3.cross(c0, c1), det = v3.dot(c0, r0);
+    // inverse of K = [c0 c1 c2] (columns): rows r0, r1, r2 over det; stored so that kInv[k * 3 + j] = (K^-1)[k][j]
+    const kInv = [...r0, ...r1, ...r2].map((x) => x / det);
+    return { A, B, Cn, S, rho, R, dCell, nbr, faces, D, P2, kb, kInv };
   },
-  // v18: the flight is a rail that threads the open cells. A segment crosses one cell from the centre of the face it came in
-  // by to the centre of the face it leaves by: in the ball a quadratic Bezier with its control point at the cell centre, so
-  // both ends leave along the face's axis and the next cell continues with the same tangent. Face centres are the
-  // points farthest from the LED tubes and bulbs. T = the isometry taking the segment's cell to the world.
-  railMk(H, T, fin, dr) {
+  // v24 rail: the flight threads the open cells. A segment crosses one cell from the centre of the face it came in by to
+  // the centre of the face it leaves by: in the ball the cubic a((1-u)^3 fin + u^3 fout), so it meets every face head on
+  // and dead straight (no curvature at the face: it goes through the face's centre ring square, and the next cell goes on
+  // with the same tangent and the same zero curvature), and all of its turning happens in the open middle of the cell.
+  // Positions are found by exact arc length (a table per segment, C1 Hermite inverse), so a point ahead on the rail
+  // never jumps. T = the honeycomb symmetry taking the segment's cell to the world; railSnap() rebuilds the Ts from
+  // exact cell symmetries every frame, so rounding can never drift the rail off the honeycomb into the tubes.
+  // mode: 0 wander (gentle turns), 1 corridor (straight on through lined-up rings), 2 slalom (a turn in every cell)
+  railMk(H, T, fin, dr, mode) {
     let best = null, bs = -1e9;
-    for (const f of H.faces) { const co = -v3.dot(fin, f); if (co < -0.2 || v3.dot(fin, f) > 0.999) continue; const sc = 0.7 * co + dr(); if (sc > bs) { bs = sc; best = f; } }
-    return { T, fin, fout: best };
+    for (const f of H.faces) {
+      const d = v3.dot(fin, f); if (d > 0.2 || d > 0.999) continue;   // never back, never sharper than about 100 degrees
+      const st = -d, w = mode === 1 ? 3 * st : mode === 2 ? -1.4 * st : 0.45 * st;
+      const sc = w + dr(); if (sc > bs) { bs = sc; best = f; }
+    }
+    return LED6.railTab(H, { T, fin, fout: best || v3.sc(fin, -1), mode });
   },
-  railNext(H, s, dr) { return LED6.railMk(H, LED6.orth(LED6.mul(s.T, LED6.sphereRef(v3.sc(s.fout, H.D), H.rho))), s.fout, dr); },
-  railB(H, s, u) { const a = H.P2, i = 1 - u; return v3.add(v3.sc(s.fin, a * i * i), v3.sc(s.fout, a * u * u)); },
-  railV(H, s, u) { const a = H.P2, d = v3.add(v3.sc(s.fin, -2 * a * (1 - u)), v3.sc(s.fout, 2 * a * u)), b = LED6.railB(H, s, u); return 2 * Math.max(Math.hypot(d[0], d[1], d[2]), 1e-3) / Math.max(1 - v3.dot(b, b), 1e-3); },
+  railNext(H, s, dr, mode) { return LED6.railMk(H, LED6.mul(s.T, LED6.sphereRef(v3.sc(s.fout, H.D), H.rho)), s.fout, dr, mode === undefined ? s.mode : mode); },
+  railB(H, s, u) { const a = H.P2, i = 1 - u; return v3.add(v3.sc(s.fin, a * i * i * i), v3.sc(s.fout, a * u * u * u)); },
+  // hyperbolic speed |dP/du| of the segment at u
+  railSp(H, s, u) { const a = H.P2, i = 1 - u, d = v3.add(v3.sc(s.fin, -3 * a * i * i), v3.sc(s.fout, 3 * a * u * u)), b = LED6.railB(H, s, u); return 2 * Math.max(Math.hypot(d[0], d[1], d[2]), 1e-6) / Math.max(1 - v3.dot(b, b), 1e-6); },
+  railTab(H, s) {
+    const N = 48, C = [0], Sv = [LED6.railSp(H, s, 0)];
+    for (let i = 1; i <= N; i++) { const sp = LED6.railSp(H, s, i / N); C.push(C[i - 1] + (Sv[i - 1] + 4 * LED6.railSp(H, s, (i - 0.5) / N) + sp) / (6 * N)); Sv.push(sp); }
+    s.C = C; s.Sv = Sv; s.N = N; s.len = C[N]; return s;
+  },
+  // u at arc length x along the segment (cubic Hermite through the table with du/dx = 1/speed at the knots: C1 in x)
+  railU(s, x) {
+    const C = s.C, N = s.N; x = Math.min(Math.max(x, 0), s.len); let lo = 0, hi = N;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (C[m] <= x) lo = m; else hi = m; }
+    const h = C[hi] - C[lo], t = h > 0 ? (x - C[lo]) / h : 0, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * lo / N + (t3 - 2 * t2 + t) * h / s.Sv[lo] + (3 * t2 - 2 * t3) * hi / N + (t3 - t2) * h / s.Sv[hi];
+  },
   railAdv(H, c, ds, dr) {
-    const R = c.rail;
-    for (let i = 0; i < 400 && ds > 1e-6; i++) {
-      const s = R.q[0], v = LED6.railV(H, s, R.u), du = Math.min(ds / v, 0.04);
-      R.u += du; ds -= du * v;
-      if (R.u >= 1) { R.u -= 1; R.q.shift(); if (!R.q.length) R.q.push(LED6.railNext(H, s, dr)); }
-      if (R.q.length < 2) R.q.push(LED6.railNext(H, R.q[0], dr));
-    }
+    const R = c.rail; R.s += ds;
+    for (let i = 0; i < 8; i++) { if (R.q.length < 2) R.q.push(LED6.railNext(H, R.q[R.q.length - 1], dr, R.mode)); if (R.s < R.q[0].len) break; R.s -= R.q[0].len; R.q.shift(); }
+    if (R.q.length < 2) R.q.push(LED6.railNext(H, R.q[0], dr, R.mode));
   },
-  // world point a hyperbolic distance dist ahead of the camera's place on the rail
+  // world point a hyperbolic distance dist (>= 0) ahead of the camera's place on the rail
   railAt(H, c, dist, dr) {
-    const R = c.rail; let j = 0, u = R.u, rem = dist;
-    for (let i = 0; i < 800 && rem > 1e-5; i++) {
-      const v = LED6.railV(H, R.q[j], u), du = Math.min(rem / v, 0.05);
-      u += du; rem -= du * v;
-      if (u >= 1) { u = 0; j++; if (j >= R.q.length) R.q.push(LED6.railNext(H, R.q[j - 1], dr)); }
-    }
-    return LED6.apply(R.q[j].T, LED6.toHyp(LED6.railB(H, R.q[j], u)));
+    const R = c.rail; let x = R.s + Math.max(dist, 0), j = 0;
+    for (let i = 0; i < 12; i++) { if (j >= R.q.length) R.q.push(LED6.railNext(H, R.q[j - 1], dr, R.mode)); if (x <= R.q[j].len || i === 11) break; x -= R.q[j].len; j++; }
+    const s = R.q[Math.min(j, R.q.length - 1)];
+    return LED6.apply(s.T, LED6.toHyp(LED6.railB(H, s, LED6.railU(s, x))));
+  },
+  // the segment whose cell is the central one (after the camera's renormalisation) gets its exact symmetry back, the
+  // others are rebuilt from it through their faces: the rail always sits exactly on the honeycomb
+  railSnap(H, c) {
+    const q = c.rail.q; let j = -1, bd = 0.08;
+    for (let i = 0; i < q.length; i++) { const T = q[i].T, k = 1 / (1 + T[15]), r = Math.hypot(T[3] * k, T[7] * k, T[11] * k); if (r < bd) { bd = r; j = i; } }
+    if (j < 0) { for (const s of q) s.T = LED6.orth(s.T); return; }
+    q[j].T = LED6.snapRot(H, q[j].T);
+    for (let i = j + 1; i < q.length; i++) q[i].T = LED6.mul(q[i - 1].T, LED6.sphereRef(v3.sc(q[i - 1].fout, H.D), H.rho));
+    for (let i = j - 1; i >= 0; i--) q[i].T = LED6.mul(q[i + 1].T, LED6.sphereRef(v3.sc(q[i + 1].fin, H.D), H.rho));
+  },
+  // a near-symmetry of the central cell (fixing its centre) -> the exact one: where it sends three face normals
+  snapRot(H, T) {
+    const R = (v) => [T[0] * v[0] + T[1] * v[1] + T[2] * v[2], T[4] * v[0] + T[5] * v[1] + T[6] * v[2], T[8] * v[0] + T[9] * v[1] + T[10] * v[2]];
+    const F = H.kb.map((k) => { const r = R(H.faces[k]); let b = H.faces[0], bd = -2; for (const f of H.faces) { const d = v3.dot(f, r); if (d > bd) { bd = d; b = f; } } return b; });
+    const K = H.kInv, O = LED6.id();   // O = [F0 F1 F2] * K^-1 (K = the three chosen normals as columns)
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) O[i * 4 + j] = F[0][i] * K[0 * 3 + j] + F[1][i] * K[1 * 3 + j] + F[2][i] * K[2 * 3 + j];
+    return O;
   },
   // Exact symmetry g of the honeycomb that brings ball point x back into the central cell's chamber
   renorm(H, x) {
@@ -109,7 +147,7 @@ const LED6_HCS = [[4, 3, 5], [5, 3, 4], [5, 3, 5], [3, 5, 3], [4, 3, 6], [5, 3, 
 const LED6_PROGS = 6;   // LED programs: 0 classic, 1 equaliser, 2 ripple, 3 colour chase, 4 ticker, 5 sparkle
 function latticeSetHC(c, i, u) {
   const HC = LED6_HCS[((i % 8) + 8) % 8], subs = { 3: [[6, 4], [3, 7], [9, 3]], 4: [[8, 3], [4, 5], [4, 6]], 5: [[10, 3], [5, 4]] }[HC[0]];
-  c.HC = HC; c.ps = subs[Math.min(subs.length - 1, Math.floor(u * subs.length))]; c.H = LED6.cons(HC[0], HC[1], HC[2]); c.rail = null;
+  c.HC = HC; c.subs = subs; c.psi = Math.min(subs.length - 1, Math.floor(u * subs.length)); c.ps = subs[c.psi]; c.H = LED6.cons(HC[0], HC[1], HC[2]); c.rail = null;
 }
 // Zoomed-out lens (uZoom < 1): blend s (0 at zoom 1, 1 at the widest zoom), lens blend b (0 rectilinear .. 1
 // stereographic) and focal length F, so the horizontal half-angle runs from the default to 72 degrees. The shader

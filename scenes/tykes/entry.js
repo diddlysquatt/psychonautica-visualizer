@@ -80,9 +80,9 @@
     }
     // a note of the tune sets one figure off, high notes high in the picture
     if(F.onNote&&c.noteGap>.3&&(c.waves[1][2]<0||c.waves[1][2]>.5)){c.noteGap=0;ring(1,(r()-.5)*1.7*hhT*asp,((Number(F.notePos)||.5)-.5)*1.7*hhT);}
-    if((F.onHat||((F.hat||0)>.5&&c.hatP<.3))&&c.hgap>.17){c.shA=1;c.hK=(c.hK+1)%8;c.hgap=0;}
+    if((F.onHat||((F.hat||0)>.5&&c.hatP<.3))&&c.hgap>.17){c.shA=1;c.hf=1;c.hK=(c.hK+1)%8;c.hgap=0;}
     c.hatP=F.hat||0;
-    c.shA*=Math.exp(-dt*8);c.shP=(c.shP+dt*40)%(2*Math.PI);c.shk=Math.sin(c.shP)*c.shA*Math.min(1,dose);
+    c.shA*=Math.exp(-dt*8);c.hf=(c.hf||0)*Math.exp(-dt*6);c.shP=(c.shP+dt*40)%(2*Math.PI);c.shk=Math.sin(c.shP)*c.shA*Math.min(1,dose);
     c.kq*=Math.exp(-dt*5.5);c.lol*=Math.exp(-dt*.9);
     for(const s of c.slots){tykesSpr(s,'th',s.thT,wS,dt);tykesSpr(s,'lag',s.th,(c.mode===3?.3:.5)*wS,dt);}
     tykesSpr(c,'sway',c.swT*(.6+.5*Math.min(1,dose)),wS*.8,dt);
@@ -95,6 +95,8 @@
     for(const s of c.slots)s.thT+=dt*bps*(s===sP?.5:.2)*bass*bass*Math.min(1,dose)*c.dir*(s===sF?-1:1)*TYKES_FAM[s.fam].step;
     c.bn=ease(c.bn,bass*bass*Math.min(1,dose),dt,bass*bass>c.bn?.05:.2);
     c.build=ease(c.build,F.build||0,dt,.3);
+    // (8 Dec) the cogs spin up through a build: up to about two turns a second at the top of it
+    c.spin=((c.spin||0)+dt*spd*12*c.build*c.build*Math.min(1,dose+.3))%(Math.PI*2);
     for(const w of c.waves)if(w[2]>=0){w[2]+=dt;if(w[2]>8)w[2]=-1;}
     // drift: each level slides slowly on its own; a ring layout turns instead
     c.slots.forEach((s,i)=>{const a=i*2.1+.4,v=.05*spd*(flat?1:.5);s.pan[0]+=dt*v*Math.cos(a);s.pan[1]+=dt*v*Math.sin(a)*(flat?1:0);});
@@ -140,7 +142,7 @@
       else if(ev===8){c.chainT=1;c.chainB=c.bars;}                                                       // the outlines are chains of tiny figures holding hands
       else{c.layB=lean!=null?lean:(flat&&r()<.5?c.layA:tykesFlat(r));c.shB=1+Math.floor(r()*2);toB(2);c.palB=r()<.5?c.pal:c.palB;c.wPark=chap&&lean==null&&r()<.5?1:0;}   // metamorphosis: a seam crosses, one family goes in and another comes out
     };
-    if(!ringN&&!c.wipeOn&&(c.layA&3)===1&&((c.layA>>2)&15)>=12)c.layBars=Math.max(c.layBars,8);
+    if(!ringN&&!c.wipeOn&&(c.layA&3)===1&&((c.layA>>2)&15)>=12&&((c.layA>>2)&15)<14)c.layBars=Math.max(c.layBars,8);
     if(ringN&&!ringOk&&!c.wipeOn&&settled&&c.evGap>.8){c.evGap=0;c.lastEv=4;c.layB=1+4*ringN;c.shB=0;toB(0);}
     else if(c.wipeOn&&c.wPark&&(big||med||chap||c.wPark<0)){c.wPark=0;c.evGap=0;}
     else if(imp>0&&imp<.45&&c.evGap>1.5){for(const s of c.slots)s.cw=(s.cw+1)%4;}
@@ -191,7 +193,7 @@
         else if(!fired&&(jTake||(jFree&&!eng&&c.jW>=(c.jSec?Math.min(c.jHold,1.2):c.jHold)&&(line||c.lnAge>8)))){
           // a section asks for a leg that changes something big: the next dive, climb, rings or seam in the deck comes forward
           const fS=c.fT?c.fT[0]+c.fT[1]+c.fT[2]:0,hog=fS>40&&c.fT[famT]>.38*fS;
-          if(jTake||c.jSec||(hog&&['pan','close','far','ring'].includes(c.jdeck[c.ji])))for(let n=0;n<c.jdeck.length-c.ji;n++){const L=c.jdeck[c.ji+n];if(L!=='pan'&&L!=='close'&&L!=='far'&&!(hog&&L==='ring')){c.jdeck.splice(c.ji+n,1);c.jdeck.splice(c.ji,0,L);break;}}
+          if(jTake||c.jSec||(hog&&(['pan','close','far'].includes(c.jdeck[c.ji])||tykesNF(c.jdeck[c.ji]))))for(let n=0;n<c.jdeck.length-c.ji;n++){const L=c.jdeck[c.ji+n];if(L!=='pan'&&L!=='close'&&L!=='far'&&!(hog&&tykesNF(L))){c.jdeck.splice(c.ji+n,1);c.jdeck.splice(c.ji,0,L);break;}}
           // a leg never undoes a rug-pull's dive or pull-back of the last twelve seconds: a stop that goes the other way waits its
           // turn, a dive or a climb turns round and goes the rug-pull's way
           if(rugD){const opp=rugD>0?['far']:['close'];if(opp.includes(c.jdeck[c.ji]))for(let n=1;n<c.jdeck.length-c.ji;n++)if(!opp.includes(c.jdeck[c.ji+n])){const L=c.jdeck.splice(c.ji+n,1)[0];c.jdeck.splice(c.ji,0,L);break;}}
@@ -209,7 +211,7 @@
           else if(L==='close'){const on=rj()<.5;c.jq.push(st(.3,.6*T,.1,h8),st(on?.7:-.3,(on?.75:.6)*T,.1,gap));}
           else if(L==='far'){const on=rj()<.5;c.jq.push(st(-.5,.65*T,.15,h8),st(on?-.5:.5,.65*T,.15,gap));}
           else if(L==='pan')c.jq.push(st(0,.9*T,1.2,gap));
-          else{c.evGap=0;c.jHold=gap;if(L==='ring'){fire(4);c.ringL=14;}else fire((V.R&&V.R.hd)>=1&&rj()<.4?6:9,tykesLean(rj,c.layA));}
+          else{c.evGap=0;c.jHold=gap;if(tykesNF(L)){fire(4);c.ringL=14;if(L==='whirl')c.layB=1+4*(14+Math.floor(rj()*2));if(L==='parade')c.layB=3+4*(rj()<.65?4:5);if(L==='conga')c.layB=3+4*8;if(L==='carousel')c.layB=3+4*9;}else fire((V.R&&V.R.hd)>=1&&rj()<.4?6:9,tykesLean(rj,c.layA));}
           if(c.jq.length)c.js=Object.assign(c.jq.shift(),{t:0,g:0});
         }
       }
@@ -258,9 +260,9 @@
     const Dm=((c.D%3)+3)%3;
     V.p1=[c.slots[0].th,c.slots[1].th,c.slots[2].th,Dm];
     V.p2=[c.slots[0].lag,c.slots[1].lag,c.slots[2].lag,Math.min(1,c.kq+.5*c.lol)];
-    V.p3=[c.sway,Math.min(1.2,c.bn+.5*c.build),c.shk,c.sw];
+    V.p3=[c.sway,Math.min(1.2,c.bn+.5*c.build),c.shk,c.sw+8*(Math.floor(c.spin/(Math.PI*2)*256)&255)];
     V.p4=[tykesWp(c.waves[0]),c.waves[0][2],tykesWp(c.waves[1]),c.waves[1][2]];
-    V.p5=[c.pal+16*c.palB+256*c.sK+2048*c.hK+16384*c.mK,
+    V.p5=[c.pal+16*c.palB+256*c.sK+2048*c.hK+16384*c.mK+131072*Math.round(clamp(c.hf,0,1)*15*Math.min(1,dose)),
       Math.round(clamp(c.mv.ty?c.mv.u:0,0,1)*4095)+4096*(c.mv.ty&7)+32768*(c.mv.st&7)+262144*c.top+1048576*Math.round(clamp(c.calm,0,1)*15),
       Math.round(clamp(c.chain,0,1)*63)+64*Math.round(clamp(c.look,0,1)*63)+4096*Math.round(clamp(c.hyst/1.6,0,1)*63),c.wipe];
     const m1=new Float32Array(9),m2=new Float32Array(9);

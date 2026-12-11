@@ -1,6 +1,6 @@
   {
     key: 'gate', cont: ['tw', 'rot', 'hue', 'fh', 'fa', 'fb'], name: 'MUMM3', src: R_GATE, cost: 1.4,
-    fb: { zoom: 0.0045, rot: 0, decay: 0.72, warp: 0.45, echo: 0.45, droste: 0, win: 0.85, key: 0.22 },
+    fb: { zoom: 0.002, rot: 0, decay: 0.22, warp: 0.1, echo: 0.08, droste: 0, win: 0.85, key: 0.2, live: 0.5 },   // (10 Dec) short trails and little echo: crisp petals, black gaps
     // Auto folds a quarter of visits into a jewelled mandala (6, 8, 5 were the best folds; the mirror doubles the core)
     syms: [0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 8, 5], kalZoom: 0.7,
     // v12 Auto Show: every fold 5-16 is a full jewelled mandala at kalZoom .7 on all seeds (v12/b0_kal); 2-4 copy the
@@ -14,6 +14,8 @@
       return {
         N: [13, 16, 18, 21, 21, 24, 26, 34][Math.floor(s[0] * 8)], tw: (s[1] - 0.5) * 0.45, stag: phy ? -1 : (s[3] < 0.5 ? 0.5 : 0.381966), fib,
         rot: s[3] * 6.283, hue: s[2] * 0.3, D: 0.34 + s[1] * 0.12, wx: s[3] * 100, bloom: 0, shock: 1, flash: 0, arm: 0,
+        // (8 Dec) the bloom: which mix of petal kinds, prints, colour story and arm step (see the shader's gEpH); nS = the first crown that carries it
+        ep: Math.floor(s[3] * 640) % 64, nS: 0, epT: 0, Dm: 1, twO: 0,
         // colour family from the visit's seeded randoms (no extra rand() call, so the engine's random stream is untouched)
         ...gateFam(s)
       };
@@ -47,7 +49,7 @@
       const imp = F.onImpact ? (F.impactStrength || 0) : 0;
       const dropVal = F.drop || 0;
       if (F.onDrop || dropVal > (c.pd || 0) + 0.4 || (imp >= 0.78 && c.shock > 0.85)) {
-        if (c.shock > 0.5) { gateDropFamily(V); c.cT = (c.cT || 0) + 1; }
+        if (c.shock > 0.5) { gateDropFamily(V); c.cT = (c.cT || 0) + 1; c.epReq = 1; }
         c.shock = 0;
       }
       c.pd = dropVal;
@@ -77,20 +79,44 @@
       const snAlive = c.snPos < 3.4 ? 1 : 0;
       const snTgt = snAlive ? Math.max(c.snPeak, 0.48 * Math.exp(-Math.max(c.snPos + 3.3, 0) * 0.34)) : 0;
       c.snAmp = gateSmooth(c.snAmp, snTgt, dts, 0.045, 0.32);
+      // (Dec 4) sub-scenes, one after another (on a new section, else after about half a minute), each eased in over a
+      // couple of seconds: 0 the funnel, 1 a wide bloom (the camera pulls back to the corolla), 2 a slow orbit round the
+      // throat, 3 a dive between the crowns (leaning in, the crowns rising past faster)
+      // (8 Dec) the night (lit by the lantern buds) went with the buds: four sub-scenes now
+      if (c.sub === undefined || c.sw.length !== 4) { c.sub = 0; c.subT = 0; c.sw = [1, 0, 0, 0]; c.sec = F.section; c.trX = c.trX || 0; c.orb = c.orb || 0; }
+      c.subT += dts * spd;
+      const secCh = F.section !== undefined && F.section !== c.sec; c.sec = F.section;
+      if (c.subForce !== undefined) c.sub = c.subForce % 4;
+      else if (c.subT > 30 || (secCh && c.subT > 15)) { c.sub = (c.sub + 1) % 4; c.subT = 0; }
+      { const kS = 1 - Math.exp(-dts / 0.8); for (let i = 0; i < 4; i++) c.sw[i] += ((i === c.sub ? 1 : 0) - c.sw[i]) * kS; }
+      const sw = c.sw, ez = (x) => x * x * (3 - 2 * x), wB = ez(sw[1]), wO = ez(sw[2]), wD = ez(sw[3]);
+      c.orb += dts * spd * (0.1 + 0.25 * wO);
+      c.trX += dts * spd * 3.6 * wD;
+      c.rot += dts * 0.05 * wO * spd;
       const vmt = Number.isFinite(V.mt) ? V.mt : 0;
       const vtrav = Number.isFinite(V.trav) ? V.trav : 0;
-      const tw = c.tw + Math.sin(vmt * 0.05) * 0.12 + ptrX * 0.2 + c.buildS * 0.25;
-      const camx = 0.16 * Math.sin(c.wx * 1.3) + 0.06 * Math.sin(c.wx * 3.1) + ptrX * 0.08;
-      const camy = 0.11 * Math.cos(c.wx * 1.1) + ptrY * 0.08;
+      // (8 Dec) a new bloom on every section (and on a drop, or after 40 s without one): it starts six crowns down the throat and
+      // flows outward crown by crown as they rise; the throat's depth and the spiral's twist ease to the bloom's own over a few seconds
+      const trNow = (vtrav + c.trX) % 65536;
+      c.epT += dts * spd;
+      if (c.nS > trNow + 200) c.nS = 0;
+      if ((F.onSection && c.epT > 6) || c.epReq || c.epT > 40) { c.ep = (c.ep + 1) % 64; c.nS = Math.floor(trNow) + 6; c.epT = 0; c.epReq = 0; }
+      { const E = gateEpShape(c.ep), kE = 1 - Math.exp(-dts / 2.2); c.Dm += (E.Dm - c.Dm) * kE; c.twO += (E.twO - c.twO) * kE; }
+      const tw = c.tw + c.twO + Math.sin(vmt * 0.05) * 0.12 + ptrX * 0.2 + c.buildS * 0.25 + 0.12 * wD;
+      const camx = (0.16 * Math.sin(c.wx * 1.3) + 0.06 * Math.sin(c.wx * 3.1)) * (1 - 0.6 * wO) + 0.26 * wO * Math.cos(c.orb) + 0.12 * wD * Math.sin(c.wx * 2.1) + ptrX * 0.08;
+      const camy = 0.11 * Math.cos(c.wx * 1.1) * (1 - 0.6 * wO) + 0.22 * wO * Math.sin(c.orb) + ptrY * 0.08;
       // v13: the wheel also turns the flower a little (about 20 deg per halving or doubling of the zoom), so zooming
       // spirals in and out of the funnel instead of matching its own outward flow; exactly c.rot at zoom 1
       const zr = typeof PTR !== 'undefined' && PTR.zoom > 0 ? Math.log(PTR.zoom) : 0;
       V.p1 = [c.N, tw, c.hue, zr === 0 ? c.rot : c.rot + 0.5 * zr];
-      V.p2 = [vtrav % 65536, c.D * (1 - 0.08 * c.bloom - 0.025 * c.bassB) * (1 + 0.12 * Math.sin(c.tourT * 0.11)), 4, 10 + 5 * det];
-      V.p3 = [camx, camy, c.stag, 0.04 + 0.08 * c.buildS];
-      V.p4 = [c.bloom, c.buildS, c.shock, c.flash];
+      // uP2.z: the bloom, packed as (first crown that carries it) * 64 + its number
+      V.p2 = [trNow, c.D * c.Dm * (1 - 0.08 * c.bloom - 0.025 * c.bassB) * (1 + 0.12 * Math.sin(c.tourT * 0.11)), c.nS * 64 + c.ep, 10 + 5 * det];
+      // (10 Dec) the kick, eased (a fast rise, a slower fall) so the petals spring open on it without a one-frame jump
+      c.kO = gateSmooth(c.kO, Math.min(1.2, (F.kick || 0) * 1.1), dts, 0.035, 0.2);
+      V.p3 = [camx, camy, c.stag, c.kO];
+      V.p4 = [Math.min(1.2, c.bloom + 0.3 * wB), c.buildS, c.shock, c.flash];
       // spiral arms sweep smoothly, gliding forward on snares and racing during builds
-      c.armT = (c.armT ?? c.arm) + dts * (0.11 + 0.8 * c.buildS) * spd;
+      c.armT = (c.armT ?? c.arm) + dts * (0.11 + 0.8 * c.buildS + 0.55 * c.bassB) * spd;   // (8 Dec) the bass drives waves out along the arms
       c.arm += (c.armT - c.arm) * (1 - Math.exp(-dts / (0.24 * smK)));
       if (c.arm > 1024 && c.armT > 1024) { c.arm -= 1024; c.armT -= 1024; }
       V.p5 = [c.fib[0], c.fib[1], c.arm, 0];
@@ -126,18 +152,17 @@
       if (!c.swx) { c.swx = [99, 99]; c.swa = [0, 0]; c.swi = 0; c.swg = 9; }
       {
         const dT = vtrav - (c.swt === undefined ? vtrav : c.swt); c.swt = vtrav;
-        const adv = Math.min(1.5, Math.max(dT > 0 && dT < 2 ? dT * 4 : 0, dts * 4 * spd));
+        const adv = Math.min(1.5, Math.max(dT > 0 && dT < 2 ? dT * 2.5 : 0, dts * 2.5 * spd));   // (10 Dec) the rings are wider apart now
         c.swx[0] = Math.min(99, c.swx[0] + adv); c.swx[1] = Math.min(99, c.swx[1] + adv); c.swg += dts;
         if (F.onKick && c.swg > 0.2) { c.swg = 0; c.swi = 1 - c.swi; c.swx[c.swi] = 0; c.swa[c.swi] = Math.round(Math.min(1.2, 0.6 + 0.6 * (F.kick || 0)) * 20); }
       }
-      V.m2 = new Float32Array([G, c.lv, Math.max(0, c.fa), Math.max(0, c.fb), dz, uz < 1 ? Math.pow(uz, 0.4) : 1, c.sn || 0, c.swx[0] + 100 * c.swa[0], c.swx[1] + 100 * c.swa[1]]);
+      const dzS = dz + (wB > 0.002 ? 1.15 * wB : 0) - 1.6 * wD;
+      V.m2 = new Float32Array([G, c.lv, Math.max(0, c.fa), Math.max(0, c.fb), Math.abs(dzS) < 1e-4 ? 0 : dzS, uz < 1 ? Math.pow(uz, 0.4) : 1, c.sn || 0, c.swx[0] + 100 * c.swa[0], c.swx[1] + 100 * c.swa[1]]);
       // v21 the corolla dances: every drop throws it one place outward (c.cT counts, c.cE follows within a beat), every snare turns its rings smoothly a notch (c.sT, c.sR)
       c.cE += ((c.cT || 0) - c.cE) * (1 - Math.exp(-dts / 0.24));
       c.sR += (c.sT - c.sR) * (1 - Math.exp(-dts / (0.18 * smK)));
-      { // a whole turn of the rings is 8 notches a petal: taken off both, so the numbers stay small for ever
-        const per = 8 * (c.stag < 0 ? (c.fib[0] < 10 ? 16 : c.fib[0] < 17 ? 13 : 21) : (c.N > 22.5 ? Math.floor(c.N * 0.5 + 0.5) : c.N));
-        if (c.sR > per) { c.sR -= per; c.sT -= per; }
-      }
+      // (10 Dec) no wrap any more: the funnel's crowns turn by the same count with other petal numbers, so a wrap would snap them
+      if (c.sR > 60000) { c.sR -= 60000; c.sT -= 60000; }
       V.m1 = new Float32Array([c.cE, c.sR, c.cT || 0, c.bassB, c.midPh, c.midE, c.snPos, c.snAmp, c.hatE]);
     }
   },

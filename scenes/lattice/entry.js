@@ -16,7 +16,11 @@
       c.spread = 0.12; c.spreadNow = c.spread; c.hbT = c.hb; c.hbNow = c.hb;   // a visit opens in the classic look
       c.boot = 1; c.bootT = 1; c.reboot = 0; c.nextReboot = 24 + Math.floor(c.dr() * 16);
       c.ev = 0; c.evA = 0; c.evEnd = 0; c.nextEv = 12 + Math.floor(c.dr() * 20);
-      c.log = { prog: 0, pal: 0, reboot: 0, ev: 0 };
+      c.log = { prog: 0, pal: 0, reboot: 0, ev: 0, sty: 0 };
+      // v25 regions: each section of the song has its own lattice character (membrane tiling, bar ornament, ring ornament, colour
+      // set, firing pattern). A new one arrives as a wave of light from the far distance and the world behind the wave is the new one
+      { const a = 0; c.sty = [a, a]; c.sty0 = a;   // a visit opens in the classic look (region 0)
+        c.front = -2; c.styBar = 0; }
       return c;
     },
     frame(V, F, dt) {
@@ -36,13 +40,22 @@
           if (F.build > 0.3) n = 1;   // a build turns every diode into an equaliser
           if (n !== c.prog) { c.progB = c.prog; c.prog = n; c.progT = 0; c.log.prog++; }
         }
-        if (c.bars % 16 === 4) { c.hbT += 0.18 + dr() * 0.3; c.spread = [0.12, 0.04, 0.22, 0.12][Math.floor(dr() * 4)]; c.log.pal++; }
+        // v24: every 16 bars the rail changes its way of moving: wander, a corridor of lined-up rings, a slalom; a build runs the corridor
+        if (c.rail && (c.bars % 16 === 12 || F.onSection)) { c.rail.mode = [0, 0, 1, 2, 1][Math.floor(dr() * 5)]; c.open = dr() < 0.35 ? 1 : 0; }   // and now and then an open hall
+        if (c.rail && F.build > 0.3) c.rail.mode = 1;
+        if (c.bars % 16 === 4) { c.hbT += 0.18 + dr() * 0.3; c.spread = [0.12, 0.16, 0.22, 0.14][Math.floor(dr() * 4)]; c.log.pal++; }
         if (!c.reboot && c.bars >= c.nextReboot && F.build < 0.2) { c.reboot = 1; c.bootT = 0; c.nextReboot = c.bars + 32 + Math.floor(dr() * 32); c.log.reboot++; }
         if (!c.ev && c.bars >= c.nextEv && F.build < 0.2 && !c.reboot) { c.ev = 1 + Math.floor(dr() * 3); c.evEnd = c.bars + 4; c.nextEv = c.bars + 20 + Math.floor(dr() * 28); c.log.ev++; }
         if (c.ev && c.bars >= c.evEnd) c.evEnd = -1;
+        if ((F.onSection || c.bars - c.styBar >= 24) && c.front <= -1.5 && !c.reboot) {
+          // (its own hash, not the director's stream, so the rail and the director's other choices stay as they were)
+          const hr = (Math.sin((c.log.sty + 1) * 12.9898 + c.hb * 78.233) * 43758.5453) % 1, h3 = Math.floor(Math.abs(hr) * 3) % 3;
+          c.sty = [c.sty[1], (c.sty[1] + 1 + h3) % 4]; c.front = 9.5; c.styBar = c.bars; c.log.sty++; }
       }
       if (F.onDrop && !c.reboot && dr() < 0.5) { c.reboot = 1; c.bootT = 0; c.log.reboot++; }
       c.progT = Math.min(1, c.progT + dt / 1.7);
+      // the region front closes in from the far distance (about 7 s); once it has passed the camera the new region is the whole world
+      if (c.front > -1.5) c.front -= dt * (1.15 + 0.5 * clamp(Number(F.levelS ?? F.level) || 0, 0, 1)) * S.speed; else { c.front = -2; c.sty[0] = c.sty[1]; }
       // reboot: lights fade out (far first), the new honeycomb is swapped in while dark, then boots up near to far
       if (c.reboot === 1) { c.boot = Math.max(0, c.boot - dt / 0.9); if (c.boot <= 0) { latticeSetHC(c, Math.floor(dr() * 8), dr()); c.reboot = 2; } }
       else if (c.reboot === 2) { c.boot = Math.min(1, c.boot + dt / 2.2); if (c.boot >= 1) c.reboot = 0; }
@@ -58,61 +71,61 @@
         if (F.onKick) c.paceV += 7 * (0.6 + 0.4 * Math.min(1, F.kick || 0)) * (1 - 0.35 * msm);   // peaks about half a pace unit above the glide a fifth of a second later, then eases
         const w = 5.5 - 2 * msm, dd = c.pace - paceT, tmp = (c.paceV + w * dd) * dt, e = Math.exp(-w * dt);
         c.pace = clamp(paceT + (dd + tmp) * e, 0.3, 2.2); c.paceV = clamp((c.paceV - w * tmp) * e, -12, 12);
-        // a twist about the gaze on every other bar (alternating sides) and a bigger one on a drop: an impulse that eases away (exact exponential), never a steady spin
-        if (!Number.isFinite(c.twist)) c.twist = 0;
-        if ((F.onBar || F.onSceneBar) && c.bars % 2 === 0) c.twist += (c.bars % 4 === 0 ? 1 : -1) * (0.35 + 0.5 * lvlL) * (1 - 0.6 * msm);
-        if (F.onDrop) c.twist += (c.twist >= 0 ? 1 : -1) * 0.9 * (1 - 0.6 * msm);
-        c.twist = clamp(c.twist * Math.exp(-dt * 1.8), -1.6, 1.6); }
-      const ds = c.trS * dt * H.dCell * 0.26 * c.pace + dt * 0.03 * S.speed;
-      let L = c.L, Li = M.inv(L);
-      const camDir = (X) => { const y = M.toBall(M.apply(Li, X)); return v3.norm(y); };
-      // v18: the flight rides the rail through the open cells (see LED6.railMk); the view looks along it about a second ahead
+        // a twist about the gaze on every other bar (alternating sides) and a bigger one on a drop. v24: a target angle the roll
+        // eases to through a critically damped spring (the old impulse jumped the roll rate); about 0.7 of the old size, the turns bank now
+        if (!Number.isFinite(c.twT)) c.twT = 0;
+        if ((F.onBar || F.onSceneBar) && c.bars % 2 === 0) c.twT += (c.bars % 4 === 0 ? 1 : -1) * (0.35 + 0.5 * lvlL) * (1 - 0.6 * msm) * 0.4;
+        if (F.onDrop) c.twT += (c.twT >= (c.tw || 0) ? 1 : -1) * 0.9 * (1 - 0.6 * msm) * 0.4; }
+      // v24 the ride. About half the old pace in cells, so a section takes about twice as long (a kick still surges it).
+      const ds = c.trS * dt * H.dCell * 0.12 * c.pace + dt * 0.015 * S.speed;
+      let L = c.L;
+      const toCam = (X) => M.toBall(M.apply(M.inv(L), X));
+      const moveTo = (X) => { const p = toCam(X), r = Math.hypot(p[0], p[1], p[2]); if (r > 1e-9) L = M.mul(L, M.boost(v3.norm(p), 2 * Math.atanh(Math.min(r, 0.999)))); };
+      const spring = (x, v, tgt, w) => { const dd = x - tgt, tmp = (v + w * dd) * dt, e = Math.exp(-w * dt); return [tgt + (dd + tmp) * e, (v - w * tmp) * e]; };
+      // zoom-in: the camera itself rides ahead along the rail (up to about 0.45 of a cell at 2.5), so it stays on the exact rail
+      const zi = clamp(Math.log(Math.max(PTR.zoom || 1, 1)) / Math.log(2.5), 0, 1), Dz = 0.45 * H.dCell * zi * (2 - zi), look = 0.3 * H.dCell;
       if (!c.rail) {
         const f0 = H.faces[Math.floor(dr() * H.faces.length) % H.faces.length];
-        c.rail = { q: [M.railMk(H, M.id(), f0, dr)], u: 0.12 };
+        c.rail = { q: [M.railMk(H, M.id(), f0, dr, 0)], s: 0, mode: 0 }; c.rail.s = 0.25 * c.rail.q[0].len;
         // set on arrival (lights are out at a reboot, and the first frame of a visit has no past): on the rail, looking along it
-        const p0 = M.toBall(M.apply(Li, M.railAt(H, c, 0, dr))), r0 = Math.hypot(p0[0], p0[1], p0[2]);
-        if (r0 > 1e-6) L = M.mul(L, M.boost(v3.norm(p0), 2 * Math.atanh(Math.min(r0, 0.999))));
-        const a0 = M.toBall(M.apply(M.inv(L), M.railAt(H, c, 0.9, dr))), an = v3.norm(a0), g0 = Math.acos(clamp(an[2], -1, 1));
-        if (g0 > 1e-3) L = M.mul(L, M.rot(v3.cross([0, 0, 1], an), g0));
-        Li = M.inv(L); c.om = null;
+        moveTo(M.railAt(H, c, Dz, dr));
+        const an = v3.norm(toCam(M.railAt(H, c, Dz + look, dr))), g0 = Math.acos(clamp(an[2], -1, 1));
+        if (g0 > 1e-4) L = M.mul(L, M.rot(v3.cross([0, 0, 1], an), g0));
+        c.bank = 0; c.bankV = 0; c.tw = c.twT || 0; c.twV = 0;
       }
-      const look = 0.9, d = camDir(M.railAt(H, c, look, dr)), ang = Math.acos(clamp(d[2], -1, 1));
-      let wv = [0, 0, 0];
-      if (ang > 1e-4) { const ax = v3.norm(v3.cross([0, 0, 1], d)), g = Math.min(ang * 2.2, 1.3); wv = [ax[0] * g, ax[1] * g, ax[2] * g]; }
-      c.roll += (((F.midS ?? F.mid) - 0.35) * 0.04 + PTR.x * 0.08 * PTR.inf - c.roll) * (1 - Math.exp(-dt * 0.4));
-      // banks into the turns, so the rounding of a corner reads as going around
-      const bankT = clamp(-d[0] * 1.2, -0.5, 0.5);
-      c.bank = Number.isFinite(c.bank) ? c.bank + (bankT - c.bank) * (1 - Math.exp(-dt / 0.8)) : bankT;
-      wv[2] += c.roll * 0.5 + 0.04 * Math.sin(V.mt * 0.07) + c.bank * 0.55 + c.twist;   // v20b: banks harder into the turns; the bar twist
-      if (!c.om) c.om = wv.slice();
-      const ke = 1 - Math.exp(-dt / (0.35 + 0.35 * clamp(Number(S.motionSmooth) || 0, 0, 1)));
-      c.om = c.om.map((x, i) => x + (wv[i] - x) * ke);
-      const oml = Math.hypot(c.om[0], c.om[1], c.om[2]);
-      if (oml > 1e-6) L = M.mul(L, M.rot(c.om, oml * dt));
       M.railAdv(H, c, ds, dr);
-      { const p1 = M.toBall(M.apply(M.inv(L), M.railAt(H, c, 0, dr))), r1 = Math.hypot(p1[0], p1[1], p1[2]);
-        if (r1 > 1e-7) L = M.mul(L, M.boost(v3.norm(p1), 2 * Math.atanh(Math.min(r1, 0.999)))); }
+      moveTo(M.railAt(H, c, Dz, dr));
+      c.roll += (((F.midS ?? F.mid) - 0.35) * 0.04 + PTR.x * 0.08 * PTR.inf - c.roll) * (1 - Math.exp(-dt * 0.4));
+      { // the gaze turns into the path: it aims at the rail about a third of a cell ahead (the turn starts before the corner and ends
+        // after it) through a short lag; it banks into the turn by the sideways lean of the rail further on (a critically damped spring)
+        const d = v3.norm(toCam(M.railAt(H, c, Dz + look, dr))), ang = Math.acos(clamp(d[2], -1, 1));
+        const d2 = v3.norm(toCam(M.railAt(H, c, Dz + 2.4 * look, dr))), lat = d2[0] - d[0] * v3.dot(d2, d);
+        if (ang > 1e-7) L = M.mul(L, M.rot(v3.cross([0, 0, 1], d), ang * (1 - Math.exp(-dt / 0.16))));
+        if (!Number.isFinite(c.bank)) { c.bank = 0; c.bankV = 0; c.tw = c.twT || 0; c.twV = 0; }
+        const bk = spring(c.bank, c.bankV, clamp(-0.95 * lat, -0.42, 0.42), 3), tw = spring(c.tw, c.twV, c.twT || 0, 2.6);
+        const dRoll = (bk[0] - c.bank) + (tw[0] - c.tw) + (c.roll * 0.5 + 0.04 * Math.sin(V.mt * 0.07)) * dt;
+        c.bank = bk[0]; c.bankV = bk[1]; c.tw = tw[0]; c.twV = tw[1];
+        if (Math.abs(dRoll) > 1e-9) L = M.mul(L, M.rot([0, 0, 1], dRoll)); }
       const G = M.renorm(H, M.toBall([L[3], L[7], L[11], L[15]]));
       if (G) { L = M.mul(G, L); for (const s of c.rail.q) s.T = M.mul(G, s.T); }
+      M.railSnap(H, c);
       c.L = L = M.orth(L);
       c.rip += dt * (2.4 + 3 * F.build) * S.speed; if (F.onKick) { c.rip = 0; c.kAmp = (0.45 + 0.3 * Math.min(1, F.kick)) * (0.3 + 0.7 * S.flashes); }
       // membranes thin out on a drop so the view bursts open, thicken through a build
-      c.faNow += ((1 + 0.5 * F.build - 0.5 * F.drop) - c.faNow) * (1 - Math.exp(-dt * 1.2));
-      // v13 wheel zoom-in: the view dollies forward along the gaze (up to ~half a cell at 2.5) while the lens narrows, so
-      // the next cell's tubes, diodes and glass come close with their full detail (only the rendered camera moves)
-      { const zi = Math.min(1, Math.max(0, Math.log(Math.max(PTR.zoom || 1, 1)) / Math.log(2.5)));
-        if (zi > 0) { // v18: the dolly slides along the rail, not straight down the gaze: it can no longer drive into a tube
-          const D = 0.5 * H.dCell * zi * (2 - zi), pd = M.toBall(M.apply(M.inv(L), M.railAt(H, c, D, dr))), rd = Math.hypot(pd[0], pd[1], pd[2]);
-          if (rd > 1e-7) L = M.mul(L, M.boost(v3.norm(pd), 2 * Math.atanh(Math.min(rd, 0.999))));
-          const aim = v3.norm(M.toBall(M.apply(M.inv(L), M.railAt(H, c, D + look, dr)))), ga = Math.acos(clamp(aim[2], -1, 1));
-          if (ga > 1e-3) L = M.mul(L, M.rot(v3.cross([0, 0, 1], aim), ga * zi));
-        } }
+      // v24: an open hall now and then: the membranes thin to about half for a stretch, so the far lattice shows deep and crisp
+      c.openNow = (c.openNow || 0) + ((c.open || 0) - (c.openNow || 0)) * (1 - Math.exp(-dt / 2.5));
+      c.faNow += ((1 + 0.5 * F.build - 0.5 * F.drop) * (1 - 0.5 * c.openNow) - c.faNow) * (1 - Math.exp(-dt * 1.2));
       V.m1 = new Float32Array([L[0], L[4], L[8], L[1], L[5], L[9], L[2], L[6], L[10]]);
-      V.p1 = [c.HC[0], c.HC[1], c.HC[2], c.fov];
+      // v24: peak-hold of the eight bands for the ring instruments (hold 0.45 s, then fall at about a full scale in 1.6 s), 7 bits each
+      if (!c.pk) { c.pk = new Array(8).fill(0); c.pkH = new Array(8).fill(0); }
+      const lvA = BANDS.lv || [];
+      for (let k = 0; k < 8; k++) { const x = clamp(Number(lvA[k]) || 0, 0, 1); if (x >= c.pk[k]) { c.pk[k] = x; c.pkH[k] = 0.45; } else if ((c.pkH[k] -= dt) < 0) c.pk[k] = Math.max(x, c.pk[k] - dt * 0.62); }
+      const q7 = (k) => Math.round(clamp(c.pk[k], 0, 1) * 127), p7 = (a, b, d) => q7(a) + 128 * q7(b) + 16384 * (d < 0 ? 0 : q7(d));
+      V.p1 = [c.HC[0] * 100 + c.HC[1] * 10 + c.HC[2], p7(0, 1, 2), p7(3, 4, 5), clamp(c.front, -2, 9.5) + 4 + 16 * (c.sty[0] + 4 * c.sty[1])];   // w: region front + 16 x the two region styles (the lens reads the visit's fov from uSeed.w)
       V.p2 = [c.rip, F.beat, c.fa * c.faNow, c.er]; // y: a light pulse runs along every LED strip once per beat
       const LL = latticeLens(V, c.fov);
-      V.p3 = [c.ps[0], c.ps[1], Math.min(0.99, c.kAmp || 0) + 2 * Math.round(LL[1] * 400), c.hbNow + V.mt * 0.004]; // z: kick comet strength (fraction) + 2 x the wide lens amount (0..400)
+      const tl = (k) => { const u = c.subs[((k - c.sty0 + 4) % 4 + c.psi) % c.subs.length]; return u[0] * 16 + u[1]; };   // each region style its own membrane tiling
+      V.p3 = [tl(c.sty[0]) + 256 * tl(c.sty[1]), p7(6, 7, -1), Math.min(0.99, c.kAmp || 0) + 2 * Math.round(LL[1] * 400), c.hbNow + V.mt * 0.004]; // z: kick comet strength (fraction) + 2 x the wide lens amount (0..400)
       V.p4 = [L[3], L[7], L[11], L[15]];
       V.p5 = [L[12], L[13], L[14], Math.min(c.evA, 0.999) + 2 * (c.ev || 0)];   // w: set piece (amount + 2 x kind)
       // lights only: per-band onsets above the broadband onset, in four pairs (sub+bass .. high+air) for ledOn()

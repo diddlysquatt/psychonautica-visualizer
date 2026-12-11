@@ -9,6 +9,20 @@ vec2 kQ;vec4 kTr;float kDF,kFoot,kIt,kLod,kRr,kSl,kBr,kCd,kCb;vec3 kP;
 vec3 kc0,kc1,kc2,kc3,kc4;float kRs,kSo,kPW;
 // per-visit inversion structure: a twist (cos,sin) and a shift applied after every inversion (both isometries)
 vec3 kSh=vec3(0.);
+// v29 FRACTAL FAMILIES. The group's generators stay (box reflections + the sphere inversion); what changes is the seed shape the group
+// carries round (its kernel) and a twist after every inversion. Six families, the rose nave the home:
+//   0 rose nave (disc + saddle: the look he knows), 1 Schottky pearls (a shell on every inversion sphere: nested beaded spheres),
+//   2 Apollonian sheets (a plane through every centre: gasket walls of circles in circles), 3 Riley chains (a ring tube: chains of
+//   linked rings), 4 quasi-Fuchsian curls (the nave twisted after each inversion), 5 double spirals (rings and discs on a screw: a
+//   loxodromic twist and a slide). A new family is built by the section's sweep front, from the vanishing point toward the camera.
+// KFK: kernel weights (disc, pearl shell, sheet, ring); KFT: twist (rad), shift x, shift z, spiral arms; KFD: dress weights
+// (pearl beading + pole jewels, gasket circles, chain links, spiral script)
+const vec4 KFK[6]=vec4[6](vec4(1.,0.,0.,0.),vec4(0.,1.,0.,0.),vec4(0.,0.,1.,0.),vec4(0.,0.,0.,1.),vec4(1.,0.,0.,0.),vec4(.45,0.,0.,.55));
+const vec4 KFT[6]=vec4[6](vec4(0.),vec4(0.),vec4(0.),vec4(0.),vec4(.62,.05,0.,1.),vec4(1.05,0.,.1,2.));
+const vec4 KFD[6]=vec4[6](vec4(0.),vec4(1.,0.,0.,0.),vec4(0.,1.,0.,0.),vec4(0.,0.,1.,0.),vec4(0.,0.,0.,1.),vec4(0.,0.,.5,1.));
+vec4 kKA,kKB,kTA,kTB,kDA,kDB;
+// v29c: KFAM reads the uniform directly (any family other than home on either side of the sweep front), so home takes a uniform branch
+#define KFAM (uM2[0].x>=1024.)
 // D3D compile cost: the HLSL compiler expands every call site inline and unrolls constant-trip loops. Loops start
 // at KN0, a zero it cannot fold (uTime>=0); surface taps and the three shadow rays each share
 // one expansion.
@@ -56,30 +70,57 @@ float kAt(float y,float x){
   float r=((-.0464964749*q+.15931422)*q-.327622764)*q*m+m;
   r=mix(r,1.5707963-r,step(a.x,a.y));r=mix(r,3.1415927-r,step(x,0.));return y<0.?-r:r;
 }
-float kdeR(vec3 p){
+float kdeF(vec3 p,bool fullK){
   vec3 C=uP1.xyz;
   // the architecture drifts across space: neighbouring bays differ, the far end of the nave is another building
   float w=sin(dot(p,vec3(.43,.31,.19))+uM2[2].y);
   // v28: a new district is built by the sweep front: beyond it the new inversion size, on the camera's side the old one
-  float S=clamp(mix(kSo,uP1.w,smoothstep(kPW*.85,kPW*1.2,length(p-uP2.xyz)))+uM2[2].x*w,.6,.885);kSl=S;
+  float fm=smoothstep(kPW*.85,kPW*1.2,length(p-uP2.xyz));
+  float S=clamp(mix(kSo,uP1.w,fm)+uM2[2].x*w,.6,.885);kSl=S;
   kRr=uP3.x+.06*cos(dot(p,vec3(.27,-.37,.21))+uP3.y-8.*step(8.,uP3.y)); // uP3.y: rim drift phase + 8 x window kind
+  // v29: the family on this side of the sweep front (kernel weights, twist and slide)
+  vec4 fk=vec4(1.,0.,0.,0.);
   p=C-abs(mod(p+C,4.*C)-2.*C); // the box reflections tile space: fold into one cell
   float DF=1.;vec4 tr=vec4(1e3);vec2 qm=vec2(1.,0.);
-  for(int i=KN0;i<32;i++){
-    if(float(i)>=kIt)break;
-    p=2.*clamp(p,-C,C)-p;
-    float r2=max(dot(p,p),1e-6);
-    qm=mix(qm,p.xy,step(r2,tr.w)); // v20: where the orbit came closest: with r2 it gives conformal coordinates for the enamel
-    tr=min(tr,vec4(abs(p),r2));
-    float k=max(S/r2,1.);
-    p*=k;DF*=k;
-    p+=kSh;
-    if(DF*kFoot>kLod)break; // LOD: stop once the next level of detail would be under a pixel
+  // v29c: the family's twist and slide (identity at home; KFAM reads the uniform directly, so home takes a uniform branch)
+  vec4 ft=vec4(0.);if(KFAM){fk=mix(kKA,kKB,fm);ft=mix(kTA,kTB,fm);}
+  if(KFAM){
+    float tc=cos(ft.x),ts=sin(ft.x);vec3 sh=kSh+vec3(ft.y,0.,ft.z);mat2 TW=mat2(tc,ts,-ts,tc);
+    for(int i=KN0;i<32;i++){
+      if(float(i)>=kIt)break;
+      p=2.*clamp(p,-C,C)-p;
+      float r2=max(dot(p,p),1e-6);
+      qm=mix(qm,p.xy,step(r2,tr.w));
+      tr=min(tr,vec4(abs(p),r2));
+      float k=max(S/r2,1.);
+      p*=k;DF*=k;
+      p.xy=TW*p.xy;p+=sh;
+      if(DF*kFoot>kLod)break;
+    }
+  }else{
+    for(int i=KN0;i<32;i++){
+      if(float(i)>=kIt)break;
+      p=2.*clamp(p,-C,C)-p;
+      float r2=max(dot(p,p),1e-6);
+      qm=mix(qm,p.xy,step(r2,tr.w)); // v20: where the orbit came closest: with r2 it gives conformal coordinates for the enamel
+      tr=min(tr,vec4(abs(p),r2));
+      float k=max(S/r2,1.);
+      p*=k;DF*=k;
+      p+=kSh;
+      if(DF*kFoot>kLod)break; // LOD: stop once the next level of detail would be under a pixel
+    }
   }
   kTr=tr;kDF=DF;kP=p;kQ=qm;
   float e=uP2.w,rxy=length(p.xy);
   float radial=rxy-kRr,slab=(abs(rxy*p.z)-e)/sqrt(dot(p,p)+e);
   float base=max(radial,slab);
+  // v29: the other families' seed shapes (all round the z axis, so the twist leaves the naves open): a shell just outside the
+  // inversion sphere (pearls), a plane through the centre (sheets), a tube along the rim (chains)
+  if(fullK&&KFAM){if(fk.x<.999){
+    float rS=sqrt(S),hw=clamp(.5*(kRr-rS),.04,.065);
+    float shell=abs(length(p)-rS-hw)-hw-.01,sheet=0.,ring=min(min(length(vec2(rxy-kRr+.04,p.z)),length(vec2(length(p.xz)-rS-.03,p.y))),length(vec2(length(p.yz)-rS-.03,p.x)))-.13-.7*e;
+    base=dot(fk,vec4(base,shell,sheet,ring));
+  }}
   // (the carved relief that only showed at detail >= 1.25 was retired: its compile budget now pays for the great hall,
   // its neon arches and pearl necklaces, which every zoomed-out view, breakdown and drop blast shows)
   // v18: the great discs are pierced. Every wall-sized plate is the fundamental annulus carried out by the group, so an
@@ -87,15 +128,19 @@ float kdeR(vec3 p){
   // between them are gone and the view carries on through into the next nave. Only the biggest images open (the fine
   // crust keeps its density), and the bass breathes the width of the bars.
   float aN=fract(kAt(p.y,p.x)*2.5464791+.5),dBar=abs(aN-.5)*.3926991*rxy,big=(1.-smoothstep(2.6+.8*float(HD),6.+2.2*float(HD),DF))*(1.-smoothstep(.25*kLod,.6*kLod,DF*kFoot)); // v20: from Native up, smaller discs are pierced as well: real lace, not paint
-  float cut=min(dBar-kBr,kRr-.03-rxy)-(1.-big)*.4;kCd=cut;kCb=base;
+  float cut=min(dBar-kBr,kRr-.03-rxy)-(1.-big)*.4-3.*fk.y;kCd=cut;kCb=base; // v29: the pearls are whole shells (no lace)
   return max(base,cut)/DF;
 }
+// v29c: the march and the normal taps see each family's own seed shape; the shadow, occlusion and reflection rays use the light copy
+// (the family's twist and slide, the disc seed), so the extra code sits in one inlined copy fewer: home pays less for it
+float kdeR(vec3 p){return kdeF(p,true);}
+float kdeL(vec3 p){return kdeF(p,false);}
 
 
 // ---- curated palettes: deep, body, edge A, edge B, atmosphere (linear-ish sRGB picks, squared on load)
 // (a constant table: the D3D compiler turns it into an immediate constant buffer, one read per colour, where the old
 // if-chain cost ~50 instruction slots per palette)
-const vec3 KPAL[40]=vec3[40](
+const vec3 KPAL[100]=vec3[100](
   vec3(.14,.05,.40),vec3(.56,.24,1.),vec3(0.,.92,1.),vec3(1.,.18,.62),vec3(1.,.34,.80),     // amethyst / cyan / pink, orchid light
   vec3(.02,.14,.16),vec3(0.,.80,.62),vec3(.80,.40,1.),vec3(1.,.26,.62),vec3(.45,1.,.82),    // malachite, violet and pink, mint light (v28b: was violet)
   vec3(.18,0.,.24),vec3(.92,.06,.34),vec3(1.,.84,.34),vec3(.15,.92,1.),vec3(1.,.50,.78),    // ruby cathedral, gold and turquoise, plum depths, rose-orchid light
@@ -103,7 +148,21 @@ const vec3 KPAL[40]=vec3[40](
   vec3(.14,0.,.34),vec3(.90,.10,.60),vec3(1.,.60,.05),vec3(0.,.90,1.),vec3(.58,.40,1.),     // synth sunset, orange and cyan, violet light
   vec3(0.,.18,.26),vec3(.10,.84,.90),vec3(1.,.36,.46),vec3(1.,.60,.16),vec3(1.,.42,.62),    // jade and coral, rose light
   vec3(.02,.16,.10),vec3(.50,.95,.10),vec3(1.,.20,.80),vec3(.20,.70,1.),vec3(.25,.95,1.),   // acid: lime, magenta and azure, aqua light
-  vec3(.16,.04,0.),vec3(1.,.48,.06),vec3(.35,.75,1.),vec3(1.,.16,.40),vec3(.42,.9,1.));    // copper, sky and crimson, aqua light (v28b: was lilac)
+  vec3(.16,.04,0.),vec3(1.,.48,.06),vec3(.35,.75,1.),vec3(1.,.16,.40),vec3(.42,.9,1.),     // copper, sky and crimson, aqua light (v28b: was lilac)
+  // v29: two palettes for each new family (8 9 pearls, 10 11 sheets, 12 13 chains, 14 15 curls, 16 17 spirals)
+  vec3(.04,.03,.15),vec3(.52,.58,1.),vec3(1.,.80,.52),vec3(1.,.30,.62),vec3(.62,.92,1.),    // nacre: periwinkle, champagne and rose, aqua light
+  vec3(0.,.06,.10),vec3(.12,.72,.78),vec3(.95,.52,1.),vec3(1.,.84,.28),vec3(.55,1.,.85),    // black pearl: teal, orchid and gold, mint light
+  vec3(0.,.03,.20),vec3(.22,.46,1.),vec3(1.,.78,.16),vec3(1.,.24,.22),vec3(.42,.72,1.),     // lapis: ultramarine, gold and vermilion, sky light (v29b: a brighter blue, it squared to near black)
+  vec3(.06,0.,.04),vec3(.95,.08,.48),vec3(1.,.66,.08),vec3(.08,.86,.92),vec3(.62,.5,1.),    // obsidian fire: crimson-magenta, amber and turquoise, violet light (v29b: the red sat too close to the amber)
+  vec3(0.,.10,.05),vec3(0.,.70,.36),vec3(1.,.14,.36),vec3(1.,.80,.28),vec3(.52,1.,.72),     // emerald and ruby, gold, leaf light
+  vec3(.14,0.,.05),vec3(.76,.04,.26),vec3(.52,.94,1.),vec3(1.,.70,.18),vec3(1.,.62,.72),    // garnet, ice and gold, rose light
+  vec3(0.,.08,.12),vec3(0.,.55,.70),vec3(.62,1.,.18),vec3(.95,.18,.85),vec3(.32,.9,1.),     // peacock: teal, lime-gold and magenta, sky light
+  vec3(.12,0.,.10),vec3(.95,.24,.55),vec3(.18,1.,.56),vec3(1.,.84,.30),vec3(1.,.62,.86),    // tourmaline: pink, green and gold, orchid light
+  vec3(.10,0.,.16),vec3(1.,.40,.08),vec3(.14,.84,1.),vec3(.95,.14,.70),vec3(1.,.66,.46),    // fire opal: orange, cyan and magenta, peach light
+  vec3(0.,.04,.12),vec3(.26,.20,1.),vec3(.10,1.,.64),vec3(1.,.44,.76),vec3(.52,1.,.82),     // aurora: indigo, green and pink, mint light
+  // v29c: two more for the home nave (18 19)
+  vec3(.12,0.,.12),vec3(1.,.30,.55),vec3(.10,.95,.80),vec3(1.,.82,.20),vec3(.70,.55,1.),    // rose quartz: rose, teal and gold, lilac light
+  vec3(.06,.02,.16),vec3(1.,.70,.08),vec3(.30,.42,1.),vec3(.10,.95,.55),vec3(1.,.58,.42));  // citrine: gold, cornflower and emerald, peach light
 #if HD>=1
 float hh1(vec3 p){return fract(sin(dot(floor(p*17.),vec3(12.9898,78.233,37.719)))*43758.55);}
 #endif
@@ -113,16 +172,16 @@ vec3 kMixP(vec3 a,vec3 b,float m){vec3 c=mix(a,b,m);return c*c;}
 vec3 kRot(vec3 v,float h){float ca=.540302,sa=.841471*h,k=.57735,o=(1.-ca)/3.;
   return max(mat3(ca+o,o+k*sa,o-k*sa, o-k*sa,ca+o,o+k*sa, o+k*sa,o-k*sa,ca+o)*v,0.);}
 void kLoadPal(float m){
-  // uM2[0].x packs the current palette and the next one (pi + 8 pn)
-  float pA=mod(uM2[0].x,8.),pB=floor(uM2[0].x/8.+.01);
-  int ia=5*int(min(pA+.5,7.)),ib=5*int(min(pB+.5,7.));
+  // uM2[0].x packs the current palette and the next one (pi + 32 pn, then the families: + 1024 famA + 8192 famB)
+  float pA=mod(uM2[0].x,32.),pB=mod(floor(uM2[0].x/32.),32.);
+  int ia=5*int(min(pA+.5,19.)),ib=5*int(min(pB+.5,19.));
   // small hue rotation from the global hue drift and the visit's offset
   float h=.2*sin((uHue+uP3.z)*TAU),ca=cos(h),sa=sin(h),k=.57735,o=(1.-ca)/3.;
   mat3 H=mat3(ca+o,o+k*sa,o-k*sa, o-k*sa,ca+o,o+k*sa, o+k*sa,o-k*sa,ca+o);
   kc0=max(H*kMixP(KPAL[ia],KPAL[ib],m),0.);kc1=max(H*kMixP(KPAL[ia+1],KPAL[ib+1],m),0.);kc2=max(H*kMixP(KPAL[ia+2],KPAL[ib+2],m),0.);
   kc3=max(H*kMixP(KPAL[ia+3],KPAL[ib+3],m),0.);kc4=max(H*kMixP(KPAL[ia+4],KPAL[ib+4],m),0.);
   // which way the face interiors turn in hue, per palette (bits 1,3,5,6 = +): always away from olive yellow
-  kRs=mod(floor(106./exp2(m<.5?pA:pB)),2.)*2.-1.;
+  kRs=mod(floor(153450./exp2(m<.5?pA:pB)),2.)*2.-1.;
 }
 // position t in 0..1 along deep>body>edgeA>edgeB (never through grey)
 vec3 kRamp(float t){
@@ -157,10 +216,14 @@ void realm(){
   // rises into the lattice (JS)
   float zf=max(uZoom,.72-.5*clamp(.72-uZoom,0.,.2));
   vec2 p=scr()/zf;
+  {int fA=int(min(mod(floor(uM2[0].x/1024.),8.)+.5,5.)),fB=int(min(mod(floor(uM2[0].x/8192.),8.)+.5,5.));
+   kKA=KFK[fA];kKB=KFK[fB];kTA=KFT[fA];kTB=KFT[fB];kDA=KFD[fA];kDB=KFD[fB];}
   // structure family of this visit (packed as the integer part of uP3.z; the hue only uses the fraction)
   // structure family, morphing continuously between the classic nave (0), ribbed trumpets (1) and feather rims (2)
-  float kv=uM2[1].z;
-  kSh=mix(vec3(0.,0.,.14*kv),vec3(.07*(kv-1.),0.,.14-.06*(kv-1.)),step(1.,kv));
+  // v29c: uM2[1].z also carries the home variation's slide along z (+ 4 x (1000 x (slide + .1))): the classic nave, the pointed
+  // vaults, the domed nave and the filigree are the same group with the slide, inversion size, rims and disc thickness moved a little (JS)
+  float kv=mod(uM2[1].z,4.),hzS=floor(uM2[1].z*.25)*.001-.1;
+  kSh=mix(vec3(0.,0.,.14*kv),vec3(.07*(kv-1.),0.,.14-.06*(kv-1.)),step(1.,kv))+vec3(0.,0.,hzS);
   // uM1 rows: camera right, hall (radius, axis y, lantern level), camera forward; up = right x forward
   vec3 ro=uP2.xyz,cu=uM1[0],cw=uM1[2],cv=cross(cu,cw);
   float hR=uM1[1].x;
@@ -182,6 +245,8 @@ void realm(){
   float px=1.1/(uRes.y*zf*fo);
   kIt=floor(min(32.,4.5+2.*det));
   kLod=.9*sqrt(det);
+  // v29b: away from home the finest level stops a level earlier (its sub-pixel crust read as speckle in the middle distance)
+  kLod*=1.-.4*step(.001,dot(kDA,vec4(1.)))*step(.001,dot(kDB,vec4(1.)));
 #if HD>=1
   kIt=min(32.,kIt+float(HD)*1.5);kLod*=1.+.18*float(HD);
 #endif
@@ -271,6 +336,21 @@ void realm(){
     vec3 fan=mix(kc0*.6,kc4*.85,fanW);
     col=mix(col,mix(fan,mo,min(mA*1.4,1.))*uP4.w*(1.-.8*ecl)+core*.3,smoothstep(.5,.88,vf));
   }
+  // v29c THE FAMILIES' BACKDROP. Away from home nothing falls away into black or haze: where depth or detail runs out the view
+  // shows a designed backdrop instead, bands of flat jewel tones with ink keylines and a gold thread, winding round the vanishing
+  // point on a log spiral (six starts for the double spirals, three for the curls, rings for the pearls) and getting finer into
+  // the centre. It flows inward slowly and the bass lifts it. Misses, far surfaces and the fog all take it.
+  vec3 kBk=vec3(0.);
+  if(KFAM){
+    float armB=dot(kDB,vec4(1.))>.001?kTB.w:kTA.w,Nb=3.*floor(armB+.5);
+    float an=kAt(dot(rpv,cv)/rv0,dot(rpv,cu)/rv0)/TAU,fa=min(fwidth(an),fwidth(fract(an+.5)));
+    float lrs=log(rs),u=an*Nb+lrs*2.2-uMT*.3,fu=Nb*fa+2.2*fwidth(lrs),fr=fract(u),tn=mod(floor(u),3.);
+    vec3 bt=tn<1.?kc1:(tn<2.?kc2*.88:kc3*.88);
+    float kl=1.-smoothstep(.045,.045+1.5*fu,min(fr,1.-fr)),th=1.-smoothstep(.02,.02+1.2*fu,abs(fr-.5));
+    vec3 bk=bt*(.6+.45*uB1.y*uB1.y+.35*uP5.w);bk=mix(bk,mix(kc2,vec3(1.),.25)*(.8+.8*uB1.w*uB1.w),th*.8);bk=mix(bk,kc0*.25,kl);
+    kBk=mix(mix(kc1,kc3,.5)*.6,bk,1.-smoothstep(.25,.5,fu))*uP4.w*(1.-.8*ecl);
+    if(!hit||t>=FAR)col=mix(col,kBk,step(.001,dot(kDB,vec4(1.))));
+  }
   // v20b: THE FAR FIELD. From far out, or along a wall at a grazing angle, a bay of the lattice is only a few pixels across. Up to there every bay still reads as a
   // bold block in its own edge colour; past it the blocks became pixel noise. So the mosaic carries on at the scale that is still visible: blocks of 1, 2, 4.. bays
   // take one colour (each axis picks its own size from its own footprint on the vault where the ray left the hall, so a block is 3.5 to 7 percent of the frame height
@@ -291,6 +371,7 @@ void realm(){
   if(hit&&t<FAR){
     vec3 pos=ro+rd*t;
     vec2 tq=kQ;vec4 tr=kTr;float DF=kDF,Rr=kRr,Sl=kSl,cd=kCd,cb=kCb;vec3 fp=kP;
+    float fmH=smoothstep(kPW*.85,kPW*1.2,length(pos-uP2.xyz));vec4 fD=mix(kDA,kDB,fmH);
     float lg=log(DF);
     float ne=max(px*t*.7,2e-5);
     vec3 n=vec3(0.);
@@ -320,7 +401,7 @@ void realm(){
       for(int j=KN0;j<300;j++){
         if(float(j)>=nSh)break;
         kFoot=px*t+su*.015;
-        float dj=kdeR(so+BL*su);
+        float dj=kdeL(so+BL*su);
         ssh=min(ssh,12.*dj/su);
         su+=clamp(dj*.9,.006+.014*su,.42);
         if(ssh<.03||su>6.)break;
@@ -339,7 +420,7 @@ void realm(){
         float fj=float(j)+.5,a=fj*2.399963,rr=sqrt(fj/nOc),cz=sqrt(max(1.-rr*rr,0.)),dO=.018*exp2(.7*fj*(8./nOc));
         vec3 hd=(tA*cos(a)+tB*sin(a))*rr+n*cz;
         kFoot=px*t+dO*.02;
-        float dj=kdeR(pos+n*bias+hd*dO);
+        float dj=kdeL(pos+n*bias+hd*dO);
         float wO=1./(1.+.12*fj);
         oc+=clamp(1.-dj/(dO*cz+.0005),0.,1.)*wO;ow+=wO;
       }
@@ -583,7 +664,7 @@ void realm(){
     float beatBody=.6*dif+.4*bdif*sh;
     col+=mix(kc2,vec3(1.),.2)*band*(alb*(.45+1.9*beatBody)+.3*fre+eng*.8)*ao;
     // v28: every snare sends a ring of the other edge colour the opposite way, from the far nave rushing at the camera
-    float sPh=uM1[1].z,bandS=exp(-knSquarePortable((ta-14.+13.*sPh)*1.6))*(1.-sPh)*(1.-sPh)*smoothstep(.6,1.5,ta)*1.5*uDose;
+    float sPh=mod(uM1[1].z,2.),bandS=exp(-knSquarePortable((ta-14.+13.*sPh)*1.6))*(1.-sPh)*(1.-sPh)*smoothstep(.6,1.5,ta)*1.5*uDose;
     col+=mix(kc3,vec3(1.),.15)*bandS*(alb*(.45+1.9*beatBody)+.3*fre+eng*.8)*ao;
     // pearls: each bead glows with its spectrum band, coloured from edge B (bass) to edge A (treble)
     vec3 cE=(bf<.5?kc3:kc2)*1.4;
@@ -704,7 +785,7 @@ void realm(){
           for(int j=KN0;j<200;j++){
             if(float(j)>=nR)break;
             kFoot=px*(t+rt)*1.2;
-            float dj=kdeR(rp+rr*rt);
+            float dj=kdeL(rp+rr*rt);
             if(dj<max(kFoot*.7,6e-4)){rh=true;break;}
             rt+=.9*dj;if(rt>rFar)break;
           }
@@ -790,8 +871,106 @@ void realm(){
      if(wM>.003){col*=mix(1.,.7,wM*(1.-kFg.w));
        col=mix(col,kFg.rgb/max(kFg.w,1e-3)*1.4*(.6+.4*sqrt(ao))*uP4.w*(1.-.85*ecl),wM*kFg.w);
        col*=1.-.8*wM*kFn;}}
+
+    // v29 FAMILY DRESS. Each family wears its own ornament, drawn in the surface's own conformal coordinates (so it is the same
+    // design on every image the group makes, large or small) and faded out by its size in pixels (no speckle): pearls are beaded
+    // in courses with a jewel at each pole, sheets are packed with circles in circles, chains are links of gold and enamel,
+    // curls and spirals carry banded script along the spiral. Deep ink always lies between the jewel hues.
+    // Music: a kick pulse runs down the nesting levels in order (big to small, once a beat); every snare turns alternate
+    // generations one notch (the dress of odd and even generations turns opposite ways); the hats sparkle the smallest level
+    // still drawn; the mids run colour along the chains, courses and bands.
+    float gen=lg*1.25,gPar=mod(floor(gen),2.);
+    float kPul=exp(-knSquarePortable((gen-.3-fract(uBeat)*6.5)*1.2))*uP5.w;
+    float dW=dot(fD,vec4(1.));
+    if(KFAM&&dW>.003){
+      float snA=(floor(uM1[1].z*.5)+smoothstep(0.,.45,mod(uM1[1].z,2.)))*(gPar*2.-1.)/24.;
+      float angS=ang+snA;
+      float mHue=(.35+1.3*uB1.w*uB1.w+1.4*uO1.w)*sin(angS*TAU*3.-uMT*1.9-gen*1.7);
+      vec3 lit=(wl*Ld+lantC*dif*att*2.)*(1.-.88*ecl);
+      vec3 dC=vec3(0.),dE=vec3(0.);float dAc=0.;
+      float lr=log(max(rxy,1e-3)),rr3=max(length(fp),1e-3);
+      // pearls: courses of beads round every shell, a cabochon at each pole, nacre between
+      if(fD.x>.003){
+        float la=fp.z/rr3,cla=sqrt(max(1.-la*la,0.));
+        vec2 bu=vec2(angS*24.,asin(clamp(la,-1.,1.))*7.64);float bRow=floor(bu.y);bu.x+=.5*mod(bRow,2.);
+        vec2 bc=fract(bu)-.5,bid=floor(bu);
+        float du=TAU*rr3*cla/24.,dv=rr3*.4111,bsz=min(du,dv),bV=smoothstep(2.5,6.,bsz/pf)*smoothstep(.15,.3,cla);
+        float bdd=length(bc*vec2(du,dv))/bsz,be=pf/bsz;
+        float bead=1.-smoothstep(.36-be,.36+be,bdd),bez=1.-smoothstep(.04,.04+1.5*be,abs(bdd-.43));
+        float bh=fract(sin(dot(bid,vec2(12.9898,78.233))+gen*3.1)*43758.55);
+        vec3 bCol=mix(mix(kc1,kc2,mod(bRow+gPar,2.)),kc3,step(.82,bh));bCol=mix(bCol,kRot(bCol,1.),clamp(mHue,0.,1.))*(1.+.5*(1.-bdd*bdd));
+        float pole=smoothstep(.8,.86,abs(la)),pd=(1.-abs(la))/.14,pE=pf/(.14*rr3);
+        float jew=(1.-smoothstep(.62-pE,.62+pE,pd))*pole,jRim=(1.-smoothstep(.05,.05+2.*pE,abs(pd-.72)))*pole;
+        float nac=.5+.5*cos(ndv*7.+gen*2.);
+        vec3 gnd=mix(kc1*.42,mix(kc3,kc1,.2)*.42,gPar); // v29b: one flat ground per generation (the sheen band was a soft gradient); v29c: alternate levels in two hues
+        // seed pearls: a finer course of small beads in the ground between the big ones, drawn only where they are resolved
+        vec2 sc3=fract(bu*3.)-.5;float sV3=smoothstep(3.,6.,bsz/(3.*pf))*bV,sd3=length(sc3*vec2(du,dv))/bsz*3.,sp3=(1.-smoothstep(.26-3.*be,.26+3.*be,sd3))*(1.-bead)*(1.-bez)*sV3;
+        gnd=mix(gnd,mix(kc4,kc2,gPar)*.75,sp3*(1.-pole));
+        // a big bead is a cabochon: an inner ink ring and a lit heart in the next hue, once it is many pixels across
+        float bIn=smoothstep(14.,30.,bsz/pf)*bead*bV*(1.-pole),bRg=1.-smoothstep(.022,.022+1.5*be,abs(bdd-.24)),bHt=1.-smoothstep(.12-be,.12+be,bdd);
+        bCol=mix(bCol,kc0*.5,bRg*bIn);bCol=mix(bCol,mix(kRot(bCol,kRs),kc4,.35)*1.2,bHt*bIn);
+        vec3 pc=mix(gnd,bCol,bead*bV*(1.-pole))+mix(kc2,vec3(1.),.2)*bez*bV*(1.-pole)*.55;
+        pc=mix(pc,mix(kc3,kc4,.25)*1.25,jew);pc=mix(pc,kc0*.6,jRim*.8);
+        float btw=pow(fract(bh*7.31+uTime*(.6+bh)),8.)*hat*(1.-smoothstep(6.,14.,bsz/pf));
+        dC+=fD.x*pc;dAc+=fD.x;
+        dE+=fD.x*((bCol*bead*bV*(1.-pole)+kc3*jew*1.4)*(.15+1.1*uB1.y*uB1.y+1.5*kPul)+mix(kc4,vec3(1.),.5)*(bead*bV+jew)*btw*2.5+mix(kc2,vec3(1.),.3)*jRim*(.3+2.*uO2.z));
+      }
+      // chains: links of gold and enamel round every ring, alternate links face-on and edge-on
+      if(fD.z>.003){
+        // two ring sets at right angles (round z at the rim, round y at the inversion sphere): links of one pass through the other
+        float rxz=length(fp.xz),ryz=length(fp.yz),rSh=sqrt(Sl)+.03,dR1=length(vec2(rxy-Rr+.04,fp.z)),dR2=length(vec2(rxz-rSh,fp.y)),dR3=length(vec2(ryz-rSh,fp.x));
+        float r2s=step(dR2,dR1)*step(dR2,dR3),r3s=step(dR3,dR1)*(1.-r2s);
+        float phi=r3s>.5?kAt(fp.x,ryz-rSh):(r2s>.5?kAt(fp.y,rxz-rSh):kAt(fp.z,rxy-Rr+.04));
+        float lu=(r3s>.5?kAt(fp.z,fp.y)/TAU+snA:(r2s>.5?kAt(fp.z,fp.x)/TAU+snA:angS))*18.,lid=floor(lu);vec2 lq=vec2(fract(lu)-.5,phi/PI);r2s=max(r2s,r3s);
+        float lsz=TAU*mix(Rr,rSh,r2s)/18.,le=pf/lsz,lV=smoothstep(.14,.06,le);
+        float odd=mod(lid+gPar,2.);
+        vec2 lk=lq*vec2(1.,1.25);
+        float loop=abs(length(lk*vec2(1.,mix(1.,2.2,odd)))-.34)-.09,lIn=1.-smoothstep(-le,le,length(lk*vec2(1.,mix(1.,2.2,odd)))-.25);
+        float lLn=1.-smoothstep(-le,le,loop),lRim=1.-smoothstep(.0,1.5*le+.015,abs(loop));
+        vec3 gold=mix(kc2,kc3,odd),enm=mix(kc1,kRot(kc1,kRs),odd);enm=mix(enm,kRot(enm,1.),clamp(mHue,0.,1.));gold=mix(gold,kRot(gold,-1.),clamp(-mHue,0.,1.)*.6);
+        vec3 lc=mix(mix(kc0,enm,.25),enm*.95,lIn);lc=mix(lc,gold*1.1,lLn);lc=mix(lc,kc0*.5,lRim*(1.-lLn)*.7);
+        lc=mix(mix(gold,enm,.5)*.6,lc,lV);
+        dC+=fD.z*lc;dAc+=fD.z;
+        dE+=fD.z*lV*(gold*lLn*(.4+1.2*uB1.z*uB1.z+1.6*kPul+.8*max(mHue,0.))+enm*lIn*(.1+.9*uB1.y*uB1.y)+mix(kc4,vec3(1.),.4)*lLn*hat*pow(fract(lid*.618+uTime*.9),8.)*2.);
+      }
+      vec3 dCol=dC/max(dAc,1e-3);float cov=clamp(dAc,0.,1.),dInk=0.,flatW=0.;
+      // curls and spirals: bands winding on the log spiral (one arm or two), every other band enamelled (the nave's own glass, or the
+      // chain links, show in the bands between), each band carrying a line of script
+      if(fD.w>.003){
+        float arms=mix(kTA.w,kTB.w,fmH),sb=(angS*max(arms,1.)+lr*.55)*8.,sid=floor(sb),sf=fract(sb);
+        float swd=TAU*rxy/(8.*max(arms,1.))*.85,se=pf/swd,sV=smoothstep(.16,.07,se);
+        float tone=mod(sid+gPar,3.);vec3 bC=tone<1.?kc1:(tone<2.?kc2*.85:kc3*.85);bC=mix(bC,kRot(bC,1.),clamp(mHue,0.,1.)*.8);
+        float rule=1.-smoothstep(.04,.04+1.5*se,min(sf,1.-sf));
+        // the script: along each band a run of dashes and dots, its rhythm from a hash of the band
+        float sa=(lr*4.-angS*TAU*.5)*3.,gi=floor(sa),gh=fract(sin(gi*12.9898+sid*78.233)*43758.55),gx=fract(sa);
+        float gw=mix(.18,.42,step(.45,gh)),glyph=(1.-smoothstep(gw-1.5*se,gw+1.5*se,abs(gx-.5)))*(1.-smoothstep(.09-se,.09+1.5*se,abs(sf-.5)))*step(.12,gh)*smoothstep(.1,.05,se);
+        vec3 spc=mix(kc0*1.15,bC*.8,.85);spc=mix(spc,kc0*.4,rule);
+        spc=mix(mix(kc1,kRot(kc1,kRs),gPar)*.55,spc,sV);
+        float sOn=step(.5,mod(sid,2.)),sw=fD.w*sOn*sV;
+        dCol=cov>.001?mix(dCol,spc,sw):spc;cov=max(cov,sw);
+        // v29c: where the bands are too small to draw, the next-coarser level takes over (bands four times wider, every one filled
+        // in a flat jewel tone with an ink keyline), and where even those are too small, the backdrop (so no speckle, no black, no haze)
+        float sb4=sb*.25,sf4=fract(sb4),se4=se*.25,sV4=smoothstep(.16,.07,se4),t4=mod(floor(sb4)+gPar,3.);
+        vec3 c4=t4<1.?kc1:(t4<2.?kc2*.85:kc3*.85);c4=mix(c4,kRot(c4,1.),clamp(mHue,0.,1.)*.6);
+        float rl4=1.-smoothstep(.035,.035+1.5*se4,min(sf4,1.-sf4));
+        vec3 sCo=mix(kBk,mix(c4*.8,kc0*.25,rl4),sV4);
+        float sFar=fD.w*(1.-sV);
+        dCol=cov>.001?mix(dCol,sCo,sFar*(1.-cov)):sCo;cov=max(cov,sFar);flatW=sFar*(1.-sV4);
+        dE+=sFar*sV4*c4*(1.-rl4)*(.04+.5*uB1.y*uB1.y+.9*kPul)*.5;
+        dInk=fD.w*sV*rule*.85;
+        dE+=fD.w*sV*(bC*(1.-rule)*sOn*(.08+.8*uB1.y*uB1.y+1.4*kPul)*.6+mix(kc4,vec3(1.),.3)*glyph*(.25+1.4*uB2.y*uB2.y+2.*uO2.x+2.5*hat*pow(fract(gh*5.3+uTime*.7),6.)));
+      }
+      // (the light's strength only: the lantern's amber tint turned every family's jewels orange)
+      float litL=dot(lit,vec3(.2126,.7152,.0722));
+      col=mix(col,dCol*mix((.72+.34*min(litL,1.5))*(.7+.3*ao),1.,.6*flatW),cov)+dE*(.7+.3*ao);
+      col*=1.-dInk;
+    }
+    // the kick's pulse lifts the figures of one generation after another (darks stay dark: a lift, not a wash)
+    col*=1.+.8*kPul*(1.-.88*ecl);
     // aerial depth: near layers keep their body colour, far layers dissolve into the luminous atmosphere
     float fg=exp(-t*uP3.w);
+    // v29c: away from home the depth goes into the backdrop over a short range (no coloured haze, no black)
+    float fAw=clamp(dW,0.,1.);fg=mix(fg,smoothstep(.18,.4,fg),fAw);
     float focus=exp(-(1.-vf)*11.);
     // the mid-ground haze keeps a little body colour, so dense crust reads as tinted glass, not black speckle
     // in the great hall the far walls dissolve into luminous haze layers (scale), not into dark speckle
@@ -799,7 +978,7 @@ void realm(){
     vec3 fogC=(kc0*.55+kc1*.07*smoothstep(1.5,7.,t)+kc4*(.05+.55*focus+.11*hzW)*smoothstep(2.,16.,t))*uP4.w*(1.-.8*ecl);
     // v20b: in the great hall the air is clear. Its fog laid the atmosphere colour over half of every wall beyond the nearest (the lilac or magenta veil over the windows)
     fg=mix(fg,max(pow(fg,.4),.7),smoothstep(1.,5.,hR));
-    col=col*fg+fogC*(1.-fg)*(.78+.22*focus);
+    col=col*fg+mix(fogC*(.78+.22*focus),kBk,fAw)*(1.-fg);
   }
   // silhouette halos: every edge the rays graze glows, near halos in edge A, far ones in the atmosphere colour
   vec3 gC=mix(kc1*1.4,kc4,smoothstep(1.,12.,gd));

@@ -26,7 +26,6 @@
 
 //@scene glsl cyma
 
-//@scene glsl abyss
 
 //@scene glsl marbl
 
@@ -41,4 +40,5 @@
 //@scene glsl petri
 //@scene glsl tykes
 //@scene glsl scribe
+//@scene glsl ech0
 

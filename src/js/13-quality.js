@@ -38,32 +38,52 @@ function targetScale() {
   if (OFF.on) return 1; // a virtual clock has no meaningful realtime performance signal
   return budgetSplit(autoBudget())[0];
 }
-/* ENGINE v26 (sharp): MAX ON A DESKTOP. The owner runs Max on an RTX 5060 at 1920x1080. Max used to be the fixed 'high' tier: 61% of the
-   screen's pixels (scale .78, upscaled) and the phone shader tier HD 0, so none of the #if HD>=1 detail was ever drawn on his PC, and
-   Native (scale 1, HD 1, 2x detail) was not smooth. 'max' separates the two decisions: HD 1 detail first, and a render scale chosen
-   per scene, native first:
-     HD 1 at scale 1.0 -> .9 -> .8 -> .7, and only if HD 1 does not fit even at .7:
+/* ENGINE v26 (sharp) + v27 (sharp first): MAX ON A DESKTOP. The owner runs Max on an RTX 5060 at 1920x1080. Max used to be the
+   fixed 'high' tier: 61% of the screen's pixels (scale .78, upscaled) and the phone shader tier HD 0. 'max' separates the two
+   decisions: HD 1 detail first, and a render scale chosen per scene, native first:
+     HD 1 at scale 1.0 -> .9 -> .8, and only if HD 1 does not fit even at .8:
      HD 0 at scale 1.0 -> .9 -> .8 -> .7 -> .6   (R.hdCap = 0 for that scene: its HD 0 program links in the background and swaps in
                                                   after a warm draw, so nothing stalls; HD 1 is not retried for it in that page).
+   v27, 8 Dec ("make sure Max gets as high a resolution as it can without the frame rate going under about 30"): v26 held every
+   scene to 60 fps, so on his PC heavy scenes sat at .6-.7 and HD 0 (T3RM 1152 x 546, HD 0, GPU 9-13 ms) when full resolution
+   would have cost about 25 ms. Now each scene runs in one of two modes, each with its GPU budget:
+     FAST: 85% of a 60 Hz frame, 14.2 ms (or of the display's own interval when that is slower): 60 fps, as v26;
+     SLOW: 85% of a 30 fps frame, 28.3 ms: the scene climbs to the highest step that fits, and the frame rate goes where it goes
+           between about 30 and 60.
+   A scene is FAST while its peak-held cost per pixel says it holds the FAST budget at scale .9 or better at the tier it draws
+   (cheap scenes stay at 60 fps at full or near-full resolution, as before), SLOW once that cost at .9 passes the FAST budget,
+   and FAST again only when it falls under 85% of it, judged on a slower peak (1% a window, half-life ~80 s; no flapping). The mode is decided before the step in every window, so a
+   change of mode never moves the step by itself. Everything tied to the frame follows the mode: the budget, the late-frame line
+   (frames over 1.3 x the frame aimed at), the GPU's hard line (.95 of it) and the no-timer thresholds; and the display's interval
+   is never learned upward from a SLOW scene's frames (those ~33 ms are the controller's choice, not the display's).
+   HD 1 stops at .8 (64% of the pixels): where HD 1 fits 28.3 ms at .7 but not at .8 (HD 1 cost 44-58 ms per full frame), HD 0 at
+   1.0 costs 15-24 ms (HD 1 / HD 0 = 2.4-3 in most scenes), so it draws twice the pixels at a higher frame rate, and .7 (49%) is
+   the softness he complained about. A scene caps to HD 0 only when HD 1 cannot hold the SLOW budget at .8.
    Measured (work/sharp/fps.md): HD 1 costs 1.5 to 4x the GPU time of HD 0 at the same scale in many scenes, and a scene's cost swings
    2 to 5x with the camera tour and the music, so the controller keeps, per scene and tier, a peak-hold of its cost per pixel
    (decaying ~3% per window, half-life about 25 s) and only steps up when that peak would still fit.
-   The signal is the GPU's own time for the frame (EXT_disjoint_timer_query_webgl2, 90th percentile of 1.2 s windows), against a
-   budget of 85% of a 60 Hz frame (14.2 ms) (or of the display's own interval when that is slower): down one step per window over 108% of
-   the budget while frames are late (2% of the window) or the GPU passes 15.8 ms, or over 125% in any case (two steps over 150%); up after two windows in a row whose peak-held cost still fits under 95% at the next step
-   (two steps when it fits under 85%), 3 s after the last change. A step up that turns out too slow within 12 s closes that step
-   for the scene for 30 s, then 60, 120 ... (no thrashing). Each scene remembers its tier and step; a scene not seen yet starts
-   where the last one settled. Without the timer query (some browsers) the frame interval decides, as Auto does (slow: > 1/50 s;
-   room: < 1/57 s), with the same back-off and the same HD 0 last resort. Every realm is first prepared at HD 0 (fast, as
+   The signal is the GPU's own time for the frame (EXT_disjoint_timer_query_webgl2, 90th percentile of 1.2 s windows), against the
+   mode's budget: down one step per window over 108% of the budget while frames are late (2% of the window) or the GPU passes .95
+   of the frame aimed at (15.8 / 31.7 ms), or over 125% in any case (two steps over 150%); up after two windows in a row whose
+   peak-held cost still fits under 95% at the next step (two steps when it fits under 85%), 3 s after the last change. In SLOW the
+   frames themselves also decide, because there the timer under-reads (measured 8 Dec: windows at a GPU p90 of 22-25 ms still had
+   7-19% of their frames at 50 ms): 5% of a window's frames later than 1.3 frames of 30 fps is a step down while the scene's GPU
+   time is over the FAST budget (within 60 s of a step up it closes that step like a failed step up: 30 s, 60, 120 ...), and no
+   step up while 2% are late. A step up
+   that turns out too slow within 12 s closes that step for the scene for 30 s, then 60, 120 ... (no thrashing). Each scene
+   remembers its tier and step; a scene not seen yet starts where the last one settled. Without the timer query (some browsers)
+   the frame interval decides: FAST as Auto does (slow: > 1/50 s; room: < 1/57 s); a scene that misses 60 fps at .9 or below goes
+   SLOW instead of stepping further down (down over 1.2 frames of 30 fps, up under .9 of one) and stays SLOW in that page (with no
+   cost to read, a quiet passage at 60 fps says nothing about the next loud one); the same back-off and HD 0 last resort. Every realm is first prepared at HD 0 (fast, as
    Balanced) and keeps that warmed program when its HD 1 one swaps in, so the way back to HD 0 is instant. Crossfades, peeks, the first 1.5 s of a visit and the
    window after a change are not measured. The runtime detail (uDetail) stays at the preset's 1.5x: lowering it saved little.
    Swaps without stutter: a scene's HD 1 program arrives with a cautious first step (see MAX_HD_UP), a scene never measured at HD 1
    starts at .8, and a scene whose own HD 0 cost already rules HD 1 out is capped before HD 1 is ever drawn. */
-const MAX_SCALES = [[1, .9, .8, .7, .6], [1, .9, .8, .7]]; // by tier: HD 0, HD 1
+const MAX_SCALES = [[1, .9, .8, .7, .6], [1, .9, .8]]; // by tier: HD 0, HD 1 (v27: HD 1 stops at .8, see above)
 const MAX_RCAS = [0.5, 0.6, 0.7, 0.85]; // see the composite's uSharp
 // HD 1 / HD 0 cost per pixel, measured per scene on the RTX 5060: 1.7 (tess) to 5.2 (GL1PH), most 2.4-3. After a tier change the first
 // step is picked with a cautious guess (going up: 4.5, so it starts low and climbs instead of stuttering; going down: 2), and a
-// scene whose measured HD 0 cost already puts HD 1 30% over the budget at .7 even at the mild ratio is capped before HD 1 is drawn
+// scene whose measured HD 0 cost already puts HD 1 30% over the SLOW budget at .8 even at the mild ratio is capped before HD 1 is drawn
 const MAX_HD_UP = 4.5, MAX_HD_DOWN = 2, MAX_HD_MILD = 2.4;
 const GT = { ext: null, live: [], free: [], ms: [], on: false };
 function gpuTimerBegin() {
@@ -83,22 +103,29 @@ function gpuTimerPoll() {
   if (GT.live.length > 12) GT.free.push(GT.live.shift()); // results that never arrive: recycle the oldest
 }
 const MXQ = { st: [], last: [1, 1], hold: 1, acc: 0, n: 0, t: 0, dts: [], disp: 1 / 60, log: [], budget: 14.2 };
+// ENGINE v27: the frame a mode aims at (s: FAST 60 fps, SLOW 30 fps, either slower when the display is) and its GPU budget (ms)
+function maxFrame(slow) { return Math.max(slow ? 1 / 30 : 1 / 60, MXQ.disp); }
+function maxBudget(slow) { return 0.85 * maxFrame(slow) * 1000; }
+// SLOW once the peak-held cost at scale .9 passes the FAST budget, FAST again under 85% of it; the mode keeps its own peak, decaying
+// 1% a window (half-life ~80 s, the steps' peak 3%), so a scene that rises into SLOW gradually does not leave it in every quiet bar
+function maxMode(st) { const c = st.mp * .81, f = maxBudget(false); if (c > f) st.slow = true; else if (c < f * .85) st.slow = false; }
 function maxState(ri) { // a scene never measured at HD 1 starts there from .8 up
   if (MXQ.st[ri]) return MXQ.st[ri];
   maxMemLoad();
   const R = REALMS[ri], hd = Math.min(1, R.hd || 0), x = MXQ.mem && MXQ.mem.s[R.key];
-  return (MXQ.st[ri] = { hd, i: Math.min(x && x[0] === hd ? x[1] : hd ? Math.max(2, MXQ.last[1]) : MXQ.last[0], MAX_SCALES[hd].length - 1), peak: 0, minI: 0, minT: -1e9, fails: 0, chg: -1e9, upT: -1e9, good: 0, bottom: 0 });
+  return (MXQ.st[ri] = { hd, i: Math.min(x && x[0] === hd ? x[1] : hd ? Math.max(2, MXQ.last[1]) : MXQ.last[0], MAX_SCALES[hd].length - 1), peak: 0, minI: 0, minT: -1e9, fails: 0, chg: -1e9, upT: -1e9, good: 0, bottom: 0, slow: false, mp: 0 });
 }
 // the highest step of a tier whose predicted cost (cost per pixel x scale^2) fits under f x budget, else its last step
-function maxFit(hd, perPix, f) { const L = MAX_SCALES[hd]; for (let i = 0; i < L.length; i++) if (perPix * L[i] * L[i] < MXQ.budget * f) return i; return L.length - 1; }
+function maxFit(hd, perPix, f, budget) { const L = MAX_SCALES[hd]; for (let i = 0; i < L.length; i++) if (perPix * L[i] * L[i] < budget * f) return i; return L.length - 1; }
 // the tier a scene draws now can change under the controller (its HD 1 program arrives, or its HD 0 one after a cap): remap the step
 function maxSync(st, R) {
   const hd = Math.min(1, R.hd || 0);
   if (st.hd === hd) return;
   const est = st.peak > 0 ? st.peak * (hd > st.hd ? MAX_HD_UP : 1 / MAX_HD_DOWN) : 0;
   const x = MXQ.mem && MXQ.mem.s[R.key];
-  st.hd = hd; st.i = Math.min(x && x[0] === hd ? x[1] : est > 0 ? maxFit(hd, est, .95) : MXQ.last[hd], MAX_SCALES[hd].length - 1);
-  st.peak = est * .8; st.minI = 0; st.minT = -1e9; st.fails = 0; st.good = 0; st.bottom = 0; st.chg = TIME;
+  st.hd = hd; st.peak = st.mp = est * .8; if (est > 0) maxMode(st);
+  st.i = Math.min(x && x[0] === hd ? x[1] : est > 0 ? maxFit(hd, est, .95, maxBudget(st.slow)) : MXQ.last[hd], MAX_SCALES[hd].length - 1);
+  st.minI = 0; st.minT = -1e9; st.fails = 0; st.good = 0; st.bottom = 0; st.chg = TIME;
 }
 function maxScaleNow() {
   if (D.nxt || D.peek || !D.cur) return MXQ.hold; // hold through a crossfade or a peek
@@ -113,50 +140,70 @@ function maxUpdate(dt) {
   if (D.nxt || D.peek || D.timeIn < 1.5 || TIME - st.chg < 1.2 || MXQ.ri !== ri) { MXQ.ri = ri; reset(); return; }
   MXQ.acc += dt; MXQ.n++; MXQ.t += dt; MXQ.dts.push(dt);
   if (MXQ.t < 1.2) return;
-  const avg = MXQ.acc / MXQ.n, dts = MXQ.dts.slice().sort((a, b) => a - b), med = dts[dts.length >> 1], late = dts.filter((x) => x > MXQ.disp * 1.3).length / dts.length;
+  const avg = MXQ.acc / MXQ.n, dts = MXQ.dts.slice().sort((a, b) => a - b), med = dts[dts.length >> 1];
   const g = GT.ms.slice().sort((a, b) => a - b), g90 = g.length >= 8 ? g[Math.floor(g.length * .9)] : null;
   reset();
-  // the display's interval: the fastest window median seen, drifting back up slowly (a 30 Hz power mode is found again)
-  MXQ.disp = Math.min(MXQ.disp * 1.01, Math.max(1 / 240, med));
-  const budget = MXQ.budget = 0.85 * Math.max(1 / 60, MXQ.disp) * 1000, now = TIME, L = MAX_SCALES[st.hd], last = L.length - 1, s2 = L[st.i] * L[st.i];
-  let down = 0, room = false, up = 1;
+  // the display's interval: the fastest window median seen, drifting back up slowly (a 30 Hz power mode is found again); never
+  // upward from a SLOW scene's windows (ENGINE v27: its ~33 ms frames are the controller's choice, not the display's)
+  MXQ.disp = Math.min(st.slow ? MXQ.disp : MXQ.disp * 1.01, Math.max(1 / 240, med));
+  const now = TIME, L = MAX_SCALES[st.hd], last = L.length - 1, s2 = L[st.i] * L[st.i];
+  // ENGINE v27: the mode first (from this window's cost too), then everything below against that mode's frame and budget
+  if (g90 !== null) { st.peak = Math.max(st.peak * .97, g90 / s2); st.mp = Math.max(st.mp * .99, g90 / s2); maxMode(st); }
+  const frame = maxFrame(st.slow), budget = MXQ.budget = maxBudget(st.slow), slowBudget = maxBudget(true);
+  const late = dts.filter((x) => x > (st.slow ? frame : MXQ.disp) * 1.3).length / dts.length;
+  let down = 0, room = false, up = 1, lateDown = false;
   if (g90 !== null) {
-    const pp = g90 / s2; st.peak = Math.max(st.peak * .97, pp);
+    const pp = g90 / s2;
     // down: one step, two when far over (one window never moves it further: a burst of other GPU work must not throw it to the bottom)
-    // over the budget only counts when frames really are late (or the GPU is past a whole 60 Hz frame, or far over)
-    if (g90 > budget * 1.25 || (g90 > budget * 1.08 && (late >= .02 || g90 > 15.8))) down = g90 > budget * 1.5 && st.i + 1 < last && pp * L[st.i + 1] * L[st.i + 1] > budget ? 2 : 1;
-    room = st.i > 0 && st.peak * L[st.i - 1] * L[st.i - 1] < budget * .95;
+    // over the budget only counts when frames really are late (or the GPU is past .95 of the frame aimed at, or far over)
+    if (g90 > budget * 1.25 || (g90 > budget * 1.08 && (late >= .02 || g90 > frame * 950))) down = g90 > budget * 1.5 && st.i + 1 < last && pp * L[st.i + 1] * L[st.i + 1] > budget ? 2 : 1;
+    // ENGINE v27: in SLOW the frames have the last word: 5% of a window later than 1.3 frames of 30 fps is a step down while our own
+    // GPU load is real (the timer misses the compositor and other GPU work: windows at a GPU p90 of 22-25 ms still had 7-19% of
+    // their frames at 50 ms on a 60 Hz screen), and there is no step up while 2% are late
+    if (st.slow && !down && late >= .05 && g90 > maxBudget(false)) { down = 1; lateDown = true; }
+    room = st.i > 0 && st.peak * L[st.i - 1] * L[st.i - 1] < budget * .95 && !(st.slow && late >= .02);
     if (room && st.i > 1 && st.peak * L[st.i - 2] * L[st.i - 2] < budget * .85) up = 2; // plenty of room: two steps at once
   } else {
-    const slow = Math.max(1 / 50, MXQ.disp * 1.25);
-    if (avg > slow) down = avg > slow * 1.45 ? 2 : 1;
-    room = st.i > 0 && avg < Math.max(1 / 57, MXQ.disp * 1.05);
+    const slow = st.slow ? frame * 1.2 : Math.max(1 / 50, MXQ.disp * 1.25);
+    if (avg > slow) down = avg > slow * 1.45 ? 2 : 1; else if (st.slow && late >= .05) { down = 1; lateDown = true; }
+    room = st.i > 0 && avg < (st.slow ? frame * .9 : Math.max(1 / 57, MXQ.disp * 1.05)) && !(st.slow && late >= .02);
+    // ENGINE v27, no timer, no cost to read: SLOW for the rest of the page once 60 fps fails at .9 or below (a quiet passage at
+    // 60 fps says nothing about the next loud one, and SLOW still runs at 60 whenever the GPU keeps up)
+    if (!st.slow && down && L[st.i] < .95) { st.slow = true; down = 0; room = false; }
   }
-  MXQ.log.push([Math.round(now * 10) / 10, R.key, st.hd, L[st.i], g90 === null ? null : +g90.toFixed(2), +(avg * 1000).toFixed(1), down, room ? 1 : 0, +st.peak.toFixed(1), +late.toFixed(3)]); if (MXQ.log.length > 400) MXQ.log.shift();
+  MXQ.log.push([Math.round(now * 10) / 10, R.key, st.hd, L[st.i], g90 === null ? null : +g90.toFixed(2), +(avg * 1000).toFixed(1), down, room ? 1 : 0, +st.peak.toFixed(1), +late.toFixed(3), st.slow ? 1 : 0]); if (MXQ.log.length > 400) MXQ.log.shift();
   if (down) {
     st.good = 0;
-    // HD 1 that cannot fit even at its lowest step: twice at that step, or twice in a row predicted 30% over there from any step.
-    // The scene drops to HD 0: its kept, warmed HD 0 program swaps back at once (or links in the background; no stall either way)
-    const hopeless = g90 !== null && st.hd > 0 && (g90 / s2) * L[last] * L[last] > budget * 1.3;
-    if (st.hd > 0 && HD_NOW > 0 && R.hdCap == null && (st.i === last || hopeless) && ++st.bottom >= 2) { R.hdCap = 0; st.bottom = 0; maxMemNote(R, { hd: 0, i: 1 }); return; }
+    // HD 1 that cannot hold even the SLOW budget at its lowest step: twice at that step, or twice in a row predicted 30% over it
+    // there from any step. The scene drops to HD 0: its kept, warmed HD 0 program swaps back at once (or links in the background)
+    const hopeless = g90 !== null && st.hd > 0 && (g90 / s2) * L[last] * L[last] > slowBudget * 1.3;
+    if (st.slow && st.hd > 0 && HD_NOW > 0 && R.hdCap == null && (st.i === last || hopeless) && ++st.bottom >= 2) { R.hdCap = 0; st.bottom = 0; maxMemNote(R, { hd: 0, i: 1 }); return; }
     if (!(st.i === last || hopeless)) st.bottom = 0;
-    if (now - st.upT < 12) { st.fails++; st.minI = st.i + 1; st.minT = now + 30 * Math.pow(2, st.fails - 1); } // that step up did not hold
+    if (now - st.upT < (lateDown ? 60 : 12)) { st.fails++; st.minI = st.i + 1; st.minT = now + 30 * Math.pow(2, st.fails - 1); } // that step up did not hold
     if (st.i < last) { st.i = Math.min(last, st.i + down); st.chg = now; MXQ.last[st.hd] = st.i; }
     return;
   }
   st.bottom = 0;
-  // HD 0 on screen, HD 1 still to come for this scene: when HD 0's own peak says HD 1 cannot hold even at .7, it is never drawn
-  if (g90 !== null && st.hd === 0 && HD_NOW > 0 && R.hdCap == null && st.peak * MAX_HD_MILD * .49 > budget * 1.3) { R.hdCap = 0; maxMemNote(R, st); }
+  // HD 0 on screen, HD 1 still to come for this scene: when HD 0's own peak says HD 1 cannot hold the SLOW budget even at .8, it is
+  // never drawn
+  const b1 = MAX_SCALES[1][MAX_SCALES[1].length - 1];
+  if (g90 !== null && st.hd === 0 && HD_NOW > 0 && R.hdCap == null && st.peak * MAX_HD_MILD * b1 * b1 > slowBudget * 1.3) { R.hdCap = 0; maxMemNote(R, st); }
   if (room && now - st.chg > 3 && (st.i - 1 >= st.minI || now > st.minT)) {
     if (++st.good >= 2) { st.i = Math.max(st.i - up, now > st.minT ? 0 : st.minI); st.good = 0; st.chg = st.upT = now; MXQ.last[st.hd] = st.i; }
   } else st.good = 0;
   if (now - st.chg > 6) { MXQ.last[st.hd] = st.i; if (now - st.chg > 15) maxMemNote(R, st); }
 }
+// ENGINE v27: the render info line's Max part, in plain words
+function maxInfo() {
+  const V = D.cur, st = V && MXQ.st[V.ri], e = MXQ.log[MXQ.log.length - 1], ok = !!(e && V && e[1] === V.R.key);
+  return 'Max: ' + (RW < W ? Math.round(100 * RW / W) + '% resolution' : 'full resolution') + ', HD ' + ((V && V.R.hd) || 0)
+    + (ok && e[4] !== null ? ', GPU ' + e[4] + ' ms' : '') + (ok ? ' (' + Math.round(1000 / e[5]) + ' fps' + (st && st.slow ? ', heavy scene: sharpness first' : '') + ')' : '');
+}
 // ENGINE v26: what Max learned is remembered for this GPU and screen (a per-viewer convenience in localStorage, every access
 // guarded): each scene's tier and step, so a returning visitor's scenes open where they held, and a scene that could not keep HD 1
 // does not compile it again (its first visit would otherwise drop frames for a few seconds while it is measured). Every 6th
 // opening forgets the caps and measures again, so a session with something else loading the GPU does not decide it for good.
-const MAX_MEM_KEY = 'hyperVisualizer.v26.max';
+const MAX_MEM_KEY = 'hyperVisualizer.v27.max'; // v27: steps and caps learned under the old 60 fps-only budget are forgotten once
 function maxMemSig() {
   try { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 120) + '|' + screen.width + 'x' + screen.height + '@' + (window.devicePixelRatio || 1); } catch (e) { return '?'; }
 }

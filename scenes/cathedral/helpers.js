@@ -21,11 +21,24 @@ function elfLvOf(k){const m=((k%27)+27)%27;return m===13?3:m%9===4?2:m%3===1?1:0
 function elfArchIn(x,y,w,f){return Math.min(2*w-Math.hypot(Math.abs(x)+w,Math.max(y,0)),y+f);}
 function elfOctIn(x,z){x=Math.abs(x);z=Math.abs(z);return .2713-Math.max(x,z,(x+z)*.70711);}
 function elfRibD(x,r0){x=Math.abs(x)-r0;if(x<-.06)return 1;const m=x+.1775;return Math.abs(m-.355*Math.floor(m/.355)-.1775);}
+// (9 Dec) the great rooms (the shader's elfRoom(), without its ribs, galleries, columns and bridges): positive inside, in world units.
+// pl = {C centre, ax 1 when the long axis is x, k kind}; o = how open. Used to place the elves of a room, never for the route.
+function elfRoomH(p,pl,o){
+  const q0=p.map((x,i)=>x-pl.C[i]),q=pl.ax?[q0[2],q0[1],q0[0]]:q0,ax=Math.abs(q[0]),az=Math.abs(q[2]),y=q[1],r=Math.hypot(q[0],q[2]),k=pl.k,L=(k===7?63:54)*o;
+  if(k===3){const R=54*o,ro=Math.max(ax,az,(ax+az)*.70711);return Math.min(R-Math.hypot(ro,Math.max(y-16*o,0)),y+30*o);}
+  if(k===4)return Math.min(L-az,48*o-ax,y+26*o,24*o-y);
+  if(k===5)return 40*o-r;
+  if(k===6)return Math.min(L-az,24*o-ax);
+  const W=34*o;return Math.min(2*W-Math.hypot(ax+W,Math.max(y-14*o,0)),y+24*o,L-az);
+}
+// a point of a room from its own coordinates (x across, y up, z along the long axis)
+function elfRoomP(pl,lx,ly,lz){return pl.ax?[pl.C[0]+lz,pl.C[1]+ly,pl.C[2]+lx]:[pl.C[0]+lx,pl.C[1]+ly,pl.C[2]+lz];}
 function elfDE(p){
   let d=-1,bd=1e9,s=1/243;const m=Math.max(Math.abs(p[0]),Math.abs(p[1]),Math.abs(p[2]));
   for(let i=0;i<6;i++,s*=3){
     if(m*s<=.47)continue;
     const w=x=>{const y=x*s;return y-2*Math.floor(y/2)-1;},vx=w(p[0]),vy=w(p[1]),vz=w(p[2]);
+    // (8 Dec) the open great place is left out: it only adds space, so the hallway's distance is the safe one for the route
     let a=elfArchIn(vx,vy,.297,.3779),b=elfArchIn(vz,vy,.2452,.3396),c=elfOctIn(vx,vz);
     a=Math.min(a,Math.max(a-.045,elfRibD(vz,.29)-.028,-.3-vy));
     b=Math.min(b,Math.max(b-.04,elfRibD(vx,.33)-.024,-.27-vy));
@@ -83,6 +96,43 @@ function elfCommit(c,segs,node,din,tailEnd){
   for(const s of segs)c.segs.push(s);
   c.visits.set(c.node.join(','),elfVisit(c,c.node)+1);
   c.node=node;c.din=din;c.tailEnd=tailEnd;c.generated++;
+  c.genLen=(c.genLen||0)+segs.reduce((x,q)=>x+q.len,0);
+}
+// (9 Dec) THE GREAT ROOMS. Every 34 to 60 units of route (with the room itself, one every 25 to 35 s) the director lays a straight run of
+// six steps (four for the well) along a nave or aisle and a great room is opened round it: centred on the run, long along it, the route
+// down its middle. The kinds take turns (never the same twice running). The run is checked against the hallway alone (the room only adds
+// space), so the route is always clear; the room's own stone (ribs, galleries, columns, bridges) stands well off the route.
+function elfPlaceDue(c){
+  c.plQ=c.plQ||[];
+  return c.din[1]===0&&c.plQ.length<2&&!c.segs.some(s=>s.dive)&&(c.genLen||0)-(c.plEndLen||0)>=(c.plGap||40);
+}
+// (9 Dec) a climb round a great shaft opens a bottomless well round it, an orbit of a domed crossing a rotunda round it: set pieces
+// are great rooms too, so the long ones never leave the explorer in the hallways for a minute
+function elfPieceRoom(c,k,C,sIn,sOut){
+  c.plQ=c.plQ||[];if(c.plQ.length>=2||sOut-sIn<20)return;
+  c.plQ.push({C:C.slice(),ax:0,k,N:0,d:[0,0,1],half:(sOut-sIn)/2,sIn,sOut,piece:1,id:(c.plId=(c.plId||0)+1)});
+  c.plEndLen=c.genLen;c.plGap=22+20*elfTourRand(c);c.placeK=k;c.stat=c.stat||{};c.stat['piece'+k]=(c.stat['piece'+k]||0)+1;
+}
+function elfPlanPlace(c){
+  if(!c.plBag||!c.plBag.length){c.plBag=[3,4,5,6,7];for(let i=4;i>0;i--){const j=Math.floor(elfTourRand(c)*(i+1));[c.plBag[i],c.plBag[j]]=[c.plBag[j],c.plBag[i]];}if(c.plBag[0]===c.placeK)c.plBag.push(c.plBag.shift());}
+  const k=c.plBag[0],N=k===5?4:k===4||k===6?5:6;
+  const side=[[c.din[2],0,-c.din[0]],[-c.din[2],0,c.din[0]]];if(elfTourRand(c)<.5)side.reverse();
+  for(const d of [c.din,...side]){
+    if(!elfInB(elfTourAdd(c.node,d,N)))continue;
+    const t={node:c.node.slice(),din:c.din,tailEnd:c.tailEnd},steps=[];let ok=true;
+    for(let i=0;i<N&&ok;i++){
+      const segs=elfPassSegs(t,d),b=segs[segs.length-1].pts.slice(-1)[0],n=elfTourAdd(t.node,d);
+      if(!elfSegsClear(segs.concat([elfLead(n,d,b)]),.6)){ok=false;break;}
+      steps.push({segs,n,b});t.node=n;t.din=d;t.tailEnd=b;
+    }
+    if(!ok)continue;
+    const A=elfTourNode(c.node),half=k===3?54:k===5?45:9*N+9,sIn=(c.genLen||0)+Math.hypot(...elfTourAdd(A,c.tailEnd,-1))-(half-9*N),look=k===3?[0,.26,0]:k===5?[0,-.55,0]:k===6?[0,.18,0]:k===7?[0,.1,0]:[0,.08,0];
+    for(const st of steps){for(const s of st.segs){s.room=1;if(look)s.look=look;}elfCommit(c,st.segs,st.n,d,st.b);}
+    c.plQ.push({C:elfTourAdd(A,d,9*N),ax:d[0]!==0?1:0,k,N,d,half,sIn,sOut:sIn+2*half,id:(c.plId=(c.plId||0)+1)});
+    c.plEndLen=c.genLen;c.plGap=22+20*elfTourRand(c);c.placeK=k;c.plBag.shift();c.lastLeg='place';c.stat=c.stat||{};c.stat['room'+k]=(c.stat['room'+k]||0)+1;
+    return true;
+  }
+  c.plGap=(c.plGap||40)+9;return false;
 }
 // one grid step: through the tail node toward the best-scoring neighbour (target-seeking, straight-loving, novelty-seeking)
 function elfStep(c,target,allowV){
@@ -95,6 +145,7 @@ function elfStep(c,target,allowV){
     let w=(elfTourDot(d,c.din)>.5?1.5:1)*Math.exp(-elfVisit(c,n)*1.1)*(target?(dist(n)<dist(c.node)?2.2:.45):1)*(.6+.8*elfTourRand(c));
     // great lines pull the tour into the big spaces
     w*=1+.35*Math.min(elfLvOf(n[0]),elfLvOf(n[1]))+.35*Math.min(elfLvOf(n[2]),elfLvOf(n[1]))+.3*c.bigPref;
+    // (8 Dec) after a few hallway steps the open doorway of a great place it has not just seen draws the explorer in
     cand.push({d,n,w});
   }
   cand.sort((a,b)=>b.w-a.w);
@@ -173,6 +224,7 @@ function elfDiveSegs(c,order){
 const ELF_LEGS=['walk','great','spiral','climb','hall','bridge','gallery','vault'];
 function elfPickLeg(c){
   const w=c.legW.slice(),i0=ELF_LEGS.indexOf(c.lastLeg);if(i0>=0)w[i0]*=.35;
+  if((c.genLen||0)-(c.plEndLen||0)>(c.plGap||40)*.3){w[7]*=.3;w[4]*=.5;w[2]*=.4;}   // (9 Dec) a great room is coming: no dive, dome orbit or long spiral now
   const big=c.bigPref;w[1]*=1+big;w[4]*=1+2*big;w[5]*=1+2*big;w[6]*=1+2*big;
   let tot=w.reduce((a,b)=>a+b,0),q=elfTourRand(c)*tot;
   for(let i=0;i<w.length;i++){q-=w[i];if(q<=0)return ELF_LEGS[i];}
@@ -220,14 +272,14 @@ function elfFinish2(c,what){
   let r=null;
   if(c.din[1]!==0&&what!=='vault')return false;
   if(what==='spiral'){
-    const span=2+Math.floor(elfTourRand(c)*(colL>0?3:4)),up=c.node[1]+span<=ELF_BY[1]&&(c.node[1]-span<ELF_BY[0]||elfTourRand(c)<.55);
+    const span=2+Math.floor(elfTourRand(c)*(colL>0?2:4)),up=c.node[1]+span<=ELF_BY[1]&&(c.node[1]-span<ELF_BY[0]||elfTourRand(c)<.55);
     const R=colL>0?.15*S:1.0;r=elfHelixSegs(c,up?span:-span,0,horiz(),R,S,[0,up?.55:-.55,0]);
-    if(r&&elfSegsClear(r.segs.concat([elfLead(r.node,r.din,r.tailEnd)]),.6)){const C=elfTourNode(c.node);for(const s of r.segs){s.kind='spiral';s.axis=[C[0],C[2]];s.ay=(up?.45:-.45)*S;s.atW=S>=27?.4:0;}elfCommit(c,r.segs,r.node,r.din,r.tailEnd);c.legInfo='spiral '+S;return true;}
+    if(r&&elfSegsClear(r.segs.concat([elfLead(r.node,r.din,r.tailEnd)]),.6)){const C=elfTourNode(c.node);for(const s of r.segs){s.kind='spiral';s.axis=[C[0],C[2]];s.ay=(up?.45:-.45)*S;s.atW=S>=27?.4:0;}const g0=c.genLen||0;elfCommit(c,r.segs,r.node,r.din,r.tailEnd);if(S>=27)elfPieceRoom(c,5,C,g0+r.segs[0].len,c.genLen-r.segs[r.segs.length-1].len);c.legInfo='spiral '+S;return true;}
     return false;
   }
   if(what==='hall'&&crossL>=1){
-    const R=.19*S;r=elfHelixSegs(c,0,.6+elfTourRand(c)*.8,horiz(),R,S,[0,.3,0]);
-    if(r&&elfSegsClear(r.segs.concat([elfLead(r.node,r.din,r.tailEnd)]),.8)){const C=elfTourNode(c.node);for(const s of r.segs){s.kind='hall';s.at=[C[0],C[1]+.22*S,C[2]];s.atW=.55;}elfCommit(c,r.segs,r.node,r.din,r.tailEnd);c.legInfo='hall '+S;return true;}
+    const R=.19*S;r=elfHelixSegs(c,0,(.6+elfTourRand(c)*.8)*(S>=81?.35:1),horiz(),R,S,[0,.3,0]);   // (8 Dec) the colossal domes: a part-orbit, not a minute of circling
+    if(r&&elfSegsClear(r.segs.concat([elfLead(r.node,r.din,r.tailEnd)]),.8)){const C=elfTourNode(c.node);for(const s of r.segs){s.kind='hall';s.at=[C[0],C[1]+.22*S,C[2]];s.atW=.55;}const g0=c.genLen||0;elfCommit(c,r.segs,r.node,r.din,r.tailEnd);if(S<=81)elfPieceRoom(c,3,C,g0+r.segs[0].len,c.genLen-r.segs[r.segs.length-1].len);c.legInfo='hall '+S;return true;}
     return false;
   }
   if(what==='bridge'&&crossL>=1){
@@ -257,7 +309,7 @@ function elfFinish2(c,what){
     for(let i=5;i>0;i--){const j=Math.floor(elfTourRand(c)*(i+1));[P[i],P[j]]=[P[j],P[i]];}
     let r2=null;for(const o of P){const r=elfDiveSegs(c,o);if(r&&elfSegsClear(r.segs,.6)){r2=r;break;}}
     if(r2){
-      for(const s of r2.segs)c.segs.push(s);
+      for(const s of r2.segs){c.segs.push(s);c.genLen=(c.genLen||0)+s.len;}
       // after the hop the explorer is back before C at full size, heading along the dive's last direction
       const C=elfTourNode(c.node);c.din=r2.din;c.tailEnd=elfTourAdd(C,r2.din,-6.5);
       c.dives++;c.legInfo='vault';
@@ -268,6 +320,7 @@ function elfFinish2(c,what){
   return false;
 }
 function elfTourAppend(c){
+  if(elfPlaceDue(c)&&elfPlanPlace(c))return;
   if(!c.queue)elfPlanLeg(c);
   const q=c.queue;
   if(!q.target&&q.runN>0){
@@ -295,7 +348,7 @@ function elfTourAppend(c){
   q.moves--;
   // junctions of the great levels tempt the explorer: orbit the domed crossing, skim its bridge or take the dive
   const cl=Math.min(elfLvOf(c.node[0]),elfLvOf(c.node[1]),elfLvOf(c.node[2]));
-  if(cl>=1&&c.din[1]===0&&c.generated-(c.lastFig||-9)>3&&elfTourRand(c)<.5){
+  if(cl>=1&&c.din[1]===0&&c.generated-(c.lastFig||-9)>3&&(c.genLen||0)-(c.plEndLen||0)<(c.plGap||40)*.5&&elfTourRand(c)<.5){   // (9 Dec) not when a great room is due
     let f=['hall','bridge','vault','hall','vault'][Math.floor(elfTourRand(c)*(cl>=1?5:4))];
     if(f===c.lastSetPiece)f=f==='hall'?'bridge':f==='bridge'?'vault':'hall';c.lastSetPiece=f;
     if(f!=="vault"||elfTourRand(c)<.8*c.legW[7]){c.lastFig=c.generated;if(elfFinish(c,f))return;}
@@ -344,7 +397,7 @@ function elfTourStep(c,dt,advance,turn){
   for(let i=0;i<12;i++){
     const left=c.segs[0].len-c.along;
     if(adv<left){c.along+=adv;break;}
-    adv-=left;const s=c.segs.shift();c.along=0;
+    adv-=left;const s=c.segs.shift();c.along=0;c.shiftLen=(c.shiftLen||0)+s.len;
     if(s.hop){ // the end of a dive: everything is 3x bigger again (seamlessly the same view)
       c.reinit=1;
     }
@@ -378,7 +431,7 @@ function elfTourStep(c,dt,advance,turn){
   if(Math.hypot(...up)<.01){const ref=Math.abs(c.forward[1])>.85?[0,0,1]:[0,1,0];up=elfTourAdd(ref,c.forward,-elfTourDot(ref,c.forward));}
   up=elfTourNorm(up);
   const gravity=elfTourAdd([0,1,0],c.forward,-c.forward[1]),glen=Math.hypot(...gravity);
-  if(glen>.15){const g=elfTourNorm(gravity),a=(1-Math.exp(-dt*.18))*glen*glen;up=elfTourNorm(up.map((x,i)=>x*(1-a)+g[i]*a));}
+  if(glen>.15){const g=elfTourNorm(gravity),a=(1-Math.exp(-dt*(.18+1.4*(c.plIn||0))))*glen*glen;up=elfTourNorm(up.map((x,i)=>x*(1-a)+g[i]*a));}
   c.up=up;const right=elfTourNorm(elfTourCross(c.forward,up));up=elfTourNorm(elfTourCross(right,c.forward));
   const yaw=dt>0?elfTourCross(old,c.forward)[1]/dt:0,bankTarget=Math.max(-.08,Math.min(.08,-yaw*.12));
   c.bank+=(bankTarget-c.bank)*(1-Math.exp(-dt*2));
@@ -466,7 +519,7 @@ function elfLOS(a,b){
 // ---- encounters: every 10-17 s an encounter is staged on the route ahead (never the same kind twice running):
 // a procession walking down the nave, a choir circling round the path, elves waving from balconies, elves at work at
 // their benches in the workshop, or a guard of honour lining the path through a great hall ----
-const ELF_EV=['procession','choir','balcony','workers','guard'];
+const ELF_EV=['procession','choir','balcony','workers','guard','dart'];
 function elfRouteFrame(c,d){
   const p=elfTourAt(c,d),q=elfTourAt(c,d+1.5),t=elfTourNorm(elfTourAdd(q,p,-1));
   let s=elfTourCross(t,[0,1,0]);if(Math.hypot(...s)<.3)s=elfTourCross(t,[1,0,0]);s=elfTourNorm(s);
@@ -484,21 +537,22 @@ function elfEvSpot(c,d,side,opts){
 function elfEvStage(c,kind){
   const id=(c.evId=(c.evId||0)+1),ch0=Math.floor(elfTourRand(c)*6),mem=[];
   const add=(pos,o)=>mem.push(Object.assign({id,i:mem.length,key:'e'+id+'_'+mem.length,pos,char:(ch0+mem.length*(1+(id%2)*4))%6},o||{}));
-  const near=[[1.5,.5],[1.2,1.3],[.9,1.8],[1.7,-.4],[0,2.1]];
+  // (8 Dec) the elves of an encounter flank the route (beside and above the explorer's line, never on it)
+  const near=[[2.5,1.3],[2.1,2.0],[2.8,.5],[1.6,2.5],[2.3,-.6],[1.2,2.8]];
   if(kind==='procession'||kind==='workers'||kind==='guard'){
     const n=kind==='workers'?2+Math.floor(elfTourRand(c)*2):3+Math.floor(elfTourRand(c)*2),gap=kind==='guard'?10:kind==='workers'?9:6.5,d0=28+elfTourRand(c)*8;
     const sd=elfTourRand(c)<.5?1:-1;
     for(let i=0;i<n;i++){
       const side=kind==='procession'?(i%2?-sd:sd):(kind==='guard'?(i%2?-1:1):sd);
-      const sp=elfEvSpot(c,d0+i*gap,side,kind==='guard'?[[2.2,.8],[1.6,1.4],[1.2,1.9]]:near);if(!sp)continue;
+      const sp=elfEvSpot(c,d0+i*gap,side,kind==='guard'?[[2.6,1.2],[2.2,1.8],[1.7,2.4]]:near);if(!sp)continue;
       add(sp.pos,kind==='procession'?{walk:elfTourNorm([sp.f.t[0],0,sp.f.t[2]])}:{});
     }
     return mem.length>=2?mem:null;
   }
   if(kind==='choir'){
-    // a ring of three or four elves circling round the path; the explorer passes through the ring
-    const d=30+elfTourRand(c)*10,f=elfRouteFrame(c,d),C=elfTourAdd(f.p,[0,1,0],1.5),n=3+Math.floor(elfTourRand(c)*2);
-    for(const r of [1.7,1.3]){
+    // a ring of three or four elves circling high over the path (8 Dec: the explorer passes beneath it, no longer through it)
+    const d=30+elfTourRand(c)*10,f=elfRouteFrame(c,d),C=elfTourAdd(f.p,[0,1,0],2.9),n=3+Math.floor(elfTourRand(c)*2);
+    for(const r of [1.3,1.0]){
       let ok=true;for(let k=0;k<12&&ok;k++){const a=k/12*Math.PI*2;if(elfDE(elfTourAdd(C,[Math.cos(a)*r,0,Math.sin(a)*r]))<.85)ok=false;}
       if(!ok||!elfLOS(elfTourAt(c,Math.max(0,d-14)),C))continue;
       const a0=elfTourRand(c)*6.28,w=(elfTourRand(c)<.5?1:-1)*.55;
@@ -506,6 +560,12 @@ function elfEvStage(c,kind){
       return mem;
     }
     return null;
+  }
+  if(kind==='dart'){
+    // (8 Dec) one or two elves dart across the hall far ahead, from wall to wall, and are gone before the explorer arrives
+    const d=24+elfTourRand(c)*10,sd=elfTourRand(c)<.5?1:-1;
+    for(let k=0;k<2;k++){const sp=elfEvSpot(c,d+k*5,sd,[[2.4,1.6+k*.9],[2,2.2],[1.6,1.2]]);if(sp)add(sp.pos,{walk:sp.f.s.map(x=>-x*sd),spd:3.2+k});}
+    return mem.length?mem:null;
   }
   if(kind==='balcony'){
     // elves in the openings of the nave walls, waving down at the passing explorer
@@ -522,18 +582,34 @@ function elfEvStage(c,kind){
   }
   return null;
 }
+// (9 Dec) THE ELVES OF THE GREAT ROOMS, small in the distance and on the beat (the residents hop on every beat): a choir on the galleries
+// of the great nave, dancers circling the lamp under the rotunda's dome, a procession crossing the bridge over the well or the canyon,
+// dancers circling the columns of the forest. They replace whatever encounter was on, and stay as long as the room is open.
+function elfPlaceEvent(c,pl){
+  const id=(c.evId=(c.evId||0)+1),ch0=Math.floor(elfTourRand(c)*6),mem=[],s=pl.d[0]+pl.d[2],P=(x,y,z)=>elfRoomP(pl,x,y,z*s);
+  const add=(pos,o)=>mem.push(Object.assign({id,i:mem.length,key:'e'+id+'_'+mem.length,pos,char:(ch0+mem.length*(1+(id%2)*4))%6},o||{}));
+  const across=pl.ax?[0,0,1]:[1,0,0],sd=elfTourRand(c)<.5?1:-1;
+  if(pl.k===7){for(let i=0;i<5;i++)add(P((i%2?-1:1)*30.5,6.4,-8+20*i),{far:true});}
+  else if(pl.k===3){const C=P(0,21,0);for(let i=0;i<5;i++){const a0=i*6.283/5;add(elfTourAdd(C,[Math.cos(a0)*5,0,Math.sin(a0)*5]),{orbit:{C,r:5,a0,w:.31,t0:c.age,b0:c.trav||0}});}}
+  else if(pl.k===5||pl.k===6){const z=pl.k===5?8:26,y=pl.k===5?-6.6:16.4,x0=pl.k===5?34:21;
+    for(let i=0;i<4;i++)add(elfRoomP(pl,-sd*(x0-1.5-3.2*i),y,z),{walk:across.map(v=>v*sd),spd:1.3,wmax:2*x0-12,free:1});}
+  else{for(const [x,z] of [[27,s*18],[-27,s*36]]){const C=elfRoomP(pl,x,-5,z);for(let i=0;i<2;i++){const a0=i*Math.PI+(x>0?0:1.57);add(elfTourAdd(C,[Math.cos(a0)*4.6,0,Math.sin(a0)*4.6]),{orbit:{C,r:4.6,a0,w:.39,t0:c.age,b0:c.trav||0}});}}}
+  c.events=[{kind:'room',members:mem,t0:c.age,pl}];c.evLast='room';c.evNext=(c.trav||0)+12;
+  c.stat=c.stat||{};c.stat.ev_room=(c.stat.ev_room||0)+1;c.residentClock=0;
+}
 function elfEvents(c,fr,dt){
   c.events=c.events||[];
   if(c.diving){c.events.length=0;return;}
   // an encounter ends once the explorer has passed all of it or turned away from it (or after 18 s)
   c.events=c.events.filter(g=>{
+    if(g.pl)return c.pl===g.pl&&!g.pl.done;
     if(c.age-g.t0>18)return false;
     return g.members.some(m=>{const e=c.inhabitants.find(x=>x.key===m.key),p=e?elfTourResidentPosition(c,e,0):m.pos,d=elfTourAdd(p,fr.p,-1),l=Math.hypot(...d);
       return (elfTourDot(d,fr.f)>-.2*l||l<9)&&l<70;});
   });
   if(c.evNext==null)c.evNext=(c.trav||0)+6;
-  if(c.events.length||(c.trav||0)<c.evNext)return;
-  const w={procession:1.2,choir:1,balcony:.9,workers:0,guard:c.vastS>.25?1.4:.15};
+  if(c.events.length||(c.trav||0)<c.evNext||c.pl&&!c.pl.done)return;
+  const w={procession:1,choir:.8,balcony:1.3,workers:0,guard:c.vastS>.25?1.4:.15,dart:1.1};
   if((c.thB===2||c.thA===2)&&c.thM===0)w.workers=2.2;
   if(w[c.evLast])w[c.evLast]*=.25;
   let tot=0;for(const k of ELF_EV)tot+=w[k];let q=elfTourRand(c)*tot,kind='procession';
@@ -605,7 +681,7 @@ function elfTourResidentTick(c,fr,dt){
   let meet=0;
   for(const e of c.inhabitants){
     // a procession walks slowly on down the nave while there is room ahead
-    if(e.ev&&e.ev.walk){const nx=elfTourAdd(e.ev.pos,e.ev.walk,e.ws+dt*.8+1.2);if(elfDE(nx)>.95)e.ws+=dt*.8;}
+    if(e.ev&&e.ev.walk){const sp=e.ev.spd||.8,nx=elfTourAdd(e.ev.pos,e.ev.walk,e.ws+dt*sp+1.2);if(e.ev.wmax?e.ws<e.ev.wmax:elfDE(nx)>.95)e.ws+=dt*sp;}
     const d=elfTourAdd(elfTourResidentPosition(c,e,0),fr.p,-1),l=Math.hypot(...d),cs=l>1e-6?elfTourDot(d,fr.f)/l:0;
     let near=Math.max(0,Math.min(1,(1.9*ELF_TOUR_SCALE-l)/(.7*ELF_TOUR_SCALE)))*Math.max(0,Math.min(1,(cs-.5)/.25))*(e.fade>.6?1:0);
     if(e.far)near=Math.max(0,Math.min(1,(cs-.75)/.15))*(e.fade>.6?1:0);
@@ -623,8 +699,8 @@ function elfTourResidentTick(c,fr,dt){
 // two residents per float: 8-bit fades and 4-bit greetings (24 bits, exact in a float uniform)
 const elfTourQ=(x,n)=>Math.round(Math.max(0,Math.min(1,x||0))*n);
 function elfTourPackFade(a,b,ga,gb){return elfTourQ(a,255)+256*elfTourQ(b,255)+65536*(elfTourQ(ga,15)+16*elfTourQ(gb,15));}
-// the six characters, three bits each (18 bits, exact in a float uniform)
-function elfTourPackChars(c){let s=0;for(let i=5;i>=0;i--)s=s*8+((c.inhabitants[i]&&c.inhabitants[i].char)||0);return s;}
+// the six characters, base 6 (below 46656; the open great place rides above them)
+function elfTourPackChars(c){let s=0;for(let i=5;i>=0;i--)s=s*6+Math.min(5,(c.inhabitants[i]&&c.inhabitants[i].char)||0);return s;}
 function elfTourResidentPosition(c,e,kick){
   const t=c.age*e.rate+e.phase,offset=e.ev?[0,0,0]:ELF_OFF.slice(),a=e.axis===1?2:e.axis,b=(a+1)%3,d=(a+2)%3;
   offset[a]+=Math.sin(t)*.05;offset[b]+=Math.sin(t*.81+e.phase)*.010;offset[d]+=Math.cos(t*.67)*.015;
@@ -633,18 +709,19 @@ function elfTourResidentPosition(c,e,kick){
   offset[1]+=4*ph*(1-ph)*(.005+.013*g);
   offset[sw]+=Math.sin(tr*Math.PI*.5)*(.006+.012*g);
   let A=e.anchor;
-  if(e.ev&&e.ev.orbit){const o=e.ev.orbit,an=o.a0+o.w*(c.age-o.t0);A=[o.C[0]+o.r*Math.cos(an),o.C[1],o.C[2]+o.r*Math.sin(an)];}
+  if(e.ev&&e.ev.orbit){const o=e.ev.orbit,bt=tr-(o.b0??tr),an=o.a0+(o.b0!=null?o.w*(Math.floor(bt)+ph*ph*(3-2*ph)):o.w*(c.age-o.t0));A=[o.C[0]+o.r*Math.cos(an),o.C[1],o.C[2]+o.r*Math.sin(an)];}
   else if(e.ev&&e.ev.walk)A=elfTourAdd(A,e.ev.walk,e.ws);
   return elfTourAdd(A,offset,ELF_TOUR_SCALE);
 }
 
 // The shader clips every billboard to sqrt(3) radii, including the limbs, halo and tumble.
-// Its largest radius is .07 * 9 * 1.04 * 1.18 * 1.14, including the close-pass enlargement.
-// The near rays start within .005 * 9 of the eye. 1.80 leaves more than .22 units.
+// Its largest radius is .036 * 9 * 1.04 * 1.18 * 1.14 (8 Dec: half the old size), including the close-pass enlargement.
+// (8 Dec) An elf near the explorer's line glides aside to 3.4 units (about a tenth of the frame's height across at most),
+// starting 8 units out, so the camera never flies into one and none fills the frame.
 function cathedralYieldResident(c,e,cam,fr){
   const home=elfTourResidentPosition(c,e,0);
   const fromEye=elfTourAdd(home,cam,-1),distance=Math.hypot(...fromEye);
-  const clear=1.80,approach=4.0,feather=.24;
+  const clear=3.4,approach=8.0,feather=.35;
   if(distance>=approach){
     e.yieldDirection=null;
     return home;

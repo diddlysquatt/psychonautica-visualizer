@@ -4,8 +4,8 @@
   auto:{kal:[0,8,12,6,16,5],kalCycle:true,kalZoom:.7,transitions:['portal','kaleido','vortex'],kind:'flat',notes:'v12: all folds re-rendered on 3 seeds; orrery and galaxy fold into full ring mandalas at every listed fold, the parade folds into rainbow spokes (good, less rich). unfolded is the hero view (depth-sorted orrery / galaxy / parade, giant ringed planets made of characters when zoomed out); 8 and 12 make orbit-ring mandalas, 6 and 16 fine star rosettes, 5 a flower; 2/3/4 crop the sun and look lopsided'},
   init:s=>{
     const r=hoshiRng(s[0]*.731+s[1]*.193+s[2]*.057+s[3]*.011);
-    const A=hoshiComp(r,Math.floor(s[1]*3)%3),pid=Math.floor(s[2]*hoshiPals.length)%hoshiPals.length;
-    return {r,A,B:A,wipe:2,wipeSpd:1,bars:0,pd:0,k:0,sn:0,build:0,brk:0,df:0,csN:0,ramp:-1,blT:9,ev:0,evS:0,evD:8,evQ:0,ext:0,lt:-1,
+    const A=hoshiComp(r,Math.floor(s[1]*3.3)%4),pid=A.fam===1?8+Math.floor(s[2]*4)%4:Math.floor(s[2]*8)%8;
+    return {r,A,B:A,wipe:2,wipeSpd:1,fB:0,sec:0,bars:0,pd:0,k:0,sn:0,build:0,brk:0,df:0,csN:0,ramp:-1,blT:9,ev:0,evS:0,evD:8,evQ:0,ext:0,lt:-1,
       mo:[0,0,0,0],syl:0,sylH:0,sylB:0,act:0,actH:0,pv:0,ph:0,pvT:0,phT:0,pid,pal:hoshiPals[pid].map(c=>c.slice()),palT:1};
   },
   frame(V,F,dt){
@@ -35,7 +35,9 @@
     c.sn*=Math.exp(-dt*7);
     // drops: big bang. A new cosmos bursts out of the centre, everything spins a full turn, often a flyby or giant planet
     const drop=F.onDrop||F.drop>c.pd+.4;c.pd=F.drop;
-    if(drop){hoshiNext(c,true,true);c.df=1;}
+    // 9 Dec: a drop within 4 bars of a change of place keeps the new place (a new layout and palette), so a place is never
+    // left after a moment
+    if(drop){hoshiNext(c,c.bars-(c.fB==null?-99:c.fB)>=4,true);c.df=1;}
     // phrases: new palette/variant every 8 bars, new family every 16, a synchronised blink every 4; events
     if(c.ev&&(V.trav-c.evS)/c.evD>=1)c.ev=0;
     if(!c.ev&&c.build>.55&&c.wipe>=1.6)hoshiStartEv(c,3,V.trav);
@@ -43,8 +45,13 @@
     if((F.onBar || F.onSceneBar)){c.bars++;
       if(!c.ev&&c.bars%8===5&&(c.r()<.7||c.bars<8))hoshiStartEv(c,hoshiEvPool[Math.floor(c.r()*hoshiEvPool.length)],V.trav);
       else if(!c.ev&&c.bars%16===10&&c.r()<.5)hoshiStartEv(c,4,V.trav);
-      if(c.bars%8===0)hoshiNext(c,c.bars%16===0,false);
-      if(c.bars%4===3)c.blT=0;}
+      // 9 Dec: a new place every 16 bars (about 30 s) or on a new section after at least 12 bars, so a song visits all four
+      const sinceF=c.bars-(c.fB==null?-99:c.fB);
+      if(c.bars%8===0)hoshiNext(c,sinceF>=16,false);
+      else if(c.sec&&c.wipe>=2&&sinceF>=12)hoshiNext(c,true,false);
+      if(c.bars%4===3)c.blT=0;
+      c.sec=0;}
+    if(F.onSection)c.sec=1;
     if(c.wipe<2)c.wipe=Math.min(2,c.wipe+dt*c.wipeSpd);
     if(c.wipe>=1.6)c.A=c.B;
     c.df*=Math.exp(-dt*1.6);

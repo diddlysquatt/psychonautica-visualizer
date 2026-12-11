@@ -84,22 +84,38 @@ vec4 kmAnim(vec2 q,int ty,vec4 ga,float pw,out vec4 tc,float mx){
   }
   return r;
 }
-// band coordinates for route rid (0 diagonal, 1 river, 2 chevron, 3 spiral, 4 rings, 5 sunburst), variant vs.
+// band coordinates for route rid (0 diagonal, 1 river, 2 twin vortex, 3 spiral, 4 rings, 5 sunburst), variant vs.
 // returns (u along, v across, J = band units per world unit), all in band widths
+// (Dec 5) the chevron (bands bending down to the centre and back up in a V) is gone; route 2 is a twin vortex: a double
+// spiral whose bands stream out of one eye and wind into the other. Spirals wind either way (mirrored by the variant).
+// kmNM: slots and bands per turn of a centred route (whole numbers keep every spiral seamless)
+vec2 kmNM(float rid,float vs){
+  float f=step(.5,fract(vs*2.9)),Nc=mix(mix(3.,8.,step(3.5,rid)),0.,step(4.5,rid))+f*mix(1.,2.,step(3.5,rid))*step(rid,4.5);
+  float mc=mix(1.,3.,step(4.5,rid))*(1.-step(3.5,rid)*step(rid,4.5));
+  Nc=mix(Nc,2.+f,step(1.5,rid)*step(rid,2.5));                     // twin vortex: 2 or 3 slots a turn
+  mc+=step(2.5,rid)*step(rid,3.5)*step(.55,fract(vs*4.7));            // spiral: one or two families of arms
+  return vec2(Nc,mc);
+}
 vec3 kmRoute(vec2 p,float rid,float vs,float W,float mt){
   float an=mix(.17,.36,fract(vs*7.13)),sg=step(.3,fract(vs*3.71))*2.-1.;
   vec2 d=vec2(cos(an),sg*sin(an)),n=vec2(-d.y,d.x);
   float u=dot(p,d),v=dot(p,n);
   v+=mix(.035,.17,step(.5,rid))*step(rid,1.5)*sin(u*mix(2.3,1.55,step(.5,rid))/W*.3+mt*.12+vs*6.)*W/.3;
-  vec2 cv=vec2(p.x,p.y-mix(.42,.62,fract(vs*5.3))*sqrt(p.x*p.x+.02)+.12);
-  float ch=step(1.5,rid)*step(rid,2.5);u=mix(u,cv.x,ch);v=mix(v,cv.y,ch);
   float J=1./W;
-  if(rid>2.5){
-    float f=step(.5,fract(vs*2.9)),Nc=mix(mix(3.,8.,step(3.5,rid)),0.,step(4.5,rid))+f*mix(1.,2.,step(3.5,rid))*step(rid,4.5);
-    float mc=mix(1.,3.,step(4.5,rid))*(1.-step(3.5,rid)*step(rid,4.5));
-    float A=Nc*2.4/TAU,B=4.*mc/TAU;
-    float r=max(length(p),1e-4),L=log(r),a=atan(p.y,p.x)+mt*.01;
-    u=B*L+A*a;v=-A*L+B*a+.5;J=length(vec2(A,B))/r;
+  if(rid>1.5){
+    vec2 nm=kmNM(rid,vs);float A=nm.x*2.4/TAU,B=4.*nm.y/TAU;
+    // the centre wanders slowly (whole periods over the 628-unit mt clock, so it never jumps); the spiral's hand is mirrored
+    vec2 pc=p-.16*vec2(sin(mt*.05+vs*9.),cos(mt*.04+vs*5.));pc.y*=sg;
+    float L,a,Jr;
+    if(rid<2.5){
+      // twin vortex: bipolar coordinates round two eyes on a slowly turning axis
+      float ax=mt*.02+vs*6.283,ea=mix(.45,.6,fract(vs*5.3))*pow(max(uZoom,.1),-.8);vec2 e=ea*vec2(cos(ax),sin(ax));   // (the eyes part as the view widens, so the outer bands never grow huge)
+      vec2 z1=pc-e,z2=pc+e;float r1=max(length(z1),1e-4),r2=max(length(z2),1e-4);
+      L=log(r1/r2);a=atan(z1.y,z1.x)-atan(z2.y,z2.x);Jr=2.*ea/(r1*r2);
+    }else{
+      float r=max(length(pc),1e-4);L=log(r);a=atan(pc.y,pc.x)+mt*.01;Jr=1./r;
+    }
+    u=B*L+A*a;v=-A*L+B*a+.5;J=length(vec2(A,B))*Jr;
     return vec3(u,v,J);
   }
   return vec3(u/W,v/W,J);
@@ -140,6 +156,13 @@ vec3 kmPrint(vec3 col,vec2 q,float pq,float sd,vec3 a1,vec3 a2,float amt){
   return col;
 }
 #endif
+// (9 Dec) one petal of a ring of N (sector angle sN) folded round the centre: vesica of half-length bb along the radius;
+// returns (distance, petal-local x across, y along)
+vec3 kmPetal(vec2 pp,float a0,float sN,float bb,float rr,float dd){
+  float an=atan(pp.y,pp.x)+a0,am=mod(an+sN*.5,sN)-sN*.5,lr=length(pp);
+  vec2 lq=vec2(lr*sin(am),lr*cos(am)-bb);
+  return vec3(kmLeaf(lq,rr,dd),lq);
+}
 void realm(){
   vec2 p0=scr();
   float tr=uP1.x,mt=uP1.y,kick=uP1.z,bld=uP3.z,brk=uP3.w,dfl=uP4.w,swv=uP1.w;
@@ -150,18 +173,21 @@ void realm(){
   float wp=uP2.z,sd=dot(p0,vec2(.93,.37))+.2*sin(p0.y*5.+wp*3.),fr=wp*2.4-1.25,useB=step(sd,fr)*step(wp,1.59);
   float RR=mix(uP2.x,uP2.y,useB),rid=floor(RR),vs=fract(RR);
   float sdP=dot(p0,vec2(-.9,.42))+.035*sin(p0.x*7.-p0.y*3.),frP=uP2.w*2.7-1.35;
-  kmPid=int(mix(uP3.x,uP3.y,step(sdP,frP)));
+  kmPid=int(mix(floor(uP3.x),floor(uP3.y),step(sdP,frP)));
   // zoomed out, the bands widen (in world units) faster than the view shrinks them: more bands and many more animals
   // fill the frame while every animal stays big enough to read
   float W=mix(.27,.36,fract(vs*5.31))*pow(min(zm,1.),-.48)*pow(max(zm,1.),-.22);
   // bass: the whole sheet of paper rolls, a slow travelling swell whose height is the smoothed bass envelope
-  {float bph=uM1[1].x*TAU*.5,ba=.006+.055*uM1[2].y;p+=ba*vec2(sin(p0.y*3.1+bph),sin(p0.x*2.7-bph*.8))/zm;}
+  {float bph=uM1[1].x*TAU*.5,ba=.004+.026*uM1[2].y;   // (6 Dec) half the swing: the whole sheet lurched on every beat
+  p+=ba*vec2(sin(p0.y*3.1+bph),sin(p0.x*2.7-bph*.8))/zm;}
   vec3 rt=kmRoute(p,rid,vs,W,mt);
-  float u=rt.x,v=rt.y,pxb=px*rt.z,spir=step(2.5,rid);
-  float f2=step(.5,fract(vs*2.9)),Nc=mix(mix(3.,8.,step(3.5,rid)),0.,step(4.5,rid))+f2*mix(1.,2.,step(3.5,rid))*step(rid,4.5);
-  float mc=mix(1.,3.,step(4.5,rid))*(1.-step(3.5,rid)*step(rid,4.5));
+  float u=rt.x,v=rt.y,pxb=px*rt.z,spir=step(1.5,rid);
+  vec2 nmR=kmNM(rid,vs);float Nc=nmR.x,mc=nmR.y;
   float perA=mix(240.,Nc,spir*step(.5,Nc)),perD=perA*4.,perBand=mix(256.,4.*mc,spir*step(.5,mc));
-  float tsh=uM2[0].z,dirS=uM2[1].x;
+  float tsh=floor(uM2[0].z),dirS=sign(uM2[1].x);
+  // (9 Dec) packed state: kick lift, snare flip (turned families as bits, the family turning now, its crease front)
+  float kL=fract(uP3.x),flCode=abs(uM2[1].x)-1.,flBits=mod(flCode,16.),flTy=mod(floor(flCode/16.),5.)-1.,flDir=floor(flCode/80.);
+  float flF=fract(uP3.y);
   vec4 envs=vec4(uM1[1].y,uM1[1].z,uM1[2].x,uM1[2].y);
   vec4 ons=vec4(max(uO2.z,uO2.w),max(uO1.w,uO2.x),max(uO1.z,kick*.6),max(uO1.x,uO1.y));
   // ---- which band: the band below is in front; its top edge is a scalloped deckle that rises with its band's
@@ -173,7 +199,11 @@ void realm(){
   float uS=u*2.6,cS=floor(uS),xS=fract(uS)*2.-1.;
   float fq=mix(flo,fhi,abs(fract(cS/24.)*2.-1.)),sq0=spec(fq);
   float sn=step(0.,swv)*exp(-max(swv,0.)*2.6);
-  float bmp=(.03+(.15+.08*ohB.w)*dot(ohB,envs)*(.6+.4*fract(cS*.618))+.085*sn+.08*kick)*sqrt(max(1.-xS*xS,0.));
+  // (9 Dec) every band stands at its own height over the band behind (hF: the front band's), lifts further on the kick,
+  // and the hats flutter its deckle edge
+  float hF=kmH(vec2(mod(b-1.,perBand),5.3),61.).x;
+  float bmp=(.03+(.15+.08*ohB.w)*dot(ohB,envs)*(.6+.4*fract(cS*.618))+.085*sn+.08*kick+.05*kL*(.5+hF))*sqrt(max(1.-xS*xS,0.))
+    +.03*uM2[1].y*sin(u*17.+uM2[1].y*7.+b*2.3)*sqrt(max(1.-xS*xS,0.));
   float rimB=0.;
   if(fv<bmp){b-=1.;fv+=1.;rimB=1.;}
   float ty=mod(tsh-b,4.);
@@ -182,16 +212,32 @@ void realm(){
   float bandOn=dot(oh,ons);
   float bH=mod(b,perBand);
   // ---- band paper: colour, soft light, fibres
-  vec3 bg=kmP(ty,0.),dc=kmP(ty,1.),cLt=kmP(ty,4.),cDk=kmP(ty,5.),cAc=kmP(ty,6.);
+  // (9 Dec) snare: a family of bands turned over shows the other side of its paper; the family turning now flips behind
+  // a crease sweeping across the picture
+  float pb=mod(floor(flBits/exp2(ty)+.01),2.),flS=1e3;
+  if(abs(ty-flTy)<.5){float fa=flDir*1.5708+.6;vec2 fd2=vec2(cos(fa),sin(fa));
+    flS=dot(p0,fd2)+.03*sin(dot(p0,vec2(-fd2.y,fd2.x))*7.)-mix(-1.15,1.15,flF*flF*(3.-2.*flF));
+    pb=mix(pb,1.-pb,step(flS,0.));}
+  // (its other side is the same paper dyed deep, printed in its own colour: light against dark, never a new hue flooding)
+  vec3 bg0=kmP(ty,0.);
+  vec3 bg=mix(bg0,pow(bg0,vec3(1.4))*.72,pb),dc=mix(kmP(ty,1.),bg0,pb),cLt=kmP(ty,4.),cDk=kmP(ty,5.),cAc=kmP(ty,6.);
   float pxl=pxb,dlod=smoothstep(.05,.015,pxl);
   float zo=smoothstep(.0036*KZ,.0026*KZ,pxl);
   vec3 col=bg*(1.1-.1*fv+.1*bandOn);
   col*=1.+.05*(vnoise(vec2(u,fv)*38.)-.5)*smoothstep(.03,.012,pxl);
+  // (9 Dec) a turned band's paper is printed on its other side in its own colour (dots, checks or stripes), so two turned
+  // families never read as one colour; far away the print fades to a tint
+  if(pb>.5){vec2 dq=vec2(u,fv)*5.;dq.x+=.5*mod(floor(dq.y),2.);vec2 dg=fract(dq)-.5;float k3=mod(ty,3.),cpx=pxl*5.;
+    float dd=(k3<.5?length(dg)-.21:(k3<1.5?max(abs(dg.x),abs(dg.y))-.19:abs(fract(dq.x*.5+dq.y*.5)-.5)-.15))/5.;
+    vec3 own=kmP(ty,0.)*(1.1-.1*fv);float fz=smoothstep(.2,.1,cpx);
+    col=mix(mix(col,own,.3*(1.-fz)),own,kmA(dd,pxl*1.2)*fz);}
   // washi detail, static in band coordinates (it never shimmers): the strip is pleated (alternate light / shade
   // panels between soft creases), and zooming in shows a faint printed kanoko pattern
   float zd=smoothstep(.013,.005,pxl);
   {float pu=u*.5+.42*fv+.3*b,pf=fract(pu),pd=min(pf,1.-pf)/.5;float side=step(.5,fract(pu*.5));
-   col*=1.+(.065+.24*sn)*(side*2.-1.)*smoothstep(0.,.08,abs(pf-.5)*2.)+(1.+sn)*(.08-.17*side)*kmA(abs(pf-.5)*2.-.006,pxl*3.);
+   // (9 Dec) the bass opens the pleats like a fan: each panel tilts further (light across it) and the folds deepen
+   col*=1.+(.065+.24*sn+.12*envs.w)*(side*2.-1.)*smoothstep(0.,.08,abs(pf-.5)*2.)+(1.+sn)*(.08-.17*side)*kmA(abs(pf-.5)*2.-.006,pxl*3.)
+     +.3*envs.w*(pf-.5)*(side*2.-1.);
    vec2 kq=vec2(u*7.+.5*mod(floor(fv*7.),2.),fv*7.),kg=fract(kq)-.5;
    float hbW=fract(bH*.37+ty*.21+.11);
 #if HD>=1
@@ -213,7 +259,7 @@ void realm(){
   {vec2 fq=vec2(u,fv)/.085,fg=floor(fq);vec4 hk=kmH(fg+b*13.,29.);
    vec2 fl=rot(hk.z*6.28)*(fract(fq)-.5-(hk.xy-.5)*.5);float fs=.13+.12*hk.w;
    float dd=(abs(fl.x)+abs(fl.y)*1.7-fs)*.085;
-   float hsp=uM2[1].y,tw=step(.5,fract(hk.w*5.3+floor(tr*4.)*.5));
+   float hsp=uM2[1].y,tw=step(.5,fract(hk.w*5.3+floor(tr*2.)*.5));
    float gl=.1+1.6*envs.x*(.55+.45*sin(hk.x*20.+mt*.6))+3.*hsp*tw;
    col=mix(col,mix(mix(cAc,vec3(1.3,.95,.35),.6),cLt*1.15,step(.6,hk.y))*(.8+gl),kmA(dd,pxl*1.2)*step(hk.z,.36)*smoothstep(.022,.009,pxl)*min(1.,.12+gl*.55));}
 #if HD>=1
@@ -221,7 +267,7 @@ void realm(){
    for(int fi=int(min(uZoom,0.));fi<nF;fi++){float ff=float(fi),cs=.052*pow(.62,ff);
     vec2 fq=vec2(u,fv)/cs+ff*7.3,fg=floor(fq);vec4 hk=kmH(fg+b*13.+ff*31.,37.);
     vec2 fl=rot(hk.z*6.28)*(fract(fq)-.5-(hk.xy-.5)*.5);
-    float dd=(abs(fl.x)+abs(fl.y)*1.7-(.14+.1*hk.w))*cs,gl=.2+1.4*envs.x*(.55+.45*sin(hk.x*20.+mt*.6))+2.2*uM2[1].y*step(.5,fract(hk.w*5.3+floor(tr*4.)*.5));
+    float dd=(abs(fl.x)+abs(fl.y)*1.7-(.14+.1*hk.w))*cs,gl=.2+1.4*envs.x*(.55+.45*sin(hk.x*20.+mt*.6))+2.2*uM2[1].y*step(.5,fract(hk.w*5.3+floor(tr*2.)*.5));
     col=mix(col,mix(mix(cAc,vec3(1.3,.95,.35),.6),mix(cAc,dc,.5),step(.6,hk.y))*(.85+gl),kmA(dd,pxl*1.2)*step(hk.z,.14-.02*ff)*smoothstep(1.2,4.,cs/pxl)*min(1.,.2+gl*.5));}}
 #endif
   float isCl=oh.x+oh.w;
@@ -305,8 +351,31 @@ void realm(){
    col=mix(col,KMINK*2.,kmA(abs(fv-ys)-.0035,pxl*1.2)*dlod);
    // stitches along the string (the hats light them)
    col=mix(col,vec3(1.7,1.6,1.4)*(.65+.9*uM2[1].y),kmA(max(abs(fv-ys)-.0015,abs(fract(ru/.02)-.5)*.02-.005),pxl)*zo);}
+  // (9 Dec) hats: small cut-paper flakes spring out of the front band's deckle edge (cut from its paper) and drop back
+  {float hs=uM2[1].y;
+   if(hs>.03&&rimB<.5&&fv<bmp+.32){float cw=.19,ci=floor(u/cw);vec4 hq=kmH(vec2(mod(ci,perA*16.),bH*3.+1.),71.);
+    float lift=hs*(.45+.8*hq.y)*step(.3,hq.x),sz=.042*smoothstep(.04,.25,lift);
+    vec2 fc=vec2((ci+.25+.5*hq.z)*cw,bmp+.015+.2*lift);mat2 fRm=rot(hq.w*6.28+lift*(hq.z-.5)*9.);
+    vec2 fl=fRm*(vec2(u,fv)-fc),fl2=fRm*(vec2(u,fv-.03-.05*lift)-fc);
+    // a cut triangle or a square (cheap shapes)
+    float sq=step(.6,hq.y);vec2 a1=abs(fl),a2=abs(fl2);
+    float dF=mix(max(a1.x*.866+fl.y*.5,-fl.y)-sz*.45,max(a1.x,a1.y)-sz*.7,sq);
+    float dS=mix(max(a2.x*.866+fl2.y*.5,-fl2.y)-sz*.45,max(a2.x,a2.y)-sz*.7,sq);
+    vec3 fcl=kmP(mod(ty+1.,4.),step(.5,hq.z)*6.);
+    col=mix(col,col*.45,.6*kmA(dS,pxl*1.3)*dlod);
+    col=mix(col,KMINK,kmA(dF-pxl*.9,pxl)*dlod);col=mix(col,fcl*(1.1+.5*hs),kmA(dF+pxl*.4,pxl)*dlod);}}
+  // (9 Dec) the front band's hard paper shadow on the band behind: its length is the front band's height, and it grows
+  // as the kick lifts the band toward the camera
+  {float sO=(.035+.075*hF)*(1.+1.4*kL);
+   col=mix(col,col*vec3(.36,.34,.46),.6*kmA(fv-bmp-sO,pxl*1.3)*(1.-rimB));}
+  // the snare's turning crease: ahead of it the paper lifts and shows its cream back folding over; the flap's shadow
+  // falls on the turned paper behind
+  if(flS<.3){float pxS=1./uRes.y,fw=.05;
+   col*=1.-.45*exp(min(flS,0.)/.03)*step(flS,0.);
+   col=mix(col,kmP(ty,4.)*(.8+.35*clamp(flS/fw,0.,1.)),kmA(abs(flS-fw*.5)-fw*.5,pxS));
+   col=mix(col,KMINK,kmA(min(abs(flS),abs(flS-fw))-pxS*.9,pxS));}
   // shadow of the front band's paper edge, and the front band's rim lit by its spectrum slice
-  col*=1.-(.32+.33*envs.w)*exp(-(fv-bmp)/(.05+.025*envs.w))*step(fv,1.);
+  col*=1.-(.2+.25*envs.w)*exp(-(fv-bmp)/(.05+.025*envs.w))*step(fv,1.);
   col=mix(col,mix(cLt,vec3(1.7,1.55,1.3),.4+.4*envs.x)*(.9+.8*sq0+.6*envs.x),kmA(abs(fv-1.-bmp+.014)-.007-.004*envs.x,pxl*1.2)*rimB*min(1.,.25+.75*sq0+.6*envs.x));
   // snare fold wave: a crease of light sweeps along every band, the paper lifting ahead of it
   float uF=mix(-6.,6.,swv/1.2);
@@ -322,7 +391,7 @@ void realm(){
   // hero poking up into this band, 4 the drop hero / mandala, 5 the small animals inside the top facet
   vec4 tTc=vec4(0.);float tId=0.,tT=-1.,tTone=0.,tTy=0.,tPq=1.,tI=-1.,tAx=0.,tLo=.02,tFold=0.,tOn=0.;vec4 tH=vec4(0.);
   float inCov=0.,inIn=0.;
-  float hp=uP4.y,hty=uP4.z,hero=step(0.,hp),uf=uM2[2].z,hat=uM2[1].y;
+  float hp=uP4.y,hty=floor(uP4.z),hero=step(0.,hp),uf=uM2[2].z,hat=uM2[1].y;
 #if HD>=1
   int nX=HD==1?2:HD==2?3:HD==3?4:HD==4?5:7;
 #else
@@ -391,15 +460,14 @@ void realm(){
     // staggered along the procession
     float sqA=clamp(uf*1.7-.7*fract(h.w*7.3+cm*.13),0.,1.)*(1.-isI)*(1.-isH),sqS=abs(1.-2.*sqA);
     q.x/=max(mix(1.,sqS,step(.001,sqA)),.05);
-#if HD>=1
-    if(isI<.5&&sqA<=.5&&pq<.06&&dot(q,q)<3.2){int nSd=int(float(HD==1?10:HD==2?16:HD==3?22:HD==4?30:44)*clamp(uDetail/float(HD==1?2.:HD==2?3.:HD==3?4.5:HD==4?6.5:10.),.5,1.6));float shS=0.;
-      for(int sI=int(min(uZoom,0.));sI<nSd;sI++){float fs=float(sI)+.5,ra=sqrt(fs/float(nSd)),an=fs*2.39996;
-        vec4 tcS;vec4 aS=kmAnim(q-(vec2(.1,.15)+vec2(cos(an),sin(an))*ra*.06),ity,ga,pq*1.1,tcS,1.);
-        shS+=kmA(aS.x,max(pq*1.2,.012));}
-      shS/=float(nSd);
-      col=mix(col,col*.5+vec3(.012,.01,.04),.6*shS);}
-#endif
-    vec4 tc;vec4 a=kmAnim(q,ity,ga,pq*1.1,tc,1.);
+    // (9 Dec) every animal casts a hard paper shadow on its band (one sample, every tier; it replaces the soft sampled
+    // shadow of Native and up); the shadow moves out as the kick lifts the animal toward the camera
+    // (two passes through one copy of the animal, so the shader does not compile it twice)
+    float doS=step(isI,.5)*step(sqA,.5)*step(pq,.09);vec2 so=vec2(.04,.09)*(1.+1.3*kL+.5*isH);
+    vec4 tc;vec4 a;
+    for(int ps=int(min(uZoom,0.))+1-int(doS);ps<2;ps++){
+      a=kmAnim(q-so*float(1-ps),ity,ga,pq*1.1,tc,1.);
+      if(ps==0)col=mix(col,col*vec3(.34,.32,.44),.58*kmA(a.x,max(pq*1.3,.01)));}
     if(sqA>.5){vec2 bq=rot(.785)*(q-vec2(0.,.25));a=vec4(max(abs(bq.x),abs(bq.y))-.4,0.,0.,0.);tc=vec4(0.,.25,q);}
     if(isI>.5){inCov=kmA(a.x,pq);inIn=kmA(a.x+max(.035,pq*.9),pq);continue;}
     float cov=kmA(a.x,pq*1.2);if(cov<=0.)continue;
@@ -496,6 +564,36 @@ void realm(){
     vec2 sp=tP-np-vec2(-.06,-.05);float sm=max(abs(length(sp)-.05)-max(.006,pq*.5),sp.y);
     col=mix(col,mix(KMINK,col,.3),kmA(sm,pq)*onH*nf);
   }
+  // ---- (9 Dec) big moment: a great paper flower opens at the centre (lotus, star or chrysanthemum: three rings of
+  // folded petals, each petal creased down its middle, printed, white cut edge, ink line, a hard shadow on what lies
+  // below); the outer ring opens first, the whole flower glides open over about 2 s, holds, and folds shut
+  {float blp=fract(uP4.z);
+   if(blp>0.){float bkd=floor(fract(uM2[0].z)*4.),pxS=1./uRes.y,R=.39*(1.+.03*kL);
+    float rp=length(p0);
+    if(rp<R*1.05+.03){
+     for(int ri=0;ri<3;ri++){float fi=float(ri);
+      float N=bkd<.5?8.:(bkd<1.5?5.:14.-2.*fi),wq=bkd<.5?.36:(bkd<1.5?.5:.2);
+      float op=smoothstep(.02+.07*fi,.3+.06*fi,blp)*(1.-smoothstep(.86-.05*fi,.98-.05*fi,blp));
+      float L=R*(1.-.24*fi)*op,bb=max(L*.5,1e-3),w=bb*wq*(.55+.45*op),rr=(bb*bb/w+w)*.5,dd=(bb*bb/w-w)*.5;
+      float sN=TAU/N,a0=mt*.025*(mod(fi,2.)*2.-1.)+fi*sN*.5+(1.-op)*.6;
+      vec3 pcl=kmP(mod(fi+bkd+tsh,4.),fi<1.5?6.:4.);
+      // the ring's hard shadow, then the ring (shadow and ring are the same petal shape, the shadow moved down-right)
+      {vec3 dS=kmPetal(p0-vec2(.012,-.02)*(1.+.6*fi)*(1.+1.2*kL),a0,sN,bb,rr,dd);
+       col=mix(col,col*vec3(.32,.3,.42),.7*kmA(dS.x,pxS*2.5)*step(.02,op));}
+      {vec3 dP=kmPetal(p0,a0,sN,bb,rr,dd);float d=dP.x;vec2 lq=dP.yz;
+        vec3 f=pcl*mix(.78,1.12,step(0.,lq.x))*(1.+.25*kL);
+        // a printed paper (linked circles, polka dots or chevrons by ring), faded out when its cells get small
+        float cl=bb*.2,pk=mod(fi+bkd,3.);vec2 gq=lq/cl+fi*3.,gf=fract(gq)-.5;
+        float wg=(pk<.5?min(abs(length(gf)-.5),abs(length(fract(gq+.5)-.5)-.5))-.05:(pk<1.5?length(gf)-.18:abs(fract(gq.y+abs(gf.x))-.5)-.13))*cl;
+        f=mix(f,mix(f,kmP(mod(fi+bkd+tsh+1.,4.),5.),.55),kmA(wg,pxS)*smoothstep(4.,9.,cl/pxS)*.8);
+        f=mix(f,f*.62,kmA(abs(lq.x)-pxS*.8,pxS)*step(0.,-d));
+        f=mix(f,vec3(1.5,1.45,1.35),kmA(abs(d+pxS*2.2)-pxS*.8,pxS));
+        f=mix(f,KMINK,kmA(abs(d)-pxS*.9,pxS));
+        col=mix(col,f,kmA(d-pxS*1.6,pxS)*step(.02,op));}}
+     // the heart: a cream disc with six ink stamens
+     float hr=.055*smoothstep(.1,.35,blp)*(1.-smoothstep(.85,.97,blp)),dh=rp-hr;
+     float hon=step(.002,hr);col=mix(col,KMINK,kmA(dh-pxS*1.2,pxS)*hon);col=mix(col,kmP(tsh,4.)*1.1,kmA(dh+pxS*.6,pxS)*hon);
+     col=mix(col,KMINK,kmA(length(kmF6(rot(mt*.1)*p0)-vec2(0.,hr*.5))-hr*.13,pxS)*step(.002,hr));}}}
   // ---- the wipe: a page-turn crease with the cream back of the paper
   {float dw=(sd-fr)/max(zm,.3);float pg=step(wp,1.59);
    col=mix(col,col*.55,smoothstep(.06,0.,dw)*step(0.,dw)*pg);

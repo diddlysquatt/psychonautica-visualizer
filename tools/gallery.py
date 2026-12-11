@@ -105,7 +105,7 @@ def main(argv):
         'scene pack and add it to your own copy with Scenes &gt; Edit &gt; "+ Scene".</p>'
         '<p>Want to make one? <a href="https://github.com/diddlysquatt/psychonautica-visualizer#make-a-scene">Here is how</a>. '
         'A scene pack is code: only add packs from people you trust.</p></header>\n<main>\n%s\n</main>\n'
-        '<footer>Psychonautica Visualizer by Stoned Ape / Psychonautica and contributors. Code under AGPL-3.0-or-later; what you make with it is yours.</footer>\n'
+        '<footer>Psychonautica Visualizer by Stoned Ape / Psychonautica and contributors. Code under the MIT licence; what you make with it is yours.</footer>\n'
         '</body></html>\n' % (CSS, len(cards), e(viz), '\n'.join(cards)))
     write_text(os.path.join(out, 'index.html'), page)
     print('gallery: %s (%d scenes, %d packs)' % (os.path.join(out, 'index.html'), len(cards), n_packs))

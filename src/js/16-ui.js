@@ -77,12 +77,13 @@ const CONTROLS = [
   { key: 'transition', type: 'select', label: 'Transition', tip: 'How one scene turns into the next', options: [['auto', 'Auto']].concat(TRANS) },
   { key: 'transTime', type: 'range', label: 'Blend time', min: 0.3, max: 3, step: 0.01, fmt: (v) => (+v).toFixed(2) + 'x', tip: 'Longer blends scenes for longer' },
   { sec: 'display', title: 'Display' },
-  { key: 'perf', type: 'preset', label: 'Quality', tip: MOBILE ? 'Saver: battery and phones. Balanced: adaptive. Max: strong GPUs' : 'Saver: battery. Balanced: adaptive. Max: full detail at your screen\'s resolution, stepping down only to stay smooth', options: [
+  { key: 'perf', type: 'preset', label: 'Quality', tip: MOBILE ? 'Saver: battery and phones. Balanced: adaptive. Max: strong GPUs' : 'Saver: battery. Balanced: adaptive. Max: sharpest picture; holds your screen\'s full resolution and lets the frame rate go as low as about 30 a second on heavy scenes', options: [
     ['saver', 'Saver', { quality: 'low', detail: 0.75 }], ['balanced', 'Balanced', { quality: 'auto', detail: 1 }], ['max', 'Max', { quality: MOBILE ? 'high' : 'max', detail: 1.5 }]] }, // ENGINE v26: max
   { key: 'quality', type: 'select', label: 'Resolution', tip: 'Auto and Max adapt to the frame rate. Max, Native and above also add real detail; the fixed steps above Native ask far more of the GPU. Changing tier rebuilds the scenes in the background', groups: [[MOBILE ? 'Adapts to keep it smooth' : 'Adapts to your PC', [['auto', 'Auto']].concat(MOBILE ? [] : [['max', 'Max']])],
     ['Fixed, lighter than your screen', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]],
-    ['Fixed, extra detail (heavy)', [['ultra', 'Native'], ['cinema', 'Cinema 1.5x'], ['insane', 'Insane 2x'], ['extreme', 'Extreme 3x'], ['offline', 'Offline 4x']]]] },
-  { key: 'detail', type: 'range', label: 'Detail', min: 0.5, max: 16, step: 0.25, fmt: (v) => (+v).toFixed(2) + 'x', tip: 'Extra fine pattern and ornament, in the scenes that have it. It multiplies the detail the Resolution step already adds (Native doubles it); the line below shows the result' },
+    // MOBILE: on a phone only Native of the heavy steps (the bigger ones are for recordings on strong PCs and can stall a phone's GPU)
+    MOBILE ? ['Full screen resolution (heavy on a phone)', [['ultra', 'Native']]] : ['Fixed, extra detail (heavy)', [['ultra', 'Native'], ['cinema', 'Cinema 1.5x'], ['insane', 'Insane 2x'], ['extreme', 'Extreme 3x'], ['offline', 'Offline 4x']]]] },
+  { key: 'detail', type: 'range', label: 'Detail', min: 0.5, max: MOBILE ? 3 : 16, step: 0.25, fmt: (v) => (+v).toFixed(2) + 'x', tip: 'Extra fine pattern and ornament, in the scenes that have it. It multiplies the detail the Resolution step already adds (Native doubles it); the line below shows the result' },
   { key: 'hud', type: 'toggle', label: 'Beat monitor', tip: 'Tempo, beat and spectrum (V)' },
   { type: 'status', label: 'Actual render size' }
 ];
@@ -103,7 +104,7 @@ const CONTROLS = [
   symmetry,folds,byKey.get('palette'),byKey.get('perf')];
  // 2026-11-26: Resolution, Detail and the render size line form "Advanced quality", a small group that opens from a toggle
  // beside Quality (closed by default, so the panel is no taller). Quality's buttons show which preset these two match.
- const perf=byKey.get('perf');perf.tip='Saver: battery. Balanced: adapts to keep it smooth. Max: '+(MOBILE?'strong phones':'full detail at your screen\'s resolution, stepping down only to stay smooth')+'. "advanced" beside it sets Resolution and Detail yourself';
+ const perf=byKey.get('perf');perf.tip='Saver: battery. Balanced: adapts to keep it smooth. Max: '+(MOBILE?'strong phones':'sharpest picture; holds your screen\'s full resolution and lets the frame rate go as low as about 30 a second on heavy scenes')+'. "advanced" beside it sets Resolution and Detail yourself';
  perf.pressed=(v,vals)=>{const [q,d]=qualityNow();return q===vals.quality&&Math.abs(d-vals.detail)<1e-6;};
  const quality=[byKey.get('quality'),byKey.get('detail'),CONTROLS.find(c=>c.type==='status')];
  const used=new Set(basics.map(c=>c.key).concat(['quality','detail']));used.add('favMode');
@@ -217,6 +218,11 @@ function buildControls() {
       row.append(el, out);
     }
     if (c.tip) row.title = c.tip;
+    // MOBILE: a touch screen never shows the hover hint; tapping the control's name shows it under the row instead
+    if (MOBILE && c.tip) {
+      const tip = document.createElement('p'); tip.className = 'ctl-tip'; tip.textContent = c.tip; row.appendChild(tip);
+      lab.addEventListener('click', (e) => { e.preventDefault(); row.classList.toggle('tip-open'); });
+    }
     host.appendChild(row);
     if (c.key === 'perf') addQualityToggle(head);
     ctlRefs[c.key]();
@@ -328,7 +334,7 @@ function updateTransport() {
   } else {
     const n = AU.list.length;
     $('#trackName').textContent = n ? 'Your music · ' + n + (n > 1 ? ' songs' : ' song') : 'No music yet';
-    $('#srcLabel').textContent = n ? 'press play' : 'Drop audio files anywhere';
+    $('#srcLabel').textContent = n ? 'press play' : MOBILE ? 'Add songs with Files' : 'Drop audio files anywhere'; // MOBILE: a phone cannot drop files
     $play.disabled = false; icon.innerHTML = PLAY_SVG; $play.setAttribute('aria-label', 'Play');
     $('#tCur').textContent = '0:00'; $('#tDur').textContent = '0:00';
   }
@@ -358,7 +364,7 @@ function enterShow() {
 }
 function startSilent(invite) {
   AU.startVisual();
-  if (invite) toast('Silent mode: the picture follows a built-in beat. Add your music any time: drop songs here, or use the buttons below. They stay for next time.', 7000);
+  if (invite) toast(MOBILE ? 'Silent mode: the picture follows a built-in beat. Add songs from your phone any time with Files below. They stay for next time.' : 'Silent mode: the picture follows a built-in beat. Add your music any time: drop songs here, or use the buttons below. They stay for next time.', 7000);
 }
 function togglePlay() {
   if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume();
@@ -477,7 +483,7 @@ function buildCredit() {
   });
 }
 buildCredit();
-function startFiles(files) { const saved=Array.from(files).filter(f=>/^audio\//.test(f.type)||/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name));if(!saved.length){toast('Drop an audio file to begin.');return;}AU.init();startWhenReady(() => { AU.addFiles(saved); hideSplash(); }); }
+function startFiles(files) { const saved=Array.from(files).filter(f=>/^audio\//.test(f.type)||/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name));if(!saved.length){toast(MOBILE?'Those are not audio files. Choose MP3, WAV, OGG, M4A or FLAC songs.':'Drop an audio file to begin.');return;}AU.init();startWhenReady(() => { AU.addFiles(saved); hideSplash(); }); }
 $('#fileInput').addEventListener('change', (e) => { if (e.target.files && e.target.files.length) startFiles(e.target.files); e.target.value = ''; });
 $('#folderInput').addEventListener('change', (e) => { if (e.target.files && e.target.files.length) startFiles(e.target.files); e.target.value = ''; });
 
@@ -674,7 +680,7 @@ function uiTick(dt) {
   if (frameCount % 15 === 0) {
     const info = $('#renderInfo'), eff = effectiveDetail(), ready = REALMS.filter((R) => R.ready).length;
     if (info) info.textContent = RW + ' × ' + RH + ' scene' + (RW < W ? ' (sharpened upscale to ' + W + ' × ' + H + ')' : '') + ' · ' + baseDetail().toFixed(2) + 'x detail'
-      + (eff < baseDetail() - 0.005 ? ' (running ' + eff.toFixed(2) + 'x to keep the frame rate)' : '') + ' · ' + (E.quality === 'max' && !OFF.on && !MOBILE ? 'Max: adaptive, HD ' + ((D.cur && D.cur.R.hd) || 0) + (GT.on ? ', GPU ' + (MXQ.log.length ? MXQ.log[MXQ.log.length - 1][4] : '-') + ' ms' : '') : E.quality === 'auto' && !OFF.on ? 'adaptive' : 'fixed') // ENGINE v26
+      + (eff < baseDetail() - 0.005 ? ' (running ' + eff.toFixed(2) + 'x to keep the frame rate)' : '') + ' · ' + (E.quality === 'max' && !OFF.on && !MOBILE ? maxInfo() : E.quality === 'auto' && !OFF.on ? 'adaptive' : 'fixed') // ENGINE v26, v27: maxInfo()
       + (GPU_TEST.text ? ' · GPU colour self-test: ' + GPU_TEST.text : '') // ADRENO FIX
       + (Q.limit ? ' · ' + Q.limit : '') + (Q.error ? ' · ' + Q.error : '') + (ready < REALMS.length && !realmsSettled() ? ' · preparing scenes ' + ready + ' / ' + REALMS.length : '');
     markRealmStates();
