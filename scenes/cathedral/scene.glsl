@@ -6,6 +6,9 @@ const R_CATHEDRAL = `
 #define JWK 1.
 #endif
 // ELF — seeded exploration through a self-similar gothic temple with room-anchored jewelled residents.
+// Open rooms only. 0.0 keeps the original dark stone, 1.0 keeps the full reflected light.
+const float STONE_LIGHT = 0.66;
+
 // Every level of the fractal is the same cell: a pointed-arch nave along z, a pointed-arch aisle along x and
 // an octagonal light shaft along y, with period 2, repeated at 1/3 scale per level about the origin. The temple
 // is therefore exactly invariant under x -> x/3. The Explorer route visits real naves, shafts and coarser
@@ -113,17 +116,31 @@ float elfRoom(vec3 p){
     h=max(h,min(9.*o-length(vec2(q.x,y-30.*o)),3.-zz));}
   return min(h,free);
 }
-float de(vec3 p,bool material){
-  float d=-1.,d2=-1.,s=1./243.;
+float de(vec3 p,bool material,bool primary){
+  float d=-1.,d2=-1.;
   float m=max(abs(p.x),max(abs(p.y),abs(p.z)));
+  // Near the origin the two coarsest levels are solid (38/81 < .47).
+  // Enter at the identical third scale, keeping the level IDs for the glass.
+  int first=2*int(m<38.);
+  float s=(1.+4.*float(first))*(1./243.);
   float opening=gLodWidth/max(gT,gSig*.02);
   // bridges and spiral stairs of the great levels (solid added back into the carved space)
   float bd=1e9,be=0.,bl=0.,bs=1.;
   gSh=0.;if(material){gAW=0.;gAK=0.;}
   float hR=-99.,cs=0.;
   if(gPO>.001){hR=elfRoom(p);cs=gPO*smoothstep(-9.,-3.,hR)*(1.-smoothstep(1.,2.,uZoom));}   // uniform branch: only while a place is open; cs: the room's walls are calm
-  for(int i=ELF0;i<25;i++){
+#ifdef PHONE
+  // Once this sample leaves the solid centre, every finer level is outside it.
+  while(first<25 && m*s<=.47){first++;s*=3.;}
+  for(int i=first;i<25;i++){
+    // Past the room and the near shaft samples, no remaining opening
+    // can have clearance greater than .297/s.
+    if(primary && !material && i>3 && gT>gSig*.02 && d*s>.298)break;
+    {
+#else
+  for(int i=ELF0+first;i<25;i++){
     if(m*s>.47){ // coarser levels are solid near the origin, so they are skipped there
+#endif
       vec3 v=mod(p*s,2.)-1.;
       // the hole width (.6/s) against the pixel footprint: holes open smoothly once they span a couple of pixels
       float fd=clamp(opening/s-1.,0.,1.);
@@ -132,21 +149,29 @@ float de(vec3 p,bool material){
       vec2 av=abs(v.xz);
       // (8 Dec) only the explorer's own level (and the next finer through a dive) can hold a place: the test is the same for every
       // pixel, so the other levels pay nothing for the places
-      float qP=step(abs(s*9.-1.),.01),ahx=mix(-9.,hR*s,qP);
+      float qP=float(i==3),ahx=mix(-9.,hR*s,qP);   // 3^3 / 243 = 1/9, the room level
       if(min(av.x-.297,av.y-.245)<.06||ahx>-.25){
       const vec2 widths=vec2(.297,.2452);
       float height=max(v.y,0.);
       vec2 side=av+widths;
       vec2 arches=min(2.*widths-sqrt(side*side+height*height),v.y+vec2(.3779,.3396));
       float a=max(arches.x,ahx),b=arches.y,c=octIn(v.xz);
-      if(material&&qP>.5){float aw=gPO*smoothstep(-.06,.02,ahx-max(max(arches.x,b),c));if(aw>gAW){gAW=aw;gAK=gPK;}}
+#ifdef PHONE
+      // The march still gathers shaft light below. Only the hit needs the room palette.
+      if(material && primary && i==3){
+#else
+      if(primary && i==3){
+#endif
+        gAW=gPO*smoothstep(-.06,.02,ahx-max(max(arches.x,b),c));
+        gAK=gPK;
+      }
       // transverse ribs: arch-shaped bands standing proud of the vaults, flanking every crossing
       a=min(a,max(max(a-.045,ribD(v.z,.29)-.028),-.3-v.y));
       b=min(b,max(max(b-.04,ribD(v.x,.33)-.024),-.27-v.y));
       float c0=c;
       c=min(c,max(c-.035,ribD(v.y,.36)-.022));
       float sh=(1.-fd)*.32;
-      if(material)gSh=max(gSh,smoothstep(0.,.1,c-sh)*fd);
+      if(primary)gSh=max(gSh,smoothstep(0.,.1,c-sh)*fd);
       float hi=(max(a,max(b,c))-sh)/s;
       // (9 Dec) the walls, ribs and columns of a great room are calm stone: the finer levels do not riddle them with pores (its own level
       // keeps its arcades of doorways, the coarser levels their great naves)
@@ -176,6 +201,10 @@ float de(vec3 p,bool material){
         if(bb<bd){bd=bb;if(material){be=abs(arm-slab)/s;bl=float(i)-5.;bs=s;}}
       }
       }
+      // After the room level there are no more bridges. The largest possible
+      // finer arch has clearance .297/(3*s). Secondary rays can stop once
+      // it cannot win. Only the primary ray still accumulates shaft light.
+      if(!primary && i>=3 && d*s>=.1)break;
       if(fd<1.)break;
     }
     s*=3.;
@@ -508,7 +537,7 @@ vec3 seamGlowP(float d,float t,float lr0,float K,float lv,float d2,float sc){
   // v12: hats and the air band sparkle the fine tracery (it otherwise sits dim behind the great arches)
   // v14: the tracery responds to hats/air from one level coarser and about 45 % harder, so the highest sounds draw
   // bright line work over the fine cells instead of a barely visible shimmer
-  float hierarchy=mix(1.,.07+3.*max(uHat,gHG)+.9*max(uB2.z+uB2.w-.6,0.)+.15*uHigh*uDose,smoothstep(.35,2.8,lr));   // (9 Dec) and the high band   // v13: hats/air brighter on the tracery
+  float hierarchy=mix(1.,.07+3.15*max(uHat,gHG)+.9*max(uB2.z+uB2.w-.6,0.)+.21*uHigh*uDose,smoothstep(.35,2.8,lr));
   hierarchy=mix(hierarchy,max(hierarchy,.55),gVt); // the recursive vault: every level of the recursion is drawn
   // the great arches are drawn in the accent colour, the fine tracery shifts toward the glass colour
   vec3 scol=mix(gAccC,gGlassC,mix(.65*smoothstep(.5,2.5,lr),step(.5,fract(lr*.5+.01)),gVt));
@@ -587,8 +616,18 @@ void realm(){
 #endif
   for(int i=ELF0;i<1536;i++){
     if(float(i)>steps)break;
-    gT=t;d=de(ro+rd*t,true);
+#ifdef PHONE
+    gT=t;d=de(ro+rd*t,false,true);
+#else
+    gT=t;d=de(ro+rd*t,true,true);
+#endif
+#if HD==0
+    // Take more of the known clearance out in the open. Retain the fine
+    // approach for silhouettes, the narrow ribs and both faces of a bridge.
+    float st=d*mix(.85,.93,step(3.*gFt*t,d));
+#else
     float st=d*.85;
+#endif
     vol+=gSh*min(st,.2*sig)/sig;
     if(d<gFt*t*max(.16,.35/sqrt(det))){surface=true;break;}
     if(t>tmax)break;
@@ -608,10 +647,27 @@ void realm(){
 #endif
   }
   // (pass 25 Nov) a new palette sweeps down the nave: the stone near the camera turns first, the far end last
-  {float pm=smoothstep(0.,1.,fract(uP2.x));if(pm>0.)elfPalMix(smoothstep(0.,1.,pm*2.6-1.6*clamp(t/(sig*(8.+16.*vast)),0.,1.)));}
+  float panelSize=mod(mod(floor(uP2.x),8.),3.);
+  float pm=smoothstep(0.,1.,fract(uP2.x));
+  if(pm>0.){
+    float front=smoothstep(0.,1.,pm*2.6-1.6*clamp(t/(sig*(8.+16.*vast)),0.,1.));
+    elfPalMix(front);
+#if HD>=1
+    // The new scale of inlay travels with the section's colour wave. The two
+    // existing courses trade coverage, faster on the impact, without a cut.
+    panelSize=mix(mod(floor(uP2.x/8.),3.),panelSize,front);
+#endif
+  }
   if(surface){
     // the march's last de() call was at this very point (gT=t), so its globals describe the surface
+#ifdef PHONE
+    // Resolve all surface properties at the last distance sample. On a
+    // grazing ray that ran out of steps, t has already advanced past gT.
     pos=ro+rd*t;
+    de(ro+rd*gT,true,true);
+#else
+    pos=ro+rd*t;
+#endif
     lv=gLv;shv=gSh;sc=gSc;kd=gKd;lvS=lv;d2S=gD2;br=gBr;
     // (8 Dec) every great place and hallway variant has a colour family of its own: another of the eight curated jewel sets (chosen by
     // the kind of place and the section's set) takes over as its walls open, so a frame holds the hallway's family and the place's
@@ -640,7 +696,7 @@ void realm(){
       }
       else if(phase==3){q=rOr+rDirH*rTH;gT=t+rTH;}
       else{q=rPosH+elfTetra(ti)*gFt*(t+rTH)*1.5;}
-      float dj=de(q,true);
+      float dj=de(q,true,false);
       if(phase==0){
         int m=j-4*(j/4);
         nTap=mix(nTap,vec4(dj),vec4(equal(vec4(float(m)),vec4(0.,1.,2.,3.))));
@@ -672,7 +728,7 @@ void realm(){
       vec3 tp=vec3(0.),q;float h=0.,w=0.;
       if(j<8){tp=elfTetra(j-4*(j/4));q=pos+tp*(j<4?ftn*.5:ftn*3.);}
       else{int k=j-7;if(float(k)>min(12.,3.+det))break;h=hs*float(k)*.2;w=1./float(k);q=pos+nn*h;}
-      float dj=de(q,false);
+      float dj=de(q,false,false);
       if(j<8){int m=j-4*(j/4);nTap=mix(nTap,vec4(dj),vec4(equal(vec4(float(m)),vec4(0.,1.,2.,3.))));if(m==3){vec3 nj=normalize(nE.xyy*nTap.x+nE.yyx*nTap.y+nE.yxy*nTap.z+nE.xxx*nTap.w+1e-9);if(j==3)nn=nj;else nw=nj;}}
       else{oc+=clamp(1.-dj/h,0.,1.)*w;ocW+=w;}
     }
@@ -719,11 +775,13 @@ void realm(){
     // Marquetry: the existing star has a gilt outline, an inset strand and a small four-petal rosette.
     // Enamel shows between the strands, and the joints and corner tesserae still mark the panel.
     { // (pass 25 Nov) every section re-tiles the marquetry: the new palette brings its own panel size (one of three)
-      float lk=clamp(log(.03*(1.+.75*mod(mod(floor(uP2.x),8.),3.))/max(pxs,1e-5))*.91024,0.,5.),m0=floor(lk),mf=smoothstep(.15,.85,lk-m0),mq=jflat*(1.-ARW)*(1.-smoothstep(1.4,2.3,lr))*(1.-.6*fineStone)*(1.-br);
+      float lk=clamp(log(.03*(1.+.75*panelSize)/max(pxs,1e-5))*.91024,0.,5.),m0=floor(lk),mf=smoothstep(.15,.85,lk-m0),mq=jflat*(1.-ARW)*(1.-smoothstep(1.4,2.3,lr))*(1.-.6*fineStone)*(1.-br);
       float sA=0.,gA=0.,tA=0.;
       float baseScale=pow(3.,m0),openPhase=clamp(uBeat*1.8-fract(t/sig*.35)*.8,0.,1.);
       for(int j=ELF0;j<2;j++){
         float k=baseScale*(1.+2.*float(j)),px=pxs*k,fz=smoothstep(.09,.04,px)*mix(1.-mf,mf,float(j))*mq;
+        // Neither course can show on bridges, curved faces, or subpixel panels.
+        if(fz==0.)continue;
         vec2 qk=suv*k+1.,q=mod(qk,2.)-1.,ja=abs(q);float r=length(q),th=h21(floor(qk*.5)+ab*7.+k);
         float s8=min(max(ja.x,ja.y),(ja.x+ja.y)*.70711)-.46,cd=(2.-ja.x-ja.y)*.70711-.15,gv=1.-max(ja.x,ja.y);
         vec2 petal=ja-vec2(.059,.047);
@@ -886,7 +944,7 @@ void realm(){
     col*=shoulder/(shoulder+max(col.r,max(col.g,col.b)));
     // (pass 25 Nov) THE WINDOWS FLARE WITH THE MIDS: the lit recesses deep in the great walls open in their glass colour with the mids,
     // and on the snare every other bay's windows flash. Added after the roll-off so the music's light is not squeezed flat.
-    col+=mix(gGlassC,gAccC,.3*step(.5,fract(bayHash*3.1)))*winGlow*(1.1*uMid*uDose+.6*uB1.w*uDose+.9*max(uB1.z+uB1.w-.7,0.)+1.1*uHit*step(.5,fract(bayHash*7.3)));
+    col+=mix(gGlassC,gAccC,.3*step(.5,fract(bayHash*3.1)))*winGlow*(1.55*uMid*uDose+.76*uB1.w*uDose+.9*max(uB1.z+uB1.w-.7,0.)+1.1*uHit*step(.5,fract(bayHash*7.3)));
     // In quiet passages the painted bays carry the light. Their joints keep a dark glaze.
     float hush=quiet*paint;
     float glazeBay=bayHash;
@@ -895,7 +953,7 @@ void realm(){
       *(.77+.23*head)*(1.-.30*floorFace-.18*vaultFace);
     col+=rsC*.24*(.25+.75*oc)*(1.-wGd*.6);
     float presence=max(uB2.x+uB2.y-.24,0.);
-    col+=skyC*(jw*.29+innerS*shv*.17+min(mqC,1.)*.41+.18*winGlow+.26*max(sAm,mqL))*presence;
+    col+=skyC*(jw*.34+innerS*shv*.17+min(mqC,1.)*.46+.20*winGlow+.34*max(sAm,mqL))*presence;
     float grazing=pow(1.-abs(dot(nn,rd)),2.);
     float recess=clamp(.7-.58*oc,0.,.65);
     // The ground follows the real stone relief: light on lamp-facing planes and the arrises,
@@ -908,7 +966,7 @@ void realm(){
     { vec2 gc=floor(suv*1.5+ab*3.);float gh=h21(gc),tw=.5+.5*sin(uMT*4.+gh*40.);
       col+=mix(gGoldC,mix(gGlassC,vec3(1.),.3),step(.6,gh))*arris*step(.8,gh)*tw*(.03+.45*uHigh*uDose+.4*max(uB2.z+uB2.w-.5,0.)+.4*uO2.z+.9*uHat)*(.4+.6*oc); }
     col*=1.-.25*recess;
-    col+=mix(gStoneC,gGlassC,.38)*grazing*(.011+.18*uB1.w+.055*uB1.z)*(1.-recess)*(1.-.37*wGd*vast);
+    col+=mix(gStoneC,gGlassC,.38)*grazing*(.011+.32*uB1.w+.075*uB1.z)*(1.-recess)*(1.-.37*wGd*vast);
 #if HD>=1
     // Chisel hatching crosses the pale side of each stone along its length.
     float cutPhase=dot(pos,vec3(1.6,.55,1.2))*sc*18.;
@@ -940,9 +998,11 @@ void realm(){
       // stay under about 700 px; a course that grows past about 550 px fades into the next), every finer course also paves INSIDE the figures in a
       // shade of their own glass (a big medallion is itself leaded into smaller jewels, down to about 5 to 9 px), the enamel is cut into
       // flat facets with crisp edges and the bead is a set stone with a spark.
-      float bLv=log(.08/(bpx*250.))*.910239,bN=max(floor(bLv),0.),bFo=bLv<0.?0.:smoothstep(.7,.95,fract(bLv));
+      float bLv=max(0.,log(.08/(bpx*250.))*.910239),bN=floor(bLv),bFo=smoothstep(.7,.95,fract(bLv));
       // edges are smoothed over the mean of the two footprints of a tilted face, not the long one (that blurred a bridge seen at a slant)
-      float bpe=foot*sc/max(sqrt(abs(dot(nn,rd))),.45);
+      // gFt already allows a 1.25 pixel footprint. A shorter filter on the
+      // cut edges keeps the small nested stones separate, even on a slope.
+      float bpe=.72*foot*sc/max(sqrt(abs(dot(nn,rd))),.45);
       float P=.08*pow(3.,-bN),pIn=0.;vec3 pEn=gGlassC;
       for(int o=ELF0;o<5;o++){
         float fo=float(o),pq=bpx/P,pe=bpe/P,vR=smoothstep(.2,.09,pq),v0=vR*(1.-bFo*step(fo,.5)),vis=v0*cover;
@@ -956,10 +1016,10 @@ void realm(){
         float st8=min(max(sq,dm*1.08)-.30,max(sq*1.25,dm)-.30);
         float fig=mix(mix(qfl,st8,step(.5,kind)),(aq.x+aq.y)-.38,step(1.5,kind));
         // inside a larger figure the finer course draws only its figures' outlines (no panel grid), thinner and in a deep shade of that glass
-        float lw2=mix(.035,.022,pIn)+.6*pe,inF=smoothstep(pe,-pe,fig);
+        float lw2=mix(.030,.019,pIn)+.6*pe,inF=smoothstep(pe,-pe,fig);
         float lead=max(1.-smoothstep(lw2-pe,lw2+pe,abs(fig)),(1.-smoothstep(lw2-pe,lw2+pe,.5-sq))*(1.-pIn));
         // enamel: its own jewel colour, or inside a larger figure a shade of that figure's glass (so the big medallion still reads)
-        float hc=fract(h*7.13+fo*.37);
+        float hc=fract(h*7.13+(fo+bN)*.37);   // same enamel when this course becomes the coarsest
         vec3 en=mix(mix(gGlassC,gAccC,step(.34,hc)),mix(gGoldC,gGlassC,.35),step(.67,hc));
         en=mix(en,pEn*(.7+.6*fract(h*3.7)),.7*pIn);
         // the enamel is cut like a gem: sixteen flat facets (quadrant, octant, inner and outer ring), each its own light, edges 1 px wide
@@ -972,8 +1032,20 @@ void realm(){
         // a bead big enough to see is a gold collet round a cut stone of another glass, with a spark that the hats strike
         float gem=(1.-smoothstep(.05-pe,.05+pe,bR))*smoothstep(.045,.02,pq),spk=1.-smoothstep(.013-pe,.013+pe,length(q-vec2(-.017,.017)));
         beadC=mix(beadC,mix(gAccC,gGlassC,step(.5,fract(h*5.1)))*(.12+.3*lit*(.6+.4*sx*sy))+gGoldC*spk*(.35+1.4*uHat),gem);
-        float ld=lead*smoothstep(.14,.05,pq);
+        float ld=lead*smoothstep(.16,.06,pq);
         vec3 here=mix(mix(ground,glass,inF),mix(vec3(.004,.003,.006),pEn*.1,pIn),ld*.92);
+#if HD>=1
+        // Two lips on a wide strip of lead. Keep the groove between them
+        // black, and retire the pair before a tilted strip gets too small.
+        float relief=smoothstep(.5,2.5,det)*(1.-smoothstep(.007,.021,pq));
+        float lip=elfLine(abs(fig)-.57*lw2,.0015+.46*pe,.82*pe);
+        vec3 rim=mix(en*.48,gGoldC*gGoldC,inF)*(.14+.16*heart+.12*min(lit,1.));
+        here=mix(here,rim,ld*lip*relief*(1.-.45*pIn));
+        // The raised setting catches light on its upper left and casts a
+        // thin shadow where it meets the gem. Use the existing facet axes.
+        float seat=elfLine(bR-.054,.004,pe);
+        beadC*=(1.+relief*(.33*(sy-sx)+.18*so*sx*sy)*(1.-gem))*(1.-.76*relief*seat);
+#endif
         here=mix(here,beadC,bead*inF);
         bc=mix(bc,here,vis);
         pAcc+=vis;
@@ -1190,19 +1262,32 @@ void realm(){
       // face was a few huge flat blocks of glass colour that flashed whole). Now a panel bigger than about 50 pixels is divided in three
       // (and again), the finer course fading in as the camera comes closer, every pane is framed by a black lead about 1.5 px wide and the
       // glass panes carry a leaded lozenge, so the beat's checkerboard is a lattice of small lit panes, never big plain shapes.
-      float pL=log(2./max(pxs,1e-5)/50.)*.910239,pn=max(floor(pL),0.),pf=pL<0.?0.:smoothstep(.1,.9,fract(pL)),pk=pow(3.,pn);
+      float pL=max(0.,log(2./max(pxs,1e-5)/50.)*.910239),pn=floor(pL),pf=smoothstep(.1,.9,fract(pL)),pk=pow(3.,pn);
       vec2 gA=suv*.5*pk,gB=gA*3.,fA=abs(fract(gA)-.5),fB=abs(fract(gB)-.5);
       float phA=h21(floor(gA)+ab*3.1),phB=h21(floor(gB)+ab*3.1+7.3),ph2=mix(phA,phB,pf);
       float alt=abs(mix(step(.5,phA),step(.5,phB),pf)-mod(floor(gBt),2.));
       float lum=dot(col,vec3(.2126,.7152,.0722)),lit2=(.35+.65*oc)*(1.-.5*wVt);
       float glassP=mix(step(.45,phA),step(.45,phB),pf),snb=step(.4,fract(bayHash*5.7+ph2*.3));
+      float paneInk;
       { float ppx=pxs*pk*.5,eA=(.5-max(fA.x,fA.y))/ppx,eB=(.5-max(fB.x,fB.y))/(ppx*3.);   // distance to the pane's edge, in pixels
+#if HD>=1
+        // Fade two fixed diamonds by coverage. Blending coordinates made
+        // the lead bend and blur as the next set of panes came into view.
+        vec2 pitch=ppx*vec2(1.,3.);
+        vec2 dist=abs(vec2(fA.x+fA.y,fB.x+fB.y)-.36)/pitch;
+        vec2 loz=(1.-smoothstep(vec2(.32),vec2(.99),dist))*(1.-smoothstep(vec2(.045),vec2(.12),pitch));
+        float lead=max(max(1.-smoothstep(.42,1.14,eA),(1.-smoothstep(.42,1.14,eB))*pf),mix(loz.x,loz.y,pf)*glassP);
+#else
         float loz=abs(mix(fA.x+fA.y,fB.x+fB.y,pf)-.36)/(ppx*mix(1.,3.,pf));
         float lead=max(max(1.-smoothstep(.75,1.5,eA),(1.-smoothstep(.75,1.5,eB))*pf),(1.-smoothstep(.6,1.3,loz))*glassP*smoothstep(.12,.045,ppx*mix(1.,3.,pf)));
-        col*=1.-.72*lead*smoothstep(.3,.08,ppx)*(1.-br)*(1.-.5*wVt); }
+#endif
+        paneInk=lead*smoothstep(.3,.08,ppx)*(1.-br)*(1.-.5*wVt); }
+#if HD==0
+      col*=1.-.72*paneInk;
+#endif
       // kick: the panels of this beat's half pop (a step of their own light, in the accent and gold), the other half next beat
       float kG=max(uKick,gKG)*(1.-.7*calm),sG=max(uHit,gSG)*(1.-.7*calm),kp=kG*alt;glassP*=1.-.75*calm;
-      col*=1.+1.85*kp-.32*kG*(1.-alt)+1.45*sG*snb-.28*sG*(1.-snb);col+=(mix(gAccC,gGoldC,.4*glassP)*(.035+.35*lum)*kp)*lit2;
+      col*=1.+1.89*kp-.32*kG*(1.-alt)+1.49*sG*snb-.28*sG*(1.-snb);col+=(mix(gAccC,gGoldC,.4*glassP)*(.035+.35*lum)*kp)*lit2;
       // the stained glass of the walls glows from within all the time, two jewels a wall (no section is dull stone with small marks)
       // (9 Dec) three families a wall and deep ink between: the glass panes alternate glass, accent and gold, and a share of the plain
       // panes is dark enamel (a wall of glowing ruby panes was a salmon-pink flood)
@@ -1216,14 +1301,28 @@ void realm(){
         float cA=step(.52,ph2)*(1.-step(.72,ph2)),cG=step(.72,ph2)*(1.-step(.84,ph2));
         col=mix(col,lc0*mix(tA,tG,cG)*mix(1.,.85,inkR),(cA+cG)*.8*pf2*(1.-.5*floorFace)); }
       // bass and sub: the glass panels and the floors swell from within
-      col+=(mix(gGlassC,gStoneC,.3)*(.012+.25*lum)*glassP*(1.-floorFace)+mix(gGlassC,gGoldC,.25)*floorFace*.04)*(.6*uSub+.5*uBass+.5*uO1.x)*uDose*lit2;
-      // mids: the vaults glow in the accent colour
-      col+=gAccC*vaultFace*.045*(uMid+.6*uO1.z)*uDose*lit2*(1.-.7*calm);
+      col+=(mix(gGlassC,gStoneC,.3)*(.016+.26*lum)*glassP*(1.-floorFace)+mix(gGlassC,gGoldC,.25)*floorFace*.043)*(.6*uSub+.5*uBass+.5*uO1.x)*uDose*lit2;
+      // Sustained mids pick out the underside of each arch and its trim.
+      col+=gAccC*max(vaultFace,trimS)*.105*(uMid+.32*uO1.z)*uDose*lit2*(1.-.7*calm);
       // snare: every other bay flashes in its glass colour
-      col+=mix(gGlassC,gAccC,step(.5,fract(bayHash*11.3)))*(.04+.3*lum)*(sG+.5*uO1.w)*snb*lit2;
+      col+=mix(gGlassC,gAccC,step(.5,fract(bayHash*11.3)))*(.043+.31*lum)*(sG+.5*uO1.w)*snb*lit2;
+      // The metal dividers sit in front of the luminous glass. Keep the kick
+      // and the backlight inside their panes on the brightest passages too.
+#if HD>=1
+      // As the stone recedes, keep its dark joints off the luminous inlay.
+      float edge=max(max(sg.r,sg.g),max(sg.b,max(jw,max(sAm,mqL))));
+      float cover=1.-.65*gPO*(1.-STONE_LIGHT)*smoothstep(.03,.24,edge);
+      col*=1.-mix(.72,.88,smoothstep(.5,2.,det))*paneInk*cover;
+#endif
       // the music's light never washes the stone out: a soft knee on the brightest light only
       {float lm=max(col.r,max(col.g,col.b));col*=1./(1.+.5*max(lm-.6,0.));}
-      col*=1.-.6*calm;   // (9 Dec) the great rooms' broad faces are deep (was .42)
+      col*=1.-mix(.60,.42,STONE_LIGHT)*calm;
+#if HD>=1
+      // Reflected glass light on stone facing into the open room. Let the
+      // carving, window leads and occlusion cast their own shadows in it.
+      float bounce=gPO*(1.-br)*(.26+.74*oc)*(.55+.45*head)*(1.-paneInk);
+      col+=mix(stoneH,mix(gGlassC,gAccC,ph2),.50)*bounce*(.084+.086*ph2)*(1.-smoothstep(.04,.22,lum))*STONE_LIGHT;
+#endif
       // (8 Dec) no neon wall: saturated pink, magenta and vermilion light is a step deeper and a little less saturated (gold is untouched)
       {float ws=smoothstep(.3,.7,(col.r-col.g)/max(col.r,1e-3))*smoothstep(.05,.25,col.r)*smoothstep(.1,.35,col.b/max(col.r,1e-3));col*=1.-mix(.25,.7,inkR)*ws;}   // (9 Dec) pink and magenta walls sink to deep raspberry (no grey salmon); vermilion and orange untouched
     }
@@ -1231,7 +1330,7 @@ void realm(){
     col=col*(1.-.5*wVt)+wVt*lvc*(pow(1.-head,3.)*.26+lvPulse*(.04+.18*uB1.y+.22*uO1.y)*(.3+.7*head))*(.4+.6*oc);
     col=mix(col*1.7,fogc,1.-exp(-t/sig*mix(.068/(1.+3.8*vast),mix(.042,.018,vast),quiet)));
     // (9 Dec) in a great room the far walls sink into deep ink with distance (the depth reads at a glance; no pale veil)
-    col*=1.-.6*max(ARW,gPO*vast)*smoothstep(25.,150.,t);
+    col*=1.-mix(.60,.50,STONE_LIGHT)*max(ARW,gPO*vast)*smoothstep(25.,150.,t);
 #ifdef DBGV
     col=DBGV;
 #endif
@@ -1382,8 +1481,8 @@ void realm(){
   // the engine brightens the whole frame on a drop (and a little through a build); the stone takes that back so
   // the drop reads as blazing coloured lines on dark stone instead of a washed-out flash
   col*=1./(1.+1.10*uDrop*uDrop+.3*uBuild);
-  // (9 Dec) deep ink: the darker half of the stone falls to near black, so every lit line and pane sits on ink (light is untouched)
-  { float lt=dot(col,vec3(.2126,.7152,.0722)),rI=max(ARW,.85*smoothstep(0.,1.,gPO));col*=mix(mix(.93,.36,rI),1.,smoothstep(.035,.23,lt)); }   // the hallway's toe is light, the room's deep (a glide with the opening)
+  // Lift the dark end of the room's curve. The bright end stays fixed.
+  { float lt=dot(col,vec3(.2126,.7152,.0722)),rI=max(ARW,.85*smoothstep(0.,1.,gPO));col*=mix(mix(.93,mix(.36,.77,STONE_LIGHT),rI),1.,smoothstep(.035,.23,lt)); }
   // jewel tones: the many coloured lights of the brighter halls would otherwise mix toward pastel on the stone
   // (pastel tones are lifted most, colours that are already pure hardly at all)
   {float pm=min(col.r,min(col.g,col.b)),px2=max(col.r,max(col.g,col.b)),pk=.62*smoothstep(.3,.75,pm/max(px2,1e-4))*smoothstep(.12,.5,px2);
@@ -1393,7 +1492,7 @@ void realm(){
 #if HD>=1
   // supersampled multi-hue tracery averages toward grey and lifts the blacks: the higher tiers keep the saturation and the darks of High
   col=max(mix(vec3(dot(col,vec3(.2126,.7152,.0722))),col,1.+.03*float(HD)),0.);
-  {float vm=max(col.r,max(col.g,col.b));col*=smoothstep(.004,.03+.006*float(HD),vm);}
+  {float vm=max(col.r,max(col.g,col.b));col*=smoothstep(.004,mix(.03+.006*float(HD),.018,gPO*STONE_LIGHT),vm);}
 #endif
   // the elves themselves, composited by depth rather than character identity
   float win=0.;vec2 wq=vec2(0.);
@@ -1436,6 +1535,13 @@ void realm(){
     vec4 e=elfDraw(q,fk,px,face,greet,bow,par,Ld,eq,em);
     float residentFade=elfFade(i);e.rgb*=residentFade;e.a*=residentFade;em*=residentFade;
     float fog=exp(-tE/sig*.08);
+#if HD>=1
+    // At partial light, keep the wall from tinting translucent edges.
+    // Restore a little of the figure's own light at the same time.
+    float shade=gPO*(1.-STONE_LIGHT),spill=shade*STONE_LIGHT;
+    col*=1.-2.*spill*min(1.,4.*e.a);
+    fog*=1.+.02*shade+.24*spill;
+#endif
     col=mix(col,e.rgb*fog,e.a)+e.rgb*(1.-e.a)*fog;
     win*=1.-clamp(e.a,0.,1.); // a nearer opaque figure also hides a farther eye window
     if(i==0&&px<.02){win=max(win,em);wq=eq;}

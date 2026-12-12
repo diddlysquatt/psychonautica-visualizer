@@ -157,6 +157,44 @@ bool bxDoorAisle(vec2 center,float footprint){
   // Leave a shoulder wider than the maximum relief, normal offset and roof trim.
   return center.x+footprint>-.035&&center.x-footprint<.156&&center.y-footprint<.144;
 }
+#ifdef PHONE
+// One cache per ray. The same lot is often sampled on several march steps,
+// then again for the normal, ambient occlusion and shadow. Include the style
+// so a doorway can never reuse the parent world's layout at the same indices.
+vec3 bxLastCell=vec3(1e6),bxCellH,bxCellOrigin,bxCellAve;
+float bxCellG,bxCellPar;
+bool bxEmpty;
+float bxLot(vec3 p,float st,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh,out vec3 hc,out float fv){
+  vec2 id=floor(p.xz/cs),cc=(id+.5)*cs;
+  m=1.;lq=vec3(0.);lh=vec3(1.);fv=0.;bxL=1e3;
+  vec3 key=vec3(id,st);
+  if(any(notEqual(key,bxLastCell))){
+    bxLastCell=key;
+    vec3 av=bxAve(cc);
+    bxCellAve=av;
+    float radius=length(cc-BXC.xz);
+    bxEmpty=(abs(av.x)<=.03+.14*av.z+cs*.5&&av.y>=-.5&&av.y<=1.4)
+         ||radius<=BXB*1.9+cs*.5||max(abs(cc.x),abs(cc.y))>=1.-cs*.5
+         ||h21(id*2.31+sd+7.7)<=.12||(k>17.5&&bxDoorAisle(cc,.64*cs));
+    if(!bxEmpty){
+      bxCellH=vec3(h21(id+sd),h21(id.yx*1.37+sd+3.1),bxBand(av));
+      float lf=1.+bxDA*sin(dot(vec3(radius,cc),bxDW)+bxDP+sd);
+      bxCellG=(.56+.72*BXBASS)*(1.+.3*bxCellH.z)*lf;
+      bxCellPar=mod(id.x+id.y,2.);
+      float lift=bxLift(cc,sd,bxCellPar)+BXG;
+      lift+=BXEXP*((k>1.5&&k<2.5)||(k>9.5&&k<14.5)?.085:.03)*bxCellH.y;
+      bxCellOrigin=vec3(cc.x,lift+BXBLD*BXBLD*.18*bxCellH.y,cc.y);
+    }
+  }
+  if(bxEmpty){hc=vec3(0.);return 1e3;}
+  // Some worlds overwrite hc while selecting materials. Work on a copy.
+  hc=bxCellH;
+  float bpo=hc.z,g=bxCellG,par=bxCellPar,hx=hc.x*hc.x,d=1e3,a;
+  vec3 q=p-bxCellOrigin,e,av=bxCellAve;
+  // Group the 22 worlds to keep the branch chain short on each sample.
+  if(k<5.5){
+  if(k<.5){
+#else
 float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh,out vec3 hc,out float fv){
   vec2 id=floor(p.xz/cs),cc=(id+.5)*cs;
   hc=vec3(h21(id+sd),h21(id.yx*1.37+sd+3.1),h21(id*2.31+sd+7.7));
@@ -168,6 +206,7 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
   vec3 q=p-vec3(cc.x,BXG+bxLift(cc,sd,par)+BXEXP*((k>1.5&&k<2.5)||(k>9.5&&k<14.5)?.085:.03)*hc.y+BXBLD*BXBLD*.18*hc.y,cc.y),e;
   hc.z=bpo;
   if(k<.5){
+#endif
     // the village outside the walls: thatched cottages and round trees
     vec2 cp=bxToC(vec3(cc.x,0.,cc.y)).xz;if(max(abs(cp.x),abs(cp.y))<.62)return 1e3;
     if(hc.y<.4){
@@ -267,7 +306,13 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
       float crook=max(length(vec2(length(bend)-r,q.z))-.010,-bend.y);
       d=min(d,crook);m=7.1;lq=q;lh=vec3(.012);fv=q.y;
     }
+#ifdef PHONE
+  }
+  }else if(k<11.5){
+  if(k<6.5){
+#else
   }else if(k<6.5){
+#endif
     // moon base: domes, ringed tanks, thin antenna masts
     float R=.06+.05*hx;
     if(hc.y<.6){
@@ -350,7 +395,13 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     float rim=max(abs(q.x)*.866+abs(q.z)*.5,abs(q.z));
     float lip=.006*smoothstep(h-.024,h-.009,q.y);
     d=max(rim-r-lip,q.y-h);m=12.;lq=q;lh=vec3(r,h,r);fv=q.y;
+#ifdef PHONE
+  }
+  }else if(k<16.5){
+  if(k<12.5){
+#else
   }else if(k<12.5){
+#endif
     // the reef: brain-coral boulders, clusters of tube sponges, branching fans, and a pair of fish circling each lot
     float tp=fract(hc.x*5.);
     if(tp<.38){
@@ -458,7 +509,13 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     e0=max((rad-pet)*.64,abs(f.y-.16*rad)-s*.29)-.0012;
     if(e0<d){d=e0;m=6.6;lq=f;lh=vec3(s);}
     d*=min(sq,1.);
+#ifdef PHONE
+  }
+  }else{
+  if(k<17.5){
+#else
   }else if(k<17.5){
+#endif
     // v25 the jack-in-the-box yard: toy boxes on a harlequin floor; on its kick every box flings its lid open and a head on
     // a coiled spring shoots out, wobbles and sinks back in (checkerboard rows on alternate kicks, a wave from the box)
     float dl=length(cc-BXC.xz),ja=(par>.5?uP4.z:BXRB)-.08*dl-.05*hc.x,E=ja>0.?(1.-exp(-ja*26.))*exp(-ja*1.9)*(1.+.35*sin(ja*24.)*exp(-ja*5.)):0.;
@@ -522,7 +579,12 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     if(d2<d){d=d2;m=14.1;lq=boat;lh=vec3(r);fv=q.y;}
     vec3 rig=vec3(abs(t.x)-r*.31,t.y+r*1.10,abs(t.z)-r*.43);
     d2=bxBox(rig,vec3(.0018,r*.40,.0018));if(d2<d){d=d2;m=4.2;lq=rig;lh=vec3(r);}
+#ifdef PHONE
   }
+  }
+#else
+  }
+#endif
   return d;
 }
 #if HD>=1
@@ -572,8 +634,7 @@ float bxRelief(vec3 x,float dm,vec3 lq,vec3 lh,float fp){
 }
 #endif
 // the special box: four walls hinged at their bottom edges and a lid; q is the hit piece's point in the closed box's frame
-float bxShell(vec3 p,float deep,float u,out vec3 q){
-  vec3 c=bxToC(p);
+float bxShell(vec3 c,float deep,float u,out vec3 q){
   float b=BXB,H=b*(1.+BXTH),t=b*BXTH,a=u*1.5;
   vec3 r=vec3(abs(c.x)-H,c.y+H,c.z);r.xy=bxR2(r.xy,a);
   float dx=bxBox(r-vec3(-t*.5,H,0.),vec3(t*.5,H,H));
@@ -762,12 +823,32 @@ void realm(){
   float dPrev=1e9,fpPrev=1.,edge=0.,eSt=0.,eT=0.,eW=1.;
   float ySc=(.56+.72*BXBASS)*1.3*1.4*(1.+BXEXP*.6);
   float ph=0.,kk=0.,ao=1.,sh=1.,ts=.003,hn=1e-5;vec3 hp=p,n=vec3(0.),Ls=vec3(0.,1.,0.);
+#ifdef PHONE
   int nMax=BXN+32;
-  bxDW=mix(bxFm(mod(uP2.z,8.)),bxFm(mod(floor(uP2.z*.125),8.)),floor(uP2.z/64.)*.01);bxDP=uP4.w;bxDA=min(.4,(.1+.28*uEnergy+.15*(BXB1.z+BXB1.w)+.15*BXEXP)*uDose);
+  k=mod(floor(st),BXWORLDS);sd=fract(st)*97.;cs=bxCs(k);
+  float yTop=BXG+bxTop(k)*ySc;
+#else
+  int nMax=BXN+32;
+#endif
+  bxDW=mix(bxFm(mod(uP2.z,8.)),bxFm(mod(floor(uP2.z*.125),8.)),floor(uP2.z/64.)*.01);
+  // On loud phrases the wave already reaches its safe height. Let the two
+  // smoothed mid bands move the crest a little between the drum steps too.
+  float mids=BXB1.z+BXB1.w;
+  bxDP=uP4.w+.32*mids*min(uDose,1.);
+  bxDA=min(.4,(.1+.28*uEnergy+.15*mids+.15*BXEXP)*uDose);
 #if HD>=1
   nMax=BXN+60+int(clamp(uDetail,1.,10.)*70.);
 #endif
+#ifdef PHONE
+  // Group the primary march and the lighting samples into separate passes
+  // so neighbouring rays run the same code. Keep one shared step budget.
+  int start=BX0;
+  for(int pass=BX0;pass<2;pass++){
+    if(pass>0&&ph!=1.)break;
+    for(int i=start;i<nMax;i++){
+#else
   for(int i=BX0;i<nMax;i++){
+#endif
     vec3 x=p;
     int ki=int(kk);vec3 e4=.5773*(2.*vec3(float(((ki+3)>>1)&1),float((ki>>1)&1),float(ki&1))-1.);
     if(ph<.5){
@@ -777,7 +858,12 @@ void realm(){
         float fa=1.-exp(-(tc-seg)*.045);
         acc+=T*fa*bxHz(mod(floor(st),BXWORLDS))*.4;T*=1.-fa;
         p=q*BXK;rd=bxRot(rd);tc*=BXK;seg=tc;lev+=1.;
+#ifdef PHONE
         st=uP3.x+(uP3.y-uP3.x)*step(.5,lev)+(uP3.z-uP3.y)*step(1.5,lev)+(uP3.w-uP3.z)*step(2.5,lev)+(uP4.x-uP3.w)*step(3.5,lev);dPrev=1e9;
+        k=mod(floor(st),BXWORLDS);sd=fract(st)*97.;cs=bxCs(k);yTop=BXG+bxTop(k)*ySc;
+#else
+        st=uP3.x+(uP3.y-uP3.x)*step(.5,lev)+(uP3.z-uP3.y)*step(1.5,lev)+(uP3.w-uP3.z)*step(2.5,lev)+(uP4.x-uP3.w)*step(3.5,lev);dPrev=1e9;
+#endif
         if(p.y<BXG){vec3 ap=abs(p);hit=1.;m=10.;hp=p;n=mix(vec3(0.,0.,sign(p.z)),vec3(sign(p.x),0.,0.),step(ap.z,ap.x));ph=9.;break;}
       }
       if(step(1.001,bxM3(abs(p)))>.5)break;
@@ -790,10 +876,18 @@ void realm(){
     else if(ph<2.5) x=hp+n*mix(.045,.012,step(kk,.5));
     else{x=hp+Ls*ts;if(max(step(1.,bxM3(abs(x))),step(.9,ts))>.5)break;}
 #endif
+#ifdef PHONE
+    // k, sd and cs only change when entering a new world.
+#else
     k=mod(floor(st),BXWORLDS);sd=fract(st)*97.;cs=bxCs(k);
+#endif
     float dm,rr;vec3 a1,a2,a3;
     float d=x.y-BXG;dm=0.;a1=vec3(0.);a2=vec3(1.);a3=vec3(0.);rr=0.;
+#ifdef PHONE
+    {float mL,fv2;vec3 lq2,lh2,hc2;float db=bxLot(x,st,k,sd,cs,mL,lq2,lh2,hc2,fv2);if(db<d){d=db;dm=mL;a1=lq2;a2=lh2;a3=hc2;rr=fv2;}
+#else
     {float mL,fv2;vec3 lq2,lh2,hc2;float db=bxLot(x,k,sd,cs,mL,lq2,lh2,hc2,fv2);if(db<d){d=db;dm=mL;a1=lq2;a2=lh2;a3=hc2;rr=fv2;}
+#endif
      if(k<.5||abs(k-18.)<.5){float mC;float dc=bxCastle(x,ySc/1.3,step(17.5,k),mC,lq2,lh2,fv2);if(dc<d){d=dc;dm=mC;a1=lq2;a2=lh2;a3=vec3(.4,.5,.3);rr=fv2;}}
 
 #if HD>=1
@@ -804,7 +898,13 @@ void realm(){
     {float fpx=ph<.5?max(tc,.003)*pxa:.002,mp;vec3 lp,lh3;float dp=bxProps(x,k,sd,cs,fpx,mp,lp,lh3);if(dp<d){d=dp;dm=mp;a1=lp;a2=lh3;a3=vec3(.6,.5,.45);rr=0.;}
      if(d<.012&&dm>.5)d+=bxRelief(x,dm,a1,a2,fpx);}
 #endif
-    {vec3 qs;float ds=bxShell(x,step(BXLMAX-.5,lev),BXUNF*step(lev,.5),qs);if(ds<d){d=ds;dm=9.;a1=qs;a2=vec3(BXB*(1.+BXTH));}}
+    // Skip the four panel distances when even their enclosing cube cannot win.
+    // The hinge reaches 2H sin(1.5u) beyond H, the lid rises by .26u squared.
+    vec3 shell=bxToC(x);float opened=BXUNF*step(lev,.5);
+    if(bxM3(abs(shell))<d+BXB*(1.+BXTH)+.32*opened){
+      vec3 qs;float ds=bxShell(shell,step(BXLMAX-.5,lev),opened,qs);
+      if(ds<d){d=ds;dm=9.;a1=qs;a2=vec3(BXB*(1.+BXTH));}
+    }
     if(ph<.5){
       float fp=max(tc,.003)*pxa;
 #if HD>=1
@@ -812,19 +912,43 @@ void realm(){
 #else
       if(d<.3*fp){
 #endif
+#ifdef PHONE
         hit=1.;hp=p;m=dm;lq=a1;lh=a2;hc=a3;ry=rr;ph=1.;kk=0.;hn=max(fp*.6,1e-5);Ls=bxSun(k,sd);if(lev<.5)t0=tc;
+        start=i+1;break;
+#else
+        hit=1.;hp=p;m=dm;lq=a1;lh=a2;hc=a3;ry=rr;ph=1.;kk=0.;hn=max(fp*.6,1e-5);Ls=bxSun(k,sd);if(lev<.5)t0=tc;
+#endif
       }
       else{
         if(step(dPrev,d)*step(dPrev,1.3*fpPrev)*step(edge,0.)>.5){edge=1.-smoothstep(.4,1.3,dPrev/fpPrev);eSt=st;eT=tc-seg;eW=T;}
         dPrev=d;fpPrev=fp;
+#ifdef PHONE
+        float s=d;
+#else
         float s=d,yTop=BXG+bxTop(k)*ySc;
+#endif
         if(p.y<yTop&&bxM3(abs(p))<1.){
           vec2 rs=(step(0.,rd.xz)*2.-1.)*max(abs(rd.xz),vec2(1e-5));
           vec2 cb=(floor(p.xz/cs)+step(0.,rd.xz))*cs,tx=(cb-p.xz)/rs;
           s=min(min(s,bxL),max(min(tx.x,tx.y),0.)+max(fp*.3,1e-5));
-        }else if(rd.y<0.)s=min(s,(p.y-yTop)/max(-rd.y,1e-4)+max(fp*.3,1e-5));
+        }else if(rd.y<0.){
+#ifndef PHONE
+          // The last cell can end inside the wall tolerance, below yTop.
+          // A step back up to yTop projects towers over the distant floor.
+          // Check the height at the near limit without another ray division.
+          if(p.y>=yTop||k==6.||p.y+(1.25-(tc-seg))*rd.y<BXG)
+#endif
+            s=min(s,(p.y-yTop)/max(-rd.y,1e-4)+max(fp*.3,1e-5));
+        }
+#ifdef PHONE
+        // A unit ray moves at most s on any axis. Only test the portal
+        // and outer wall when reachable, with slack for rounding.
+        if(lev<BXLMAX-.5&&bxM3(abs(shell))<BXB+s+.0001){
+          vec3 cq=shell,cr=bxRot(rd);
+#else
         if(lev<BXLMAX-.5){
           vec3 cq=bxToC(p),cr=bxRot(rd);
+#endif
           vec3 inv=sign(cr+vec3(1e-12))/max(abs(cr),vec3(1e-8));
           vec3 ta=(-vec3(BXB)-cq)*inv,tb=(vec3(BXB)-cq)*inv;
           vec3 tn=min(ta,tb),tx2=max(ta,tb);
@@ -833,8 +957,15 @@ void realm(){
         }
         // Stop exactly at this world's outer wall. Starting the fallback from a
         // point beyond the floor makes distant ground project backward over the sky.
+#ifdef PHONE
+        if(bxM3(abs(p))+s>1.001){
+          vec3 toWall=(sign(rd+vec3(1.e-10))*1.0015-p)/(sign(rd+vec3(1.e-10))*max(abs(rd),vec3(1.e-8)));
+          s=min(s,max(.00001,min(toWall.x,min(toWall.y,toWall.z))+.000002));
+        }
+#else
         vec3 toWall=(sign(rd+vec3(1.e-10))*1.0015-p)/(sign(rd+vec3(1.e-10))*max(abs(rd),vec3(1.e-8)));
         s=min(s,max(.00001,min(toWall.x,min(toWall.y,toWall.z))+.000002));
+#endif
         p+=rd*s;tc+=s;
       }
     } else if(ph<1.5){n+=e4*d;kk+=1.;if(kk>3.5){n=normalize(n);ph=2.;kk=0.;
@@ -843,10 +974,26 @@ void realm(){
     else if(ph<2.5){float h=.006*pow(1.3,kk),nA=float(7+3*HD);ao*=mix(1.,clamp(.35+.65*d/h,0.,1.),2./nA);kk+=1.;if(kk>=nA)ph=3.;}
     else{sh=min(sh,14.*d/ts);if(sh<.02)break;ts+=clamp(d*.7,.0009,.03);}
 #else
+#ifdef PHONE
+    else if(ph<2.5){
+      float h=mix(.045,.012,step(kk,.5));
+      ao*=clamp(.35+.65*d/h,0.,1.);kk+=1.;
+      if(kk>1.5){
+        if(dot(n,Ls)<=0.)break; // Only direct diffuse light uses the shadow.
+        ph=3.;
+      }
+    }
+#else
     else if(ph<2.5){float h=mix(.045,.012,step(kk,.5));ao*=clamp(.35+.65*d/h,0.,1.);kk+=1.;if(kk>1.5)ph=3.;}
+#endif
     else{sh=min(sh,10.*d/ts);if(sh<.02)break;ts+=clamp(d,.004,.08);}
 #endif
+#ifdef PHONE
+    }
   }
+#else
+  }
+#endif
   if(ph<1.9){if(ph<1.5)n=vec3(0.,1.,0.);else n=normalize(n);}
   k=mod(floor(st),BXWORLDS);sd=fract(st)*97.;
   float tO=0.,isO=0.,oTop=0.,fly=step(13.5,k)*step(k,14.5);
@@ -885,15 +1032,20 @@ void realm(){
   float vr=mod(floor(mod(sd,3.))+uSection-step(uSecAge*2.4,hit>.5?length(p.xz-BXC.xz):5.+4.*rd.y),3.);BxP P=bxPal(k,vr);vec3 L=bxSun(k,sd);
   float fp=max(tc,.003)*pxa,tseg=tc-seg,voc=.5*(BXB2.x+BXB2.y),calm=mod(uP5.z,2.),hchase=floor(uP5.z*.5)*.04,hN=mod(floor(floor(uP5.z*.5)*.08+.5),8.),lvl=.55+.45*uDose;
   float mel=.5*(BXB1.z+BXB1.w),hi=.5*(BXB2.z+BXB2.w);vec3 Nh=.55+.4*cos(mod(floor(st)+1.,BXWORLDS)*1.7+vec3(.4,2.,3.6));
-  vec3 col=P.skyH;
+  vec3 col=P.skyH,alb=P.gnd;
+  float inkL=0.,gl=0.,vdn=1.,fpg=fp;
+  float skyCover=max(step(hit,.5),step(m,.5)*step(1e-4,tO)*smoothstep(3.,7.,tseg));
   if(hit>.5){
     sh=clamp(sh,0.,1.);
-    float vdn=max(abs(dot(n,rd)),.2),fpg=fp/vdn;
+    vdn=max(abs(dot(n,rd)),.2);fpg=fp/vdn;
+#if HD>=1
+    float carving=smoothstep(.55,1.95,uDetail);
+#endif
     // 10 Dec the floor seen edge-on: its pattern fades by the true (long) footprint, not one capped at 5x, or the far floor
     // breaks into a band of coloured static
     if(m<.5)fpg=fp/max(abs(rd.y),.03);
-    vec3 alb=P.gnd,em=vec3(0.);
-    float inkL=0.,gl=0.,matT=floor(m+.01),mf=floor(fract(m)*10.+.5);
+    vec3 em=vec3(0.);
+    float matT=floor(m+.01),mf=floor(fract(m)*10.+.5);
     vec3 an=abs(n);float topF=step(max(an.x,an.z),an.y),xf=step(an.z,an.x),side=1.-topF;
     float bp=hc.z,blv=bxSpec(bp),bar=.1+1.1*blv*uDose+.45*voc*uDose+.5*BXEXP*uDose;
     // the special box wears its world's architecture
@@ -903,6 +1055,12 @@ void realm(){
     if(mf>.5&&mf<1.5){fu=atan(lq.z,lq.x)*lh.x;fv=lq.y;}
     if(m<.5){
       // ---- ground: each world has its own floor
+#ifndef PHONE
+      // Only the extended plain, past the plate. Fade towards the local
+      // ground colour when a pixel stretches across several surface marks.
+      float farFloor=step(1e-4,tO)*step(.5,abs(k-6.))*smoothstep(1.25,2.25,tseg)*smoothstep(.008,.028,fpg);
+      if(farFloor<1.){
+#endif
       vec2 g=p.xz;vec3 av=bxAve(p.xz);float W=.03+.14*av.z,onP=clamp(.5-(abs(av.x)-W)/(2.*fpg),0.,1.)*step(-.6,av.y)*step(av.y,1.2);
       // one pair of noise octaves serves every floor, at the world's own scale and drift (one pair keeps the shader small)
       float nf=k>1.5&&k<2.5?23.:(k>10.5&&k<11.5?7.:(k>11.5&&k<12.5?16.:(k>13.5&&k<14.5?7.:30.)));
@@ -955,8 +1113,12 @@ void realm(){
           alb=mix(alb,clamp(abs(fract(sh2*7.+vec3(0.,.67,.33))*6.-3.)-1.,0.,1.),sf*(1.-onP));
         }else if(k<6.5){
           vec2 cg=g/.11,cid=floor(cg);float ch=h21(cid+sd);vec2 cf=fract(cg)-.5-(vec2(h21(cid+3.),h21(cid.yx+7.))-.5)*.36;
-          float cr=length(cf)/(.16+.18*ch),dk=smoothstep(1.,.82,cr)*step(.1,ch),rim=clamp(1.-abs(cr-1.08)/(.14+fpg/.11*3.),0.,1.)*step(.1,ch);
-          alb=mix(mix(P.gnd*(.7+.5*vN),P.gnd*.42,dk),P.ba,rim*.72);em+=P.a2*dk*.05+P.a1*rim*(.03+.9*BXKK*uDose)*step(.72,ch);
+          // A crater lip used to expand until it filled its entire cell at the horizon.
+          float cr=length(cf)/(.16+.18*ch),cw=fpg/.11,vis=1.-smoothstep(.09,.42,cw);
+          float dk=(1.-smoothstep(.82-cw,1.+cw,cr))*step(.1,ch);
+          float rim=clamp(1.-abs(cr-1.08)/(.14+cw*2.),0.,1.)*step(.1,ch)*vis;
+          alb=mix(mix(P.gnd*(.7+.5*vN),P.gnd*.42,mix(.18,dk,vis)),P.ba,rim*.76);
+          em+=P.a2*dk*.05*vis+P.a1*rim*(.03+.9*BXKK*uDose)*step(.72,ch);
         }else if(k<7.5){
           float rk=length(fract(g/cs)-.5)*cs,rk2=mix(.5+.5*sin(rk*430.),.5,smoothstep(.2,.7,fpg*70.));
           alb=mix(vec3(.62,.52,.36),vec3(.82,.72,.52),rk2)*(.86+.3*vN);em+=P.a2*.02*rk2;
@@ -1065,6 +1227,14 @@ void realm(){
       vec3 qd=bxToC(p);
       em+=mix(Nh,P.a1,.5)*exp(-length((qd.xz-vec2(0.,-BXB*1.25))/vec2(BXB*.8,BXB*1.5))*2.)*step(qd.z,-BXB)*(.5+1.1*BXB2.y*uDose+.6*BXKK*uDose);
 #endif
+#ifndef PHONE
+      }
+      vec3 plain=mix(P.gnd*.46+P.ba*.12,vec3(.27,.10,.43),fly);
+      alb=mix(alb,plain,farFloor);
+      // Keep the light from the music bands when their stripes merge.
+      em=mix(em,(plain+.13*P.a2)*(.34*mel+.72*BXHF)*uDose,farFloor);
+      gl*=1.-farFloor;
+#endif
     } else if(matT<1.5){
       // ---- masonry: running-bond stone, per-block tone, mortar lines, lit slit windows that fill with the music
       vec2 bg=vec2(fu/.0105+.5*mod(floor(fv/.0058),2.),fv/.0058);vec2 bw=fpg/vec2(.0105,.0058);
@@ -1155,12 +1325,30 @@ void realm(){
       if(mf>1.5){
         // dome panels
         vec2 pg=lq.xz/.018;float pn=bxPulse(pg.x,.9,fpg/.018)*bxPulse(pg.y,.9,fpg/.018);
-        alb=mix(P.ba,P.bb,hc.x)*mix(.55,1.,pn)*(.7+.5*fac);
-        em+=P.a2*(1.-pn)*(.05+.7*hi*uDose);
+        alb=mix(P.ba,P.bb,hc.x)*mix(.21,1.,pn)*(.63+.58*fac);
+        em+=P.a2*(1.-pn)*(.018+.36*hi*uDose);
         // 8 Dec moon domes: some panels are lit windows in the accent or warm light, a band of them round the waist that steps on the hats
         vec2 pid=floor(pg);float ph2=h21(pid+hc.xy*7.),wst=step(abs(lq.y/max(lh.x,1e-3)-.3),.1);
         float lw3=pn*max(step(.82,ph2),wst*step(mod(pid.x+pid.y+hN,4.),.5))*(1.-smoothstep(.2,.5,fpg/.018));
         alb=mix(alb,vec3(.03),lw3*.7);em+=mix(vec3(1.,.72,.35),P.a1,step(.5,fract(ph2*5.)))*lw3*(.4+1.2*mel*uDose+1.2*wst*BXHF*uDose);
+#if HD>=1
+        // End the elongated lower panes in two stepped collars. Follow the
+        // curved shell in latitude so even the near-vertical panels have depth.
+        float r=max(lh.x,.001),w=fpg/r,y=lq.y/r;
+        float joint=abs(y-.295)-.17;
+        float show=carving*(1.-smoothstep(.017,.055,w));
+        float groove=show*(1.-smoothstep(.006,.013+w,abs(joint)));
+        float lip=show*(1.-smoothstep(.003,.009+w,abs(joint-.021)));
+        alb=mix(alb,vec3(.012,.016,.04),groove);
+        em*=1.-.93*groove;
+        alb=mix(alb,mix(P.ba,P.a1,.26),lip*.78);
+        em+=P.a2*lip*(.08+.36*hi*uDose);
+        // Recess the lit glass inside its existing square, leaving a narrow rim.
+        vec2 pane=abs(fract(pg)-.5);
+        float rebate=abs(max(pane.x,pane.y)-.37);
+        float seal=(1.-smoothstep(.014,.028+fpg/.018,rebate))*lw3*carving*(1.-smoothstep(.04,.13,fpg/.018));
+        alb*=1.-.8*seal;em*=1.-.86*seal;
+#endif
       }else{
         float facl=clamp(1.-abs(abs(lq.x)*.866+abs(lq.z)*.5-abs(lq.z))/(.0014+fpg),0.,1.);
         alb=mix(P.ba,P.bb,fac)*.24;
@@ -1280,6 +1468,20 @@ void realm(){
       vec3 sc6=clamp(abs(fract(mix(k6,k6f,fsf)/6.+vec3(0.,.67,.33))*6.-3.)-1.,0.,1.)*.95+.05;
       alb=mix(vec3(.02),sc6*(1.+.25*(.5-max(abs(cf.x),abs(cf.y)))),cov);
       em+=sc6*cov*(.08+.9*blv*uDose);
+#if HD>=1
+      // Pressed sticker edges. The corners turn into the black joint and
+      // the upper bevel catches the colour of the sticker itself.
+      vec2 rim=max(abs(cf)-.33,0.);
+      float bevel=length(rim),facing=dot(sign(cf)*rim,vec2(-.52,.84));
+      float relief=carving*(1.-smoothstep(.035,.14,fw2));
+      float roll=relief*cov*smoothstep(.012,.085,bevel);
+      float cut=relief*smoothstep(.092-fw2*.45,.102+fw2*.45,bevel);
+      float glint=clamp(12.*facing,-1.,1.);
+      alb*=1.+roll*(.58*glint-.37);
+      em*=1.+roll*(.5*glint-.36);
+      em+=mix(sc6,vec3(.82,.88,1.),.28)*roll*max(glint,0.)*(.12+.26*hi*uDose);
+      alb=mix(alb,vec3(.012),cut);em*=1.-cut;
+#endif
       }
     } else if(matT<9.5){
       // a lit lantern: warm, swelling with the mids
@@ -1360,7 +1562,17 @@ void realm(){
         float glp=step(.42,h21(vec2(gx,gy)+hc.xy*9.))*smoothstep(.1,.2,fract((fc3.x+1.)/.34))*smoothstep(.1,.2,fract(fc3.y/.05))*(1.-smoothstep(.2,.5,wdt*2.));
         alb=mix(alb,vec3(.95,.8,.4),glp*tl2);em+=vec3(1.,.82,.4)*glp*tl2*(.04+1.2*mel*uDose);
         gl=.1;
-        if(mf>1.5){alb=mix(vec3(.2,.11,.05),vec3(.48,.28,.13),.5+.5*sin(lq.x*320.+lq.y*40.));em=vec3(0.);}
+        // Warm reflected light in the case keeps the cloth and gilt readable in shadow.
+        em+=cv*(.072+.09*mel*uDose)*side;
+        if(mf>1.5){alb=mix(vec3(.2,.11,.05),vec3(.48,.28,.13),.5+.5*sin(lq.x*320.+lq.y*40.));em=alb*.055;}
+#ifndef PHONE
+        // Bounce the material's own colour into the unlit stacks. Keep the
+        // recesses dark and let direct sunlight take over on the other side.
+        if(k==13.&&isP<.5){
+          float shade=max(1.-2.5*max(dot(n,L),0.)*sh,0.);
+          em+=alb*shade*(.45+.55*ao)*mix(.42,.24,step(1.5,mf));
+        }
+#endif
       }else if(matT<15.5){
         // ---- sky island: strata in the rock, meadow grass and flowers on top, falling water
         if(mf<1.5){float dpk=clamp(-lq.y/max(lh.y,1e-3),0.,1.),bq=dpk*6.+vnoise(lq.xz*40.+hc.xy*9.)*1.2,bw=fpg/max(lh.y,1e-3)*6.;
@@ -1429,6 +1641,9 @@ void realm(){
       float ra=length(f2),an2=atan(f2.y,f2.x+1e-9),sb=mix(step(0.,cos(an2*16.+BXTW*.5)),.5,smoothstep(.04,.1,fpq/max(ra,.1))),rl=clamp(1.-(abs(ra-.36)-.006)/wq,0.,1.)+clamp(1.-(abs(ra-.62)-.006)/wq,0.,1.);
       float sun=fT*inl*step(ra,.75),med=fT*clamp(.5-(ra-.2)/wq,0.,1.);
       vec3 gold=vec3(1.,.78,.32),lc4=mix(gold,P.a2,.5);
+      // Keep the world's own material visible through the lacquer, with less
+      // light leaking through the opaque gilt, petals and their ink borders.
+      em*=1.-ou*(.26+.62*clamp(ik+gil+lat+ros+lik+pik,0.,1.));
       alb=mix(alb,mix(alb*.5,mix(P.a1,P.a2,sb)*.85,.7),sun*(1.-med));alb=mix(alb,P.a2,med);
       alb=mix(alb,gold*.9,clamp(gil+rl*fT,0.,1.)*ou);alb=mix(alb,lc4*.9,lat*inl*ou*.85);alb=mix(alb,vec3(.015),clamp(ik+jr,0.,1.)*ou);
       // the field between the straps is lacquered in two deep tones by turns (a harlequin of the world's accents), so even in
@@ -1449,6 +1664,16 @@ void realm(){
       float lit=step(mod(bi2+hN,4.),.5);
       alb=mix(alb,vec3(.02),soc);alb=mix(alb,mix(vec3(1.,.9,.7),P.a2,.4),bul);
       em+=mix(mix(P.a2,vec3(1.,.9,.7),.4),P.a1,.2)*bul*(.12+lit*(.9+1.6*BXHF*uDose)+1.4*BXKK*uDose)*(1.-.4*calm);
+#if HD>=1
+      // Chase the same eight petals inside the rosette, and cut a shadow
+      // just outside both gilt rails. Both marks fade before the box recedes.
+      float engrave=carving*ou*(1.-smoothstep(.004,.016,fpq));
+      float fluting=(1.-smoothstep(.003,.009+lw,abs(pet+.052)))*ros*engrave;
+      float rail=abs(abs(bd-.865)-.066);
+      float score=(1.-smoothstep(.002,.005+wq*.64,rail))*engrave;
+      alb=mix(alb,gold,fluting*.8);em+=lc4*fluting*(.12+.42*mel*uDose);
+      alb*=1.-.9*score;em*=1.-.94*score;
+#endif
       inkL=max(inkL,clamp(1.-e3/(.006+fpq),0.,1.)*ou*.9);
     }
     {float fzv=bxFz(fzq.xy,fzq.z,fzq.w);alb=mix(alb,fzc,fzv);em+=fzc*fzv*(fzE+(.7*BXHF+.7*BXEXP)*uDose*step(1e-4,fzE));}
@@ -1495,8 +1720,17 @@ void realm(){
       // 10 Dec the door's frame is a rounded moulding: its inner half turned to the light on one side, its outer half on the
       // other, inked at both edges
       {vec2 dd2=aq.x-BXDW>max(BXDY0-q.y,q.y-BXDY1)?vec2(sign(q.x),0.):vec2(0.,step(BXDY1,q.y)*2.-1.);float tm=clamp((dre-.075)/(.014+fpq*2.),-1.,1.);
-       alb*=1.+frm*.55*dot(dd2,vec2(-.45,.89))*tm;alb=mix(alb,vec3(.015),clamp(1.-(abs(abs(dre-.075)-.04)-.002)/(fpq*1.5+.002),0.,1.)*step(b-.08,aq.z)*(1.-inner)*.9);}
+       float keyline=clamp(1.-(abs(abs(dre-.075)-.04)-.002)/(fpq*1.5+.002),0.,1.)*step(b-.08,aq.z)*(1.-inner);
+       alb*=1.+frm*.55*dot(dd2,vec2(-.45,.89))*tm;alb=mix(alb,vec3(.015),keyline*.9);em*=1.-keyline*.85;}
       em+=Nh*clamp(1.-abs(dre-.02)/(.022+fpq),0.,1.)*step(b-.08,aq.z)*(.9+2.2*BXB2.y*uDose+1.6*BXKK*uDose)*(1.-.5*calm);
+#if HD>=1
+      // A fine dark cut and a polished lip follow all four sides of the moulding.
+      float trim=carving*frm*(1.-smoothstep(.004,.018,fpq));
+      float cut=trim*(1.-smoothstep(.003,.006+fpq,abs(dre-.093)));
+      float lip=trim*(1.-smoothstep(.001,.005+fpq,abs(dre-.079)));
+      alb*=1.-.93*cut;em*=1.-.96*cut;
+      alb=mix(alb,mix(P.a1,Nh,.52),lip);em+=Nh*lip*(.15+.54*hi*uDose);
+#endif
       alb=mix(alb,Nh*.7,inner);em+=Nh*inner*.3*BXUNF*step(lev,.5);
       // 8 Dec a ring of marquee bulbs round the door, a chase that steps one place on every hat
       {float per=atan(q.y+.17,q.x)*3.8197,bdd=length(vec2((fract(per)-.5)*.21,dre-.165)),db=clamp(.5-(bdd-.021)/(fpq*1.3+.003),0.,1.)*step(b-.08,aq.z)*(1.-inner)*(1.-smoothstep(.02,.04,fpq));
@@ -1553,10 +1787,19 @@ void realm(){
     float dif=max(dot(n,L),0.)*sh;
     vec3 amb=mix(P.gnd*.9+alb*.25,P.skyT*.75+P.skyH*.45,.3+.4*n.y)+vec3(.05,.06,.12)*step(.5,P.str);
     col=alb*(mix(vec3(1.),P.skyH,.25)*dif*1.5+amb*(.5+.2*n.y)*ao)+em*lvl;
-    // polished surfaces catch the sky toward grazing angles
 #if HD>=1
-    // (10 Dec the reflected sky is only worked out where the surface reflects at all: it was paid for on every lit pixel)
-    {vec3 rd2=reflect(rd,n),rc=col;if(gl>.004){rc=bxSky(P,rd2,pxa,sd,k);
+  }
+  // One copy of the sky shader for both the view and polished surfaces.
+  // Only the far ground blend ever needs both rays at the same pixel.
+  vec3 rd2=reflect(rd,n),rc=col,sk=P.skyH;
+  int reflected=int(gl>.004),rays=reflected+int(skyCover>0.);
+  for(int j=BX0;j<2;j++){
+    if(j>=rays)break;
+    bool bounce=j<reflected;
+    vec3 sky=bxSky(P,bounce?rd2:rd,pxa,sd,k);
+    if(bounce)rc=sky;else sk=sky;
+  }
+  if(hit>.5){
 #if HD>=2
      // the reflection bounce: a separate small march through coarse columns standing in for the world (ground + each lot's box)
      if(gl>.05){
@@ -1572,7 +1815,7 @@ void realm(){
        if(rh>.5){vec3 ra=rh<1.5?P.gnd*.8:mix(P.ba,P.bb,rv)*(.6+.5*fract(rv*9.));rc=mix(ra*(.5+.7*max(L.y,0.)),P.skyH,1.-exp(-rt*1.8));}
      }
 #endif
-     }col=mix(col,rc,gl*(.14+.8*(1.-vdn)*(1.-vdn)));}
+    col=mix(col,rc,gl*(.14+.8*(1.-vdn)*(1.-vdn)));
 #else
     col=mix(col,P.skyH*.9,gl*(.12+.6*(1.-vdn)*(1.-vdn)));
 #endif
@@ -1584,11 +1827,14 @@ void realm(){
     {float dsh=mix(step(.5,fract(dot(p,vec3(1.))*45.+hN*.25)),.5,smoothstep(.08,.2,fpg*45.));
      col+=mix(P.a2,vec3(1.,.95,.8),.35)*clamp(inkL,0.,1.)*dsh*(.06+1.3*BXHF*uDose+.6*hi*uDose+.9*BXEXP*uDose)*lvl;}
   }
-  vec3 sk=bxSky(P,rd,pxa,sd,k);
+#if HD<1
+  vec3 sk=P.skyH;
+  if(skyCover>0.)sk=bxSky(P,rd,pxa,sd,k);
+#endif
   // (Nov 22: the open ground melts into the far plain by its distance from the eye, not from the point where the ray left the
   // world's walls: measured from there, the plain beyond each wall faded at a different depth and the walls showed on the
   // horizon as a block cut into the ground)
-  col=mix(col,sk,max(step(hit,.5),step(m,.5)*step(1e-4,tO)*smoothstep(3.,7.,tseg)));
+  col=mix(col,sk,skyCover);
   // depth haze in the world's own colour; the far city takes the voice's colour
   // 10 Dec thinner and deeper: far detail fades by its pixel footprint, not by fog (the haze had washed the far view grey)
   col=mix(col,mix(P.skyH,P.a1,clamp(voc*uDose*.7-.1,0.,.4))*(.62-.22*step(1e-4,tO)),min(1.-exp(-tseg*.05),mix(.5,.12,step(1e-4,tO)))*hit);

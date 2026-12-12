@@ -11,7 +11,7 @@ float gSt,gSt0,gTr,gTrD,gHit,gHitI;vec2 gW,gWd;
 float dlK(){return HD<2?.78:(HD==2?.52:(HD==3?.39:(HD==4?.26:.195)));}
 // the distance estimate (in pixels) at another point of the plane, for the self-shadow rays: the same two-phase orbit as dlShade, nothing else
 float dlQ(vec2 dl,vec2 dz,float px,float mx2){
-  float n=floor(uP1.x+.001),D=min(uP3.z,64.),P=max(mod(floor(uP3.w+.001),16.),1.),m2=0.,dzs=0.;
+  float n=floor(uP1.x+.001),D=min(floor(uP3.z),64.),P=max(mod(floor(uP3.w+.001),16.),1.),m2=0.,dzs=0.;
   vec2 c=uP2.xy,z=uP4.xy+dl;
   for(int i=min(int(uTime),0);i<1200;i++){
     float fi=float(i);
@@ -25,14 +25,16 @@ float dlQ(vec2 dl,vec2 dz,float px,float mx2){
       return exp(clamp(lde-log(px),-30.,30.));
     }
     if(dp){
-      vec2 S=vec2(1.,0.),bm=vec2(1.,0.),am=vec2(1.,0.);
-      for(int m=1;m<8;m++){if(float(m)>=n)break;bm=cmul(bm,zr);am=cmul(am,a);S=cmul(a,S)+bm;}
+      // All families have n >= 2. The first perturbation step is just a + zr.
+      vec2 S=a+zr,bm=zr,am=a;
+      for(int m=2;m<8;m++){if(float(m)>=n)break;bm=cmul(bm,zr);am=cmul(am,a);S=cmul(a,S)+bm;}
       dz=n*cmul(am,dz);
       dl=cmul(dl,S);
       if(fi+1.>=D){float k2=D-P*floor((D+.5)/P);z=(k2<.5?uP4.xy:(k2<1.5?uP4.zw:(k2<2.5?uP5.xy:uP5.zw)))+dl;}
     }else{
-      vec2 zn1=z;
-      for(int j=0;j<7;j++){if(float(j)>=n-2.)break;zn1=cmul(zn1,z);}
+      // Start with z or z squared. Cubic dust needs no inner power loop.
+      vec2 zn1=mix(z,cmul(z,z),step(3.,n));
+      for(int j=3;j<8;j++){if(float(j)>=n)break;zn1=cmul(zn1,z);}
       dz=n*cmul(zn1,dz);
       float d2=dot(dz,dz);if(d2>1e16){dz*=1e-8;dzs+=8.;}else if(d2<1e-16){dz*=1e8;dzs-=8.;}
       z=cmul(zn1,z)+c;
@@ -41,15 +43,63 @@ float dlQ(vec2 dl,vec2 dz,float px,float mx2){
   return 0.;
 }
 #endif
+#ifdef PHONE
+// While accumulating the stripe and traps, keep the gap for the late orbit.
+float dlAcc(vec2 z,vec2 dz,float sd,float ph,float rho,float rhoJ,float it){
+  gSt0=gSt;gSt=mix(gSt,.5+.5*sin(sd*atan(z.y,z.x)+ph),.32);
+  float l=length(z),invD=inversesqrt(max(dot(dz,dz),1e-30));
+  // ring trap measured in screen units (distance in z_k divided by |dz_k|), so its lines stay one pixel sharp at every depth
+  float rt=max(rho*1.9,.35),t=abs(l-rt)*invD;
+  gTrD=t<gTr?rt*invD:gTrD;gTr=min(gTr,t);
+  // critical-point trap: the first time the orbit falls into the disc round 0 marks a pulled-back copy of that disc
+  if(gHit<.5&&l<rhoJ){gHit=1.;gHitI=it;gW=z/rhoJ;gWd=dz/rhoJ;}
+  return l-rt;
+}
+// Keep the original chain of complex multiplies, including the square's rounding.
+// The tail also needs the squared gap and a padded bound on the squared
+// derivative multiplier. Earlier calls discard both.
+vec2 dlStep(inout vec2 z,inout vec2 dz,inout float dzs,inout float it,float n){
+  float gap=dlAcc(z,dz,uP1.y,uP1.z,uM1[1].x,uM1[2].y,it);
+  vec2 zn1=mix(z,cmul(z,z),step(3.,n));
+  if(n>=4.){
+    zn1=cmul(zn1,z);
+    if(n>=5.){
+      zn1=cmul(zn1,z);
+      if(n>=6.){
+        zn1=cmul(zn1,z);
+        if(n>=7.){
+          zn1=cmul(zn1,z);
+          if(n>=8.)zn1=cmul(zn1,z);
+        }
+      }
+    }
+  }
+  dz=n*cmul(zn1,dz);
+  float d2=dot(dz,dz);
+  dz*=d2>1e16?1e-8:(d2<1e-16?1e8:1.);
+  dzs+=d2>1e16?8.:(d2<1e-16?-8.:0.);
+  z=cmul(zn1,z)+uP2.xy;
+  it+=1.;
+  return vec2(gap*gap,(1.001*n*n)*dot(zn1,zn1));
+}
+// A repeat can only occur in the bounded part of the set. The derivative
+// rescale caps its squared length there at 1e16. Leave extra headroom and
+// clamp the bound so even an escaping path cannot overflow this estimate.
+void dlBound(vec2 r,float px,inout float h,inout bool safe){
+  safe=safe && r.x>2.6*px*px*h;
+  h=clamp(h*min(r.y,1e16),1.,1e19);
+}
+#else
 void dlAcc(vec2 z,vec2 dz,float sd,float ph,float rho,float rhoJ,float it){
   gSt0=gSt;gSt=mix(gSt,.5+.5*sin(sd*atan(z.y,z.x)+ph),.32);
-  float l=length(z),dl=max(length(dz),1e-30);
+  float l=length(z),invD=inversesqrt(max(dot(dz,dz),1e-30));
   // ring trap measured in screen units (distance in z_k divided by |dz_k|), so its lines stay one pixel sharp at every depth
-  float rt=max(rho*1.9,.35),t=abs(l-rt)/dl;
-  if(t<gTr){gTr=t;gTrD=rt/dl;}
+  float rt=max(rho*1.9,.35),t=abs(l-rt)*invD;
+  if(t<gTr){gTr=t;gTrD=rt*invD;}
   // critical-point trap: the first time the orbit falls into the disc round 0 marks a pulled-back copy of that disc
   if(gHit<.5&&l<rhoJ){gHit=1.;gHitI=it;gW=z/rhoJ;gWd=dz/rhoJ;}
 }
+#endif
 // hue rotation about the grey axis (the drop's hue sweep); fixed accents use channel swaps, a 120 degree turn about grey
 vec3 dlRot(vec3 c,float a){const vec3 k=vec3(.57735);float cs=cos(a),sn=sin(a);return max(c*cs+cross(k,c)*sn+k*dot(k,c)*(1.-cs),0.);}
 // mirror visits: n-fold mirror about the screen centre; the wedge turns (fract of uP1.w) to face the set's filaments
@@ -83,14 +133,87 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
   vec3 JB=vec3(fract(uP3.w),fract(uP1.x),fract(uM1[2].x));
   vec2 c=uP2.xy;
   float rho=uM1[1].x;
-  float D=uP3.z,P=max(mod(Pw,16.),1.);
+  float D=floor(uP3.z),P=max(mod(Pw,16.),1.);
   gSt=.5;gSt0=.5;gTr=1e9;gTrD=0.;gHit=0.;gHitI=0.;gW=vec2(0.);gWd=vec2(1.);
 #if HD>=1
   vec2 dlS0=dl,dzS0=dz;
+  float cut=smoothstep(.5,2.5,uDetail);
 #endif
   float it=0.,m2=0.,esc=0.,dzs=0.,ld60=0.;vec2 d60=vec2(1.,0.);
   vec2 z=uP4.xy+dl,zp=vec2(0.);
   float Dd=min(D,64.),mx=Dd+160.+160.*clamp(uDetail,.5,16.);
+#ifdef PHONE
+  // Keep perturbation separate. Only this loop needs the cycle lookup.
+  float k=0.;
+  for(int i=0;i<64;i++){
+    if(it>=Dd)break;
+    vec2 zr=k<.5?uP4.xy:(k<1.5?uP4.zw:(k<2.5?uP5.xy:uP5.zw)),a=zr+dl;
+    m2=dot(a,a);if(m2>1e4){z=a;esc=1.;break;}
+    dlAcc(a,dz,SD,PH,rho,0.,it);
+    vec2 S=a+zr,bm=zr,am=a;
+    if(n>=3.){
+      bm=cmul(bm,zr);am=cmul(am,a);S=cmul(a,S)+bm;
+      if(n>=4.){
+        bm=cmul(bm,zr);am=cmul(am,a);S=cmul(a,S)+bm;
+        for(int m=4;m<8;m++){if(float(m)>=n)break;bm=cmul(bm,zr);am=cmul(am,a);S=cmul(a,S)+bm;}
+      }
+    }
+    dz=n*cmul(am,dz);
+    dl=cmul(dl,S);
+    k=(k+1.>=P)?0.:k+1.;
+    it+=1.;
+  }
+  if(esc<.5){
+    z=(k<.5?uP4.xy:(k<1.5?uP4.zw:(k<2.5?uP5.xy:uP5.zw)))+dl;
+    // All detail levels allow at least 60 plain steps. Pairing them keeps
+    // loop control out of the common path. Test every point for escape.
+    for(int i=0;i<60;i+=2){
+      m2=dot(z,z);if(m2>1e4){esc=1.;break;}
+      dlStep(z,dz,dzs,it,n);
+      m2=dot(z,z);if(m2>1e4){esc=1.;break;}
+      dlStep(z,dz,dzs,it,n);
+    }
+    if(esc<.5){
+      // Step 60 fixes the petals. A collapsed derivative still gets the last
+      // stripe and trap sample, exactly as in the combined loop.
+      m2=dot(z,z);
+      if(m2>1e4)esc=1.;
+      else{
+        ld60=log(length(dz)+1e-30)+dzs*2.302585;d60=dz;
+        if(ld60<-12.)dlStep(z,dz,dzs,it,n);
+      }
+      // A repeat of z and the stripe cannot escape or find a new first
+      // jewel. Compare pairs of steps against a recent anchor and advance
+      // only by whole periods. Keep the count for band colour and screen
+      // derivatives, then run any partial period normally.
+      //
+      // The ring still depends on dz. Bound its squared length by h, allowing
+      // for the rescale of tiny derivatives (at most 1 after rescaling).
+      // Only skip if the bound closes on itself and every gap exceeds the
+      // ring's 1.6 px support, with margin. Otherwise run the full orbit.
+      if(esc<.5 && ld60>=-12.){
+        mx=ceil(mx);
+        vec2 prior=z;
+        float stripe=gSt,h=max(1.,dot(dz,dz)*1.001),h0=h,anchor=it;
+        bool safe=true;
+        for(int i=60;i<2720;i+=2){
+          if(it>=mx)break;
+          float period=it-anchor;
+          if(period>0. && all(equal(z,prior)) && gSt==stripe && safe && h<=h0){
+            it+=period*floor((mx-it+.5)/period);
+            if(it>=mx)break;
+          }
+          if(period>=10.){prior=z;stripe=gSt;h0=h;safe=true;anchor=it;}
+          m2=dot(z,z);if(m2>1e4){esc=1.;break;}
+          dlBound(dlStep(z,dz,dzs,it,n),px,h,safe);
+          if(it>=mx)break;
+          m2=dot(z,z);if(m2>1e4){esc=1.;break;}
+          dlBound(dlStep(z,dz,dzs,it,n),px,h,safe);
+        }
+      }
+    }
+  }
+#else
   // one loop, two phases (a single inlined copy of the orbit accumulators keeps the D3D compile small):
   // deep phase (i<D): z = zr + dl with zr re-anchored on the stored cycle every step, so precision is relative to dl;
   // then the plain escape iteration
@@ -105,21 +228,25 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     if(fi==Dd+60.){ld60=log(length(dz)+1e-30)+dzs*2.302585;d60=dz;}
     dlAcc(a,dz,SD,PH,rho,dp?0.:uM1[2].y,it);   // v26: no gem hits on the deep (zoom) steps: they shifted generation at each re-anchor (a small skip)
     if(dp){
-      vec2 S=vec2(1.,0.),bm=vec2(1.,0.),am=vec2(1.,0.);
-      for(int m=1;m<8;m++){if(float(m)>=n)break;bm=cmul(bm,zr);am=cmul(am,a);S=cmul(a,S)+bm;}
+      // All families have n >= 2. The first perturbation step is just a + zr.
+      vec2 S=a+zr,bm=zr,am=a;
+      for(int m=2;m<8;m++){if(float(m)>=n)break;bm=cmul(bm,zr);am=cmul(am,a);S=cmul(a,S)+bm;}
       dz=n*cmul(am,dz);
       dl=cmul(dl,S);
       // leaving the deep phase: carry on from the cycle point reached
       if(fi+1.>=Dd){float k2=Dd-P*floor((Dd+.5)/P);z=(k2<.5?uP4.xy:(k2<1.5?uP4.zw:(k2<2.5?uP5.xy:uP5.zw)))+dl;}
     }else{
-      vec2 zn1=z;
-      for(int j=0;j<7;j++){if(float(j)>=n-2.)break;zn1=cmul(zn1,z);}
+      // Start with z or z squared. Cubic dust needs no inner power loop.
+      vec2 zn1=mix(z,cmul(z,z),step(3.,n));
+      for(int j=3;j<8;j++){if(float(j)>=n)break;zn1=cmul(zn1,z);}
       dz=n*cmul(zn1,dz);
-      float d2=dot(dz,dz);if(d2>1e16){dz*=1e-8;dzs+=8.;}else if(d2<1e-16){dz*=1e8;dzs-=8.;}   // keep |dz| in float range
+      float d2=dot(dz,dz);
+      if(d2>1e16){dz*=1e-8;dzs+=8.;}else if(d2<1e-16){dz*=1e8;dzs-=8.;}   // keep |dz| in float range
       z=cmul(zn1,z)+c;
     }
     it+=1.;zp=a;
   }
+#endif
   if(esc<.5&&gHitI>Dd+60.5)gHit=0.;
   float cntOff=uM1[0].x,la=uM1[0].y,bloom=uM1[0].z;
   vec3 L=normalize(vec3(cos(la),sin(la),.75));
@@ -222,10 +349,18 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     // sub-pixel dust: hue and glow follow the escape time, so dense dust reads as a glittering nebula, not a sheet
     float gl=.55+.45*cos(snn*.8-uMT*.75-PH*2.5);   // v25: the colour phase (mids, kicks, highs) pushes these bands of light into the dust
     gl=mix(gl*gl,.3,dAA);
-    // v26b: hats sparkle the finest filigree: a scatter of grains (by escape time and orbit) flashes on each hat
-    float spk=fract(sin(floor(snn*3.)*12.9898+floor(gSt*23.)*78.233+floor(uMT*6.)*3.71)*43758.5453);
-    spk=smoothstep(.55,.95,spk)*min(uHat*uDose*1.6,1.2);
-    col+=dlP(.62+.1*sin(uMT*.15)+.3*sin(snn*.11)+.3*(gSt-.5)*(1.-dAA))*fil*(.25+.9*gl)*(.7+.2*qF+1.1*uB2.z+.7*uO2.z+.35*uKick*uDose+.15*uB1.x*uDose+1.8*spk);   // filaments: highs (v25: kick .9 -> .35 of light, the rest is reach)
+    // Use the same hat counter as the satellites. Keep the glint on its inlay through the decay.
+    float spk=fract(sin(floor(snn*3.)*12.9898+floor(gSt*23.)*78.233+floor(uM1[2].x)*3.71)*43758.5453);
+    spk=smoothstep(.55,.95,spk);
+#if HD>=1
+    // Average only unresolved hat glitter. Late escape bands carry the
+    // flower's inner colour, even where several of them share a pixel.
+    spk=mix(spk,.25,.86*dAA);
+    fil*=1.+.12*cut*fil;
+#endif
+    spk*=min(uHat*uDose*1.6,1.2);
+    // A kick picks out the cores without lengthening the Gaussian tail.
+    col+=dlP(.62+.1*sin(uMT*.15)+.3*sin(snn*.11)+.3*(gSt-.5)*(1.-dAA))*fil*(.25+.9*gl)*(.7+.2*qF+1.1*uB2.z+.7*uO2.z+.68*uKick*uDose+.15*uB1.x*uDose+1.8*spk);
     // v24 the background is a fainter, larger echo of the set itself (it replaces v20's wall of rose tiles): the level sets of the distance
     // estimate, i.e. offset curves of the set's own outline, every half octave from 4 to about 500 px. Close in they ring every grain of
     // dust; further out they merge into ever larger lobes of the same silhouette. Each is a fine deep-toned
@@ -248,7 +383,7 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
       col+=ec*eln*(.8+.3*uB1.y+.3*uHat*uDose)*ev*(1.-smoothstep(.03,.16,dot(col,lw)));
     }
     float engR=0.;
-    {
+    if(q>1. && dAA<1.){
       // v19 engraving on the field (v24: from High up, one level fewer than Native): guilloche lines that follow the external rays of the set, and finer contour lines between the escape bands.
       // Coloured ink: each line first bites the field darker, then adds a palette colour at limited coverage. Each level appears only once its lines
       // sit more than a few pixels apart, so higher tiers show finer engraving and nothing shimmers.
@@ -278,7 +413,12 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
       float bmx=max(col.r,col.g),bb=clamp((col.b-bmx)/(col.b+1e-3),0.,1.)*(1.-min(fil*1.5,1.));
       col=mix(col,vec3(dot(col,lw)),.45*bb)*(1.-.25*bb);
     }
-    {
+    // Below the first pane the glass weight is zero.
+#if HD>=1
+    if(qL>1.5){
+#else
+    if(q>1.5){
+#endif
       // v26 (8 Dec, owner: "a lot of blackness ... it'll be almost black through the entire thing"): the outside is stained
       // glass, like the basins inside. Panes lie between the set's equipotentials (two or three per escape band, so they
       // shrink toward the set and the field has structure at every zoom), cut along the field lines into cells; each pane
@@ -322,14 +462,25 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
       vec3 pcI=pc;   // the inlay keeps the band's first ink
       pc=mix(pc,pc2*.85,alt);
       lead*=(1.-.62*l1)*(1.-.25*l2)*(1.-.22*engR*wideB);
+#if HD>=1
+      // Cut the shadow side of the leading, then catch the moving light on
+      // its opposite lip. Follow the existing subdivisions as they resolve.
+      float edge0=(1.-smoothstep(.18,.94,abs((1.-pF)/fwp-1.45)))*(1.-v1);
+      float edge1=(1.-smoothstep(.18,.94,abs((1.-f1)/w1-1.55)))*v1;
+      float edge2=(1.-smoothstep(.18,.94,abs((1.-f2)/w2-1.45)))*v2;
+      float lip=max(edge0+edge1,.72*edge2)*cut*(1.-smoothstep(.085,.18,fwp));
+      float face=.5+.5*dot(u,L.xy);
+      lead*=1.-cut*(.34*l2+.18*l1+.25*(1.-lead));
+      gP*=1.+lip*(.12+1.25*face*face);
+#endif
       // hats: a few of the inlays flash along their whole length (a different few on each hat)
-      float hs=step(.72,h11(floor(s1)*1.618+floor(uMT*4.)*7.31));
+      float hs=step(.72,h11(floor(s1)*1.618+floor(uM1[2].x)*7.31));
       float wv=snn-(2.+26.*uKick),wB=snn-(2.+30.*bloom);
       float pulse=exp(-wv*wv/(.6+.4/kP))*uKick*uDose+1.6*exp(-wB*wB/1.5)*bloom*(1.-.5*bloom);
       float pane=(.03+.36*gP)*(.75+.25*qF+.35*uB1.x*uDose)+.4*pulse*gP;
       vec3 pcol=pc*pane*lead+pc.brg*rip*(1.-lead)*1.2;   // the snare's ripple lights the lead as it passes
-      pcol+=mix(pcI,vec3(1.),.15)*i1*(.07+.05*uB2.y+(.25+.35*hs)*uHat*uDose);
-      pcol+=pcI.gbr*l1*uKick*uDose*.3;   // the kick lights the fine lead of the wide bands (a crisp pulse, not a wash)
+      pcol+=mix(pcI,vec3(1.),.15)*i1*(.07+.05*uB2.y+(.24+.68*hs)*uHat*uDose);
+      pcol+=pcI.gbr*l1*uKick*uDose*.41;   // the kick lights the fine lead of the wide bands (a crisp pulse, not a wash)
       float wP=smoothstep(1.5,16.,qp)*(1.-.5*dAA);   // v26: panes reach in between dense dust (was 3 to 40 px)
       col+=pcol*wP*(1.-smoothstep(.05,.28,dot(col,lw)));
     }
@@ -344,6 +495,8 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
       for(int j=min(int(uTime),0);j<28;j++){
         if(j>=ns)break;
         float f=(float(j)+.6)/float(ns),ts=1.2+(tMax-1.2)*pow(f,1.6);
+        // Even a ridge at maximum height cannot cast a shadow past this step.
+        if(H0+ts*tE>=21.8)break;
         float qS=dlQ(dlS0+cmul(dzS0,Ld*ts*kP),dzS0,px,Dd+60.+30.*det);
         float hS=21.4*exp(-min(qS*dlK(),300.)*.07),over=hS-H0-ts*tE;
         res=min(res,1.-smoothstep(-.4,1.1+.1*ts,over));
@@ -394,11 +547,22 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
   }
   // ring trap: pulled-back circles around every grain of dust
   float tpx=gTr/px,tsz=gTrD/px;
-  col+=dlP(.15+gSt*.4).brg*smoothstep(1.6,.2,tpx)*smoothstep(1.5,5.,tsz)*(.2+.6*uB1.z+.6*uO1.z);   // ring traps: low mids
+#if HD>=1
+  // Keep the extra midrange light and dark seat on glass. Inside the
+  // flower, keep the original fine wire and leave the filigree clear.
+  float glass=smoothstep(1.,5.,q);
+  col*=1.-.52*cut*smoothstep(7.,21.,tsz)*(1.-smoothstep(.65,1.98,tpx))*glass;
+  float ringLight=.2+.6*(uB1.z+uO1.z)+glass*(.2*uB1.z+.12*uO1.z);
+#else
+  float ringLight=.2+.80*uB1.z+.72*uO1.z;
+#endif
+  col+=dlP(.15+gSt*.4).brg*smoothstep(1.6,.2,tpx)*smoothstep(1.5,5.,tsz)*ringLight;
   // critical jewels: every pulled-back copy of the disc round 0 becomes a domed gem whose heart is a window
   // in glass visits the attracting basin is tiled the same way: every basin orbit falls into the disc at last, so its
   // panes become nested generations of jewels (large hearts, rings of smaller gems toward the filaments)
-  if(gHit>.5){
+  // A satellite below the twinkle threshold has neither glass nor a window.
+  // Skip its ornament, keeping the saturation of the basin underneath it.
+  if(gHit>.5 && length(gWd)*px<.91){
     // critical jewels: every pulled-back copy of the disc round 0 is a cut gem (table, crown facets, girdle)
     // whose table is a window onto the whole last frame, so the mandala nests inside its own jewels forever
     // v11: each generation of gems (orbit step mod 3) blooms with its band: bass, mids, highs (smoothed in JS); at rest
@@ -469,6 +633,13 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     jc=mix(jc,jc*.32+col*.95,tableCoverage*(.65+.25*huge));
     float girdle=smoothstep(1.6*fw+.005,0.,abs(rr-.93));   // v26: a crisp thin girdle (was a thick coloured band)
     jc+=dlP(.15+snn*.02)*girdle*(.35+.9*uKick+.4*uO1.w);
+#if HD>=1
+    // A recessed hairline and its reflected edge inside the existing girdle.
+    // Small satellites have no room for the cut.
+    float rim=(.93-rr)*rpx,bezel=cut*smoothstep(18.,48.,rpx);
+    jc*=1.-.72*bezel*(1.-smoothstep(.36,1.32,abs(rim-2.05)));
+    jc+=engraving*bezel*(1.-smoothstep(.2,1.,abs(rim-3.54)))*(.11+.58*jd*jd);
+#endif
     // each generation of gems flares on its own band's onsets (bass / mids / highs, as their size breathes in JS)
     float ob=dot(gsel,vec3(max(uO1.x,uO1.y),max(uO1.z,uO1.w),max(uO2.y,uO2.z))),lb=dot(gsel,vec3(uB1.y,uB1.w,uB2.z));
     jc*=1.+.8*ob+.25*lb;jc+=mix(engraving,vec3(1.),.3)*girdle*1.2*ob;
@@ -478,19 +649,32 @@ vec3 dlShade(vec2 dl,vec2 dz,float px,out float win,out vec2 wl){
     // over the detail as flat coloured discs)
     float materialCoverage=(.05+.55*smoothstep(.66,.92,rr))*(1.-.3*huge*(1.-smoothstep(.86,.95,rr)));
     col=mix(col,jc*(1.+.4*bloom),edge*vis*materialCoverage*(.55+.45*esc));
-    if(esc<.5)col=dlS(col);   // basin jewels tile whole basins: their glass stays in full colour
     win=smoothstep(.8,.7,rr)*vis*smoothstep(8.,24.,rpx)*.28;
     wl=gW/.75;
     // hats: satellites too small to cut (1-7 px) twinkle; each hat lights a different generation of them
     float tw=step(.62,h11((gHitI+P*Wc)*7.13+floor(uM1[2].x)*1.618));
-    col+=mix(engraving,vec3(1.),.4)*smoothstep(1.1,2.2,rpx)*(1.-vis)*(1.-rr*rr)*(.15+tw*uHat*2.6*uDose);
+    col+=mix(engraving,vec3(1.),.4)*smoothstep(1.1,2.2,rpx)*(1.-vis)*max(1.-rr*rr,0.)*(.15+tw*uHat*2.6*uDose);
   }
+  if(esc<.5 && gHit>.5)col=dlS(col);
   // the engine already flashes the drop; the realm eases off for that instant so the hit stays in colour, not white
   vec3 o=col*(1.+uKick*.12*uDose)*(1.-.3*bloom*bloom);
   // pass 28 Nov ("make sure the fractals and the details aren't getting drowned out by the colors and glow"): a soft knee
   // on the brightest light (above about 1.2 it grows at a third of the rate, hue kept), so the shared glow pass has less
   // flat light to spread over the fine edges next to it; edges keep their contrast because only the peaks are pressed
   float oL=dot(o,vec3(.2126,.7152,.0722));
+  // In the hush before an impact, energy can stay high even as the current level
+  // falls. Recover colour in the shaded glass while leaving the bright lead alone.
+  float low=2.*fract(uP3.z),shade=max(1.-3.8*oL,0.);
+#if HD>=1
+  // Recover the coloured faces in a quiet passage. Leave the ink between
+  // them dark, including where the kaleidoscope repeats the same gap.
+  float peak=max(o.r,max(o.g,o.b));
+  float faceLight=smoothstep(.17,.33,peak);
+  float deep=smoothstep(.4,.72,low),recovery=low*shade*shade;
+  o*=mix(.78+deep*(.22+3.*recovery),1.+(6.55-2.35*deep)*recovery,faceLight);
+#else
+  o*=1.+2.25*low*shade*shade;
+#endif
   return o*min(1.,(1.2+max(oL-1.2,0.)*.35)/max(oL,1e-4));
 }
 // the cathedral's glass and tracery, drawn once per pixel over the averaged orbit samples
@@ -560,7 +744,9 @@ void realm(){
 #define DL_NS 2
 #endif
   float win=0.;vec2 wl=vec2(0.);vec3 col=vec3(0.);
-  for(int s=0;s<DL_NS;s++){
+  // As in the shadow loop, keep one copy of the orbit in the D3D program.
+  // The uniform start is zero throughout a visit, including the warm-up.
+  for(int s=min(int(uTime),0);s<DL_NS;s++){
 #if DL_NS==2
     vec2 so=s==0?vec2(.25,.25):vec2(-.25,-.25);
 #elif DL_NS==3
@@ -576,12 +762,15 @@ void realm(){
   float win;vec2 wl;
   vec3 col=dlShade(dl0,dz,px,win,wl);
 #endif
-  col=dlCathedral(col,cat,cu,cx,cpu,oc);
-#if HD>=1
-  {float cL=dot(col,vec3(.2126,.7152,.0722));col=max(cL+(col-cL)*(1.+.02*float(HD)),0.);}
-#endif
+  // Inside the oculus only the two rim lines contribute. Beyond their last
+  // pixel of coverage the full tracery would be mixed out again.
+  if(cat>.5 || oc<5.21)col=dlCathedral(col,cat,cu,cx,cpu,oc);
   // the engine's instant hue jump on a drop arrives here as a hue sweep over ~half a second instead of a cut
   if(abs(uM1[2].z)>.002)col=dlRot(col,uM1[2].z*TAU);
+#if HD>=1
+  // Finish the saturation in the displayed hue so the sweep cannot grey the cores.
+  {float cL=dot(col,vec3(.2126,.7152,.0722));col=max(cL+(col-cL)*(1.055+.02*float(HD)),0.);}
+#endif
   fragWin=vec4(wl*.5+.5,0.,1.);
   fragColor=vec4(col,win);
 }

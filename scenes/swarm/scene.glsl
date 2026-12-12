@@ -252,6 +252,21 @@ vec4 swFig(float id,float pr,vec3 p){
   }
   case 15:{ // v20 FOUNTAIN: three tiers of dotted jets (bass, mids, treble) arcing out of a basin; each tier's height is its band
     float y0=-1.02,dm=1e9,wi=0.,wu=0.;
+#ifdef PHONE
+    // Evaluate bass, mid and treble jets together. Keep the angular spacing
+    // as three scalar divisions so mod rounds the same as in the original loop.
+    vec3 fi=vec3(0.,1.,2.)-float(swZ),n=6.+3.*fi;
+    vec3 s=vec3(TAU/n.x,TAU/n.y,TAU/n.z),b=.08+.2*fi,en=.95+.3*fi;
+    vec3 H=(.4+(1.45-.3*fi)*swLv)*(1.-.22*fi);
+    vec3 u=clamp((rho-b)/(en-b),0.,1.),yj=y0+4.*H*u*(1.-u),sl=4.*H*(1.-2.*u)/(en-b);
+    vec3 dx=rho-clamp(vec3(rho),b,en),dy=(p.y-yj)*inversesqrt(1.+sl*sl);
+    vec3 d=sqrt(dx*dx+dy*dy);
+    vec3 da=mod(az+(fi-1.)*uTime*.07+s*.5,s)-s*.5;
+    vec3 dz=rho*sin(da);d=sqrt(d*d+dz*dz);
+    dm=d.x;wu=u.x;
+    if(d.y<dm){dm=d.y;wi=1.;wu=u.y;}
+    if(d.z<dm){dm=d.z;wi=2.;wu=u.z;}
+#else
     for(int i=swZ;i<3;i++){
       float fi=float(i-swZ),n=6.+3.*fi,s=TAU/n,b=.08+.2*fi,en=.95+.3*fi;
       float H=(.4+(1.45-.3*fi)*dot(swLv,vec3(equal(vec3(fi),vec3(0.,1.,2.)))))*(1.-.22*fi);
@@ -261,6 +276,7 @@ vec4 swFig(float id,float pr,vec3 p){
       d=length(vec2(d,rho*sin(da)));
       if(d<dm){dm=d;wi=fi;wu=u;}
     }
+#endif
     float rim=abs(length(vec2(rho-1.62,p.y-y0))-.05),pool=length(vec2(max(rho-1.5,0.),p.y-y0+.04));
     float dn=.25+.75*pow(.5+.5*sin(rho*13.-uTime*2.2),2.);
     swV=wu*1.5;swS=1.;
@@ -378,6 +394,8 @@ float swField(vec3 p,float rr,out vec4 inf){
     bool thin=(dc.y==0.&&swSl<.5)||(dc.y>=3.&&dc.y<=5.)||dc.y==9.||dc.y==11.||dc.y==12.;
     float gain=thin?1.1:min(1.8,1.55*lip);
     mg=min(mg,(min(g.x,(m2-.08)*sc/lip)-bd-co)*gain);
+    // Keep the step bound above. Outside the corona neither weight can win.
+    if(g.x>=bd+co)continue;
 #else
     mg=min(mg,min(g.x,(m2-.2)*sc/lip)-bd-co);
 #endif
@@ -1274,7 +1292,13 @@ void realm(){
   swDcA=vec3(floor(uP1.x/16.),mod(floor(uP1.x),16.),fract(uP1.x));swDcB=vec3(floor(uP1.y/16.),mod(floor(uP1.y),16.),fract(uP1.y));
   swM=fract(uP1.z);swHx=step(abs(swDcA.y-5.),.5);
   { float ph=fract(uP5.w)*TAU/.999,tg=(1.-.3*swBu)*(1.-.4*swFo);   // v26: folded, the bodies close in on the centre the mirrors turn into a jewel   // the choreography's phase (it steps on the beat); a build draws the bodies in
+#ifdef PHONE
+    swSet(mod(swDcA.x,8.),ph,tg,swA0,swA1,swA2,swA3);
+    // swField visits the incoming formation only during a morph.
+    if(swM>0.)swSet(mod(swDcB.x,8.),ph,tg,swC0,swC1,swC2,swC3); }
+#else
     swSet(mod(swDcA.x,8.),ph,tg,swA0,swA1,swA2,swA3);swSet(mod(swDcB.x,8.),ph,tg,swC0,swC1,swC2,swC3); }
+#endif
   swCo=1.8*(1.-.3*swBu)+.7*swEx;
   float sc=max(uP1.w,.1);
   mat3 Rm=mat3(uM2[0],uM2[1],cross(uM2[0],uM2[1]));vec3 roO=(Rm*ro)/sc,rdO=Rm*rd;

@@ -1,5 +1,5 @@
   {
-    key: 'lattice', cont: ['er', 'fa'], name: 'LED 06', src: R_LATTICE, cost: 2.4, phoneCost: 2.0,
+    key: 'lattice', cont: ['er', 'fa'], name: 'LED 06', src: R_LATTICE, cost: 2.4, phoneCost: 1.7,
     fb: { zoom: 0.0018, rot: 0.0004, decay: 0.7, warp: 0.2, echo: 0.45, droste: 0, win: 0.75, key: 0.3, live: 0.5 },
     // Auto folds about one visit in six: 6 and 8 turn the starburst vertices into star mandalas
     syms: [0, 0, 0, 0, 0, 0, 0, 0, 6, 8, 5, 12], kalZoom: 0.7,

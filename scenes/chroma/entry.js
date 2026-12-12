@@ -1,5 +1,5 @@
   {
-  key:'chroma',name:'SUC1NT',src:R_CHROMA,cost:0.95,phoneCost:3.2,cont:[],description:'a garden of succulents (rosettes, living stones, string of pearls, euphorbia, paddle plants, cacti) with moths flying through: flowing beds, golden-angle gardens, rings, a nursery of glazed pots and a display garden of kerbed beds round a mother plant, opening, punching and sparkling with the music',evolves:true,
+  key:'chroma',name:'SUC1NT',src:R_CHROMA,cost:0.95,phoneCost:2.3,cont:[],description:'a garden of succulents (rosettes, living stones, string of pearls, euphorbia, paddle plants, cacti) with moths flying through: flowing beds, golden-angle gardens, rings, a nursery of glazed pots and a display garden of kerbed beds round a mother plant, opening, punching and sparkling with the music',evolves:true,
   fb:{zoom:0,rot:0,decay:.12,warp:0,echo:.02,droste:0,win:0,key:.05},syms:[0,0,0,0,8,6,12,16,8,6],kalZoom:.6,
   auto:{kal:[0,8,6,12,16,5],kalCycle:true,kalZoom:.6,transitions:['kaleido','portal','vortex'],kind:'flat',notes:'v20 rebuild'},
   init:(s)=>{

@@ -1,5 +1,5 @@
   {
-  key:'petri',name:'DIAT0M',src:R_PETRI,cost:1.3,phoneCost:1.5,motionLP:1,cont:[],description:'psychedelic living microscope slide',
+  key:'petri',name:'DIAT0M',src:R_PETRI,cost:1.3,phoneCost:1.3,motionLP:1,cont:[],description:'psychedelic living microscope slide',
   fb:{zoom:0,rot:0,decay:.1,warp:0,echo:0,droste:0,win:0,key:.08,live:.05},syms:[0,0,0,12,12,16,16,8,6],kalZoom:.7,
   auto:{kal:[0,12,16,8,6],kalCycle:true,kalZoom:.7,transitions:['portal','kaleido','melt'],kind:'flat',notes:'unfolded is the hero view (a living slide: streaming cytoplasm, beating cilia, dividing cells, a free swimmer); when a fold turns on the realm re-arranges into its MANDALA family, rose windows of whole organisms at 12 and 16 (best), 8 and 6; 2-5 cut organisms and the swimmer at the wedge edge'},
   init:s=>{

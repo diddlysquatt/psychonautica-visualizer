@@ -216,13 +216,13 @@ function boxxFrame(V, F, dt) {
   c.ra += dt; c.rb += dt;
   // bass swell: the bassline lifts the whole city (builds lift it, breakdowns lower it)
   const bl = Math.max(DV[0], DV[1]) * dz;
-  boxxSpring(c.bassG, c.bassV, [clamp(0.2 + 1.0 * bl + 0.3 * c.build - 0.3 * c.calm, 0, 1.25)], dt, bl > c.bassG[0] ? 0.13 : 0.32);
+  boxxSpring(c.bassG, c.bassV, [clamp(0.2 + 1.08 * bl + 0.3 * c.build - 0.3 * c.calm, 0, 1.25)], dt, bl > c.bassG[0] ? 0.13 : 0.32);
   // hats: lids and flaps flip open (the hat envelope or the top bands' onsets)
   const hat = clamp(Math.max(F.hat || 0, 0.8 * Math.max(BO[6], BO[7])) * dz, 0, 1.2);
   c.lidT = Math.max((c.lidT || 0) - dt * 5, hat);
   boxxSpring(c.lid, c.lidV, [c.lidT], dt, 0.055);
   // snare: stacks burst apart and settle; a drop bursts everything wide
-  if (F.onHit) { c.exT = Math.max(c.exT, 0.75 * clamp(F.hit || 0.8, 0.5, 1) * dz); if (dz > 0.05) { c.twT += Math.PI / 2; c.dpT += Math.PI / 2; } } // 10 Dec: the snare also slides the dance wave a quarter (the kick swaps it); 8 Dec: the snare also twists the Rubik faces, gears and swirls a quarter turn
+  if (F.onHit) { c.exT = Math.max(c.exT, 0.8 * clamp(F.hit || 0.8, 0.5, 1) * dz); if (dz > 0.05) { c.twT += Math.PI / 2; c.dpT += Math.PI / 2; } } // 10 Dec: the snare also slides the dance wave a quarter (the kick swaps it); 8 Dec: the snare also twists the Rubik faces, gears and swirls a quarter turn
   c.exT = Math.max(0, c.exT - dt * (c.exT > 0.8 ? 0.9 : 2.6));
   boxxSpring(c.ex, c.exV, [c.exT], dt, 0.07);
   // v22 the dance. Every kick steps the height wave half a turn: the rows that stood tall sink as their neighbours rise
@@ -266,7 +266,9 @@ function boxxFrame(V, F, dt) {
   // light envelopes: 8 bands and the kick, attack 70 ms, release 260 ms
   c.bl = c.bl || new Float32Array(9);
   for (let i = 0; i < 9; i++) {
-    const x = i < 8 ? DV[i] : (F.kick || 0);
+    // Bring out mid-level notes in windows and lanterns without lifting silence or the peak.
+    let x = i < 8 ? DV[i] : (F.kick || 0);
+    if (i === 2 || i === 3) x += 0.48 * x * (1 - x);
     c.bl[i] += (x - c.bl[i]) * (1 - Math.exp(-dt / (x > c.bl[i] ? 0.07 : 0.3)));
   }
   V.m2 = new Float32Array(c.bl); V.m2[8] *= 1 - 0.6 * mt; // far out the kick shows in the hops more than the light

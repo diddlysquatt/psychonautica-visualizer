@@ -163,16 +163,28 @@ vec2 v9House(vec2 q,float xi,float yk,float hs,float hb){
   return vec2(w,rf);
 }
 #ifdef PHONE
+// Consecutive march and normal samples often visit the same block.
+// Cache only the block and cut-mode invariants, local to this fragment.
+vec2 lastBB=vec2(-1e4);
+float lastCm=-1.,lastHash,lastLift,lastType,lastHeight;
+vec4 lastKP;
+float courtBt;
+#endif
+#ifdef PHONE
 vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm,float limit){
 #else
 vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
 #endif
   vec2 a=abs(bl);
   float cheb=max(a.x,a.y),uu=mix(bl.x,bl.y,step(a.y,a.x));
+#ifdef PHONE
+  float hb=lastHash,yk=yt-lastLift;vec4 kp=lastKP;
+#else
   float hb=h21(mod(bb,16.)+.37);
   vec4 kp=v9KP(hb,bb,cm);float rz=v9Rise(bb,cm,hb);
   // the keep (drums, rims, roof, finial, spiral) rides up by the rise; parapet, bartizans and bridges stay
   float lift=mix(rz*(kp.z+1.5),(rz-1.)*(3.*kp.z+kp.w+2.4),cm),yk=yt-lift;
+#endif
 #if HD>=4
   // the art-print tiers: miniature keeps ring the bartizans (a castle on the castle)
   float micro=9.;
@@ -202,7 +214,7 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
   // the keep: three stepped drums, crenellated at every step, under a roof (cone, onion or pyramid)
 #ifdef PHONE
   // Only the keep uses the default shaft, rim, spire and finial. Other blocks replace all four.
-  float tyB=v9TH(bb,cm).x,hB=9.,lb=length(bl);
+  float tyB=lastType,hB=9.,lb=length(bl);
   vec4 tower=vec4(9.);
   if(tyB<.5){
   float st=kp.x,R0=kp.y,Hs=kp.z,rk=v9TK(bl,a,st);
@@ -403,14 +415,18 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
   // A live bridge starts at yb >= 2.2 and its arch drops at most 1.67.
   // A disabled one has the +9 offset and can get no closer than 8.64.
   float br=9.;
-  if(limit>8.5||(zk>.02&&v9TH(bb,cm).y>=2.4&&min(a.x,a.y)-.36<=limit&&yt>=.52-limit)){
+  if(limit>8.5||(zk>.02&&lastHeight>=2.4&&min(a.x,a.y)-.36<=limit&&yt>=.52-limit)){
   vec2 dr=sign(bl)*vec2(step(a.y,a.x),1.-step(a.y,a.x));
 #else
   vec2 dr=sign(bl)*vec2(step(a.y,a.x),1.-step(a.y,a.x));
 #endif
   float eh=h21(mod(bb+max(dr,vec2(0.))+abs(dr)*.31,16.)+.91);
   // (Dec 4) a bridge only joins two buildings that can take it (keeps, rotundas, courts, ramp towers), and no higher than the lower one
+#ifdef PHONE
+  vec2 nT0=vec2(lastType,lastHeight),nT1=v9TH(bb+dr,cm);
+#else
   vec2 nT0=v9TH(bb,cm),nT1=v9TH(bb+dr,cm);
+#endif
 #ifdef PHONE
   float bOk=step(2.4,min(nT0.y,nT1.y));
 #else
@@ -508,10 +524,81 @@ float de(vec3 p){
   // Above the courts by more than the nave half-width, the nearest hall term is
   // the wall top until the +9 masks can compete. Only capped march steps can
   // discard larger distances. Keep exact samples for normals, AO and the cut.
+  // Only the top and the cutaway use the city. Refresh these parameters
+  // once on entering a block, including a change of scale at the cut.
+  // Lower halls have d <= 2.25 (the widest recess). Four units below the
+  // cut, even its lowest point at vCUT-.9 is already 3.1 units away.
+  float cm=(1.-top)*step(vCUT,1e3);
+  bool cityInRange=top>.5||(cm>.5&&vCUT-p.y<4.);
+  if(cityInRange&&(any(notEqual(bb,lastBB))||cm!=lastCm)){
+    lastBB=bb;lastCm=cm;courtBt=v9Block(bb,0.);
+    float hb=h21(mod(bb,16.)+.37);
+    vec4 kp=v9KP(hb,bb,cm);
+    float rz=v9Rise(bb,cm,hb);
+    lastHash=hb;lastKP=kp;
+    lastLift=mix(rz*(kp.z+1.5),(rz-1.)*(3.*kp.z+kp.w+2.4),cm);
+    vec2 typ=v9TH(bb,cm);
+    lastType=typ.x;lastHeight=typ.y;
+  }
   float d,cheb=max(abs(bl.x),abs(bl.y)),mWell,mRot;
   if(top>.5&&y>=gYD+2.01&&vCUT>1e3&&(cappedStep||y<gYD+8.5)){
     d=min(y-gYD,8.5);gMat=0.;
-    mWell=v9Well(bb);mRot=0.;
+    mWell=float(courtBt==1.);mRot=0.;
+  }else if(top>.5&&vCUT>1e3&&uP1.y>=0.){
+    // Open courts have straight walls. The crossing drum and lantern
+    // cutouts are narrower than the nave, and cannot extend it here.
+    float bt=courtBt,vp=fract(q)-.5;
+    bool rose=bt==3.,glass=bt==5.,arcade=!rose&&!glass;
+    mWell=float(bt==1.);mRot=0.;
+    float ra=.5*vKA,yy=max(y-vYA,0.);
+    float mRose=float(rose),mGlass=float(glass),mArc=float(arcade);
+    // vKA >= 1, so both offsets are nonnegative. Only one length is needed.
+    vec2 f=abs(fract(bl)-.5);
+    float ais=max(length(vec2(min(f.x,f.y)+ra-.5,yy))-ra,step(bt,.5)*(1.-cheb)-9.*step(.5,bt));
+    // elevation: arcade, a triforium gallery of three openings per bay, a splayed clerestory window
+    float tri=max(v9Arch(vec2((fract(q*3.)-.5)/3.,y-gT0),.136,gT1-gT0-.32,0.,1.25),s-.4);
+    // (walls of glass use the same splayed embrasure, from the dado to the vault)
+    float cle=max(v9Arch(vec2(vp,y),mix(.4,.42,mGlass),mix(gCy0,gGy0,mGlass),mix(gC0,.5,mGlass),K)+.35*max(s,0.),s-mix(.16,.22,mGlass));
+    // rose-window walls: a shallow recess behind the piers from the floor to the vault
+    float rsw=max(y-vYS+.3,s-.25);
+    float A=min(s,min(min(min(ais,tri)+9.*(1.-mArc),cle+9.*(1.-mArc-mGlass)),rsw+9.*(1.-mRose)));
+    if(bt==2.)A=min(A,length(vec2(length(bl),max(y-(vYS-.4),0.)))-1.45);
+    A=min(A,gYD-y);
+    // Keep the well mask and banner mix in their original arithmetic order.
+    A=min(A,cheb-.85+9.*(1.-mWell));
+    float wall=-A;
+    // Pier bases, rails and archivolts
+    vec2 gi=clamp(floor(bl+.5),-2.,2.),g=bl-gi;
+    float lg=length(g),ag=min(abs(g.x),abs(g.y)),bg=max(abs(g.x),abs(g.y));
+    float mi=max(abs(gi.x),abs(gi.y));
+    float radius=mi>1.5?(arcade?.13:.075):((bt==2.&&mi<.5)?.26:.1);
+    float pr=max(radius*(y>=vYA?.55:1.),tw9);
+    float pier=min(lg-pr,length(vec2(ag,bg-pr))-pr*.38);
+    pier=min(pier,max(lg-pr-.06,min(abs(y-vYA+.04),abs(y-vYS+.04))-.045));
+    pier=min(pier,max(bg-pr-.13,y-.2));
+    pier=min(pier,max(lg-pr-.08,y-.3));
+    pier=min(pier,length(vec2(lg-pr-.05,y-.34))-.045);
+    if((bt==1.&&mi<.5)||(bt==2.&&mi==1.))pier+=9.;
+    pier=max(pier,y-gYD+.02);
+    float rail=min(abs(v9Oct(a2)-1.62)+9.*step(.5,v9Cross(cc,0.)),abs(cheb-.92)+9.*(1.-mWell));
+    pier=min(pier,max(rail-.06,y-.22));
+    float bn=max(floor(q+.5),0.),bz=q-bn,maj=step(bn,.5),sc=1.+.4*maj,tz=1.+.5*maj;
+    float rib=min(max(abs(bz)-max(.12*tz,tw9),-(s+.12*sc)),max(abs(bz)-max(.07*tz,tw9),-(s+.28*sc)));
+    rib=max(rib,max(s-.01,max(vYS-.08-y,y-gYD+.3)));
+    float aA=length(vec2(abs(vp)-.5+ra,yy))-ra;
+    float arc=max(max(abs(aA-.045)-max(.045,tw9),abs(s+.015)-.055),vYA-.02-y)+9.*(1.-mArc*step(.05,q));
+    rib=min(rib,arc);
+    float bbq=fract(q*.5)-.5,by1=gT0-.1;
+    float ban=max(max(abs(s+.28)-.008,abs(bbq)-.17),max(y-by1,by1-1.75-.45*vSMB-y))+9.*step(q,.02);
+    { float bL=by1-(by1-1.)*(.15+.85*gUnf)+.3*vSMB,bfl=v9Sq(clamp((by1-y)/max(by1-1.,.5),0.,1.))*.16*exp(-gSnA*2.6);
+      float banH=max(max(abs(s+.28+bfl)-.008,abs(bbq)-.18),max(y-by1,(bL+1.2*(.18-abs(bbq))-y)*.64));
+      banH=min(banH,max(length(vec2(s+.28,y-by1-.01))-.022,abs(bbq)-.23));
+      ban=mix(banH+9.*step(q,.02),ban,top); }
+    float d0=min(min(wall,rib),pier);
+    d=min(d0,ban);
+    float dd=d+1e-5;
+    gMat=mix(mix(0.,2.,step(pier,dd)),1.+3.*step(arc,dd),step(rib,dd));
+    gMat=mix(gMat,7.,step(ban,d0));
   }else{
   float ct=v9Cross(cc,lev),bt=v9Block(bb,lev),oc=v9Oct(a2);
 #else
@@ -649,7 +736,7 @@ float de(vec3 p){
   gMat=mix(gMat,7.,step(ban,min(d0,cor)));
   gMat=mix(gMat,14.,step(por,min(min(d0,cor),ban)));
   }
-  float cm=(1.-top)*step(vCUT,1e3),sK=mix(1.,.6,cm);
+  float sK=mix(1.,.6,cm);
 #else
   float cm=(1.-top)*step(vCUT,1e3),sK=mix(1.,.6,cm);
 #endif
@@ -660,15 +747,20 @@ float de(vec3 p){
   // the roof. Keep the full field for cuts, wide footprints and points near a tie.
   // The widest regular foundation reaches 1.80. The keep, dome and stepped
   // eaves use their own bounds. The parapet and corner turrets descend .72 and 1.35.
-  float ty=v9TH(bb,0.).x;
+  // A lower hall can also win closer to the cut. Retain ties and all
+  // samples above the clipping plane, including the normal and AO taps.
+  bool needCity=cityInRange&&(top>.5||vCUT-.9-p.y<=max(d,0.)+.001);
   float gap=gYD-y-max(d,0.);
-  bool under=gap>.32&&top>.5&&vCUT>1e3&&tw9<.75&&d<3.;
-  float edge=cheb-1.81;
-  if(ty<.5)edge=cheb-v9KP(h21(mod(bb,16.)+.37),bb,0.).y;
-  else if(ty<1.5)edge=length(bl)-2.021;
-  else if(ty>7.5&&ty<8.5)edge=min(edge,(cheb-1.481)*.8);
-  bool clearBase=(gap>.73||cheb>d+2.23)&&(gap>1.36||ty>6.5||length(abs(bl)-1.84)>d+.35);
-  if(top+cm>.5&&!(under&&clearBase&&cheb>=1.5&&d<edge-.001)){
+  if(gap>.32&&top>.5&&vCUT>1e3&&tw9<.75&&d<3.&&cheb>=1.5){
+    float ty=lastType;
+    float edge=cheb-1.81;
+    if(ty<.5)edge=cheb-lastKP.y;
+    else if(ty<1.5)edge=length(bl)-2.021;
+    else if(ty>7.5&&ty<8.5)edge=min(edge,(cheb-1.481)*.8);
+    bool clearBase=(gap>.73||cheb>d+2.23)&&(gap>1.36||ty>6.5||length(abs(bl)-1.84)>d+.35);
+    needCity=!(clearBase&&d<edge-.001);
+  }
+  if(needCity){
 #else
   if(top+cm>.5){
 #endif

@@ -33,7 +33,16 @@ vec3 bxC(float i){float k=floor(i+.5);k-=6.*floor(k/6.);
 float bxA(float d,float e){return clamp(.5-.5*d/max(e,1e-5),0.,1.);}
 vec4 bxH(vec2 p,float L){vec4 q=fract(vec4(p.xyxy+L*vec4(.13,.71,.37,.53))*vec4(.1031,.1030,.0973,.1099));
   q+=dot(q,q.wzxy+33.33);return fract((q.xxyz+q.yzzw)*q.zywx);}
+#ifdef PHONE
+// Tiny fillets on lettering and controls. Keep the large rounded frames circular.
+float bxBox(vec2 p,vec2 b,float r){
+  vec2 q=abs(p)-b;
+  if(r<=.010)return max(max(q.x,q.y),.70710678*(q.x+q.y)+.41421356*r);
+  q+=r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;
+}
+#else
 float bxBox(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+#endif
 float bxSeg(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/max(dot(ba,ba),1e-6),0.,1.));}
 // (v25) chrome / brushed metal tinted by a palette colour: v > 0 is the sky side of the reflection (light rising toward the top), v < 0 the dark
 // ground just under a sharp horizon
@@ -340,9 +349,26 @@ float bxMacro(vec2 w,float m,float tb,float au,out float dk,out float fx,out flo
 struct BxPart{vec3 c,b;mat3 ax;int k,m;float tp;};
 struct BxHit{float t,a,e;vec3 p,n;int m;};
 mat2 bxR2(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+#ifdef PHONE
+// Fit a linear AA ramp to the cubic edge. Same midpoint, within .031 coverage.
+float bxE(float d,float px){return clamp(.5-1.151*d/px,0.,1.);}
+#else
 float bxE(float d,float px){return 1.-smoothstep(-px*.55,px*.55,d);}
+#endif
 float bxAg(vec2 p){return atan(p.y,p.x+1e-8);}
+#if HD>=1
+// Finish work fades with its projected size as well as the viewer's Detail setting.
+float bxFinish(float footprint){return (1.-smoothstep(.17,.48,footprint))*clamp(uDetail*.5,0.,1.);}
+#endif
+#ifdef PHONE
+// Keep the engraved line width and the .34 average beyond the pixel limit.
+float bxLn(float x,float pt,float px){
+  float f=abs(fract(x/pt+.5)-.5),w=px/pt,s=.14+min(.23,w);
+  return mix(.34,clamp(.5+1.266*((.10-f)/s+.5),0.,1.),clamp(.5+4.52*(.34-w),0.,1.));
+}
+#else
 float bxLn(float x,float pt,float px){float f=abs(fract(x/pt+.5)-.5);return mix(.34,1.-smoothstep(.10,.24+min(.23,px/pt),f),1.-smoothstep(.20,.48,px/pt));}
+#endif
 vec3 bxSf(vec3 v){return mix(vec3(-1.),vec3(1.),step(vec3(0.),v))*max(abs(v),vec3(1e-7));}
 BxPart bxPB(vec3 c,vec3 b,int m){return BxPart(c,b,mat3(1.),0,m,1.);}
 BxPart bxPD(vec3 c,float r,float h,int m){return BxPart(c,vec3(r,r,h),mat3(1.),1,m,1.);}
@@ -432,7 +458,13 @@ void bxCast(vec3 ro,vec3 rd,BxPart s,float px,inout BxHit hit){
   }
   // cut-outs: the loudspeaker's baffle holes and woofer ring, the reel flange's windows
   // (grouped by kind: a part only tests its own kind's cut-outs)
+#ifdef PHONE
+  // Cut-outs can only raise edge. Skip them when this hit already lost.
+  if(t>0.&&t<hit.t&&edge<pad){
   int mk=s.m/20;
+#else
+  int mk=s.m/20;
+#endif
   if(mk==0){
     if(s.m==1||s.m==2){if(n.z>.3){vec2 bf=p.xy+s.c.xy;
     float hole=max(.193-length(bf-vec2(0.,-.093)),.089-length(bf-vec2(-.071,.228)));edge=max(edge,max(hole,.048-length(bf-vec2(-.116,-.393))));}}
@@ -468,7 +500,12 @@ void bxCast(vec3 ro,vec3 rd,BxPart s,float px,inout BxHit hit){
     if(s.m==313)edge=max(edge,.237-length(p.xy));
     if(s.m==308)edge=max(edge,-bxBox(p.xy,vec2(.077,.036),.002));
   }
+#ifdef PHONE
+  if(edge<pad)hit=BxHit(t,bxE(edge,px),edge,p,s.ax*n,s.m);
+  }
+#else
   if(t>0.&&t<hit.t&&edge<pad)hit=BxHit(t,bxE(edge,px),edge,p,s.ax*n,s.m);
+#endif
 }
 mat3 bxView(vec4 po){
   float sy=sin(po.x),cy=cos(po.x),sp=sin(po.y),cp=cos(po.y),sr=sin(po.z),cr=cos(po.z);
@@ -550,8 +587,19 @@ vec3 bxMeter(vec2 uv,float nd,float lamp,vec3 tr,vec3 ll,float px){
   float tk=max(bxLn(a,.101,px)*bxE(abs(rd-.956)-.059,px),bxLn(a,.202,px)*bxE(abs(rd-.919)-.091,px))*bxE(abs(a)-.828,px);
   pap=mix(pap,vec3(.095,.073,.052),tk);
   float sw=mix(-.8,.8,nd);vec2 tp=pv+.99*vec2(sin(sw),cos(sw));
+#if HD>=1
+  // A second, shorter graduation inside the scale and the recessed rim of the pivot.
+  float etch=bxFinish(px/.16);
+  float fine=bxLn(a+.0505,.101,px)*bxE(abs(rd-.992)-.027,px)*bxE(abs(a)-.81,px);
+  pap*=1.-etch*max(.64*fine,.78*bxE(abs(rd-.092)-.02,px));
+#endif
   pap*=1.-.32*bxE(bxSeg(uv-.025,pv,tp)-.021,px);
-  pap=mix(pap,vec3(.103,.036,.017),bxE(bxSeg(uv,pv,tp)-.016,px));
+  float needle=.016;
+#if HD>=1
+  // Keep the mid-driven needle legible through the meter lamp at normal viewing distance.
+  needle+=bxFinish(px/.45)*clamp(.72*px-.016,0.,.052);
+#endif
+  pap=mix(pap,vec3(.103,.036,.017),bxE(bxSeg(uv,pv,tp)-needle,px));
   return mix(pap,tr*.59,bxE(length(v)-.082,px));
 }
 vec3 bxCone(vec2 hp,float rad,float mv,float rk,vec3 r,vec3 lt,vec3 ll,float px){
@@ -565,6 +613,15 @@ vec3 bxCone(vec2 hp,float rad,float mv,float rk,vec3 r,vec3 lt,vec3 ll,float px)
   // out to the rim on the kick (everything inside the running ring lights)
   float rgp=mix(.5,.5+.5*cos(u*rad*150.),1.-smoothstep(.3,.8,px*150./6.2832));
   c+=ll*rgp*step(u,.95)*(.05+.22*mv+1.1*rk*step(u,mix(.98,.24,rk)+.02));
+#if HD>=1
+  // Rolled surround and pressed ribs. Leave negative space inside the moving kick ring.
+  float cut=bxFinish(px/.028),lip=u-.823;
+  float rib=bxLn(u*rad,.021,px)*smoothstep(.29,.46,u);
+  // A narrow dark return follows the moving light, even when the kick fills the diaphragm.
+  float wake=bxE((abs(ku+.088)-.037)*rad,px)*rk;
+  c*=1.-cut*max(.82*wake,max(.53*rib,.69*bxE((abs(lip)-.031)*rad,px)));
+  c=mix(c,lt*(.17+.51*max(0.,cos(an-2.2))),cut*bxE((abs(lip-.046)-.012)*rad,px));
+#endif
   return mix(c,lt*(.24+.62*max(0.,cos(an-2.2))),bxE(abs(u-.982)*rad-.0024,px));
 }
 // the reel deck's front monitor: the cone seen through its round opening, under a grille
@@ -612,26 +669,32 @@ vec3 bxLad(vec3 c,float x,float lv,float n,float on,vec3 ll,float pe){
 }
 // q: position in the model's units (case centre at 0, about 1 unit across), aa: one pixel in those units, K: kind, po: yaw, pitch, roll,
 // pop, lb / lt / ll: case, trim, light colours, fin: finish, lA / lB: live parts (per kind, see bxScene), gl: hat glint on the bevels
+#ifdef PHONE
+bool bxMay(vec3 c,vec3 b,vec2 crossPt,vec2 slope,float foot){
+  vec2 d=abs(crossPt+slope*c.z-c.xy);
+  return all(lessThanEqual(d,b.xy+foot+abs(slope)*(b.z+foot)));
+}
+#endif
 vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4 lA,vec4 lB,float gl){
   // finish: 0 lacquer, 1 brushed metal, 2 smoked acrylic (fractions blend); 3 to 4 the ink style over lacquer, 3 full ink, 3.5 half way
   float iW=step(2.99,fin)*clamp(4.-fin,0.,1.);fin*=1.-step(2.99,fin);
   float sc=1.+.23*po.w,px=max(aa/sc,1e-5);vec2 sq=q/sc;
-  vec3 dim=vec3(.28,.48,.152);vec2 shd=dim.xy;float cpi=0.;
-  if(K==1){dim=vec3(.49,.075,.34);shd=vec2(.49,.3);cpi=.81;}
-  if(K==2){dim=vec3(.48,.136,.23);shd=vec2(.48,.2);cpi=.18;}
-  if(K==3){dim=vec3(.433,.448,.095);shd=dim.xy;}
-  if(K==4){dim=vec3(.5,.22,.12);shd=dim.xy;}
-  if(K==5){dim=vec3(0.413,0.213,0.05);shd=vec2(0.412,0.207);cpi=-.32;}
-  if(K==6){dim=vec3(0.409,0.218,0.046);shd=vec2(0.397,0.205);cpi=-.26;}
-  if(K==7){dim=vec3(0.429,0.168,0.045);shd=vec2(0.415,0.157);cpi=-.27;}
-  if(K==8){dim=vec3(0.416,0.209,0.043);shd=vec2(0.405,0.195);cpi=-.06;}
-  if(K==9){dim=vec3(0.402,0.233,0.047);shd=vec2(0.39,0.221);cpi=-.26;}
-  if(K==10){dim=vec3(0.381,0.236,0.032);shd=vec2(0.371,0.224);cpi=.025;}
-  if(K==11){dim=vec3(0.387,0.248,0.019);shd=vec2(0.339,0.231);cpi=-.015;}
-  if(K==12){dim=vec3(0.424,0.163,0.065);shd=vec2(0.419,0.155);cpi=-.095;}
-  if(K==13){dim=vec3(0.415,0.129,0.096);shd=vec2(0.406,0.12);cpi=.40;}
-  if(K==14){dim=vec3(0.272,0.291,0.106);shd=vec2(0.236,0.045);cpi=.28;}
-  if(K==15){dim=vec3(0.302,0.344,0.095);shd=vec2(0.292,0.328);cpi=.11;}
+  vec3 dim=vec3(.28,.48,.152);vec2 shd=dim.xy;float cpi=0.;int parts=11;
+  if(K==1){parts=14;dim=vec3(.49,.075,.34);shd=vec2(.49,.3);cpi=.81;}
+  if(K==2){parts=14;dim=vec3(.48,.136,.23);shd=vec2(.48,.2);cpi=.18;}
+  if(K==3){parts=9;dim=vec3(.433,.448,.095);shd=dim.xy;}
+  if(K==4){parts=10;dim=vec3(.5,.22,.12);shd=dim.xy;}
+  if(K==5){parts=8;dim=vec3(0.413,0.213,0.05);shd=vec2(0.412,0.207);cpi=-.32;}
+  if(K==6){parts=7;dim=vec3(0.409,0.218,0.046);shd=vec2(0.397,0.205);cpi=-.26;}
+  if(K==7){parts=10;dim=vec3(0.429,0.168,0.045);shd=vec2(0.415,0.157);cpi=-.27;}
+  if(K==8){parts=14;dim=vec3(0.416,0.209,0.043);shd=vec2(0.405,0.195);cpi=-.06;}
+  if(K==9){parts=10;dim=vec3(0.402,0.233,0.047);shd=vec2(0.39,0.221);cpi=-.26;}
+  if(K==10){parts=14;dim=vec3(0.381,0.236,0.032);shd=vec2(0.371,0.224);cpi=.025;}
+  if(K==11){parts=7;dim=vec3(0.387,0.248,0.019);shd=vec2(0.339,0.231);cpi=-.015;}
+  if(K==12){parts=8;dim=vec3(0.424,0.163,0.065);shd=vec2(0.419,0.155);cpi=-.095;}
+  if(K==13){parts=11;dim=vec3(0.415,0.129,0.096);shd=vec2(0.406,0.12);cpi=.40;}
+  if(K==14){parts=13;dim=vec3(0.272,0.291,0.106);shd=vec2(0.236,0.045);cpi=.28;}
+  if(K==15){parts=14;dim=vec3(0.302,0.344,0.095);shd=vec2(0.292,0.328);cpi=.11;}
   // the contact shadow on the chip: it spreads and softens as the machine is thrown out of the wall
   float soft=.03+.1*po.w;
   vec2 sh=abs(bxR2(-po.z)*(q-vec2(.014,-.021)-vec2(.05,-.07)*po.w))-shd*vec2(.93,.92);
@@ -666,6 +729,11 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
       vec3 pp=ro+t*rd-oc;float fc=step(max(lo.x,lo.y),lo.z),tp=step(max(lo.x,lo.z),lo.y);vec2 uv=pp.xy;if(K==1)uv=vec2(pp.x,-pp.z);
       vec3 cc=mix(lb,lt*.8,step(.5,fin)*step(fin,1.5))*(.24+.32*max(fc,tp))+lt*.05;float pe=px,slabCoverage=1.;
       // (9 Dec) bigger lit parts: a big woofer whose dust cap and travelling ring fire on the kick, the cone breathing with the bass
+#ifdef PHONE
+      // Skip unrelated small faces in groups of four machine kinds.
+      if(K<8){
+        if(K<4){
+#endif
       if(K==0){float w=length(uv-vec2(0.,-.11)),wr=.232*(1.+.05*lA.x);
         cc=mix(cc,vec3(.03,.035,.045)+ll*.05*lA.x,bxE(w-wr,pe));cc=mix(cc,lt*.5,bxE(abs(w-wr)-max(.009,pe*.6),pe));
         {float rgp=mix(.5,.5+.5*cos(w*110.),1.-smoothstep(.3,.8,pe*110./6.2832));cc+=ll*rgp*bxE(w-wr*.95,pe)*(.06+.3*lA.x+1.2*lB.w*step(w,mix(wr*.94,.075,lB.w)));}
@@ -688,6 +756,9 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
         vec2 lq=uv-vec2(0.,-.265);float lw=bxE(bxBox(lq,vec2(.38,.075),.01),pe);cc=mix(cc,bxWB(ll),lw);
         cc=bxLad(cc,(lq.x+.35)/.7,mix(lB.x,lB.y,step(lq.y,0.)),14.,lw*bxE(abs(abs(lq.y)-.031)-.021,pe),ll,pe);}
       // (9 Dec) bigger woofers with the kick ring, the tape door between them, twin LED ladders across the top
+#ifdef PHONE
+        }else{
+#endif
       if(K==4){float w=length(vec2(abs(uv.x)-.315,uv.y+.045)),wr=.15*(1.+.06*lA.x);
         cc=mix(cc,vec3(.03,.035,.045),bxE(w-wr,pe));cc=mix(cc,lt*.48,bxE(abs(w-wr)-max(.007,pe*.6),pe));
         {float rgp=mix(.5,.5+.5*cos(w*120.),1.-smoothstep(.3,.8,pe*120./6.2832));cc+=ll*rgp*bxE(w-wr*.95,pe)*(.06+.3*lA.x+1.2*lB.z*step(w,mix(wr*.92,.05,lB.z)));
@@ -708,6 +779,11 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
         vec2 s2=uv-vec2(.235,.03);float sw=bxE(bxBox(s2,vec2(.14,.095),.008),pe),bx=(s2.x+.125)/.25,hh=.02+.15*clamp(.1+.85*bxBand(floor(clamp(floor(bx*6.),0.,5.)*1.4))+.3*lB.x,0.,1.);cc=mix(cc,bxWB(ll),sw);
         cc=mix(cc,ll*1.25,sw*mix(1.,bxE(abs(fract(bx*6.)-.5)-.3,pe*24.),1.-smoothstep(.5,1.,pe*72.))*bxE(abs(s2.y+.08-hh*.5)-hh*.5,pe)*step(abs(s2.x),.125));}
       if(K==7){vec2 keyp=uv-vec2(.025,-.064);cc=mix(cc,vec3(.83),bxE(bxBox(keyp,vec2(.350,.074),.004),pe));cc=mix(cc,vec3(.012),bxE(bxBox(vec2(abs(fract(keyp.x/.165+.5)-.5)*.165,keyp.y-.031),vec2(.024,.036),.002),pe)*bxE(abs(keyp.x)-.213,pe));cc=mix(cc,ll,bxE(bxBox(uv-vec2(.248,.078),vec2(.092,.022),.003),pe));}
+#ifdef PHONE
+        }
+      }else{
+        if(K<12){
+#endif
       if(K==8){float i=clamp(floor((uv.x+.32)/.13+.5),0.,5.);float x=uv.x+.32-.13*i;cc=mix(cc,lt*.58,bxE(bxBox(vec2(x,uv.y),vec2(.052,.15),.004),pe));cc=mix(cc,vec3(.012),bxE(length(vec2(x,uv.y-.07))-.023,pe));float t=clamp((uv.x+.30)/.58,0.,1.);cc=mix(cc,ll,bxE(abs(uv.y+.005+.10*sin(t*3.14159))-.011,pe)*step(abs(uv.x),.30));}
       if(K==9){cc=mix(cc,lt*.62,bxE(length(uv-vec2(.195,-.015))-.13,pe));cc=mix(cc,ll,bxE(bxBox(uv-vec2(-.16,.124),vec2(.16,.046),.007),pe));vec2 v=uv-vec2(-.17,-.075);vec2 i=clamp(floor(v/vec2(.102,.077)+1.),vec2(0.),vec2(1.));cc=mix(cc,lt,bxE(bxBox(v-(i-.5)*vec2(.102,.077),vec2(.038,.026),.003),pe));}
       // (9 Dec) NO FACE: the window sits off centre with tape packs of different size at different places, one hub ringed and one plain, the lit
@@ -718,6 +794,9 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
         cc=mix(cc,ll*.95+.05,bxE(bxBox(uv-vec2(-.07,.16),vec2(.21,.03),.004),pe));cc=mix(cc,lt*.55,bxE(bxBox(uv-vec2(.25,.16),vec2(.045,.03),.004),pe));}
       if(K==11){vec2 g=uv;float sx=.080+.108*lA.x;float disc=bxE(length(g-vec2(sx,0.))-.216,pe),card=bxE(bxBox(g+vec2(.12,0.),vec2(.216),.005),pe);cc=mix(vec3(.014),ll,bxE(length(g-vec2(sx,0.))-.067,pe));cc=mix(cc,lb*.87+lt*.13,card);cc+=lt*.76*bxE(abs(g.x+.46*g.y+.085)-.022,pe)*card;cc+=lt*.69*(1.-card)*bxE(length(g-vec2(sx,0.)-.036*vec2(cos(lA.y),sin(lA.y)))-.012,pe);slabCoverage=max(card,disc);}
       // (9 Dec) eight bars of the real bands
+#ifdef PHONE
+        }else{
+#endif
       if(K==12){vec2 s2=uv-vec2(0.,.026);cc=mix(cc,bxWB(ll),bxE(bxBox(s2,vec2(.322,.09),.008),pe));
         float bx=(s2.x+.3)/.6,hh=.02+.14*clamp(.1+.85*bxBand(clamp(floor(bx*8.),0.,7.))+.3*lA.y,0.,1.);
         cc=mix(cc,ll*(1.1+.5*lA.y),mix(1.,bxE(abs(fract(bx*8.)-.5)-.3,pe*13.3),1.-smoothstep(.5,1.,pe*40.))*bxE(abs(s2.y+.075-hh*.5)-hh*.5,pe)*step(abs(s2.x),.3));}
@@ -729,6 +808,10 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
         cc=bxLad(cc,(lq.x+.1)/.2,lA.y,7.,lw*bxE(abs(lq.y)-.06,pe),ll,pe);}
       if(K==14){float lift=.042*lA.x;vec2 g=uv-vec2(0.,lift);float head=bxE((length((g-vec2(-.11,-.087))/vec2(.099,.055))-1.)*.055,pe);float stem=bxE(bxSeg(g,vec2(-.03,-.073),vec2(-.03,.145))-max(.018,.64*pe),pe);float flag=bxE(bxSeg(g,vec2(-.031,.145),vec2(.135,.184))-.030,pe);float pl=bxE(bxBox(uv-vec2(0.,-.235),vec2(.217,.027),.009),pe);cc=mix(lt*.96+ll*.16,lb*.67,pl);cc+=ll*(.29+.82*lA.y)*bxE(abs(uv.y+.235)-max(.005,.49*pe),pe)*pl;slabCoverage=max(max(head,stem),max(flag,pl));}
       if(K==15){vec2 u=uv-vec2(0.,.042);float e=length(u);cc=mix(cc,vec3(.012),bxE(e-.219,pe));cc=mix(cc,lt*.69+ll*.39*lA.z,bxE(abs(e-.202)-.018,pe));cc=mix(cc,lt,bxE(bxBox(u,vec2(.176,.019),.004),pe));cc=mix(cc,vec3(.009),bxE(bxBox(u,vec2(.079,.035),.004),pe));cc=mix(cc,ll,bxE(length(uv-vec2(.154,-.243))-.025,pe));}
+#ifdef PHONE
+        }
+      }
+#endif
       // (9 Dec, round 2) every machine has a strip of LEDs along the foot of its face: the mids fill it from the left like a meter, the hats
       // twinkle the rest (a new set every sixteenth)
       if(K!=11&&K!=14&&K!=1){vec2 lq=vec2((uv.x+dim.x-.06)/(2.*dim.x-.12),uv.y+dim.y-.042);float sg=floor(clamp(lq.x,0.,.999)*12.);
@@ -781,25 +864,359 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
     float vuX=0.;float vuNeedle=0.;
     float noLift=0.;vec3 noLeft=vec3(0.);vec3 noRight=vec3(0.);vec3 noL=vec3(0.);vec3 noR=vec3(0.);
     vec2 coHub=vec2(0.);vec2 coHorn=vec2(0.);float coBack=0.;float coA=0.;vec2 coRay=vec2(0.);float coFin=0.;
+#ifdef PHONE
+      // Skip unrelated poses in groups of four machine kinds.
+    // Keep the tone arm, note stems and monitor in the original arithmetic order.
+    // The remaining poses are evaluated in the individual model branches below.
+      if(K<8){
+        if(K<4){
+#endif
     if(K==0){up=step(.128,fr.y);sdv=mix(lA.x,lA.y,up);srad=mix(.214,.1,up);sbk=mix(.072,.113,up)+sdv*mix(.076,.033,up);sce=mix(vec2(0.,-.093),vec2(-.071,.228),up);}
     if(K==1){deck=(ro+rd*((.1-ro.y)/bxSf(rd).y)).xz;hub=vec3(-.102,0.,-.011);piv=vec3(.309,.162,-.2);tip=vec3(.309-.443*sin(.365+.51*lA.y),.151+.072*lA.z,-.2+.442*cos(.365+.51*lA.y));pt=normalize(tip-piv);elb=mix(piv,tip,.71)+vec3(.031,.018,.014);hd=normalize(pt.xz);hax=mat3(vec3(hd.y,0.,-hd.x),vec3(0.,1.,0.),vec3(hd.x,0.,hd.y));}
     if(K==2){nk=ro+rd*((.064-ro.z)*iz);aid=clamp(floor(nk.x/.198+2.),0.,3.);ax0=(aid-1.5)*.198;abg=step(1.,abs(aid-1.5));aht=.125+.056*abg;arad=.039+.015*abg;afs=mix(-1.,1.,step(ax0,nk.x));}
     if(K==3){rrt=step(0.,fr.x);rhub=vec2(asd*.203,.212);rpk=sqrt(mix(.075*.075,.16*.16,mix(1.-lA.z,lA.z,rrt)));tn=bxR2(mix(lA.x,lA.y,rrt));TNM=mat3(vec3(tn[0],0.),vec3(tn[1],0.),vec3(0.,0.,1.));}
+#ifdef PHONE
+        }else{
+#endif
     if(K==4){bdv=vec3(asd*.302,-.051,.116);bmy=ro.y-rd.y*ro.z*iz;kI=clamp(floor((ro.x+rd.x*(.142-ro.z)*iz)/.037+3.),0.,5.);}
     if(K==5){mixTop=ro.xy+rd.xy*((.075-ro.z)*iz);mixI=clamp(floor((mixTop.x+.348)/.063+.5),0.,7.);mixX=-.348+.063*mixI;mixF=-.145+.135*clamp(.21+.53*lA.x+.25*sin(lA.y+mixI*1.57),0.,1.);mixRow=clamp(floor((mixTop.y-.059)/.052+.5),0.,2.);mixMeter=mix(.206,.324,step(.265,mixTop.x));}
     if(K==6){drTop=ro.xy+rd.xy*((.069-ro.z)*iz);drId=clamp(floor((drTop-vec2(-.269,-.025))/vec2(.103,.094)+.5),vec2(0),vec2(3,1));drC=vec2(-.269,-.025)+drId*vec2(.103,.094);drPress=lA.z*exp(-4.*abs(lA.y-drId.x-4.*drId.y));drI=clamp(floor((drTop.x+.344)/.0455+.5),0.,15.);drX=-.344+.0455*drI;drDown=exp(-3.4*abs(drI-lA.x));}
     if(K==7){syTop=ro.xy+rd.xy*((.065-ro.z)*iz);syW=clamp(floor((syTop.x+.327)/.035),0.,20.);syX=-.3095+.035*syW;syB=clamp(floor((syTop.x+.327)/.035-.5),0.,19.);syBX=-.292+.035*syB;syD=mod(syW,7.);syNote=12.*floor(syW/7.)+2.*syD-step(3.,syD);syBD=mod(syB,7.);syBlack=12.*floor(syB/7.)+2.*syBD-step(3.,syBD)+1.;syNotes=floor(lA);syDepth=clamp(fract(lA)/.49,0.,1.);syPress=clamp(dot(syDepth,1.-step(vec4(.51),abs(syNotes-syNote))),0.,1.);syBP=clamp(dot(syDepth,1.-step(vec4(.51),abs(syNotes-syBlack))),0.,1.);syCol=clamp(floor((syTop.x+.341)/.048+.5),0.,7.);syRow=step(.103,syTop.y);syWheel=step(-.374,syTop.x);sySl=clamp(floor((syTop.x-.068)/.020+.5),0.,3.);}
+#ifdef PHONE
+        }
+      }else{
+        if(K<12){
+#endif
     if(K==8){mdTop=ro.xy+rd.xy*((.073-ro.z)*iz);mdI=clamp(floor((mdTop.x+.326)/.107+.5),0.,6.);mdX=0.;mdRow=step(.080,mdTop.y);mdP=floor(lA.w);mdT=smoothstep(.18,.86,fract(lA.w));mdJ=clamp(floor((mdTop.y+.109)/.060+.5),0.,2.);mdI=clamp(mdI-step(mdTop.x,(-.389+.1112*(mdI)+.023*sin(1.79*(mdI))))+step((-.389+.1112*(mdI+1.)+.023*sin(1.79*(mdI+1.))),mdTop.x),0.,6.);mdX=(.5*((-.389+.1112*(mdI)+.023*sin(1.79*(mdI)))+(-.389+.1112*((mdI+1.))+.023*sin(1.79*((mdI+1.))))));mdHalf=.5*((-.389+.1112*(mdI+1.)+.023*sin(1.79*(mdI+1.)))-(-.389+.1112*(mdI)+.023*sin(1.79*(mdI))))-.0022;mdC0=vec3((.5*((-.389+.1112*(0.)+.023*sin(1.79*(0.)))+(-.389+.1112*((0.+1.))+.023*sin(1.79*((0.+1.)))))),.011,.086);mdE0=vec3(mix((.5*((-.389+.1112*(4.+floor(2.99*fract((mod(mdP+0.,7.)+.5)*.382)))+.023*sin(1.79*(4.+floor(2.99*fract((mod(mdP+0.,7.)+.5)*.382)))))+(-.389+.1112*((4.+floor(2.99*fract((mod(mdP+0.,7.)+.5)*.382))+1.))+.023*sin(1.79*((4.+floor(2.99*fract((mod(mdP+0.,7.)+.5)*.382))+1.)))))),(.5*((-.389+.1112*(4.+floor(2.99*fract((mod(mdP+1.+0.,7.)+.5)*.382)))+.023*sin(1.79*(4.+floor(2.99*fract((mod(mdP+1.+0.,7.)+.5)*.382)))))+(-.389+.1112*((4.+floor(2.99*fract((mod(mdP+1.+0.,7.)+.5)*.382))+1.))+.023*sin(1.79*((4.+floor(2.99*fract((mod(mdP+1.+0.,7.)+.5)*.382))+1.)))))),mdT),-.109,.086+.027*sin(3.14159*mdT));mdC1=vec3((.5*((-.389+.1112*(2.)+.023*sin(1.79*(2.)))+(-.389+.1112*((2.+1.))+.023*sin(1.79*((2.+1.)))))),-.049,.086);mdE1=vec3(mix((.5*((-.389+.1112*(4.+floor(2.99*fract((mod(mdP+1.,7.)+.5)*.382)))+.023*sin(1.79*(4.+floor(2.99*fract((mod(mdP+1.,7.)+.5)*.382)))))+(-.389+.1112*((4.+floor(2.99*fract((mod(mdP+1.,7.)+.5)*.382))+1.))+.023*sin(1.79*((4.+floor(2.99*fract((mod(mdP+1.,7.)+.5)*.382))+1.)))))),(.5*((-.389+.1112*(4.+floor(2.99*fract((mod(mdP+1.+1.,7.)+.5)*.382)))+.023*sin(1.79*(4.+floor(2.99*fract((mod(mdP+1.+1.,7.)+.5)*.382)))))+(-.389+.1112*((4.+floor(2.99*fract((mod(mdP+1.+1.,7.)+.5)*.382))+1.))+.023*sin(1.79*((4.+floor(2.99*fract((mod(mdP+1.+1.,7.)+.5)*.382))+1.)))))),mdT),.011,.086+.027*sin(3.14159*mdT));mdC2=vec3((.5*((-.389+.1112*(4.)+.023*sin(1.79*(4.)))+(-.389+.1112*((4.+1.))+.023*sin(1.79*((4.+1.)))))),.011,.086);mdE2=vec3(mix((.5*((-.389+.1112*(0.+floor(2.99*fract((mod(mdP+2.,7.)+.5)*.382)))+.023*sin(1.79*(0.+floor(2.99*fract((mod(mdP+2.,7.)+.5)*.382)))))+(-.389+.1112*((0.+floor(2.99*fract((mod(mdP+2.,7.)+.5)*.382))+1.))+.023*sin(1.79*((0.+floor(2.99*fract((mod(mdP+2.,7.)+.5)*.382))+1.)))))),(.5*((-.389+.1112*(0.+floor(2.99*fract((mod(mdP+1.+2.,7.)+.5)*.382)))+.023*sin(1.79*(0.+floor(2.99*fract((mod(mdP+1.+2.,7.)+.5)*.382)))))+(-.389+.1112*((0.+floor(2.99*fract((mod(mdP+1.+2.,7.)+.5)*.382))+1.))+.023*sin(1.79*((0.+floor(2.99*fract((mod(mdP+1.+2.,7.)+.5)*.382))+1.)))))),mdT),-.109,.086+.027*sin(3.14159*mdT));mdC3=vec3((.5*((-.389+.1112*(6.)+.023*sin(1.79*(6.)))+(-.389+.1112*((6.+1.))+.023*sin(1.79*((6.+1.)))))),-.049,.086);mdE3=vec3(mix((.5*((-.389+.1112*(0.+floor(2.99*fract((mod(mdP+3.,7.)+.5)*.382)))+.023*sin(1.79*(0.+floor(2.99*fract((mod(mdP+3.,7.)+.5)*.382)))))+(-.389+.1112*((0.+floor(2.99*fract((mod(mdP+3.,7.)+.5)*.382))+1.))+.023*sin(1.79*((0.+floor(2.99*fract((mod(mdP+3.,7.)+.5)*.382))+1.)))))),(.5*((-.389+.1112*(0.+floor(2.99*fract((mod(mdP+1.+3.,7.)+.5)*.382)))+.023*sin(1.79*(0.+floor(2.99*fract((mod(mdP+1.+3.,7.)+.5)*.382)))))+(-.389+.1112*((0.+floor(2.99*fract((mod(mdP+1.+3.,7.)+.5)*.382))+1.))+.023*sin(1.79*((0.+floor(2.99*fract((mod(mdP+1.+3.,7.)+.5)*.382))+1.)))))),mdT),-.049,.086+.027*sin(3.14159*mdT));}
     if(K==9){smTop=ro.xy+rd.xy*((.066-ro.z)*iz);smId=clamp(floor((smTop-vec2(-.281,-.164))/vec2(.069,.052)+.5),vec2(0.),vec2(3.));smPad=vec2(-.281,-.164)+smId*vec2(.069,.052);smPow=exp2(smId.x+4.*smId.y);smBit=mix(mod(floor(floor(lB.z)/smPow),2.),mod(floor(lB.y/smPow),2.),clamp(lB.w,0.,1.));smHub=vec2(.195,-.013);smCup=smHub+bxR2(lB.x)*vec2(.086,0.);}
     if(K==10){ctRight=step(0.,fr.x);ctSide=2.*ctRight-1.;ctH=vec2(.153*ctSide,.003);ctPack=sqrt(mix(.060*.060,.110*.110,mix(1.-lA.y,lA.y,ctRight)));}
     if(K==11){foRot=bxR2(-.155);foSleeve=foRot*vec2(-.069-.061*lA.x,0.);foDisc=foSleeve+foRot*vec2(.155+.140*lA.x,.006);}
+#ifdef PHONE
+        }else{
+#endif
     if(K==12){scTop=ro.xy+rd.xy*((.090-ro.z)*iz);scI=clamp(floor((scTop.x+.251)/.088+.5),0.,5.);scX=-.251+.088*scI;}
     if(K==13){vuX=mix(-.156,.156,step(0.,fr.x));vuNeedle=mix(-.80,.80,mix(lA.x,lA.y,step(0.,fr.x)));}
     if(K==14){noLift=.060*lA.x;noLeft=vec3(-.141,-.122+noLift,0.);noRight=vec3(.093,-.082+noLift,0.);noL=vec3(-.083,.146+noLift,0.);noR=vec3(.152,.207+noLift,0.);}
     if(K==15){coHub=vec2(0.,.043);coHorn=vec2(.010,.053);coBack=.021+.055*lA.x;coA=floor(bxAg(fr-coHub)/.785398+.5)*.785398;coRay=vec2(cos(coA),sin(coA));coFin=clamp(floor((ro.y+rd.y*((.153-ro.z)*iz)-coHorn.y)/.009+.5),-1.,1.);}
+#ifdef PHONE
+        }
+      }
+#endif
     float jacketShadow=1.;
     BxHit h=BxHit(100.,0.,1.,vec3(0.),vec3(0.,0.,1.),0);
+#ifdef PHONE
+    // Build only this machine once. Each part writes two constant slots, so the
+    // ray loop below has no 16-way model dispatch or per-part selection ladder.
+    // BX_P(slot, material, primitive, axes, centre, half-size, taper).
+    // Sizes.w packs 9 material bits, 4 primitive bits and the axes (exact in highp).
+    // Rods and straps store their endpoint instead of half-size. Centre.w carries
+    // rod radius, key or spindle angle, or the ordinary taper.
+    vec4 centres[14],sizes[14];
+    // Test the ray at the centre plane against the box plus the possible
+    // drift across half its depth. The margin covers AA and rounding.
+    // Keep the remaining complex axes unconditionally, including cable shadows.
+    int mask=0;
+    vec2 slope=rd.xy*iz,crossPt=ro.xy-slope*ro.z;float foot=.004+px*1.7;
+#define BX_P(I,M,T,A,C,B,W) centres[I]=vec4(C,W);sizes[I]=vec4(B,float(M+(T+A*16)*512))
+    // Supply coordinates for unused slots, whose bits are masked out below.
+#define BX_EMPTY(I) centres[I]=sizes[I]=vec4(0.)
+#define BX_KEEP(I,C,B) mask|=(1<<(I))*int(bxMay(C,B,crossPt,slope,foot))
+    // Mark ordinary boxes here and do the same ray test once per slot, below.
+    int ordinary=0;
+#define BX_TEST(I,M,T,A,C,B,W) BX_P(I,M,T,A,C,B,W);ordinary|=1<<(I)
+#define BX_UP(I,M,T,A,C,B,W) BX_P(I,M,T,A,C,B,W);BX_KEEP(I,C,(B).xzy)
+#define BX_TURN(I,M,T,A,C,B,W) BX_P(I,M,T,A,C,B,W);BX_KEEP(I,C,vec3(vec2(length((B).xy)),(B).z))
+#define BX_ROD(I,M,T,A,C,B,W) BX_P(I,M,T,A,C,B,W);BX_KEEP(I,((C)+(B))*.5,abs((C)-(B))*.5+(W))
+    // The headshell rotates in xz. Keys pivot about the back edge by at most
+    // .19 radians. Allow for the full key length in z and the thickness in y.
+#define BX_HEAD(I,M,T,A,C,B,W) BX_P(I,M,T,A,C,B,W);BX_KEEP(I,C,vec3(length((B).xz),(B).y,length((B).xz)))
+#define BX_KEY(I,M,T,A,C,B,W) BX_P(I,M,T,A,C,B,W);BX_KEEP(I,C,(B)+vec3(0.,.19*(B).z,.38*(B).y))
+#define BX_ALWAYS(I,M,T,A,C,B,W) BX_P(I,M,T,A,C,B,W);mask|=1<<(I)
+    // A cone may flare past its front plane by pad times its slope. The
+    // steepest (boombox) is .77*.131/.018 < 5.61, so 4 pixels covers
+    // the radial pad plus the flare (.52 * (1 + 5.61)), even on a close-up.
+#define BX_CONE(I,M,T,A,C,B,W) BX_P(I,M,T,A,C,B,W);mask|=(1<<(I))*int(bxMay(C,B,crossPt,slope,.004+4.*px))
+    if(K<8){
+      if(K<4){
+        if(K<2){
+          if(K<1){
+            // 0 LOUDSPEAKER: three-way, woofer and midrange cones, silk dome, reflex port, level window and knob
+            BX_TEST(0,1,0,0,vec3(0.),vec3(.28,.475,.152),1.);
+            BX_TEST(1,2,0,0,vec3(0.,0.,.154),vec3(.265,.457,.007),1.);
+            BX_TEST(2,7,1,0,vec3(sce,.177),vec3(srad,srad,.015),1.);
+            BX_CONE(3,8,3,0,vec3(sce,(.19+sbk)*.5),vec3(srad*.946,srad*.946,(.19-sbk)*.5),.235);
+            {float r=srad*(.278+.046*sdv);BX_TEST(4,9,2,0,vec3(sce,sbk+.009),vec3(r,r,srad*.181),1.);}
+            BX_CONE(5,10,3,0,vec3(-.116,-.393,.09),vec3(.054,.054,.081),.5);
+            BX_TEST(6,11,1,0,vec3(.109,.333,.172),vec3(.049,.049,.011),1.);
+            BX_TEST(7,12,2,0,vec3(.109,.333,.181+.008*lA.z),vec3(.038,.038,.019),1.);
+            BX_TEST(8,13,1,0,vec3(.164,-.386,.181),vec3(.026,.026,.016),1.);
+            BX_TEST(9,14,0,0,vec3(.031,-.388,.164),vec3(.062,.017,.008),1.);
+            BX_TEST(10,3,0,0,vec3(asd*.177,-.48,0.),vec3(.056,.016,.102),1.);
+            BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }else{
+            // 1 TURNTABLE: plinth, strobe platter, record, tone arm with headshell and stylus, start key, pitch knob (no dust cover)
+            BX_TEST(0,21,0,0,vec3(0.,-.011,0.),vec3(.49,.072,.342),1.);
+            BX_TEST(1,22,0,0,vec3(0.,.06,0.),vec3(.473,.007,.326),1.);
+            BX_UP(2,25,1,1,hub+vec3(0.,.096,0.),vec3(.306,.306,.028),1.);
+            BX_ALWAYS(3,26,1,5,hub+vec3(0.,.127,0.),vec3(.295,.295,.0035),1.);
+            BX_UP(4,27,1,1,hub+vec3(0.,.138,0.),vec3(.008,.008,.011),1.);
+            BX_UP(5,28,1,1,vec3(piv.x,.109,piv.z),vec3(.046,.046,.043),1.);
+            BX_ROD(6,29,0,2,piv-pt*.098,piv-pt*.043,.035);
+            BX_ROD(7,30,0,2,piv-pt*.052,elb,.008);
+            BX_ROD(8,30,0,2,elb,tip+vec3(0.,.012,0.),.006);
+            BX_HEAD(9,31,0,3,tip+vec3(0.,.001,0.),vec3(.016,.012,.036),1.);
+            if(deck.x>.17){BX_UP(10,32,1,1,vec3(.355,.084,.223),vec3(.039,.039,.021),1.);}else{BX_TEST(10,33,0,0,vec3(-.394,.082,.249),vec3(.043,.018,.022),1.);}
+            BX_UP(11,23,1,1,vec3(sign(deck.x)*.366,-.093,sign(deck.y)*.235),vec3(.041,.041,.016),1.);
+            BX_HEAD(12,35,0,3,tip+vec3(0.,-.013,.003),vec3(.011,.006,.019),1.);
+            BX_ROD(13,36,0,2,tip+vec3(.003,-.014,.01),tip+vec3(-.002,-.021,-.001),.0015);
+          }
+        }else{
+          if(K<3){
+            // 2 VALVE AMPLIFIER: chassis, two transformer cans, four valves on sockets (fins, filament coil, wire), twin meters, volume knob, switch
+            BX_TEST(0,41,0,0,vec3(0.,-.08,0.),vec3(.48,.128,.227),1.);
+            BX_TEST(1,42,0,0,vec3(0.,-.083,.225),vec3(.467,.11,.008),1.);
+            BX_TEST(2,45,0,0,vec3(asd*.211,.145,-.112),vec3(.155,.098,.077),1.);
+            BX_TEST(3,46,0,0,vec3(asd*.211,.061,-.112),vec3(.168,.018,.09),1.);
+            BX_UP(4,47,1,1,vec3(ax0,.072,.064),vec3(arad*1.12,arad*1.12,.021),1.);
+            BX_TEST(5,48,0,0,vec3(ax0+afs*arad*.49,.092+aht*.43,.064),vec3(arad*.25,aht*.4,arad*.49),1.);
+            BX_UP(6,49,1,1,vec3(ax0,.096+aht*.43,.064),vec3(arad*.24,arad*.24,aht*.42),1.);
+            BX_UP(7,50,1,1,vec3(ax0,.102+step(.14,nk.y)*aht*.76,.064),vec3(arad*.77,arad*.77,.0036),1.);
+            BX_TEST(8,51,0,0,vec3(mix(-.319,-.122,step(-.22,fr.x)),-.072,.237),vec3(.084,.068,.014),1.);
+            BX_TEST(9,52,1,0,vec3(.292,-.083,.255),vec3(.078,.078,.037),1.);
+            BX_ROD(10,53,0,2,vec3(.079,-.096,.244),vec3(.079,-.121+.059*lB.w,.294),.008);
+            BX_TEST(11,54,1,0,vec3(.079,-.096,.238),vec3(.021,.021,.009),1.);
+            BX_TEST(12,43,0,0,vec3(asd*.334,-.218,.014),vec3(.061,.014,.119),1.);
+            BX_ROD(13,55,0,2,vec3(ax0+afs*.01,.097,.064+arad*.21),vec3(ax0+afs*.005,.099+aht*.8,.064+arad*.27),.0021);
+          }else{
+            // 3 REEL-TO-REEL: case, faceplate, two reels with tape packs, meters, tape guides, counter, transport lever, knobs
+            BX_TEST(0,61,0,0,vec3(0.),vec3(.433,.441,.095),1.);
+            BX_TEST(1,62,0,0,vec3(0.,0.,.095),vec3(.417,.428,.006),1.);
+            if(fr.y>-.01){BX_TEST(2,65,1,0,vec3(rhub,.113),vec3(.185,.185,.008),1.);}else{BX_TEST(2,63,0,0,vec3(asd*.292,-.45,.006),vec3(.068,.012,.073),1.);}
+            if(fr.y>0.){BX_TEST(3,66,1,0,vec3(rhub,.128),vec3(rpk,rpk,.013),1.);}else{BX_TEST(3,70,1,0,vec3(asd*.204,-.224,.116),vec3(.097,.097,.015),1.);}
+            if(fr.y>.009){BX_TEST(4,68,1,4,vec3(rhub,.149),vec3(.183,.183,.004),1.);}else{BX_TEST(4,69,1,0,vec3(asd*.279,-.029,.139),vec3(.023,.023,.024),1.);}
+            if(fr.y>0.){BX_TEST(5,71,1,0,vec3(rhub,.16),vec3(.042,.042,.013),1.);}else{BX_TEST(5,72,0,0,vec3(0.,-.069,.127),vec3(.104,.046,.03),1.);}
+            BX_TEST(6,73,0,0,vec3(asd*.058,-.364,.128+.014*lA.w),vec3(.043,.019,.026),1.);
+            BX_TEST(7,74,1,0,vec3(asd*.348,-.363,.126),vec3(.033,.033,.023),1.);
+            BX_TEST(8,69,1,0,vec3(asd*.13,-.08,.134),vec3(.014,.014,.021),1.);
+            BX_EMPTY(9); BX_EMPTY(10); BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }
+        }
+      }else{
+        if(K<6){
+          if(K<5){
+            // 4 BOOMBOX: case, handle on two posts, aerial, twin woofers with dust caps, tape door with reels, tuner, knobs, keys, meters
+            BX_TEST(0,81,0,0,vec3(0.,-.015,0.),vec3(.49,.204,.108),1.);
+            BX_TEST(1,82,0,0,vec3(0.,-.016,.106),vec3(.477,.19,.006),1.);
+            if(bmy>0.){BX_ROD(2,84,0,2,vec3(asd*.286,.18,-.036),vec3(asd*.286,.214,-.127),.015);}else{BX_TEST(2,83,0,0,vec3(asd*.347,-.226,.008),vec3(.058,.013,.084),1.);}
+            BX_TEST(3,85,0,0,vec3(0.,.214,-.127),vec3(.298,.017,.017),1.);
+            BX_ROD(4,86,0,2,vec3(-.423,.176,-.077),vec3(-.081,.347,-.076),.0044);
+            if(abs(fr.x)<.15){BX_TEST(5,90,0,0,vec3(0.,-.055,.122),vec3(.141,.096,.012),1.);}else{BX_TEST(5,87,1,0,bdv,vec3(.139,.139,.006),1.);}
+            if(abs(fr.x)<.135){BX_TEST(6,95,1,0,vec3(asd*.063,-.042,.136),vec3(.028,.028,.0017),1.);}else{BX_CONE(6,88,3,0,bdv+vec3(0.,0.,.018+.004*lA.x),vec3(.131,.131,.019-.01*lA.x),.23);}
+            if(abs(fr.x)<.19){BX_TEST(7,94,0,0,vec3(asd*.078,.054,.118),vec3(.063,.012,.004),1.);}else{BX_TEST(7,89,2,0,bdv+vec3(0.,0.,.013+.02*lA.x),vec3(.042,.042,.017),1.);}
+            BX_TEST(8,91,0,0,vec3(0.,.126,.118),vec3(.451,.034,.008),1.);
+            if(fr.y>-.06){BX_TEST(9,92,1,0,vec3(asd*.207,.053,.13),vec3(.025,.025,.015),1.);}else{BX_TEST(9,93,0,0,vec3((kI-2.5)*.037,-.174,.129-.012*lB.w*step(abs(lA.z-kI),.5)),vec3(.0168,.013,.014),1.);}
+            BX_EMPTY(10); BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }else{
+            // 5 M1X · eight-channel desk
+            BX_TEST(0,101,4,0,vec3(0.),dim,.15);
+            BX_TEST(1,102,0,0,vec3(0,0,.052),vec3(.399,.199,.0045),1.);
+            BX_TEST(2,104,0,0,vec3(asd*.399,0,.019),vec3(.014,.215,.047),1.);
+            BX_TEST(3,105,0,0,vec3(mixX,mixF,.071),vec3(.023,.013,.010),1.);
+            BX_TEST(4,106,1,0,vec3(mixX,.059+.052*mixRow,.072),vec3(.018,.018,.014),1.);
+            BX_TEST(5,107,0,0,vec3(mixMeter,.116,.067),vec3(.054,.055,.010),1.);
+            BX_TEST(6,108,0,0,vec3(.266,-.15+.15*lB.y,.073),vec3(.052,.015,.013),1.);
+            BX_TEST(7,103,0,0,vec3(asd*.324,-.197,-.043),vec3(.052,.021,.019),1.);
+            BX_EMPTY(8); BX_EMPTY(9); BX_EMPTY(10); BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }
+        }else{
+          if(K<7){
+            // 6 DR4M · pressure sequencer
+            BX_TEST(0,121,4,0,vec3(0.),dim,.13);
+            BX_TEST(1,122,0,0,vec3(0,0,.049),vec3(.395,.192,.004),1.);
+            BX_TEST(2,124,5,0,vec3(drC,.071-.018*drPress),vec3(.044,.038,.018),.009);
+            BX_TEST(3,125,5,0,vec3(drX,-.142,.064-.010*drDown),vec3(.017,.020,.009),.004);
+            BX_TEST(4,126,0,0,vec3(.222,.072,.058),vec3(.111,.064,.007),1.);
+            BX_TEST(5,127,1,0,vec3(.231,-.048,.068),vec3(.034,.034,.018),1.);
+            BX_TEST(6,123,0,0,vec3(asd*.342,-.184,-.050),vec3(.047,.017,.012),1.);
+            BX_EMPTY(7); BX_EMPTY(8); BX_EMPTY(9); BX_EMPTY(10); BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }else{
+            // 7 SYNTH · three-octave keyboard
+            BX_TEST(0,141,4,0,vec3(0.),dim,.12);
+            BX_TEST(1,142,0,0,vec3(0,.083,.047),vec3(.412,.074,.005),1.);
+            BX_TEST(2,144,0,0,vec3(.039,-.074,.045),vec3(.373,.080,.005),1.);
+            BX_KEY(3,145,5,7,vec3(syX,-.069,.063),vec3(.0166,.073,.012),.155*syPress);
+            if(abs(syBD-2.)>.4&&abs(syBD-6.)>.4){BX_KEY(4,146,5,7,vec3(syBX,-.030,.080),vec3(.0104,.042,.016),.19*syBP);}else{BX_EMPTY(4);}
+            BX_TEST(5,147,1,0,vec3(-.341+.048*syCol,.074+.058*syRow,.068),vec3(.016,.016,.012),1.);
+            BX_TEST(6,148,0,0,vec3(.268,.089,.057),vec3(.121,.051,.005),1.);
+            BX_TEST(7,149,2,0,vec3(mix(-.395,-.355,syWheel),-.074,.058),vec3(.013,.050,.044),1.);
+            BX_TEST(8,143,0,0,vec3(asd*.362,-.135,-.049),vec3(.043,.020,.013),1.);
+            BX_TEST(9,150,0,0,vec3(.068+.020*sySl,.099+.028*sin(lB.y+sySl),.058),vec3(.007,.005,.004),1.);
+            BX_EMPTY(10); BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }
+        }
+      }
+    }else{
+      if(K<12){
+        if(K<10){
+          if(K<9){
+            // 8 M0DULAR · seven-module patch rack
+            BX_TEST(0,161,0,0,vec3(0.),dim,1.);
+            BX_TEST(1,164,0,0,vec3(0.,sign(fr.y)*.192,.051),vec3(.405,.013,.015),1.);
+            BX_TEST(2,162,0,0,vec3(mdX,0.,.049),vec3(mdHalf,.178,.005),1.);
+            if(mdRow<.5||mod(mdI,3.)<1.5){BX_TEST(3,165,1,0,vec3(mdX+.011*mdRow,.050+.066*mdRow,.070),vec3(.019+.005*mdRow,.019,.014),1.);}else{BX_EMPTY(3);}
+            BX_TEST(4,166,1,0,vec3(mdX,-.109+.060*mdJ,.064),vec3(.014,.014,.009),1.);
+            BX_ALWAYS(5,168,6,6,mdC0,mdE0,.046+.011*sin(lA.z+0.));
+            BX_ALWAYS(6,169,6,6,mdC1,mdE1,.046+.011*sin(lA.z+1.));
+            BX_ALWAYS(7,170,6,6,mdE2,mdC2,.046+.011*sin(lA.z+2.));
+            BX_ALWAYS(8,171,6,6,mdE3,mdC3,.046+.011*sin(lA.z+3.));
+            BX_TEST(9,172,1,0,(abs(fr.x-mdC0.x)<abs(fr.x-mdE0.x)?mdC0:mdE0)-vec3(0.,0.,.006),vec3(.0105,.0105,.0125),1.);
+            BX_TEST(10,172,1,0,(abs(fr.x-mdC1.x)<abs(fr.x-mdE1.x)?mdC1:mdE1)-vec3(0.,0.,.006),vec3(.0105,.0105,.0125),1.);
+            BX_TEST(11,172,1,0,(abs(fr.x-mdC2.x)<abs(fr.x-mdE2.x)?mdC2:mdE2)-vec3(0.,0.,.006),vec3(.0105,.0105,.0125),1.);
+            BX_TEST(12,172,1,0,(abs(fr.x-mdC3.x)<abs(fr.x-mdE3.x)?mdC3:mdE3)-vec3(0.,0.,.006),vec3(.0105,.0105,.0125),1.);
+            if(mod(mdI,3.)>1.5){BX_TEST(13,173,0,0,vec3(mdX,.117,.058),vec3(mdHalf*.83,.030,.004),1.);}else{BX_EMPTY(13);}
+          }else{
+            // 9 S4MPL · flywheel sampler
+            BX_TEST(0,181,4,0,vec3(0.),dim,.13);
+            BX_TEST(1,182,0,0,vec3(0,0,.048),vec3(.390,.220,.005),1.);
+            BX_TEST(2,184,1,0,vec3(smHub,.058),vec3(.142,.142,.007),1.);
+            BX_TEST(3,185,1,8,vec3(smHub,.075),vec3(.127,.127,.014),lB.x);
+            BX_CONE(4,186,3,0,vec3(smCup,.081),vec3(.024,.024,.007),.64);
+            BX_TEST(5,187,0,0,vec3(-.151,.131,.060),vec3(.193,.068,.007),1.);
+            BX_TEST(6,188,5,0,vec3(smPad,.071-.011*smBit),vec3(.027,.021,.011),.005);
+            BX_TEST(7,189,1,0,vec3(.330,.164,.069),vec3(.030,.030,.015),1.);
+            BX_TEST(8,190,0,0,vec3(.195,-.180,.055),vec3(.122,.014,.006),1.);
+            BX_TEST(9,183,0,0,vec3(asd*.321,-.192,-.047),vec3(.042,.019,.016),1.);
+            BX_EMPTY(10); BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }
+        }else{
+          if(K<11){
+            // 10 C60 · open-window cassette
+            BX_TEST(0,201,5,0,vec3(0.),dim,.020);
+            BX_TEST(1,202,5,0,vec3(0,0,.032),vec3(.371,.225,.004),.016);
+            BX_TEST(2,204,0,0,vec3(0.,.003,-.020),vec3(.306,.106,.004),1.);
+            BX_TEST(3,205,1,0,vec3(ctH,-.007),vec3(ctPack,ctPack,.010),1.);
+            BX_TEST(4,206,1,8,vec3(-.153,.003,.007),vec3(.042,.042,.016),1.);
+            BX_TEST(5,206,1,8,vec3(.153,.003,.007),vec3(.042,.042,.016),1.);
+            BX_TEST(6,207,7,0,vec3(0.,-.176,.038),vec3(.235,.054,.009),.42);
+            BX_CONE(7,208,3,0,vec3(ctSide*.202,-.202,.030),vec3(.016,.016,.011),.71);
+            BX_TEST(8,209,5,0,vec3(0.,.149,.038),vec3(.305,.039,.0025),.013);
+            BX_TEST(9,210,1,0,vec3(ctSide*.276,-.059,.000),vec3(.013,.013,.012),1.);
+            BX_CONE(10,208,3,0,vec3(ctSide*.123,-.191,.010),vec3(.0098,.0098,.018),.60);
+            BX_ROD(11,211,0,2,vec3(ctSide*.076,-.062,-.013),vec3(ctSide*.044,-.047,-.008),.0022);
+            BX_TEST(12,211,0,0,vec3(0.,-.047,-.008),vec3(.045,.0022,.0022),1.);
+            BX_TEST(13,212,0,0,vec3(0.,-.051,-.005),vec3(.018,.005,.004),1.);
+          }else{
+            // 11 FOLIO · record and foil sleeve
+            BX_TURN(0,221,0,8,vec3(foSleeve,-.015),vec3(.236,.236,.007),-.155);
+            BX_TURN(1,222,0,8,vec3(foSleeve,.014),vec3(.236,.236,.0037),-.155);
+            BX_TEST(2,224,1,8,vec3(foDisc,0.),vec3(.224,.224,.004),lA.y);
+            BX_TEST(3,225,1,8,vec3(foDisc,.005),vec3(.069,.069,.0018),lA.y);
+            BX_TURN(4,226,0,8,vec3(foSleeve+foRot*vec2(-.230,0.),0.),vec3(.005,.234,.015),-.155);
+            BX_TURN(5,226,0,8,vec3(foSleeve+foRot*vec2(0.,sign(fr.y)*.231),0.),vec3(.232,.004,.016),-.155);
+            BX_TURN(6,227,0,8,vec3(foSleeve+foRot*vec2(.007,0.),.010),vec3(.232,.226,.0016),-.155);
+            BX_EMPTY(7); BX_EMPTY(8); BX_EMPTY(9); BX_EMPTY(10); BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }
+        }
+      }else{
+        if(K<14){
+          if(K<13){
+            // 12 SCAN · six-program display deck
+            BX_TEST(0,241,0,0,vec3(0.),dim,1.);
+            BX_TEST(1,242,0,0,vec3(0,0,.065),vec3(.411,.149,.004),1.);
+            BX_TEST(2,244,5,0,vec3(0.,.037,.077),vec3(.333,.095,.004),.011);
+            BX_TEST(3,245,1,0,vec3(scX,-.104,.085),vec3(.019,.019,.011),1.);
+            BX_TEST(4,246,1,0,vec3(.286,-.101,.087),vec3(.033,.033,.017),1.);
+            BX_TEST(5,247,0,0,vec3(asd*.392,0.,.072),vec3(.018,.143,.005),1.);
+            BX_TEST(6,243,0,0,vec3(asd*.327,-.147,-.060),vec3(.045,.018,.014),1.);
+            BX_TEST(7,248,5,0,vec3(0.,.037,.082),vec3(.334,.095,.007),.012);
+            BX_EMPTY(8); BX_EMPTY(9); BX_EMPTY(10); BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }else{
+            // 13 BALLISTIC · twin moving-coil bridge
+            BX_TEST(0,261,0,0,vec3(0.),dim,1.);
+            BX_TEST(1,262,0,0,vec3(0,0,.096),vec3(.401,.120,.005),1.);
+            BX_TEST(2,264,1,0,vec3(vuX,0.,.108),vec3(.112,.112,.011),1.);
+            BX_TEST(3,265,1,0,vec3(vuX,0.,.118),vec3(.102,.102,.004),1.);
+            BX_ALWAYS(4,266,8,6,vec3(asd*.351,-.077,.137),vec3(asd*.351,.077,.137),.022*asd);
+            BX_TEST(5,266,0,0,vec3(asd*.351,sign(fr.y)*.077,.116),vec3(.014,.013,.022),1.);
+            BX_TEST(6,267,1,0,vec3(asd*.300,.069,.108),vec3(.012,.012,.006),1.);
+            BX_TEST(7,268,2,0,vec3(vuX,-.052,.125),vec3(.006,.006,.005),1.);
+            BX_TEST(8,263,0,0,vec3(asd*.316,-.125,-.066),vec3(.049,.014,.027),1.);
+            BX_TEST(9,269,0,0,vec3(vuX,-.069,.124),vec3(.031,.0048,.0012),1.);
+            BX_ROD(10,270,0,2,vec3(vuX,-.0513,.124),vec3(vuX,-.0513,.124)+vec3(.09405*vec2(sin(vuNeedle),cos(vuNeedle)),0.),.00155);
+            BX_EMPTY(11); BX_EMPTY(12); BX_EMPTY(13);
+          }
+        }else{
+          if(K<15){
+            // 14 LEGATO · beamed chrome pair
+            BX_TEST(0,281,5,0,vec3(0.,-.241,0.),vec3(.251,.042,.105),.018);
+            BX_TEST(1,285,5,0,vec3(0.,-.239,0.),vec3(.254,.004,.108),.019);
+            BX_TURN(2,284,2,8,noLeft,vec3(.079,.046,.048),.43);
+            BX_TURN(3,284,2,8,noRight,vec3(.077,.045,.047),.43);
+            BX_ROD(4,284,0,2,noLeft+vec3(.059,.013,0.),noL,.012);
+            BX_ROD(5,284,0,2,noRight+vec3(.059,.013,0.),noR,.012);
+            BX_ALWAYS(6,284,8,6,noL,noR,-.022);
+            BX_ROD(7,286,0,2,vec3(-.142,-.201,-.014),noLeft+vec3(0.,-.013,-.014),.010);
+            BX_UP(8,287,1,1,vec3(-.142,-.199,-.014),vec3(.027,.027,.011),1.);
+            BX_TEST(9,283,0,0,vec3(asd*.181,-.278,0.),vec3(.040,.013,.059),1.);
+            BX_ALWAYS(10,288,8,6,noL+vec3(0.,.020,.017),noR+vec3(0.,.020,.017),-.022);
+            BX_ROD(11,289,0,2,noL-vec3(0.,.022,0.),noL+vec3(0.,.005,0.),.014);
+            BX_ROD(12,289,0,2,noR-vec3(0.,.024,0.),noR+vec3(0.,.005,0.),.014);
+            BX_EMPTY(13);
+          }else{
+            // 15 AXIAL · cutaway coaxial monitor
+            BX_TEST(0,301,5,0,vec3(0.),dim,.036);
+            BX_TEST(1,302,5,0,vec3(0,0,.095),vec3(.288,.329,.008),.030);
+            BX_TEST(2,304,1,0,vec3(coHub,.122),vec3(.238,.238,.016),1.);
+            BX_CONE(3,305,3,0,vec3(coHub,(.139+coBack)*.5),vec3(.211,.211,(.139-coBack)*.5),.255);
+            BX_TEST(4,306,2,0,vec3(coHub,coBack+.009),vec3(.061+.010*lA.x,.060+.009*lA.x,.029),1.);
+            if(coRay.x<-.10&&coRay.y>-.80){BX_ROD(5,307,0,2,vec3(coHub+.038*coRay,.043),vec3(coHub+.224*coRay,.113),.010);}else{BX_EMPTY(5);}
+            BX_TEST(6,308,5,0,vec3(coHorn,.149),vec3(.207,.017,.010),.011);
+            BX_TEST(7,309,5,0,vec3(coHorn,.170),vec3(.096,.054,.015),.012);
+            BX_TEST(8,310,9,0,vec3(coHorn,.164),vec3(.084,.042,.025),.30);
+            BX_TEST(9,311,0,0,vec3(coHorn+vec2(0.,.009*coFin),.148+.009*lA.y),vec3(.034,.0022,.0030),1.);
+            BX_CONE(10,312,3,0,vec3(asd*.163,-.247,.077),vec3(.048,.048,.043),.48);
+            BX_TEST(11,313,1,0,vec3(coHub,.140),vec3(.245,.245,.003),1.);
+            {float top=step(coHorn.y,fr.y);vec2 a=mix(vec2(-.0928,-.1674),vec2(-.018,.110),top),b1=mix(vec2(-.048,-.001),vec2(.0258,.272),top);BX_ROD(12,314,0,2,vec3(a,.151),vec3(b1,.151),.0042);}
+            if(fr.y<-.266){BX_TEST(13,303,0,0,vec3(asd*.194,-.338,-.037),vec3(.050,.012,.055),1.);}else{BX_TEST(13,315,1,0,vec3(coHub,-.056),vec3(.230,.230,.006),1.);}
+          }
+        }
+      }
+    }
+#undef BX_EMPTY
+#undef BX_P
+#undef BX_KEEP
+#undef BX_TEST
+#undef BX_UP
+#undef BX_KEY
+#undef BX_HEAD
+#undef BX_TURN
+#undef BX_ROD
+#undef BX_CONE
+#undef BX_ALWAYS
+    // Only an ordinary slot can contribute its bit. Other shapes keep their
+    // special bounds above. Visit the surviving parts in the same order.
+#define BX_BIT(I) (int(bxMay(centres[I].xyz,sizes[I].xyz,crossPt,slope,foot))<<(I))
+    int boxes=BX_BIT(0)|BX_BIT(1)|BX_BIT(2)|BX_BIT(3)|BX_BIT(4)|BX_BIT(5)|BX_BIT(6)
+             |BX_BIT(7)|BX_BIT(8)|BX_BIT(9)|BX_BIT(10)|BX_BIT(11)|BX_BIT(12)|BX_BIT(13);
+#undef BX_BIT
+    mask|=ordinary&boxes;
+    for(int iter=BM0;iter<14;iter++){
+      if(mask==0)break;
+      // Consume the lowest set bit first, preserving tie order for coplanar hits.
+      int i=(floatBitsToInt(float(mask & -mask))>>23)-127;mask &= mask-1;
+      vec4 cp=centres[i],sz=sizes[i];vec3 c=cp.xyz,b=sz.xyz,e=b;
+      int flags=int(sz.w),m=flags&511;float pk=float((flags>>9)&15),ax=float(flags>>13),tp=cp.w,ang=cp.w;
+      // Restore the cross sections shared by cables, handles, note beams and keys.
+      if(ax==2.){b.x=cp.w;tp=1.;}
+      if(ax==6.)b=m==266?vec3(0.,.010,.012):(m==284?vec3(0.,.029,.017):(m==288?vec3(0.,.0025,.002):vec3(0.,.0069,.030)));
+      if(ax==7.)tp=m==145?.0024:.003;
+      if(ax==8.)tp=1.;
+      // Spin the cassette hubs at the same stage as the original part loop.
+      if(m==206){if(i==4)ang=lA.x+.65*(lA.y-.5)*sin(lA.x*.33);else ang=lA.x*.96-.65*(lA.y-.5)*sin(lA.x*.33);}
+#else
+    // Stop after this machine's last part. The remaining slots in the common 14-part loop are empty.
     for(int i=BM0;i<14;i++){
+      if(i>=parts)break;
       int j=K*16+i;
       // one part: centre c, half size b (a rod runs from c to e with radius b.x), primitive pk (0 box, 1 drum, 2 ellipsoid, 3 frustum
       // open at its wide mouth), taper tp, axes ax (0 as is, 1 standing up, 2 rod, 3 along the tone arm, 4 turned with the reel,
@@ -1028,6 +1445,7 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
       if(j==252){float top=step(coHorn.y,fr.y);vec2 a=mix(vec2(-.0928,-.1674),vec2(-.018,.110),top),b1=mix(vec2(-.048,-.001),vec2(.0258,.272),top);c=vec3(a,.151);e=vec3(b1,.151);b.x=.0042;ax=2.;m=314;}
       if(j==253){if(fr.y<-.266){c=vec3(asd*.194,-.338,-.037);b=vec3(.050,.012,.055);m=303;}else{c=vec3(coHub,-.056);b=vec3(.230,.230,.006);pk=1.;m=315;}}
       }
+#endif
       mat3 A=mat3(1.);
       if(abs(ax-1.)<.5)A=UPM;
       if(abs(ax-2.)<.5){vec3 z=normalize(e-c+vec3(0.,1e-6,0.)),x=normalize(cross(mix(vec3(0.,0.,1.),vec3(0.,1.,0.),step(.9,abs(z.z))),z));A=mat3(x,cross(z,x),z);b=vec3(b.x,b.x,length(e-c)*.5);c=(c+e)*.5;pk=1.;}
@@ -1061,11 +1479,24 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
         c*=.54+.39*field+.23*broad;
         if(L==2){c=mix(c,mt*(.48+.28*field),.12);if(K>=5)sP=abs(pos.xy)-dim.xy+vec2(.034,.032);}
         c=mix(c,mt*.75,face*bxE(abs(rim-.018)-.0015,px));c+=ll*.11*face*broad;
+#if HD>=1
+        // The inside of the metal reveal catches a thin reflection opposite its shadow.
+        float polish=face*bxFinish(px/.018);
+        float bevel=clamp(.48+1.2*(fp.y-fp.x)+.18*r.x,0.,1.);
+        c*=1.-.67*polish*bxE(abs(rim-.024)-.0031,px);
+        c=mix(c,mt*(.42+.68*bevel),polish*bxE(abs(rim-.013)-.0019,px));
+        c*=1.+.115*polish*(bxLn(fp.y+.05*fp.x,.008,px)-.34);
+#endif
         c*=1.-.35*bxE(abs(p.z+.012)-.002,px)*(1.-face);
         float bev=1.-max(abs(h.n.x),max(abs(h.n.y),abs(h.n.z)));c+=(lt*.42+ll*.1)*smoothstep(.03,.22,bev)*(1.-.6*iW);
       }
 
       // --- loudspeaker
+#ifdef PHONE
+      // Skip unrelated materials in groups of four machine kinds.
+      if(K<8){
+        if(K<4){
+#endif
       if(K==0){
       if(m==1)c*=1.-.13*bxLn(p.z,.02,px)*bxE(abs(p.y+.024)-.38,px)*step(.265,abs(p.x));
       if(m==2){c=mix(c,lb*.55+.13*mt,.52);sP=abs(p.xy)-vec2(.245,.432);c*=.61+.39*smoothstep(.02,.042,length(p.xy-vec2(.168,-.389)));
@@ -1138,6 +1569,14 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
       if(m==66)c=mix(vec3(.22,.094,.042),lb*.4,.25)*(.76+.32*bxLn(length(p.xy),.0027,px));
       if(m==68){c=mt*(.83+.19*cos(2.*bxAg(p.xy)+rang+1.1))*(.87+.13*bxLn(length(p.xy),.0019,px));
         c=mix(c,lt*1.21,bxE(abs(bxAper(p.xy))-.0013,px));c=mix(c,lb*.5,bxE(abs(length(p.xy)-.17)-.0018,px));}
+#if HD>=1
+      if(m==68){
+        float rad=length(p.xy),mach=bxFinish(px/.02);
+        // Recessed turned rings on the reel flange, with a satin lip round the hub.
+        c*=1.-.68*mach*bxE(min(abs(rad-.154),abs(rad-.046))-.0032,px);
+        c=mix(c,lt*(.64+.32*cos(bxAg(p.xy)+rang-2.)),mach*bxE(abs(rad-.039)-.0024,px));
+      }
+#endif
       if(m==69)c=mt*(.6+.32*bxLn(p.z,.0035,px));
       if(m==70){float r0=bxBox(p.xy,vec2(.085,.06),.012);c=mix(mt,vec3(.032,.033,.031),bxE(r0-.005,px));mU=p.xy/.085;mS=.085;mN=mix(lB.x,lB.y,rrr);mW=bxE(r0,px);mL=lB.w;}
       if(m==71){kR=.042;kA=rang;}
@@ -1146,6 +1585,9 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
       if(m==74){kR=.033;kA=lA.w*2.1-1.;}
       }
       // --- boombox (lA: cone, reels, pressed key, tuner; lB: left / right meter, knob, key press)
+#ifdef PHONE
+        }else{
+#endif
       if(K==4){
       float bsd=step(0.,pos.x);
       if(m==81&&abs(h.n.x)>.72)c=mix(c,lb*.13+.029*lt,bxLn(p.z,.015,px)*bxE(bxBox(p.zy-vec2(0.,-.059),vec2(.078,.034),.009),px)*.7);
@@ -1217,6 +1659,11 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
       if(m==150){c=mt*.72+ll*.19*bxE(abs(p.y)-.0017,px);}
       }
       // M0DULAR · seven-module patch rack
+#ifdef PHONE
+        }
+      }else{
+        if(K<12){
+#endif
       if(K==8){
       if(m==161){c*=.69;}
       if(m==162){vec2 u=p.xy;float stripe=bxE(bxBox(u-vec2(0.,.157),vec2(.040,.008),.002),px);c*=.42+.37*fract(mdI*.618);c+=lb*(.09+.25*fract(mdI*.382));c=mix(c,mt*.40,stripe);c+=lt*.55*stripe*bxLn(u.x,.005,px);vec2 j=u-vec2(0.,-.109+.06*mdJ);c*=.44+.56*smoothstep(.014,.024,length(j-vec2(.003,-.003)));float led=length(vec2(u.x-.030,u.y-.012));c+=ll*(.28+.91*lB.x+.45*lB.y*abs(sin(lA.x+mdI)))*bxLed(led,.0045,px);
@@ -1271,6 +1718,9 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
       if(m==227){c=mix(lt*.58,lb*.26,.46)*(.83+.17*bxLn(p.y+.17*p.x,.003,px));c*=.71+.29*smoothstep(-.019,.006,p.x-.223);}
       }
       // SCAN · six-program display deck
+#ifdef PHONE
+        }else{
+#endif
       if(K==12){
       if(m==241){if(h.n.y>.42){vec2 v=vec2(abs(fract(p.x/.021+.5)-.5)*.021,p.z+.003);float vent=bxE(bxBox(v,vec2(.0035,.031),.002),px)*bxE(abs(p.x)-.302,px);c=mix(c,vec3(.009)+lt*.031,vent);}}
       if(m==242){vec2 u=pos.xy;float shelf=bxBox(u-vec2(0.,-.103),vec2(.341,.037),.007);c=mix(c,c*.42+mt*.065,bxE(shelf,px));c+=lt*.43*bxE(abs(shelf)-.0015,px);vec2 kk=u-vec2(scX,-.104);c*=.48+.52*smoothstep(.019,.027,length(kk-vec2(.004,-.005)));c+=lt*.54*bxLn(bxAg(kk)*.024,.006,px)*bxE(abs(length(kk)-.024)-.002,px);float ix=clamp(floor((u.x+.251)/.088+.5),0.,5.);vec2 lamp=u-vec2(-.251+.088*ix,-.0685);float on=1.-smoothstep(0.,1.,abs(mod(lA.x-ix+3.,6.)-3.));c=mix(c,ll*(.055+1.18*on),bxE(bxBox(lamp,vec2(.014,.0027),.002),px));float id=bxBox(u-vec2(-.314,-.102),vec2(.013,.023),.002);c=mix(c,mt*.27,bxE(id,px));c+=lt*.62*bxLn(u.y,.008,px)*bxE(id+.004,px);}
@@ -1327,6 +1777,10 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
       if(m==314){c=mt*.65+lt*.16*max(n.y,0.);}
       if(m==315){float rad=length(p.xy),theta=bxAg(p.xy);c=vec3(.007)+mt*(.027+.10*bxE(abs(sin(theta*4.))*.20-.015,px));c+=lt*.12*bxE(abs(rad-.189)-.0025,px);}
       }
+#ifdef PHONE
+        }
+      }
+#endif
       if(K==8&&(L==1||L==2))c*=jacketShadow;
       // the jobs
       if(sP.x<.5)c=bxScrew(sP,c,lt,px);
@@ -1390,7 +1844,14 @@ vec4 bxHifi(vec2 q,float aa,int K,vec4 po,vec3 lb,vec3 lt,vec3 ll,float fin,vec4
     if(K==12)gm=.03;
     if(K==13)gm=.035;
     if(K==13){vec3 b=vec3(.100,.100,.026),o=ro-vec3(vuX,0.,.122),v=rd/b,u=o/b;float ab=dot(v,v),bb=dot(u,v),dd=bb*bb-ab*(dot(u,u)-1.);gw=0.;if(dd>=0.){float t=(-bb-sqrt(dd))/ab;vec3 p=o+t*rd;if(t>0.&&p.z>=0.){tG=t;gp=p.xy;glassNormal=normalize(p/(b*b));gw=(.40+.20*pow(1.-abs(dot(glassNormal,normalize(rd))),2.))*bxE(length(p.xy)-.100,px);if(t<h.t)c+=lt*.14*pow(1.-abs(dot(glassNormal,normalize(rd))),3.);}}}
-    if(gw>0.&&tG>0.&&tG<h.t)c=bxGlass(c+ll*gw*.3*clamp(gm+.8*clamp(lB.w*step(float(K),.5)+lB.z*step(abs(float(K)-4.),.5),0.,1.),0.,1.6),reflect(normalize(rd),glassNormal)*vw,gp,gw*(1.-iW*.6));
+    if(gw>0.&&tG>0.&&tG<h.t){
+      float lamp=gw*.3*clamp(gm+.8*clamp(lB.w*step(float(K),.5)+lB.z*step(abs(float(K)-4.),.5),0.,1.),0.,1.6);
+#if HD>=1
+      // Backlight the scale and display, leaving the printed ink and needles in front of the light.
+      lamp*=mix(1.,.08+.92*smoothstep(.055,.34,max(c.r,max(c.g,c.b))),bxFinish(px/.031));
+#endif
+      c=bxGlass(c+ll*lamp,reflect(normalize(rd),glassNormal)*vw,gp,gw*(1.-iW*.6));
+    }
     // the valves' glass, back to front
     if(K==2){for(int v=BM0;v<4;v++){float vi=mix(float(v),3.-float(v),step(ro.x,0.)),vb=step(1.,abs(vi-1.5));
       bxValve(ro,rd,vw,vec3((vi-1.5)*.198,.205+.057*vb,.064),.044+.017*vb,dot(lA,1.-step(vec4(.5),abs(vec4(vi)-vec4(0.,1.,2.,3.))))*lB.w,vb,h.t,px,ll,c,al);}}
@@ -1431,9 +1892,11 @@ float bxGKind(float w,float hh,float r){
   if(hh>w+.5)K=0.;
   return K;
 }
-// each game has its own three trim colours out of the palette's six
+// Keep three colours on the cabinet, but let the stack use all six. The extra step every ten pieces
+// breaks up repeats across rows. Use the same id from preview through landing and the burst.
+vec3 bxGCol(int g,float piece){return bxC(float(g)+piece+floor(piece*.1));}
 const ivec3 bxGPs[6]=ivec3[6](ivec3(0,1,2),ivec3(3,4,5),ivec3(0,2,4),ivec3(1,3,5),ivec3(1,2,4),ivec3(5,0,3));
-vec3 bxGCol(int g,float h){ivec3 s=bxGPs[g];float i=float(s.x);if(h>.333)i=float(s.y);if(h>.667)i=float(s.z);return bxC(i);}
+vec3 bxGTrim(int g,float h){ivec3 s=bxGPs[g];float i=float(s.x);if(h>.333)i=float(s.y);if(h>.667)i=float(s.z);return bxC(i);}
 int bxGCell(int g,int row,int c){ivec2 v=bxGC[bxGCo[g]+row];int w=v.x,sh=6*c;if(c>4){w=v.y;sh-=30;}return (w>>sh)&63;}
 bool bxGHas(int o,ivec2 c){int cw=bxGO[o].x;bool r=false;for(int i=0;i<4;i++){int v=(cw>>(4*i))&15;if((v&3)==c.x&&(v>>2)==c.y)r=true;}return r;}
 vec2 bxGSize(int o){int cw=bxGO[o].x;ivec2 m=ivec2(0);for(int i=0;i<4;i++){int v=(cw>>(4*i))&15;m=max(m,ivec2(v&3,v>>2));}return vec2(m+1);}
@@ -1492,27 +1955,43 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
   float dSc=bxBox(cl-vec2(-2.85,11.9),vec2(1.85,.8),.3),dNx=bxBox(cl-vec2(12.85,11.3),vec2(1.85,1.55),.3);
   float dIn=min(dO,min(dSc,dNx));
   G.wl=step(0.,dIn);
-  vec3 cab=bxGCol(g,.1),nxc=bxGCol(g,bxH(vec2(float(g)*9.+float(n+1),3.),45.).x),cuc=bxGCol(g,bxH(vec2(float(g)*9.+float(n),3.),45.).x);
+  // A clearing bank leaves a soft light on the frame. Follow the actual number of pieces
+  // left after the tumble, so the reflection recedes as the opening rows land.
+  float cleared=float(clrDone)+smoothstep(hE,dE,fc);
+  float load=max(0.,float(n)+f-10.*cleared);
+  load*=1.-float(fz)*smoothstep(.68,.9,fc);
+  float relight=(1.-smoothstep(2.5,30.5,load))*(.7+.3*fg);
+  vec3 cab=bxGTrim(g,.1);
+  vec3 rail=vec3(.21,.45,.66)+.32*cab;
+  vec3 edge=rail*relight*(.96+.41*smoothstep(.66,1.,uZoom));
+  if(dIn>=0.){
+    // The rim reflects only on nearby wall tiles. G.bc is unused for pieces outside the case.
+    G.bc=edge*(1.-smoothstep(0.,3.9,dIn));
+    return G;
+  }
+  vec3 nxc=bxGCol(g,float(n+1)),cuc=bxGCol(g,float(n));
   vec3 col=vec3(.026,.028,.036)+cab*.01;
   float chs=.5+.5*sin(atan(cl.y-6.2,cl.x-5.)*7.-tb*9.);
-  col=mix(col,cab*(.35+.25*kick+.6*lnd+(1.*chs+.3)*G.wf)+.03,bxA(abs(dIn+.14)-.045,pc));
+  col+=edge*(.48+.42*chs-.74*dIn);
+  col=mix(col,cab*(.35+.25*kick+.6*lnd+(chs+.3)*G.wf+.5*relight)+.03,bxA(abs(dIn+.14)-.045,pc));
   float dW=bxBox(cl-vec2(5.,6.5),vec2(5.,6.5),.04);
-  col=mix(col,vec3(.12,.125,.14)+cab*.05,bxA(dW-.12,pc));
-  // (10 Dec) THE WELL'S BACK IS LIT, never a black hole: a speaker-cloth back lit from below, the cells etched into it, and behind every
-  // column a channel that glows up to its band's level in the game's colours (bass on the left, air on the right), so the empty part of the
-  // well is a spectrum; a red glow from the top as the stack nears it
-  {vec2 gq=cl*5.;gq.x+=.5*mod(floor(gq.y),2.);float pf5=pc*5.,gh=bxA(length(fract(gq)-.5)-.27,pf5)*(1.-smoothstep(.2,.5,pf5));
+  col=mix(col,vec3(.12,.125,.14)+cab*.05+.48*edge,bxA(dW-.12,pc));
+  // Black cloth, faint perforations and a low band trace. Keep the peak marks crisp.
+  if(dW<pc){vec2 gq=cl*5.;gq.x+=.5*mod(floor(gq.y),2.);float pf5=pc*5.,gh=bxA(length(fract(gq)-.5)-.27,pf5)*(1.-smoothstep(.2,.5,pf5));
    float ci=clamp(floor(cl.x),0.,9.),cb=floor(ci*.8),lvC=clamp(bxBand(cb)+.25*bxOn(cb),0.,1.),wy=clamp(cl.y/13.,0.,1.);
-   vec3 ccl=bxGCol(g,fract(ci*.37+.1));
-   vec3 plate=(vec3(.042,.044,.054)+cab*.02)*(1.2-.45*wy)*(.9+.2*kick);   // (10 Dec, round 2) dimmer, so the stack pops
-   vec2 ce=abs(fract(cl)-.5);float grv=bxA(.5-max(ce.x,ce.y)-.035,pc)*(1.-smoothstep(.12,.35,pc));
-   float chn=bxA(ce.x-.36,pc),rise=lvC*13.,gl=smoothstep(rise+.2,rise-.6,cl.y)*(.2+.8*smoothstep(rise-2.5,rise,cl.y));
-   vec3 wc=plate*(1.-.45*gh);
-   wc=mix(wc,wc*.45,grv);
-   wc+=ccl*chn*(.01+.065*gl+.08*lnd)*(1.-.4*gh);
+   vec3 ccl=bxGTrim(g,fract(ci*.37+.1));
+   vec3 plate=(vec3(.042,.044,.054)+cab*.02)*(1.2-.45*wy)*(.9+.2*kick);
+   vec2 ce=abs(fract(cl)-.5);
+   float chn=bxA(ce.x-.36,pc),rise=lvC*13.,gl=(1.-smoothstep(rise-.6,rise+.2,cl.y))*(.2+.8*smoothstep(rise-2.5,rise,cl.y));
+   vec3 wc=(plate+ccl*chn*(.01+.065*gl+.07*lnd))*(1.-.45*gh);
    wc+=ccl*.9*bxA(abs(cl.y-rise)-.05,pc)*chn*smoothstep(.02,.1,lvC);
+   // When the side rails are cropped away, the last clear leaves one soft moving reflection.
+   float sweep=.35*smoothstep(1.5,2.2,uZoom)*(1.-smoothstep(2.,11.,load))*(.7+.3*fg);
+   wc+=rail*sweep*(1.-smoothstep(.15,2.1,abs(cl.y-3.1-.32*load)));
    wc+=vec3(.12,.012,.006)*tens*(.5+.5*kick)*exp(-.2*(13.-cl.y));
    col=mix(col,wc,bxA(dW,pc));}
+  // The grille covers the interior. Only the surrounding frame needs the counter, meters and lamps.
+  if(dW>=-pc){
   // the score on a tape counter: four amber digits; a payoff spins it up
   {vec2 sq=cl-vec2(-2.85,11.9);float dS2=bxBox(sq,vec2(1.55,.58),.1);col=mix(col,vec3(.008,.006,.004),bxA(dS2,pc));
    float scF=float(min(n,N))*15.+400.*float(clrDone);
@@ -1523,8 +2002,8 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
      vec2 s7=bxSeg7(vec2(fract((sq.x+1.4)/.56)-.5,sq.y/.42),dv,pc/.42);col=mix(col,vec3(.1,.05,.01),s7.y);
      col=mix(col,mix(vec3(2.,1.05,.25)*(.85+.3*BMSN),vec3(2.2,1.9,1.3),spn),s7.x);}}
   // two slim ladders beside the well: lows in the falling piece's colour, highs in the next piece's
-  col=bxGLad(col,cl-vec2(-.53,.2),12.6,clamp(bxBand(1.)+.3*kick+.3*tens+G.wf,0.,1.),cuc,pc);
-  col=bxGLad(col,cl-vec2(10.53,.2),12.6,clamp(bxBand(5.)+.4*BMHAT+.3*tens+G.wf,0.,1.),nxc,pc);
+  col=bxGLad(col,cl-vec2(-.53,.2),12.6,clamp(bxBand(1.)+.3*kick+.3*tens+G.wf+.48*relight,0.,1.),cuc,pc);
+  col=bxGLad(col,cl-vec2(10.53,.2),12.6,clamp(bxBand(5.)+.4*BMHAT+.3*tens+G.wf+.48*relight,0.,1.),nxc,pc);
   // the next-piece window
   {vec2 nq=cl-vec2(12.85,11.3);float dN=bxBox(nq,vec2(1.5,1.3),.12);col=mix(col,vec3(.006,.007,.012),bxA(dN,pc));
    int nx=n+1;if(nx<N&&dN<0.){int t=bxGI[o0+nx]&7;vec2 sz=bxGSize(t*4);vec2 cq=nq/.6+sz*.5;ivec2 ic=ivec2(floor(cq));
@@ -1535,8 +2014,9 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
   {float lx=cl.x+.75,li=floor(lx/.5);vec2 lq=vec2(fract(lx/.5)-.5,(cl.y+.47)/.5);
    float tw=BMHAT*step(.5,fract(sin(li*12.9898+mod(floor(tb*4.),64.)*78.233+kc.x*3.1)*43758.5453));
    float chL=step(.62,fract(li/6.-fc*mix(6.,22.,float(fz))))*float(ck>=0);
-   vec3 lcl=bxGCol(g,fract(li*.37));
+   vec3 lcl=bxGTrim(g,fract(li*.37));
    col=mix(col,mix(vec3(.02,.018,.03),lcl*(1.6+1.2*chL)+.2,max(tw,chL)),bxA(length(lq)-.2,pc/.5)*step(0.,lx)*step(lx,11.5));}
+  }
   // ---- the pieces (logical coordinates: the well mirrored for half the games)
   vec2 lp=vec2(mix(cl.x,10.-cl.x,mir),cl.y);
   float hit=0.,fall=0.,tum=0.;int pid=-1,o=0;vec2 loc=vec2(0.);
@@ -1572,14 +2052,14 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
       if(clr&&fc>hE){
         // the burst: each cleared cell throws out a ring and rays in its piece's trim colour, round a white core
         float t=(fc-hE)/(vE-hE+.08);vec2 bq=vec2(fract(lp.x),fract(vy))-.5;float r=length(bq),an=atan(bq.y,bq.x);
-        vec3 pcq=bxGCol(g,qh.x);float fd=max(1.-t,0.);
+        vec3 pcq=bxGCol(g,float(q));float fd=max(1.-t,0.);
         float ray=pow(max(cos(an*5.+qh.y*6.28),0.),10.)*step(r,.62*t+.06)*smoothstep(.1,.25,r);
         float ring=exp(-pow((r-.6*t)/.06,2.));
         col+=(pcq*2.4*(ray+.8*ring+.25)*fd*fd+vec3(2.2,2.,1.7)*exp(-r*9.)*fd*fd*fd)*step(t,1.)*(.35+.65*fg);
       }else{int inf=bxGI[o0+q];hit=1.;pid=q;o=(inf&7)*4+((inf>>3)&3);loc=vec2(lp.x-float((inf>>5)&15),vy-float((inf>>9)&31));
         // the cleared rows blink and flash in their own trim colour; a thin white-hot band runs up through them (the only white)
         if(clr){float wb=hot*smoothstep(.2,.06,abs(vy-4.*float(ck)-4.*clamp((fc-bE)/(hE-bE),0.,1.)))*fg;
-          G.bl=max(max((.6*blk+.2*BMSN*step(fc,bE))*fg,.7*hot*fg),wb);G.bc=mix(bxGCol(g,qh.x)*1.7+.06,vec3(2.4,2.3,2.1),wb);}
+          G.bl=max(max((.6*blk+.2*BMSN*step(fc,bE))*fg,.7*hot*fg),wb);G.bc=mix(bxGCol(g,float(q))*1.7+.06,vec3(2.4,2.3,2.1),wb);}
         else if(ck>=0&&bt>0.&&bt<1.)tum=(qh.w-.5)*.5*sin(PI*min(bt/.55,1.))+.06*sin(bt*30.)*(1.-bt)*step(.55,bt);}
     }
   }
@@ -1587,7 +2067,7 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
   if(lnd>.01){int inf=bxGI[o0+n-1],t=inf&7;vec2 sz=bxGSize(t*4+((inf>>3)&3));
     float xc=float((inf>>5)&15)+sz.x*.5,yb=float((inf>>9)&31)-4.*float(clrDone)+.07*lnd,w=sz.x*.5+.2+3.2*(1.-lnd);
     float sa=lnd*exp(-pow((lp.y-yb)/.075,2.))*(1.-smoothstep(w-.8,w,abs(lp.x-xc)))*step(0.,lp.x)*step(lp.x,10.);
-    G.bl=.9*sa;G.bc=bxGCol(g,bxH(vec2(float(g)*9.+float(n-1),3.),45.).x)*2.2+.08;}
+    G.bl=.9*sa;G.bc=bxGCol(g,float(n-1))*2.2+.08;}
   if(hit>.5){
     int inf=bxGI[o0+pid],t=inf&7;
     vec4 hp=bxH(vec2(float(g)*9.+float(pid),3.),45.);
@@ -1596,17 +2076,28 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
       if(rr.z>.5&&float(ic.x)>=rr.x&&float(ic.x)<rr.x+rr.z&&float(ic.y)>=rr.y&&float(ic.y)<rr.y+rr.w){R=rr;ri=i;}}
     vec2 rc=R.xy+R.zw*.5,rq=rot(tum)*(loc-rc),rs=R.zw;
     // the piece's body: a dark case panel with a trim line in the piece's own colour (every machine of a piece shares it)
-    vec3 pcol=bxGCol(g,hp.x);
+    vec3 pcol=bxGCol(g,float(pid));
     float dR=bxBox(rq,rs*.5-.05,.1);
     // (10 Dec) each machine of a piece has a body of its own: a deep lacquer in the piece's colour, black lacquer, a deep lacquer of another
     // hue, brushed metal or cream, so the pieces are as rich as the wall's machines (no flat ink fills)
     // (10 Dec, round 2) the stack is the brightest thing in the cabinet: most machines are lacquered in their piece's own colour (a deep and
     // a light lacquer), a few are that colour's tint over brushed metal or black lacquer, so each piece reads as one colour and as machines
-    float cz=hp.y;vec3 cs=pcol*.88+.05;
-    cs=mix(cs,mix(pcol,vec3(1.),.3)*.95,step(.45,cz));cs=mix(cs,mix(vec3(.42,.43,.46),pcol*.8,.4),step(.7,cz));cs=mix(cs,pcol*.12+.02,step(.86,cz));
+    float cz=hp.y;vec3 cs=pcol*.43+.052;
+    cs=mix(cs,pcol*.48+vec3(.155,.163,.18),step(.45,cz));cs=mix(cs,mix(vec3(.42,.43,.46),pcol*.8,.4),step(.7,cz));cs=mix(cs,pcol*.12+.02,step(.86,cz));
     float land=float(pid==n-1&&ck<0)*exp(-f*7.);
     vec3 tr=pcol*(.55+.5*land+.3*kick+.6*G.wf)+.03;tr=mix(tr,vec3(1.,.12,.06)*.9,.45*tens);
-    col=mix(col,pcol*.2+.014,bxA(dR,pc));
+    col=mix(vec3(.009,.011,.018),pcol*.22+.043,bxA(dR,pc));
+#if HD>=1
+    // Carry the cabinet's grille into the recessed piece trays. Relieve the flat trim against black.
+    float mill=bxFinish(pc*14.);
+    vec2 bevelDir=rq/(rs*.5);
+    float edgeLight=clamp(.5+.52*(bevelDir.y-bevelDir.x),0.,1.);
+    vec2 holes=fract(rq*9.)-.5;
+    float cloth=bxA(length(holes)-.27,pc*9.)*smoothstep(.12,.19,-dR);
+    col*=1.-mill*max(.54*cloth,.74*bxA(abs(dR+.087)-.013,pc));
+    tr*=1.+mill*(edgeLight-.55)*.76;
+    tr=mix(tr,pcol*.67+vec3(.32,.35,.38),mill*edgeLight*bxA(abs(dR+.028)-.006,pc));
+#endif
     col=mix(col,tr*1.15,bxA(abs(dR+.04)-.024,pc));
     if(t==0&&R.w>R.z){rq=vec2(rq.y,-rq.x);rs=rs.yx;}
     rq.x*=1.-2.*mir;
@@ -1616,7 +2107,7 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
     vec2 E=bxFitE(int(K+.5),vec4(G.po.xyz,.4))+vec2(0.,.1*step(abs(K-2.),.5)),sc=(rs*.5-.075)/E;sc=min(sc,sc.yx*1.45);
     G.q=rq/sc;if(K>1.5&&K<2.5)G.q.y+=.06;
     G.am=pc/min(sc.x,sc.y);G.K=K;G.h=hp;
-    G.lb=cs;G.lt=mix(vec3(.74,.76,.8),pcol,.3);G.ll=mix(pcol*1.3+.06,vec3(1.1,.14,.06),.5*tens);
+    G.lb=cs;G.lt=mix(vec3(.74,.76,.8),pcol,.3);G.ll=mix(pcol*1.03+.07,vec3(1.1,.14,.06),.44*tens);
     G.fin=step(.7,cz)*step(cz,.86)+2.*step(.93,hp.w);
     G.fl=1.2*land+.9*G.wf;   // the stack's lamps and screens flash with a payoff, in their own colours
   }
@@ -1642,10 +2133,10 @@ vec3 bxScene(vec2 p0){
   vec2 p=(p0-vec2(0.,.022*bb-.012*uP1.z))/zm;float px=px0/zm;
   // (10 Dec) THE GAME IS BIG: the cabinet has its own zoom. At home the well is about 86% of the frame's height (was 76%), far out about
   // half of it (it was a sixth: a wall of little wells), so zoomed out there are a few big games at most; close up the view sinks toward the
-  // stack (row 4 at the centre at zoom 2.5) so the pieces are in the frame, not the empty top of the well
+  // stack (the first three rows still visible at zoom 2.5) so the pieces are in the frame, not the empty top of the well
   BxG gG=bxG0();
   if(gm){float lz=log(max(uZoom,.05)/.7),zg=.86/1.092*exp(lz*mix(.38,.8,smoothstep(-.25,.35,lz)))*zm/uZoom;
-    vec2 pg=(p0-vec2(0.,.022*bb-.012*uP1.z))/zg-vec2(0.,2.5*.084*smoothstep(.8,2.2,uZoom));
+    vec2 pg=(p0-vec2(0.,.022*bb-.012*uP1.z))/zg-vec2(0.,3.55*.084*smoothstep(.8,2.35,uZoom));
     gG=bxGame(pg,px0/zg,(C-4.)*1024.,tb,kick);}
   // round the cabinet the real wall plays on, dimmed and without its HD seam and collage extras (it flashes with the game's payoffs)
   bool gWl=false;if(gm&&gG.wl>.5){gm=false;gWl=true;fam=0.;vs=fract(.37+.13*floor((C-4.)*16.));vsI=floor(vs*97.);}
@@ -1727,7 +2218,7 @@ vec3 bxScene(vec2 p0){
   // (v25) the chips behind the gear are a deep tone of their colour (the gear carries the bright colour; ink and deep tone between), full
   // colour only where they form the giant mosaic picture far out
   // (9 Dec) far out the chips stay dark too (a city of sound systems at night): the mosaic picture lives in the machines' lamps (see ll below)
-  vec3 bgA=mix(lmp*.055+vec3(.016,.016,.021),c1*.06+vec3(.012,.012,.016),mz)*mix(1.,.35,dk),bgB=mix(bxC(lkX+2.+shift)*.035+vec3(.01,.01,.013),c1*.045+vec3(.009,.009,.012),mz)*mix(1.,.35,dk);
+  vec3 bgA=mix(lmp*.055+vec3(.016,.016,.021),c1*.105+vec3(.048,.051,.064),mz)*mix(1.,.35,dk),bgB=mix(bxC(lkX+2.+shift)*.035+vec3(.01,.01,.013),c1*.067+vec3(.032,.035,.046),mz)*mix(1.,.35,dk);
   vec3 c1m=c1*mix(1.,.3,dk);   // (9 Dec) the mosaic colour itself, for the lamps far out
   {float vd=step(.42,fract(h.x*7.31+h.y*3.17));c1=mix(c1,mix(c1*.26+BXK,mix(c1,vec3(1.12),.62),vd),.85*mz);}
   if(dk>.5){c1=c1*.25+BXK;c2*=.35;c3*=.4;}
@@ -1762,7 +2253,8 @@ vec3 bxScene(vec2 p0){
   // and a drop blows the whole wall out into a cloud of floating blocks.
   float wv=sin(dot(cw,vec2(1.6,1.0))-tb*1.9+vs*6.2832)*(1.+bxBand(2.));
   float burst=min(dfl*1.6,1.)*wp*(.2+.8*h.w);
-  float lift=clamp(.9*lit+.85*kw+.17*(wv*.5+.5)+.3*BMSN+2.3*burst+.55*bp,0.,2.4);
+  float throwOut=max(BMTH,0.),air=clamp(.86*uHigh+.34*bxOn(5.),0.,1.);
+  float lift=clamp(.9*lit+.85*kw+.17*(wv*.5+.5)+.3*BMSN+2.3*burst+.55*bp+.42*throwOut+.72*kick,0.,2.4);
   float gap=min(max(.062*(1.-.3*min(lift,1.5)),1.4*pf),.12),kq=.5/max(.5-gap,1e-3);
   vec2 qv=qc*kq;float pv=pf*kq;vec2 hbv=vec2(.5,mix(.5,(.25-gap)*kq,wide));
   // (v25) the meter, the kick's shockwave and the snare light the chip from behind: its perforations glow in the band's light colour, so the
@@ -1792,7 +2284,7 @@ vec3 bxScene(vec2 p0){
   // (9 Dec, round 2) on the snare every other row's trim flips to another colour of its palette (with its lamps, see llS); on the kick the trim flashes
   // white-hot, running outward with the bounce
   vec3 lmT=mix(lmp,lmp.zxy*1.1+.02,smoothstep(.12,.4,rSn));
-  vec3 lipL=bgA*1.16+bgB*.16+vec3(.3)*kRg*(1.-.75*mz)+lmT*(.06+trG*(.9*clamp(bxOn(4.)+bxOn(5.),0.,1.)+.45*BMMP+.45*BMHAT)+.6*tRn*clamp(bxBand(4.)+bxBand(5.)+BMMP,0.,1.)+.55*kick+1.1*kw+.5*snH+.7*rSn+.6*htw)*(1.-.75*mz)
+  vec3 lipL=bgA*1.16+bgB*.16+vec3(.3)*kRg*(1.-.75*mz)+lmT*(.06+trG*(.9*clamp(bxOn(4.)+bxOn(5.),0.,1.)+.62*BMMP+.56*BMHAT)+tRn*(.6*clamp(bxBand(4.)+bxBand(5.)+BMMP,0.,1.)+1.15*air)+1.1*kick+.57*throwOut+1.5*kw+.61*snH+.8*rSn+.76*htw)*(1.-.75*mz)
     +vec3(.03,.031,.036)+(lc*.08*kw+cap*.42)*(1.-.6*mz)+lmT*.4*BMQT,lipD=bgA*.1+BXK*.5;
   // (10 Dec) the lip and its lit edge belong to the chip's face only: they used to paint the seam outside the chip too, so every chip stood in
   // a broad band of saturated colour (the colour that drowned the machines); the seam is deep ink again and the trim a crisp line
@@ -1810,7 +2302,11 @@ vec3 bxScene(vec2 p0){
   // walls, the level meter, the kick ring and the snare's flash fill it with the band light
   vec3 gwl=lc*min(.12*lit+1.*cap+.8*kw+2.6*snH+.5*BMHAT+.9*htw+.9*bp+.8*BMMP+.45*kick+1.3*kRg+.1*bb,1.8)*(1.-mz)*.1;   // (9 Dec) capped: loud passages no longer flood the wells   // (8 Dec) a deep glow, not a flood: a fifth of before
   // (8 Dec) the well's light is a BACKLIGHT behind the machine: bright round its silhouette, fading to black toward the chip's edge
-  vec3 wel=vec3(0.);if(!gm)wel=bxTile(qv*1.15,pv*1.15,floor(h.y*5.),(bgA*.45+.006)*(1.+1.2*BMQT),(bgB*.45+.006)*(1.+1.2*BMQT),gwl*(.06+.94*smoothstep(.1,.3,dgv-bw)));   // (10 Dec) the well's grille is a dim-lit panel, not a black hole   // (9 Dec) the glow stays close behind the machine
+  // Past the Auto close framing a single recess can occupy most of the view. Light its metal,
+  // leaving the perforations, seams and contact shadows intact.
+  vec3 closeFill=vec3(.126,.135,.159)*smoothstep(1.35,2.5,uZoom);
+  vec3 wel=vec3(0.);if(!gm)wel=bxTile(qv*1.15,pv*1.15,floor(h.y*5.),(bgA*.45+.006)*(1.+1.2*BMQT)+closeFill,
+    (bgB*.45+.006)*(1.+1.2*BMQT)+closeFill,gwl*(.06+.94*smoothstep(.1,.3,dgv-bw)));
   float rim=exp(-max(dgv-bw,0.)*12.);
   col=mix(col,wel+rim*gwl*.15,rcs);
   float pvT=pv,pfT=pf,lodT=lod,sT=s,colK=1.;   // the tile's own values (the hero branch below overwrites pv, pf, lod and s)
@@ -1839,8 +2335,8 @@ vec3 bxScene(vec2 p0){
   vec2 qS=vec2(1.),qB=vec2(0.);float wy=mix(1.,.5,wide),trR=0.,trF=1.;
   qB.y+=(-.06*wave-march*.07*pow(sin(PI*(tb+h.x)),2.))*wy;{float g1=1.+.08*wave+.06*e*step(ty,4.5);qS/=g1;qB/=g1;}
   // every character squashes on the kick (wider, shorter) and springs back
-  {vec2 sk=vec2(1.-.08*uP1.z,1.+.11*uP1.z);qS*=sk;qB*=sk;}
-  qB.y-=.065*bnc*wy;   // (9 Dec) the kick bounce (see kAl above)
+  {vec2 sk=vec2(1.-.105*uP1.z,1.+.148*uP1.z);qS*=sk;qB*=sk;}
+  qB.y-=.11*bnc*wy;   // (9 Dec) the kick bounce (see kAl above)
   // (v27) THE TRICK (drop, strong arrival, new section): a wave out from the centre, each machine spins round once, flips like a card or
   // jumps with a twist, and lands back on its rest pose
   if(tkP>0.&&hz<.5){float tt=clamp(tkP*1.7-.7*clamp(dsc*.8,0.,1.),0.,1.),te=tt*tt*(3.-2.*tt),dir=sign(h.z-.5+1e-3);
@@ -1849,7 +2345,7 @@ vec3 bxScene(vec2 p0){
     else if(tkK<1.5){float cf=cos(TAU*te);trF=sign(cf+1e-4)*max(abs(cf),.04);}
     else trR=.5*sin(TAU*te)*dir;}
   // (v13) every character hops on the snare (a smoothed envelope) and swells as the kick's ring passes
-  qB.y-=(.11*BMSN*(1.-.5*step(4.5,ty))+.12*chase)*wy;{float g2=1.+.16*kw+.07*chase+.1*snF+.06*bp;qS/=g2;qB/=g2;}   // (26 Nov) the bass punch throws every machine out of the wall
+  qB.y-=(.11*BMSN*(1.-.5*step(4.5,ty))+.12*chase)*wy;{float g2=1.+.22*kw+.07*chase+.1*snF+.13*throwOut;qS/=g2;qB/=g2;}   // (26 Nov) the bass punch throws every machine out of the wall
   q=rot(trR)*(qv*qS+qB);q.x/=trF;
   if(hz>.5){sd=1.7;q=mix(p/.624,qh,giant);s=mix(.624,S,giant);pf=px/s;pv=pf;ty=giant>.5?3.:9.+mod(floor(vs*37.),42.);rnd=0.;e=clamp(bxBand(band)+kick*.5,0.,1.3);
     on=bxOn(band)+hero*bxOn(1.);lod=1.;ik=1.;mo=max(BMSING,mix(smoothstep(.3,.9,bxBand(3.))*.8,.3,giant));md=chorus*hero;colK=mix(.5,1.,giant);}
@@ -1935,7 +2431,7 @@ vec3 bxScene(vec2 p0){
       // The mids step them: each mid onset turns every machine from one lean to the other (about 4 degrees, eased over about 60 ms, then held)
       float thr=BMTH,thp=max(thr,0.);vec2 sp=cw*zm;if(fam>1.5)sp=vec2(0.,length(sp));   // rings, tunnel: the tile's own up points away from the centre
       vec2 dt=vec2(sign(h.z-.5)*(.55+.45*h.y),sign(h.w-.5)*(.5+.5*h.x));
-      vec4 po=vec4(clamp(.42*sp.x+.2*(h.z-.5)+.5*thr*dt.x+.075*cos(PI*BMMSE)*sign(dt.x),-.8,.8),clamp(-.42*sp.y+.14*(h.w-.5)+.36*thr*dt.y,-.8,.8),0.,clamp(.85*thp+.3*kw+.2*snF+.12*chase+.5*kick,0.,.9));
+      vec4 po=vec4(clamp(.42*sp.x+.2*(h.z-.5)+.61*thr*dt.x+.075*cos(PI*BMMSE)*sign(dt.x),-.8,.8),clamp(-.42*sp.y+.14*(h.w-.5)+.44*thr*dt.y,-.8,.8),0.,clamp(1.05*thp+.36*kw+.2*snF+.12*chase+.65*kick,0.,.9));
       if(giant>.5)po=vec4(.24*cos(PI*bxEase(tb*.5,sm))+.3*thr,.12+.2*thr,0.,clamp(.5*thp+.35*kick,0.,1.));
       if(mon>.5)po=vec4(.14*cos(PI*bxEase(tb*.5,sm))+.2*thr,.06+.16*thr,0.,clamp(.45*thp+.3*kick,0.,.8));
       // (10 Dec) NO MACHINE CUT BY ITS CHIP: the model is scaled so that, in its pose, it stays inside its chip's face with a margin: at rest
@@ -1944,7 +2440,9 @@ vec3 bxScene(vec2 p0){
       if(wide>.5)po.yw*=.6;
       if(hz<.5&&!gm){
         vec2 A=hbv-.014,c0=clamp(-qB/qS,-.3*A,.3*A);qB=-c0*qS;
-        vec2 Er=bxFitE(Ki,vec4(po.xyz,max(po.w,.55)))+vec2(0.,.08*float(Ki==2)),Ed=bxFitE(Ki,po)+vec2(0.,.08*float(Ki==2));
+        // Pop is a uniform scale in bxFitE. Project the box once for both limits.
+        vec2 base=bxFitE(Ki,vec4(po.xyz,0.)),margin=vec2(0.,.08*float(Ki==2));
+        vec2 Er=base*(1.+.23*max(po.w,.55))+margin,Ed=base*(1.+.23*po.w)+margin;
         float cr=abs(cos(trR)),sr=abs(sin(trR));Ed=vec2(cr*Ed.x+sr*Ed.y,sr*Ed.x+cr*Ed.y);
         // (10 Dec, round 2) in motion (pop, throw, hop) the machine may grow out over its chip's seam up to its own cell's edge, so the bass
         // throw still shows as a bigger machine (it was cancelled by the fit); at rest too it may reach over the seam, never past its cell
@@ -1977,17 +2475,26 @@ vec3 bxScene(vec2 p0){
        // drawn by the lit parts alone
        lb=mix(cs,lb,.12*mz);lt=mix(mix(vec3(.74,.76,.8),lmp*.9,.16),lt,.3*mz);ll=mix(lmp*1.05+.03,c1m*.9+.025,mz);}
       if(gm){qm=gG.q;am=gG.am;po=gG.po;lb=gG.lb;lt=gG.lt;ll=gG.ll;fin=gG.fin;}
-      float gl=max(max(BMHAT*step(.5,fract(h.x*5.31+h.y*2.17+floor(tb*4.)*.618)),.6*on),.85*kRg);
+      // High notes travel down the metal edges with the chase. Hats pick out individual machines.
+      float gl=max(max(BMHAT*step(.5,fract(h.x*5.31+h.y*2.17+floor(tb*4.)*.618)),.6*on),max(.85*kRg,.86*air*tRn));
       // live parts: each machine plays the band that drives its tile (e, on), the bass throw pumps cones and throws, the mid step steps
       // reels, keys, pads, programs and routing, the hats light strobes, domes, lamps and glints
       vec4 lA=vec4(0.),lB=vec4(0.);float msE=BMMSE,grv=BMGRV,mid=max(bxBand(2.),bxBand(3.)),cone=clamp(.12+.6*e+.45*kick+.45*thp+.3*bb,0.,1.),tri=abs(fract(tb/64.+sd)*2.-1.);
       float hat=BMHAT,mse0=floor(msE+.5),cf=clamp(msE-mse0+1.,0.,1.),b2=bxBand(2.),b3=bxBand(3.);
+#ifdef PHONE
+      // Skip unrelated music controls in groups of four machine kinds.
+      if(Ki<8){
+        if(Ki<4){
+#endif
       if(Ki==0){lA=vec4(cone,clamp(.55*mid+.45*BMMP,0.,1.),max(hat,bxBand(7.)),clamp(.2+.7*e+.5*on,0.,1.2));lB.w=kick;}
       if(Ki==1){lA=vec4(TAU*grv*(1.+floor(fract(sd*3.1)*2.))+BMSN*sin(BMSN*14.)*1.4,tri,.15*BMSN,clamp(.2+.5*e+.9*max(hat,on),0.,1.3));lB.x=BMSN;}
       if(Ki==2){lA=clamp(.15+.95*vec4(e,bxBand(mod(band+1.,8.)),bxBand(mod(band+2.,8.)),bxBand(mod(band+3.,8.)))+.3*on,0.,1.2);
         lB=vec4(clamp(.4*e+.75*b2,0.,1.),clamp(.4*e+.75*b3,0.,1.),clamp(.25+.85*mid+.6*BMMP,0.,1.3),clamp(.72+.4*kick+.2*on,0.,1.3));}
       if(Ki==3){float ra=-(TAU*grv*1.3+msE*PI);lA=vec4(ra,ra+1.1,abs(fract(tb/128.+sd)*2.-1.),BMMP);
         lB=vec4(clamp(.4*e+.75*b2,0.,1.),clamp(.4*e+.75*b3,0.,1.),max(hat,on),clamp(.25+.85*mid+.6*BMMP,0.,1.3));}
+#ifdef PHONE
+        }else{
+#endif
       if(Ki==4){lA=vec4(cone,TAU*grv*2.,mod(mse0,6.),.1+.8*tri);lB=vec4(clamp(.3*e+.8*b2+.3*BMMP,0.,1.),clamp(.3*e+.8*b3+.3*BMMP,0.,1.),kick,BMMP);}
       // 5 mixer: fader throw and ladders with the tile's band, bank phase and muted channel on the mid step, VUs on low / high mids, master on the throw
       if(Ki==5){lA=vec4(clamp(e,0.,1.),msE*1.3,clamp(.3*e+.8*b2,0.,1.),clamp(.3*e+.8*b3,0.,1.));lB=vec4(clamp(e+.3*on+.6*BMMP,0.,1.),thp,mod(mse0*3.,8.),hat);}
@@ -1997,6 +2504,11 @@ vec3 bxScene(vec2 p0){
       if(Ki==7){lA=vec4(mod(mse0*5.,24.)+.49*BMMP,mix(36.,floor(e*18.)+6.+.49*e,step(.18,e)),mix(36.,2.+.49*thp,step(.12,thp)),mix(36.,31.+.49*hat,step(.12,hat)));
         lB=vec4(TAU*grv*2.,msE*.8,thp,hat);}
       // 8 modular rack: lamp wave and cable sway on the groove, knobs and patch routing on the mid step, gates on the hats, signal with the band
+#ifdef PHONE
+        }
+      }else{
+        if(Ki<12){
+#endif
       if(Ki==8){lA=vec4(TAU*grv*2.,msE*.7,TAU*grv+2.*thr,mod(msE,7.));lB=vec4(hat,clamp(e+.3*on+.6*BMMP,0.,1.),0.,0.);}
       // 9 sampler: playhead on the groove, loop on low / high mids, shape and pad pattern on the mid step (crossfading), jog with the throw
       if(Ki==9){float m0=floor(fract(sin((mse0+sd*7.)*12.9898)*43758.5453)*65535.),m1=floor(fract(sin((mse0-1.+sd*7.)*12.9898)*43758.5453)*65535.);
@@ -2006,13 +2518,21 @@ vec3 bxScene(vec2 p0){
       // 11 record in its sleeve: drawn out on the throw and the mid punch, turning on the groove
       if(Ki==11)lA=vec4(clamp(.12+.55*thp+.25*BMMP,0.,1.),TAU*grv*1.2,0.,0.);
       // 12 display deck: its program, amplitude with the band, the running clock on the groove and the mid step, encoder on hats and throw
-      if(Ki==12)lA=vec4(prog+floor(msE*.25)+smoothstep(.75,1.,fract(msE*.25)),clamp(e+.25*on+.7*BMMP,0.,1.),16.*grv+msE,max(hat,thp));
+      // Each section cues the next display program. Mid onsets keep stepping its playhead.
+#ifdef PHONE
+        }else{
+#endif
+      if(Ki==12)lA=vec4(prog+mod(uSection,6.)+floor(msE*.25)+smoothstep(.75,1.,fract(msE*.25)),clamp(e+.25*on+.7*BMMP,0.,1.),16.*grv+msE,max(hat,thp));
       // 13 twin VU bridge: needles on low / high mids with the band, peak lamps on the throw and the hats
       if(Ki==13)lA=vec4(clamp(.4*e+.75*b2+.3*BMMP,0.,1.),clamp(.4*e+.75*b3+.3*BMMP,0.,1.),thp,hat);
       // 14 chrome note pair: lifted by the throw and the snare hop, its plinth lamp with the band and the hats
       if(Ki==14)lA=vec4(clamp(.8*thp+.6*BMSN,0.,1.),max(clamp(e,0.,1.),hat),0.,0.);
       // 15 giant monitor: woofer on the bass and the throw, horn shimmer on the hats, rim level with the bass, its ring steps on the mids
       if(Ki==15)lA=vec4(clamp(.2+.55*e+.45*thp+.3*kick,0.,1.),max(hat,bxBand(7.)),clamp(e,0.,1.2),msE*PI*.25);
+#ifdef PHONE
+        }
+      }
+#endif
       // (8 Dec) the music's light lives in the lamps: the kick, the bass, the mid punch, the hats' glint, the highs' onsets and the snare drive
       // the machine's lamp colour (meters, LEDs, screens, cone rings, the rim reflection), and the dark case only catches a little of it
       // (9 Dec) PUNCH THROUGH THE HARDWARE: the kick slams the needle meters and LED ladders and runs a bright ring over every cone from the dust
@@ -2027,8 +2547,8 @@ vec3 bxScene(vec2 p0){
       // (9 Dec) the snare flashes the displays of every other row of machines (the rows swap every other snare) in their own palette colour, and
       // the travelling flash lights the lamps it passes; the kick slams every lamp as its shockwave passes
       float dsp=max(rSn,snT);
-      float mus=.75*bb+.8*uKick+.35*kick+.65*BMMP+.75*gl+.6*clamp(bxOn(4.)+bxOn(5.),0.,1.)+.95*BMSN;
-      bxDF=dsp;bxKR=kRg;bxHT=BMHAT;bxHS=mod(floor(tb*4.),64.)+h.x*17.;bxMD=clamp(.75*max(bxBand(2.),bxBand(3.))+.55*BMMP+.3*bxOn(3.),0.,1.);bxHI=clamp(.45*bxBand(5.)+.75*max(bxBand(6.),bxBand(7.))+.3*bxOn(5.),0.,1.);
+      float mus=.75*bb+.88*uKick+.48*kick+.84*BMMP+.81*gl+.72*clamp(bxOn(4.)+bxOn(5.),0.,1.)+1.03*BMSN;
+      bxDF=dsp;bxKR=kRg;bxHT=BMHAT;bxHS=mod(floor(tb*4.),64.)+h.x*17.;bxMD=clamp(.75*mid+.65*BMMP+.3*bxOn(3.),0.,1.);bxHI=clamp(.72*air+.75*max(bxBand(6.),bxBand(7.)),0.,1.);
       // (9 Dec, round 2) THE SNARE FLIPS THE ROW: every other row (ring) of machines turns its lamps, screens and cone rings to another colour of its palette
       vec3 llS=mix(ll,ll.zxy*1.1+.02,smoothstep(.12,.4,rSn));
       bxSlab=.016;
@@ -2099,9 +2619,13 @@ vec3 bxScene(vec2 p0){
   }
 #endif
   // (v13/v14) tiles above their band's level sit flat in the wall and dim; tiles below it stand out and shine
-  if(!gm)col*=mix(mix(.78,1.,hz),1.07,lit)*(1.+.13*lift)*(1.+.05*kick)*(1.+.16*chase+.7*snF);   // (v19) the beat's light is multiplied into each tile instead of glowing over its neighbours
+  // Keep the unlit part of the distant meter legible during a wipe.
+  if(!gm)col*=mix(mix(.78+.18*mz,1.,hz),1.07+.09*mz,lit)*(1.+.13*lift)*(1.+.05*kick)*(1.+.16*chase+.7*snF);   // (v19) the beat's light is multiplied into each tile instead of glowing over its neighbours
   else col=mix(col,gG.bc,clamp(gG.bl,0.,1.));   // (9 Dec) the game's clearing rows blink and flash white-hot
-  if(gWl)col=mix(vec3(dot(col,vec3(.3,.5,.2))),col,.8+.2*min(gG.wf,1.))*min(.58+.42*gG.wf,1.);   // a payoff lights it back up to its own colours, never paler
+  if(gWl){
+    col=mix(vec3(dot(col,vec3(.3,.5,.2))),col,.8+.2*min(gG.wf,1.))*min(.78+.15*mz+.22*gG.wf,1.);
+    col+=gG.bc*(.14+min(1.6*col,vec3(.54)));
+  }   // a payoff lights it back up to its own colours, never paler
   // ---- transition hoop: an ink-edged rainbow band on the boundary
   if(wp<1.999){float bw=.022,dB=abs(dW+bw)-bw;
     col=mix(col,BXK,bxA(dB-max(.004,px0),px0));

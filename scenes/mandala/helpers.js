@@ -446,9 +446,26 @@ function dalaFrame(V, F, dt) {
     c.fph += ((c.fphT ?? c.fph) - c.fph) * (1 - Math.exp(-dt / 0.6));
   }
   const pk = (x) => 0.98 * Math.min(1, Math.max(0, x || 0));
-  V.p1 = [n + pk(c.jbM), c.sd * (1 + 0.8 * F.build), c.ph, c.mirror ? 2 * n + 0.999 * (((c.fph || 0) / (2 * Math.PI)) % 1 + 1) % 1 : 0];
+  // Open the middle generation of crowns with the sustained mids. On a
+  // section turn alternate their resting size, easing wider on an arrival.
+  // Keep the headroom for the existing fast onset envelope.
+  c.crown = ease(c.crown ?? 0, c.spDir > 0 ? 1 : 0, dt * sp, 0.65 + 0.45 * msm);
+  const open = Math.min(1, dz * (0.24 * c.lmS + 0.18 * c.crown + 0.42 * c.bloomG));
+  V.p1 = [n + pk(c.jbM + (1 - c.jbM) * open), c.sd * (1 + 0.8 * F.build), c.ph, c.mirror ? 2 * n + 0.999 * (((c.fph || 0) / (2 * Math.PI)) % 1 + 1) % 1 : 0];
   V.p2 = [cc[0], cc[1], A[0], A[1]];
-  V.p3 = [B[0], B[1], Cy.p * Math.floor(T), Cy.p + 16 * (c.wrap || 0) + pk(c.jbB)];
+  // The short rests before an impact can have high absolute energy. Ease a shadow
+  // lift across them. The unused fraction of the integer deep-step count carries it.
+  // A dip between beats can leave the bass-lit glass or treble filaments
+  // at full strength. Keep the ink there. Sustained hush still gets the lift.
+  const lit = Math.max((c.bE - 0.55) * 3, ((F.high || 0) - 0.75) * 4);
+  const room = Math.max(1 - lit, (0.18 - c.lvR) * 12);
+  const rest = Math.min(1, Math.max(0, Math.min(room, (0.455 - (F.level ?? 0)) / 0.255)));
+  c.rest = ease(c.rest ?? rest, rest * rest * (3 - 2 * rest), dt, 0.1 + 0.07 * msm);
+  // On the shaded tiers reserve deep recovery for a sudden drop from
+  // sustained sound, once the bass has receded. Otherwise lift only the faces.
+  const dip = Math.min(1, Math.max(0, Math.min((c.lvR - 0.2) * 10, (0.72 - c.bE) * 5)));
+  const lift = c.rest * (V.R.hd > 0 ? 0.36 + 0.64 * dip : 1);
+  V.p3 = [B[0], B[1], Cy.p * Math.floor(T) + 0.5 * lift, Cy.p + 16 * (c.wrap || 0) + pk(c.jbB)];
   V.p4 = [q(0)[0], q(0)[1], q(1)[0], q(1)[1]];
   V.p5 = [q(2)[0], q(2)[1], q(3)[0], q(3)[1]];
   // ease big jumps of the global hue (drops) so the colour sweeps instead of cutting; ordinary drift passes through

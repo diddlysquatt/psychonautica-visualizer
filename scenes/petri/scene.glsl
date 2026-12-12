@@ -116,7 +116,11 @@ float diAy(float ty,float w){float isL=step(ty,.5)+step(abs(ty-3.),.5)+step(abs(
 // one organism candidate of layer L at point x (F = families + variant, G = scales + clocks, H = beat clocks): its
 // unit coordinates q, centre, hash, type, radius, orientation, pennate width, count, presence, band and centre distance
 void diOrg(vec2 x,float L,float px,vec4 F,vec4 G,vec4 H,out vec2 q,out vec2 cC,out vec4 h,out float ty,out float Rs,
+#ifdef PHONE
+  float isH,out float ang,out float w,out float n,out float pres,out float bnd,out float dist){
+#else
   out float ang,out float w,out float n,out float pres,out float bnd,out float dist){
+#endif
   float fSl=F.x,fMan=F.y,fCur=F.z,vs=F.w,cl=G.x*exp2(L-4.),dirL=mod(L,2.)*2.-1.,sw=G.z,rate=G.w,nt=H.x,mt=H.y;
   float J=cl,flip=1.,lane=0.,roll=0.;dist=0.;
   vec2 v,id;
@@ -138,12 +142,35 @@ void diOrg(vec2 x,float L,float px,vec4 F,vec4 G,vec4 H,out vec2 q,out vec2 cC,o
   }
   id-=256.*floor(id/256.);
   float Lh=L+floor(vs*50.);
+#ifdef PHONE
+  // Fetch the row hash only when needed. Preserve the mandala's original mix:
+  // changing the hash arithmetic can move the cells on an entire ring.
+  float lat=step(1.87,G.y)*fSl;
+  h=diH(id,Lh);
+  if(fMan>.5){
+    vec4 hr=diH(vec2(id.y,9.),Lh);
+    h=mix(h,vec4(hr.x,hr.y,hr.z,hr.w+.5*mod(id.x,2.)*step(.5,fract(hr.x*7.))),fMan);
+    pres=step(fract(hr.x*7.),.82);
+  }else{
+    float dens=mix(mix(.7,.9,step(2.5,L)),mix(.24,.72,clamp(L/4.,0.,1.)),fCur);
+    pres=step(h.x,dens);
+    if(lat>.5){
+      h.y=fract(diH(vec2(id.y,9.),Lh).y*3.7+.1);
+      h.zw=mix(h.zw,vec2(.5),.85);
+    }else if(fCur>.5 && L>3.5 && fract(h.x*5.1)>=.35)
+      h.y=diH(vec2(floor(x.y/G.x+.37),5.),floor(vs*50.)).y;
+  }
+  pres*=step(fract(h.x*13.7+h.y*3.1),mix(mix(.6,.5,step(L,2.5)),.42,fMan));
+  // Only the swimmer still needs a vacant cell for its kick and band.
+  if(isH<.5 && pres<.5)return;
+#else
   h=diH(id,Lh);vec4 hr=diH(vec2(id.y,9.),Lh),hs=diH(vec2(floor((x.y/G.x+.37)),5.),floor(vs*50.));
   // mandala rings: one organism type, size and colour per ring, colours alternating round the ring
   h=mix(h,vec4(hr.x,hr.y,hr.z,hr.w+.5*mod(id.x,2.)*step(.5,fract(hr.x*7.))),fMan);
   h.y=mix(h.y,hs.y,fCur*step(3.5,L)*step(.35,fract(h.x*5.1)));
   // (Dec 8) the lattice slide: one kind of cell per row, set square on the grid
   float lat=step(1.87,G.y)*fSl;h.y=mix(h.y,fract(hr.y*3.7+.1),lat);h.zw=mix(h.zw,vec2(.5),lat*.85);
+#endif
   float f3=floor(h.y*3.),t8=floor(h.y*8.);ty=floor(h.y*7.);
   // slide heroes are the reference's cast (pennate, lace radiolarian, paisley ciliate, stained-glass wheel); the big
   // layer mixes everyone
@@ -151,12 +178,17 @@ void diOrg(vec2 x,float L,float px,vec4 F,vec4 G,vec4 H,out vec2 q,out vec2 cC,o
   ty=mix(ty,hero,step(3.5,L)*fSl);
   ty=mix(ty,mix(t8,2.,step(6.5,t8)),step(2.5,L)*step(L,3.5)*fSl);
   // the current carries swimmers (pennates, ciliates, chains) in its bigger layers
+#ifdef PHONE
+  // The depth loop only calls this with L = 2, 3 or 4.
+  if(fCur>.5 && L>3.5)ty=f3==1.?3.:0.;
+#else
   ty=mix(ty,mix(mix(0.,3.,step(.5,f3)),mix(4.,0.,step(3.5,L)),step(1.5,f3)),fCur*step(3.5,L));
   // the fine layers hold small round folk: micro rosettes, centric wheels, flower clusters, radiolarians
   float sm=step(L,1.5);
   float sm0=step(L,.5);
   ty=mix(ty,7.,sm0*step(abs(ty),.5));ty=mix(ty,2.,sm*step(abs(ty-3.),.5));
   ty=mix(ty,5.,sm*step(abs(ty-4.),.5));ty=mix(ty,7.,sm0*step(abs(ty-6.),.5));
+#endif
   float isL=step(ty,.5)+step(abs(ty-3.),.5)+step(abs(ty-4.),.5);
   float Rl=mix(mix(mix(.38+.1*h.z,.42+.06*h.z,step(2.5,L)),.45+.03*h.z,step(3.5,L)),.4*(.82+.18*h.z),fMan);
   Rl=mix(Rl,.3+.14*h.z,fCur*step(3.5,L));
@@ -176,9 +208,13 @@ void diOrg(vec2 x,float L,float px,vec4 F,vec4 G,vec4 H,out vec2 q,out vec2 cC,o
   ang=mix(ang,mix(roll/Rl,.5*PI-flip*.5*PI+.1*sin(mt*2.+h.w*6.)+.4*(fract(h.x*3.7)-.5),isL),fCur);
   q=rot(-ang)*off/Rl;
   q.y-=step(ty,.5)*(fract(h.w*3.3)-.5)*.5*w*sin(PI*q.x);
+#ifdef PHONE
+  pres*=step(1.5,Rs/px);
+#else
   float dens=mix(mix(mix(.2,.52,step(.5,L)),mix(.7,.9,step(2.5,L)),step(1.5,L)),mix(mix(.92,.7,clamp(L/4.,0.,1.)),mix(.24,.72,clamp(L/4.,0.,1.)),fCur),max(fMan,fCur));
   dens=mix(dens,.5,fCur*step(4.5,L));
   pres=mix(step(h.x,dens),step(fract(hr.x*7.),.82),fMan)*step(1.5,Rs/px);
+#endif
   bnd=mix(floor(h.w*8.),id.y,fMan);
 }
 // V18 POND LIFE: planes of free swimmers (far = tiny, near = large) in sliding rows that stream past each other, each its
@@ -286,7 +322,13 @@ vec4 diPond(vec2 p0,float P,float zm,float vs,vec3 OC,vec3 BG){
     // crown wheels of the rotifer, cilia fringe of the paramecium: drawn outside the body
     vec2 cw=vec2(q.x-bx-a*.86,abs(q.y)-.3);float dC=mix(1e3,length(cw)-.2,step(4.5,ty)*step(ty,5.5));
     dd=min(dd,dC);
+#ifdef PHONE
+    // Beyond the antialiased body only the first species can still have hairs.
+    if(dd>pu && (hl==0. || dd>.241))return po;
     float al=diA(dd,pu);
+#else
+    float al=diA(dd,pu);
+#endif
     vec3 jc=diC(floor(h.w*6.)+P),c=jc;
     float lw=max(.05,1.3*pu),dep=-dd/max(b,.1),t=clamp(dep,0.,1.);
     c=jc*mix(1.3,.72,t)*(.82+.55*bs);
@@ -405,17 +447,29 @@ void realm(){
     vec2 pofs=(cam+(hpl.yz-.5)*40.)*(1.-fMan);
     vec2 xl=(pw/(sc*E)+pofs)*s0;float pxl=s0/(uRes.y*sc*E),fS=sc*E/s0;
     vec2 q,cC;vec4 h;float ty,Rs,ang,w,n,pres,bnd,dist;
+#ifdef PHONE
+    diOrg(xl,L,pxl,vec4(fSl,fMan,fCur,fract(vs+mod(jj,64.)*.1373)),GG,HH,q,cC,h,ty,Rs,isH,ang,w,n,pres,bnd,dist);
+    // The pressure ring crosses empty cells too. The swimmer uses the slot's band and kick.
+    float ka=tk-(dz-DMIN)*.075,rS=ka*.95*zf/dz;
+    if(isH>.5 || (pres>.5 && nf>=.03)){
+      float smc=mix(1.,.56,step(fract(h.y*7.3+.2),.3)*(1.-fMan));
+#else
     diOrg(xl,L,pxl,vec4(fSl,fMan,fCur,fract(vs+mod(jj,64.)*.1373)),GG,HH,q,cC,h,ty,Rs,ang,w,n,pres,bnd,dist);
     // fewer cells per plane, and a third of them half size; the mandala keeps its rings whole
     pres*=step(fract(h.x*13.7+h.y*3.1),mix(mix(.6,.5,step(L,2.5)),.42,fMan));
     float smc=mix(1.,.56,step(fract(h.y*7.3+.2),.3)*(1.-fMan));
+#endif
     // passing the camera: the cells shrink away and slide outward (keeping their size on screen while they spread)
     // Keep the foreground silhouettes legible a little longer as the gaps open onto the next plane.
     smc*=max(nf*(1.35-.35*nf),.01)/E;Rs*=smc;q/=smc;pres*=step(.03,nf);
     float dd=length((cC/s0-pofs)*sc*E);
     // the kick sends a ring of pressure through the planes, near to far: each plane gets it a moment later, its cells
     // pump as the ring passes them
+#ifdef PHONE
+    float kAg=step(0.,ka)*exp(-max(ka,0.)*2.4);
+#else
     float ka=tk-(dz-DMIN)*.075,kAg=step(0.,ka)*exp(-max(ka,0.)*2.4),rS=ka*.95*zf/dz;
+#endif
     float kc=max(kick*(1.-.45*fd),kAg*(.55*exp(-ka*3.)+exp(-abs(dd-rS)*9.))*(1.-.35*fd));
     // the swimmer replaces the generator in its slot
     float hRs=hR;
@@ -424,9 +478,18 @@ void realm(){
     float pxI=mix(pxl,1./(uRes.y*uZoom*hsc),isH);fS=mix(fS,uZoom*hsc,isH);
     pres=mix(pres,step(1.5,hRs/pxI),isH);fd=mix(fd,clamp((hz-1.)/(float(NPL)-1.5),0.,1.)*cr,isH);fi=mix(fi,1.,isH);
     // mitosis: ahead of a phrase wipe, in the division bloom and on drops the cell divides into two daughters
+#ifdef PHONE
+    float m=0.;
+    if(wr>=1e-4 || eDiv>.5){
+      float mF=smoothstep(wr+.85,wr+.05,dd)*step(1e-4,wr)*(1.-inB);
+      float ph1=clamp((evb-1.-2.2*dd)/1.6,0.,1.),ph2=clamp((evb-5.-2.2*dd)/1.6,0.,1.);
+      m=max(mF,eDiv*smoothstep(0.,1.,ph1)*(1.-smoothstep(0.,1.,ph2)))*(1.-isH);
+    }
+#else
     float mF=smoothstep(wr+.85,wr+.05,dd)*step(1e-4,wr)*(1.-inB);
     float ph1=clamp((evb-1.-2.2*dd)/1.6,0.,1.),ph2=clamp((evb-5.-2.2*dd)/1.6,0.,1.);
     float m=max(mF,eDiv*smoothstep(0.,1.,ph1)*(1.-smoothstep(0.,1.,ph2)))*(1.-isH);
+#endif
 #if HD>=1
     m=max(m,gLens*gBloom*(1.-isH)*step(.34,h.y));
 #endif
@@ -452,9 +515,19 @@ void realm(){
       dNear=min(dNear,d*fS);
       float edge=diA(d-max(mix(.026,.013,fd)*Rs,1.3*pxI),pxI)*smoothstep(2.,6.,Rs/pxI);
       halo=max(halo,.9*edge*fi*(1.-.7*step(2.5,ty)*step(ty,4.5)));
+#ifdef PHONE
     }
+    } // occupied slot or swimmer
+#else
+    }
+#endif
     // This plane's pressure ring is seen in the water in front of whatever lies deeper.
+#ifdef PHONE
+    if(ka>=0. && abs(length(pw)-rS)<.0009*(1.+1.2/dz)+1.01/uRes.y)
+      ringC+=diC(jj*2.+1.)*(1.3*diA(abs(length(pw)-rS)-.0009*(1.+1.2/dz),1./uRes.y))*exp(-ka*1.8)*(1.-.6*fd)*(1.-isH);
+#else
     ringC+=diC(jj*2.+1.)*(1.3*diA(abs(length(pw)-rS)-.0009*(1.+1.2/dz),1./uRes.y))*exp(-ka*1.8)*step(0.,ka)*(1.-.6*fd)*(1.-isH);
+#endif
   }
   // the mandala's centre rosette: a centric wheel whose eight segments are the eight bands; (Dec 8) it pumps with the
   // bass as well as the kick
@@ -482,11 +555,22 @@ void realm(){
    for(int sh=0;sh<nSh;sh++){float fs=float(sh),ts=mix(.62,.3,fs);
 #endif
     vec2 tp=(pw/tz)/ts+vec2(tr*.016*gd*mix(.5,1.,fs),sin(mt*.05+fs)*.4+fs*5.3),tCm=vec2(0.);tp+=.2*sin(tp.yx*2.1+mt*.14+fs*2.)+.08*sin(tp.yx*5.3-mt*.2);vec2 tI=floor(tp),tF=tp-tI;float d1=9.,d2=9.;vec3 hC=vec3(0.);
+#ifdef PHONE
+    // Three columns per row. Keep the outer loop dynamic for D3D11.
+    for(int tj=0;tj<nTi;tj++)for(int ti=0;ti<3;ti++){vec2 og=vec2(float(ti),float(tj))-1.;vec4 qg=diQ(tI+og+fs*37.);
+#else
     for(int tj=0;tj<nTi;tj++)for(int ti=0;ti<nTi;ti++){vec2 og=vec2(float(ti),float(tj))-1.;vec4 qg=diQ(tI+og+fs*37.);
+#endif
       vec2 rc=og+.5+.38*sin(qg.xy*6.283+mt*.22*(.5+qg.z))-tF;float dt=dot(rc,rc);
       if(dt<d1){d2=d1;d1=dt;tCm=rc;hC=qg.yzw;}else if(dt<d2)d2=dt;}
     d1=sqrt(d1);d2=sqrt(d2);float ed=(d2-d1),pxT=ts*2./(uRes.y*tz),hb=1.+.32*bass+.08*sin(mt*(.6+hC.y)+hC.z*6.3);
+#ifdef PHONE
+    // The second sheet blends to zero at .55 from the nearest centre.
+    if(fs>.5 && d1>.56)continue;
     vec3 cCy=diC(floor(hC.z*6.)+fs*2.),cFilm=.5+.5*cos(6.283*(ed*2.2+mt*.06+hC.x+stm*.05+vec3(0.,.33,.67)));
+#else
+    vec3 cCy=diC(floor(hC.z*6.)+fs*2.),cFilm=.5+.5*cos(6.283*(ed*2.2+mt*.06+hC.x+stm*.05+vec3(0.,.33,.67)));
+#endif
 #if HD>=1
     vec3 tc=mix(BG*.85,cCy*.34,mix(1.,.2,min(fs,1.)))*mix(1.2,.3,clamp(d1*1.6,0.,1.));
 #else
@@ -819,7 +903,15 @@ void realm(){
     int layers=3+int(min(uZoom,0.));
     for(int j=0;j<layers;j++){
       vec4 A,B;float E,Fl;diLay(ty,float(j),A,B,E,Fl);
+#ifdef PHONE
+      if(A.x>2.5 || gmask==0.)break;
+      // A circular bead on an unmodulated ring cannot touch this pixel outside
+      // the annulus, even at maximum audio scale (1.168) and with the rim lit.
+      if(A.x==0. && E==0. && B.x==B.y &&
+         abs(r-A.y)>B.x*1.18+max(pu,.21*ow)+.001)continue;
+#else
       if(A.x>2.5)break;
+#endif
       // rings orbit (organelles streaming round the cell), grid rows flow in opposite directions (cyclosis)
       float n=mix(A.z,tN*(1.+A.z),step(A.z,0.)),fph=Fl*stm/max(A.y,.15),kb=floor((a-fph)*n/TAU+.5),kr=0.;
       float rdi=mix(A.y+B.w*mod(kb,2.),diSpk(kb,sp,ty,tO)+.04*step(5.5,ty),step(.01,E)*step(ty,6.5));
@@ -842,7 +934,13 @@ void realm(){
       float cw=floor(A.w)+mix(0.,mod(kb,2.),step(.4,fract(A.w)))+mix(0.,kb+kr-mod(kb,2.),step(.7,fract(A.w)));
       vec3 jc=A.w<0.?oc:diS(ci+cw)*br;
       float dj=diEl(lq,sz);dj=mix(1e3,dj,gmask);
+#ifdef PHONE
+      // Even the magnified rim ends .2 outline widths outside this ellipse.
+      if(dj>max(pu,ow*.21))continue;
       float rad=min(sz.x,sz.y);vec2 nq=lq/sz;
+#else
+      float rad=min(sz.x,sz.y);vec2 nq=lq/sz;
+#endif
       col=mix(col,oc,diA(dj,pu));
       vec3 jf=jc*(1.2-.45*length(nq-vec2(-.35,.4)));
 #if HD>=1
@@ -878,7 +976,12 @@ void realm(){
     // chromosomes that line up on the plate under cream spindle fibres, then part with the daughters. The snare's
     // burst wave flashes it.
     float nR=ty<.5?.085:ty<1.5?.12:ty<2.5?.13:ty<3.5?.14:ty<4.5?0.:ty<6.5?.14:0.;
+#ifdef PHONE
+    // Allow for the shifted centre, full pulse and antialiasing.
+    if(nR>0. && length(gq)<.05+nR*1.5+pu){
+#else
     if(nR>0.){
+#endif
       vec2 nq=(gq-vec2(mix(0.,-.05,step(abs(ty-3.),.5)),0.))/nR;nq.y*=mix(1.,1.5,step(abs(ty-3.),.5));
       float m=tM,env=1.-smoothstep(.06,.2,m)*(1.-smoothstep(.85,1.,m)),mch=smoothstep(.04,.26,m)*(1.-smoothstep(.88,1.,m));
       float nb=1.+.06*sin(tO*1.7)+.1*bass+.2*tBu,nr=length(nq),nd=(nr-nb)*nR;

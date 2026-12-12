@@ -49,11 +49,22 @@ void gComp(vec4 N,vec4 e){ // gG <- R gG, R = I - 2 N transpose(e) (a plane or t
 vec3 hFold(vec3 w,float pxs,float pmax,out float bail){
   float x0d=max(1.-dot(w,w),1e-7);bail=0.;
   vec3 x=gApply(w);
+#ifdef PHONE
+  // LED0 is zero. Ceil preserves the old float break test at fractional detail.
+  int foldLim=int(ceil(48.+6.*clamp(uDetail,.5,16.)));
+  for(int i=0;i<144;i++){
+    if(i>=foldLim)break;
+    float done=1.,d;
+    // The other three mirrors test the flipped point below. If only X flips,
+    // it already satisfies all four tests, so there is no need for another pass.
+    if(x.x>0.){x.x=-x.x;gG[0].x=-gG[0].x;gG[1].x=-gG[1].x;gG[2].x=-gG[2].x;gG[3].x=-gG[3].x;}
+#else
   for(int i=LED0;i<144;i++){
     if(float(i)>=48.+6.*clamp(uDetail,.5,16.))break;
     float done=1.,d;
     // the two axis mirrors are exact sign flips (hA = x, hC = z): compose them without a matrix product
     if(x.x>0.){x.x=-x.x;done=0.;gG[0].x=-gG[0].x;gG[1].x=-gG[1].x;gG[2].x=-gG[2].x;gG[3].x=-gG[3].x;}
+#endif
     d=dot(x,hB);if(d>0.){x-=2.*d*hB;done=0.;gComp(vec4(hB,0.),vec4(hB,0.));}
     if(x.z>0.){x.z=-x.z;done=0.;gG[0].z=-gG[0].z;gG[1].z=-gG[1].z;gG[2].z=-gG[2].z;gG[3].z=-gG[3].z;}
     vec3 v=x-hS;float l2=dot(v,v);
@@ -65,8 +76,14 @@ vec3 hFold(vec3 w,float pxs,float pmax,out float bail){
 }
 vec2 foldS(vec2 z,float pxs,float pmax,out float par,out float bail){
   float z0d=max(1.-dot(z,z),1e-7);par=0.;bail=0.;
+#ifdef PHONE
+  int patternLim=int(ceil(32.+5.*clamp(uDetail,.5,16.)));
+  for(int i=0;i<112;i++){
+    if(i>=patternLim)break;
+#else
   for(int i=LED0;i<112;i++){
     if(float(i)>=32.+5.*clamp(uDetail,.5,16.))break;
+#endif
     float done=1.;
     if(z.y<0.){z.y=-z.y;par+=1.;done=0.;}
     float dn=dot(z,sN);
@@ -301,7 +318,12 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
   // flight goes through: par2 < 1000, no inversion) is larger, always a spectrum, and its jewel is open: a portal.
   float cen=step(par2,999.5);
   {float iA=smoothstep(.07,.035,p2l)*lod2;
+#ifdef PHONE
+   // The innermost beat pip reaches hr-.006-p2l and the longest tick hr+.47+p2l. Allow rounding room.
+   if(iA>.001&&rc2>=hr-.007-p2l&&rc2<=hr+.471+p2l){
+#else
    if(iA>.001){
+#endif
     float r0=hr+.05+.04*cen,r1=r0+.25+.06*cen,Nb=8.,sa=wedge*Nb,bi=min(floor(sa),7.),bf=fract(sa)-.5;
     // v25 the region's ring ornament: 0 thin bars of seven pips, 1 wide arcs of four (concentric segmented rings), 2 round LED dots, 3 tapered spikes
     vec4 styles=step(abs(vec4(0.,1.,2.,3.)-gSt),vec4(.5));
@@ -435,8 +457,14 @@ void realm(){
   float ripD=uP2.x,faB=.07*uP2.z;
   float bl=rE*1.8*clamp(sqrt(det),.7,4.); // LOD: cells melt into the foam once edges drop below this (v24: at the old tube radius, rE*1.5)
   float orbL=0.;bl*=1.+7.*orbL+24.*skyO;   // v13: seen from outside the orb, tubes stay as fine pixel lines
+#ifdef PHONE
+  int marchLim=int(ceil(maxS));
+  for(int i=0;i<944;i++){
+    if(i>=marchLim||T<.03||t>tEnd)break;
+#else
   for(int i=LED0;i<944;i++){
     if(float(i)>=maxS||T<.03||t>tEnd)break;
+#endif
     vec3 x=ro+rd*t;
     float bail;
     float xd=max(1.-(t*(t+k1)+k2),1e-7);
@@ -457,17 +485,29 @@ void realm(){
 #else
     float eps=pix*t*1.2;
 #endif
+#ifdef PHONE
+    if(dfc>eps*5.)skipF=0.;
+    float st=skipF<.5?min(dc,max(dfc,eps*.5)):dc;
+    bool faceCrossing=skipF<.5&&dfc<eps;
+    float stride=max(st*.85,eps*.3);
+    float segment=faceCrossing?eps*2.:(dc<eps?0.:stride);
+#else
     if(skipF>.5&&dfc>eps*5.)skipF=0.;
     float st=dc;if(skipF<.5)st=min(st,max(dfc,eps*.5));
     bool faceCrossing=skipF<.5&&dfc<eps;
     float segment=mix(max(st*.85,eps*.3),eps*2.,float(faceCrossing));
     if(!faceCrossing&&dc<eps)segment=0.;
+#endif
     segment=max(0.,min(segment,tEnd-t));
     // Integrate halo density along the travelled ray, in local tube-radius units.
     // Extra tracing steps improve geometry rather than inflating foreground bloom.
     float ew=min(segment/max(sc*rE*1.5,eps),8.),vw=min(segment/max(sc*rV*1.5,eps),8.);
     glow+=ge*ew;glowT+=ge*ew*t;gV+=gv*vw;
+#ifdef PHONE
+    if(faceCrossing){
+#else
     if(skipF<.5&&dfc<eps){
+#endif
       // membrane crossing: remember it (the pattern is shaded after the march), tint what lies behind
       float dh=2.*atanh(min(t,.99999));   // (exact depth and ripple of the three kept membranes: after the march)
       vec4 fa=vec4(xf,pxf),fb=vec4(0.,T,0.,t);
@@ -480,7 +520,11 @@ void realm(){
       skipF=1.;t+=eps*2.;continue;
     }
     if(dc<eps){hitK=1.;hitT=t;hitX=xf;hitPx=pxf;hitTr=T;hitV=step(gDv-rV,gDe-rE);T=0.;break;}
+#ifdef PHONE
+    t+=stride;
+#else
     t+=max(st*.85,eps*.3);
+#endif
   }
   // v13: seen from outside, a ray that crosses the cut orb without meeting a tube ends on its far shell, which glows with
   // the foam of the sphere at infinity (as the far background does from inside), so the orb is a lit glass ball
@@ -506,7 +550,16 @@ void realm(){
      acc+=fTr*min(gl,1.)*.45*pal(shellHue(dh)+.1);}
 #endif
   }
+#ifdef PHONE
+  // Finish with the fold matrix before shading the three glass layers.
+  vec3 railN=vec3(0.);
+  if(hitK>.5){
+    hitDh=2.*atanh(min(length(ro+rd*hitT),.99999));
+    railN=railNormal(ro+rd*hitT,hitX,hitV);
+  }
+#else
   if(hitK>.5)hitDh=2.*atanh(min(length(ro+rd*hitT),.99999));
+#endif
   // so far acc holds only broad light (foam, far membranes): it joins the fill that is colour-guarded at the end
   vec3 accF=acc*clamp((bootF-9.)*.7,0.,1.);acc=vec3(0.);
   float win=0.,heart;vec2 wl=vec2(0),hl;vec3 fFill;
@@ -542,7 +595,11 @@ void realm(){
   if(hitK>.5){
     // LED tube or bulb: neon core, glassy sheath
     float dh=hitDh;
+#ifdef PHONE
+    vec3 n=railN;
+#else
     vec3 n=railNormal(ro+rd*hitT,hitX,hitV);
+#endif
     float fr=clamp(dot(n,-rd),0.,1.),f2=fr*fr,f4=f2*f2; // powers by squaring: cheaper to compile than pow()
     float sp=spec(clamp(dh/8.,0.,1.)),rd2=(dh-ripD)*1.58,rip=uDose/(1.+rd2*rd2),onT=ledOn(clamp(dh/8.,0.,1.)); // strips: near = bass onsets, far = treble
     float railHue=shellHue(dh)+.072*min(rip,1.),nPk=mod(floor(dh*1.7),4.);

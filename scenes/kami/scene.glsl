@@ -79,6 +79,58 @@ void kmPut(inout vec4 r,inout vec4 tc,float d,float id,float tone,vec2 cen,vec2 
 // Parts: 0 body, 1 chest / neck, 2 tail / haunch, 3 near limb or wing, 4 far limb or wing, 5 head, 6 ear,
 // 7 muzzle / beak / legs, 8 tail tip, 9 inner ear. Returns x union distance, y part, w tone (0 main, 1 shade,
 // 2 cream, 3 dark, 4 accent).
+#ifdef PHONE
+// Each bit is one KMS row, in painter order. Test four swept boxes at a
+// time, using -minX, -minY, maxX, maxY. Each box covers the joint arc
+// from -angles to +angles (endpoints and axis extrema), rounded out to
+// hundredths after adding the edge width and .004 slack. For capsules
+// allow at least .112 radius, for hexagons use 1.02 times the larger
+// radius. Stretch the AA / shadow margin by the axis ratio on scaled parts.
+// The fox's clipped tip and muzzle use their parents' boxes. Keep these
+// bounds in sync with KMS. Outside the stored gait range test every row.
+int kmBits(vec2 q,vec4 left,vec4 bottom,vec4 right,vec4 top,vec4 pad){
+  vec4 misses=max(max(-q.x-left,-q.y-bottom),max(q.x-right,q.y-top));
+  return int(dot(step(misses,pad),vec4(1.,2.,4.,8.)));
+}
+int kmParts(vec2 q,int ty,vec4 ga,float pw,float reach){
+  int mask=0,full;vec4 angles;
+  if(ty==0){ // crane
+    angles=vec4(.96,.86,.19,.16);full=2047;
+    mask|=kmBits(q,vec4(.35,.92,1.09,.53),vec4(-.01,.32,.05,-.03),vec4(.91,-.16,-.32,.37),vec4(.99,.06,.47,.33),vec4(reach));
+    mask|=kmBits(q,vec4(.53,-.08,-.63,-.80),vec4(.23,.07,-.26,-.31),vec4(.37,.98,1.06,1.24),vec4(.11,.66,.73,.65),reach*vec4(1.00,1.00,1.30,1.00))<<4;
+    mask|=kmBits(q,vec4(-.68,1.03,1.03,-99.),vec4(-.43,.10,.08,-99.),vec4(.93,.41,.57,-99.),vec4(.70,1.11,1.11,-99.),vec4(reach))<<8;
+  }else if(ty==1){ // fox
+    angles=vec4(.86,.86,.31,.10);full=8191;
+    mask|=kmBits(q,vec4(1.05,1.23,1.23,.56),vec4(.67,.28,.28,.45),vec4(-.14,-.26,-.26,.48),vec4(.10,.80,.80,.59),reach*vec4(1.00,2.53,2.53,2.28));
+    mask|=kmBits(q,vec4(-.13,.65,1.11,-.20),vec4(.23,.27,.73,.71),vec4(.59,-.16,-.20,1.07),vec4(.23,.22,.15,.08),reach*vec4(1.11,1.34,1.00,1.00))<<4;
+    mask|=kmBits(q,vec4(-.42,-.56,-.62,-.32),vec4(-.27,-.26,-.33,.15),vec4(.66,.83,.78,1.14),vec4(.83,.89,.74,.48),vec4(reach))<<8;
+    mask|=(mask&2048)<<1;
+  }else if(ty==2){ // hare
+    angles=vec4(.56,.71,.13,.21);full=1023;
+    mask|=kmBits(q,vec4(-.10,.66,.26,-.19),vec4(.56,.36,.30,.17),vec4(.70,.14,.50,.57),vec4(.04,.44,.46,.21),reach*vec4(1.00,1.19,1.50,1.06));
+    mask|=kmBits(q,vec4(1.01,.75,-.22,-.37),vec4(.77,-.06,.60,.03),vec4(-.17,-.51,.84,.90),vec4(.23,.30,.06,.55),reach*vec4(1.00,1.00,1.00,1.39))<<4;
+    mask|=kmBits(q,vec4(-.22,-.25,-99.,-99.),vec4(-.24,-.31,-99.,-99.),vec4(.78,.77,-99.,-99.),vec4(1.12,1.05,-99.,-99.),vec4(reach))<<8;
+  }else{ // dove
+    angles=vec4(1.06,.90,.26,.14);full=1023;
+    mask|=kmBits(q,vec4(.88,1.05,1.02,.52),vec4(.02,.31,.23,.45),vec4(.39,-.35,-.68,.44),vec4(1.06,.41,.32,.51),reach*vec4(1.00,1.00,1.00,2.10));
+    mask|=kmBits(q,vec4(-.06,-.18,-.42,-.70),vec4(.15,.03,-.10,-.19),vec4(.50,.68,.82,.96),vec4(.29,.40,.52,.40),reach*vec4(1.17,1.00,1.24,1.00))<<4;
+    mask|=kmBits(q,vec4(1.03,1.03,-99.,-99.),vec4(.12,.05,-99.,-99.),vec4(.43,.71,-99.,-99.),vec4(1.19,1.19,-99.,-99.),vec4(reach))<<8;
+  }
+  return (any(greaterThan(abs(ga),angles))||pw>.112)?full:mask;
+}
+vec4 kmAnim(vec2 q,int ty,vec4 ga,float pw,out vec4 tc,float reach){
+  vec4 r=vec4(1e3,-1.,0.,0.);tc=vec4(0.,0.,q);
+  // Both the cutout and its shadow use these four joints. Select a
+  // sine/cosine pair instead of branching between seven matrices per part.
+  vec4 jointC=cos(ga)-1.,jointS=sin(ga);
+  float dp=1e3;
+  int bits=kmParts(q,ty,ga,pw,reach);
+  // Consume the lowest bit first. A single set bit is an exact power of
+  // two, so its float exponent gives the part index without a search.
+  for(int j=0;bits!=0 && j<13;j++){
+    int k=(floatBitsToInt(float(bits & -bits))>>23)-127;
+    bits&=bits-1;
+#else
 vec4 kmAnim(vec2 q,int ty,vec4 ga,float pw,out vec4 tc,float mx){
   vec4 r=vec4(1e3,-1.,0.,0.);tc=vec4(0.,0.,q);
   // Both the cutout and its shadow use these four joints. Select a
@@ -86,6 +138,7 @@ vec4 kmAnim(vec2 q,int ty,vec4 ga,float pw,out vec4 tc,float mx){
   vec4 jointC=cos(ga)-1.,jointS=sin(ga);
   float dp=1e3;int n=16+int(min(uZoom,0.))+int(min(1.,mx));
   for(int k=0;k<n;k++){
+#endif
     vec4 P=KMS[ty*16+k];
     ivec3 i0=ivec3(int(P.x))>>ivec3(16,8,0)&255,i1=ivec3(int(P.y))>>ivec3(16,8,0)&255,i2=ivec3(int(P.z))>>ivec3(16,8,0)&255,i3=ivec3(int(P.w))>>ivec3(16,8,0)&255;
     int st=i2.z&3,gr=(i2.z>>2)&7;if(st==3)break;
@@ -322,7 +375,12 @@ void realm(){
      col=mix(col,mix(fcl,bg,.45),kmA(min(abs(best+.046),abs(best+.068))-.0022,pxl)*zo*.8);}
    }else{
    float pw=.3,pc0=floor(fu/pw);
+#ifdef PHONE
+   // Keep the plant and flower loops rolled on D3D. Zoom is positive.
+   for(int k=-1+int(min(uZoom,0.));k<=1;k++){float ck=pc0+float(k);vec4 hk=kmH(vec2(mod(ck,perD),bH),4.);
+#else
    for(int k=-1;k<=1;k++){float ck=pc0+float(k);vec4 hk=kmH(vec2(mod(ck,perD),bH),4.);
+#endif
      float ht=.16+.24*hk.y,bx=(ck+.5+(hk.x-.5)*.5)*pw;vec2 l=vec2(fu-bx,fv-.02);
      l.x-=.06*sin(l.y*6.+hk.z*6.)*l.y/ht+.03*sin(tr*PI*.5+hk.w*6.)*l.y;
      float st=max(abs(l.x)-.007,max(-l.y,l.y-ht));
@@ -454,7 +512,28 @@ void realm(){
 #else
   int nX=0;
 #endif
+#ifdef PHONE
+  // Only skip the procession where an opaque petal will replace it.
+  // Its antialiased rim and shadows still need the layers underneath.
+  bool covered=false;
+  {float blp=fract(uP4.z);
+   if(blp>0.){float bkd=floor(fract(uM2[0].z)*4.),R=.39*(1.+.03*kL);
+    float rp=length(p0);
+    if(rp<R*1.05+.03){
+     for(int ri=int(min(uZoom,0.));ri<3;ri++){float fi=float(ri);
+      float N=bkd<.5?8.:(bkd<1.5?5.:14.-2.*fi),wq=bkd<.5?.36:(bkd<1.5?.5:.2);
+      float op=smoothstep(.02+.07*fi,.3+.06*fi,blp)*(1.-smoothstep(.86-.05*fi,.98-.05*fi,blp));
+      float L=R*(1.-.24*fi)*op,bb=max(L*.5,1e-3),w=bb*wq*(.55+.45*op),rr=(bb*bb/w+w)*.5,dd=(bb*bb/w-w)*.5;
+      float sN=TAU/N,a0=mt*.025*(mod(fi,2.)*2.-1.)+fi*sN*.5+(1.-op)*.6;
+      if(op>=.02 && kmPetal(p0,a0,sN,bb,rr,dd).x<0.){covered=true;break;}
+     }
+    }
+   }
+  }
+  int nA=covered?0:8+nX+int(min(uZoom,0.));
+#else
   int nA=8+nX+int(min(uZoom,0.));
+#endif
   vec4 kmSw=vec4(.2*envs.x,0.,0.,.38*envs.w);
   for(int i=0;i<nA;i++){
     float fi=float(i)-2.-float(nX);
@@ -529,12 +608,28 @@ void realm(){
     vec4 tc=vec4(0.),a=vec4(0.);
     // Resolve the face first. Only a narrow strip around its silhouette
     // can see the offset shadow. Keep one call site for both samples.
+#ifdef PHONE
+    int samples=(isI>.5||pq>.09)?1:2;
+    for(int ps=int(sqA>.5)*2;ps<samples;ps++){
+#else
     for(int ps=int(sqA>.5)*2;ps<2;ps++){
+#endif
       vec4 local;
+#ifdef PHONE
+      // Preserve both face thresholds that decide whether to sample the
+      // shadow. The shadow itself only needs the half-blur footprint.
+      float reach=ps==1?.5*blur:(samples==1?.6*pq:.13*lift+.65*blur);
+      vec4 part=kmAnim(q-so*float(ps),ity,ga,pq*1.1,local,reach+.001);
+#else
       vec4 part=kmAnim(q-so*float(ps),ity,ga,pq*1.1,local,1.);
+#endif
       if(ps==0){
         a=part;tc=local;
+#ifdef PHONE
+        if(a.x<-.6*pq||a.x>.13*lift+.65*blur)break;
+#else
         if(isI>.5||pq>.09||a.x<-.6*pq||a.x>.13*lift+.65*blur)break;
+#endif
       }else col*=mix(vec3(1.),vec3(.24,.20,.36),kmA(part.x,blur));
     }
     if(sqA>.5){vec2 bq=rot(.785+fan*(h.z-.5)*3.4)*(q-vec2(0.,.25));a=vec4(max(abs(bq.x),abs(bq.y))-.4-.13*fan,0.,0.,0.);tc=vec4(0.,.25,bq);}
@@ -640,7 +735,11 @@ void realm(){
    if(blp>0.){float bkd=floor(fract(uM2[0].z)*4.),pxS=1./uRes.y,R=.39*(1.+.03*kL);
     float rp=length(p0);
     if(rp<R*1.05+.03){
+#ifdef PHONE
+     for(int ri=int(min(uZoom,0.));ri<3;ri++){float fi=float(ri);
+#else
      for(int ri=0;ri<3;ri++){float fi=float(ri);
+#endif
       float N=bkd<.5?8.:(bkd<1.5?5.:14.-2.*fi),wq=bkd<.5?.36:(bkd<1.5?.5:.2);
       float op=smoothstep(.02+.07*fi,.3+.06*fi,blp)*(1.-smoothstep(.86-.05*fi,.98-.05*fi,blp));
       float L=R*(1.-.24*fi)*op,bb=max(L*.5,1e-3),w=bb*wq*(.55+.45*op),rr=(bb*bb/w+w)*.5,dd=(bb*bb/w-w)*.5;

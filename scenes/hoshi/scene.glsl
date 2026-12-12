@@ -58,6 +58,16 @@ float hoSunD(vec2 q,float n,float ln){float r=length(q),t=1.-2.*abs(fract(hoAt(q
   return min(r-.56,(r-.6-ln*t)*mix(.5,.45,step(.5,ln)));}
 // unit silhouettes (movers face +x): 0 ringed planet, 1 star, 2 sun, 4 rocket, 6 saucer (no comets: slot 3 is never drawn)
 float hoSil(vec2 q,float ty,float rg,float sa,float aux,float nr,float ln){
+#ifdef PHONE
+  if(ty<.5)return min(length(q)-.6,mix(1e3,hoRingD(q,sa),rg));
+  if(ty<1.5)return hoStar(rot(sa)*q,.95,.5)-.08;
+  if(ty<3.5)return hoSunD(q,nr,ln);
+  if(ty<5.5){
+    vec2 f=rot(-.7)*vec2(q.x+.42,abs(q.y)-.3);
+    return min(min(hoEl(q-vec2(.06,0.),vec2(.8,.36)),hoEl(f,vec2(.26,.12))),hoEl(q-vec2(-.78-.12*aux,0.),vec2(.24+.14*aux,.15)));
+  }
+  return min(min(length(q-vec2(0.,.2))-.33,hoEl(q-vec2(0.,-.1),vec2(.98,.34))),max(abs(q.x)-(.22-(q.y+.2)*.5),max(q.y+.2,-q.y-.45-.5*aux)));
+#else
   float d=min(length(q)-.6,mix(1e3,hoRingD(q,sa),rg));
   d=mix(d,hoStar(rot(sa)*q,.95,.5)-.08,step(.5,ty));
   d=mix(d,hoSunD(q,nr,ln),step(1.5,ty));
@@ -67,6 +77,7 @@ float hoSil(vec2 q,float ty,float rg,float sa,float aux,float nr,float ln){
   // v18 saucer: dome, disc and a tractor beam that the bass pumps longer
   float us=min(min(length(q-vec2(0.,.2))-.33,hoEl(q-vec2(0.,-.1),vec2(.98,.34))),max(abs(q.x)-(.22-(q.y+.2)*.5),max(q.y+.2,-q.y-.45-.5*aux)));
   return mix(d,us,step(5.5,ty));
+#endif
 }
 // kawaii face in face units: big glossy eyes with two glints, happy closed arcs (singing / sleepy), heart eyes,
 // star eyes, a wink; cheeks; a smile that opens into a round singing "o" with a tongue
@@ -370,6 +381,93 @@ void realm(){
   // 9 orbits (or parade rows) around the pixel's own, 18 the sky floater, 19 the flyby, 20 the hero. The generator is
   // branch-free and the bound comes from a uniform (always 21): both keep the D3D11 compile small.
   int nA=21+int(min(uZoom,0.));
+#ifdef PHONE
+  // Keep the same slot order and depth ties. A lower z cannot cover a higher tz
+  // even with rim or shadow, since tz only increases. The whirlpool has no rows.
+  int first=fW>.5 ? 18 : 0;
+  for(int i=first;i<nA;i++){
+    float isA=float(i<18),isSky=float(i==18),isFly=float(i==19),isHero=float(i==20);
+    vec2 cen,dv=vec2(0.);
+    float R,band,z,ty,dl=0.,hopB=0.,ok=1.;
+    vec4 h,gs4=vec4(0.);
+    if(i<18){
+      float ci=float(i/2),par=float(i)-2.*ci;
+      float kk=floor(kp+.5)-4.+ci,k=kmin+ci;
+      if(fPar>.5){
+        if(k>kmax || uH<0.)continue;
+      }else if(kk<0. || (fGal<.5 && kk>12.))continue;
+
+      // Keep both coordinates in the parade. Its jump uses the slot angle and
+      // mixing the centre, radius and depth gives the original rounding at ties.
+      vec4 hr=hoH(vec2(kk,3.),vsI);
+      float rc=rho0+sp*kk,Ro=sp*mix(mix(.27,.38,hr.y),mix(.5,.62,hr.y),step(.42,hr.x))*min(1.,.6+.2*max(kk,0.));
+      rc=mix(rc,pow(max(.6598+.0594*kk,.05),3.3333),fGal);Ro=mix(Ro,.092*pow(max(rc,1e-3),.85)*(1.+.25*smoothstep(4.,12.,kk)),fGal);Ro*=mix(HOROO,HOROG,fGal);
+      float N=max(3.,floor(TAU*max(rc,.01)/(Ro*mix(HONO,HONG,fGal)))),dirO=mix(gd*(1.-2.*mod(kk,2.)),gd,fGal);
+      float ak=mix(dirO*sw*TAU/N,gd*sw*.5*TAU/27.,fGal)+hr.z*TAU,xo=(phi-ak)*N/TAU;
+      float jo=floor(xo+.5);jo+=par*(step(jo,xo)*2.-1.);
+      float ph=jo*TAU/N+ak;
+      if(fGal>.5){
+        float gIn=fract((ph-2.4*log(max(rc,1e-3))+gRot)/TAU*2.);
+        if(gIn<.05 || gIn>.47)continue;
+      }else if(fPar<.5 && h21(vec2(mod(jo,N),kk)+vsI*.13)>.64)continue;
+
+      float Zk=1.,Rr=Rw,W=2.3*Rw,dirR=0.,hop=0.,off=0.,jr=0.;
+      if(fPar>.5){
+        Zk=Z0*exp(lg*k);Rr=Rw/Zk;
+        if(Rr/px<2.5)continue;
+        dirR=gd*(mod(k,2.)*2.-1.);
+        float st=tb*rate+fract(k*.618)+(tr-tb)*rate;
+        hop=sin(PI*min(fract(st)/.42,1.));off=dirR*W*(floor(st)+hoBack(fract(st)));
+        float xr=(p.x*Zk-off)/W;jr=floor(xr+.5);jr+=par*(step(jr,xr)*2.-1.);
+      }
+      vec2 cs2=vec2(cos(ph),sin(ph));
+      z=mix(-cs2.y*rc,-Zk,fPar);
+      if(z<tz)continue;
+      float row=mix(kk,k,fPar);
+      band=mod(row,8.);
+      gs4=step(abs(vec4(floor(band*.5))-vec4(0.,1.,2.,3.)),vec4(.5));
+      float phB=fract(tb*dot(vec4(1.,1.,1.,2.),gs4)+dot(vec4(0.,.5,.25,.25),gs4)-row*.06+eBig*ph/TAU);
+      hopB=4.*phB*(1.-phB)*dot(bE,gs4)*(1.-.7*brk);
+      vec2 id;
+      float A=Ro*(.5+.3*eBig)*hopB*(1.-.45*gs4.w);
+      cen=mix(sc+vec2(cs2.x,cs2.y*tilt)*(rc+A*mix(1.,clamp(cs2.y*3.,-1.,1.),abs(cs2.y))),vec2((jr*W+off)/Zk,yh-H/Zk+Rr*(1.+(.18*hop+.32*hopB)*(1.-brk))),fPar);
+      R=mix(Ro*(1.-mix(.36,.26,fGal)*cs2.y)*(1.+.12*kick*step(band,1.5)+.04*kick+.2*bsS*step(abs(band-2.5),1.)+.1*hopB+.05*snE),Rr*(1.+.06*kick+.1*bsS),fPar);
+      R*=mix(1.,smoothstep(6.,16.,R/px),(1.-fPar)*smoothstep(.55,.3,uZoom));
+      dv=mix(vec2(-cs2.y,cs2.x*tilt)*dirO,vec2(dirR,0.),fPar);id=mix(vec2(mod(jo,N),kk),vec2(mod(jr,256.),k),fPar);
+      dl=mix(rc,length(cen-sc),fPar);
+      // Rim fades out by R=3px, shadow by R=6px, so neither reaches d/R>.31.
+      // For ellipse axes a>=b, that contour fits in a+.31*(a/b+b/a)/2.
+      // At aux=.35+.65*kick the flame fits 1.52+.27*kick and the beam
+      // fits 1.32+.37*kick. Pad the largest extent for squash in either axis.
+      float stretch=.1*(2.*hopB-dot(bE,gs4)+snE);
+      float bound=R*(1.65+.38*kick)*(1.+abs(stretch));
+      if(R/px<1. || dot(p-cen,p-cen)>bound*bound)continue;
+      id-=256.*floor(id/256.);
+      h=hoH(id,band+vsI*.37);
+      ty=dot(step(T,h.yyyy),vec4(1.));ty=mix(ty,6.,step(3.5,ty)*step(.5,h.z));
+    }else if(i==18){
+      if(-2e6<tz)continue;
+      ok=fPar*step(hS.x,.72);
+      h=hS;ty=tyS;band=mod(hx.z,8.);cen=cenS;z=-2e6;
+      R=.22*(.26+.12*hS.z)*(1.+.08*hoBand(band));
+    }else if(i==19){
+      ok=step(.001,fly)*step(hF.z,.62);
+      h=hF;ty=mix(mix(3.,4.,eRk),6.,eUfo);band=7.;cen=cenF;z=1e6;
+      R=.12*(.8+.4*hF.x)*fly/zm;dv=fdir;
+    }else{
+      z=mix(0.,-1e6,fPar);
+      if(z<tz)continue;
+      // The central sun reaches .6 plus ray length, the star reaches 1.03.
+      // The hero has a rim but no shadow or squash.
+      float ray=(.12+.9*svH)*(1.+.5*bld+.4*kick);
+      float reach=Rh*(1.1+ray)+2.3*px;
+      if(dot(q,q)>reach*reach)continue;
+      h=vec4(.13,.5,.5,fract(vs*7.13));ty=mix(2.,1.,fGal);band=0.;cen=sc;R=Rh;
+    }
+    // Retain the visibility weight in the final distance mix for matching rounding.
+    if(ok<.5)continue;
+    ty=mix(ty,mix(1.,6.,step(.50,h.z)),step(abs(ty-3.),.5));
+#else
   for(int i=0;i<nA;i++){
     float fi=float(i),ci=floor(fi*.5),par=fi-2.*ci,isSky=step(17.5,fi)*step(fi,18.5),isFly=step(18.5,fi)*step(fi,19.5),isHero=step(19.5,fi),isA=step(fi,17.5);
     // orbit kk: a tilted circle of N slots; the whole orbit steps one slot per beat (eased, with overshoot)
@@ -411,8 +509,23 @@ void realm(){
     z=z*isA-2e6*isSky+1e6*isFly+mix(0.,-1e6,fPar)*isHero;
     ok=ok*isA+fPar*step(hS.x,.72)*isSky+step(.001,fly)*step(hF.z,.62)*isFly+isHero;
     dv=mix(dv,fdir,isFly);dl=dl*isA+length(cen-sc)*isSky;
+#endif
     vec2 v=(p-cen)/max(R,1e-5);
     // movers (rockets) point along their motion; mirrored, never upside down; drops and the spin storm spin the rest
+#ifdef PHONE
+    float mv=step(2.5,ty)*step(ty,4.5),sx=step(0.,dv.x)*2.-1.;
+    // Rockets only follow the velocity. Other silhouettes only spin, rock and squash.
+    vec2 qv;
+    if(mv>.5){
+      qv=rot(-clamp(hoAt(dv.y,abs(dv.x)),-1.1,1.1))*(v*vec2(sx,1.));
+    }else{
+      float spn=TAU*(smoothstep(0.,1.,1.-dfl)+eSp*isA*smoothstep(0.,1.,clamp(evb*.45-dl*2.,0.,1.)))*(1.-isHero)*(1.-isFly);
+      qv=rot(spn*(step(.5,h.z)*2.-1.))*v;
+      float rk=((.04+.24*bsS)*sin(PI*tb+step(.5,h.x)*PI)+.12*aiA*step(abs(ty-1.),.5)*sin(TAU*tb*2.+h.y*TAU))*(1.-.75*isHero)*(1.-isFly);
+      float sq=.1*(2.*hopB-dot(bE,gs4)*isA)+.1*snE*isA;
+      qv=(rot(rk)*qv)/vec2(1.-.6*sq,1.+sq);
+    }
+#else
     float mv=step(2.5,ty)*step(ty,4.5),sx=step(0.,dv.x)*2.-1.;
     vec2 qv=rot(-clamp(hoAt(dv.y,abs(dv.x)),-1.1,1.1)*mv)*(v*vec2(mix(1.,sx,mv),1.));
     float spn=TAU*(smoothstep(0.,1.,1.-dfl)+eSp*isA*smoothstep(0.,1.,clamp(evb*.45-dl*2.,0.,1.)))*(1.-isHero)*(1.-isFly);
@@ -421,6 +534,7 @@ void realm(){
     float rk=((.04+.24*bsS)*sin(PI*tb+step(.5,h.x)*PI)+.12*aiA*step(abs(ty-1.),.5)*sin(TAU*tb*2.+h.y*TAU))*(1.-.75*isHero)*(1.-isFly)*(1.-mv);
     float sq=(.1*(2.*hopB-dot(bE,gs4)*isA)+.1*snE*isA)*(1.-mv);
     qv=(rot(rk)*qv)/vec2(1.-.6*sq,1.+sq);
+#endif
     float sa=mix((h.w-.5)*.9,mix((step(.5,h.z)*2.-1.)*notch*TAU/5.+h.z*TAU,gd*notch*TAU/5.,isHero),step(.5,ty)*step(ty,1.5));
     float rg=step(.42,h.z)*(1.-isFly),aux=.35+.65*kick;
     float d=hoSil(qv,ty,rg,sa,aux,mix(12.,nrH,isHero),mix(.34,(.12+.9*svH)*(1.+.5*bld+.4*kick),isHero))*R;
@@ -433,7 +547,11 @@ void realm(){
   }
   heroSv=svH;
   // contrails behind the flybys: a chain of puffy smoke clouds behind the rocket parade (22 Nov: no comet ribbons)
+#ifdef PHONE
+  if(eRk>.5 && fly>=.001 && hF.z<=.62){
+#else
   {
+#endif
     float RF=.12*(.8+.4*hF.x)*fly/zm;vec2 qv=vec2(lo.x,lo.y*sign(fdir.x))/max(RF,1e-5);
     float pc=floor(qv.x/.75+.5);
     vec2 pq2=vec2(qv.x-pc*.75,qv.y+.08*sin(pc*2.3+mt*2.));

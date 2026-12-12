@@ -30,7 +30,8 @@
    uP2 = (seconds since group 0/1/2 opened, seconds since the snare)
    uP3 = (seconds since group 0/1/2 was shut, snare count)
    uP4 = (trigger count of group 0/1/2, walking clock in beats)
-   uP5 = (bass squash, drop light, hue, debug mode)   uM1[0] = (hi-hat count, near-strip offset, -) */
+   uP5 = (bass squash, drop light, hat light, debug mode)   uM1[0] = (hi-hat count, near-strip offset, quiet)
+   uM1[1] = (disco, flashes, district zoom)   uM1[2] = (folded, club weight, eased hat step) */
 const R_K4T = `
 //K4T_DBG_HOOK
 #define CW 3.
@@ -713,7 +714,11 @@ void kSTf(int k,out vec4 SA,out vec4 SB,out vec4 SC){
     case 101: SA=vec4(-0.25,0.25,0.004,0.07);SB=vec4(0.,2.,3.,9.);SC=vec4(0.07,1.,0.6,0.45);break;
     case 102: SA=vec4(-0.26,0.26,0.11,0.03);SB=vec4(0.,1.,3.,0.);SC=vec4(0.066,0.5,0.8,0.45);break;
     case 104: SA=vec4(-0.25,0.25,0.004,0.06);SB=vec4(0.,2.,3.,2.);SC=vec4(0.07,1.,0.65,0.45);break;
-    case 106: SA=vec4(-0.2,0.2,0.004,0.04);SB=vec4(0.,2.,3.,13.);SC=vec4(0.066,1.,0.7,0.45);break;
+    // The front row of the dance floor is .132 deep. Leave the kittens room above the rope.
+    case 106: SA=vec4(-0.2,0.2,0.036,0.055);SB=vec4(0.,2.,3.,13.);SC=vec4(0.058,1.,0.47,0.45);break;
+#if HD>=1 && !defined(PHONE)
+    case 107: SA=vec4(-0.075,0.075,0.915,0.02);SB=vec4(3.,0.,1.,7.);SC=vec4(0.044,1.,1.,0.);break;
+#endif
     default: break;
   }
 }
@@ -806,27 +811,28 @@ void kBall(vec2 q,float rad,float amt){
 
 float kBit(float f,float b){return mod(floor(f/b),2.);}
 #ifdef PHONE
-// Dynamic indexing of kTB can materialize the whole table per fragment. Keep
-// the original data, but give the compiler constant subscripts. Each case
-// selects one of four columns so the switch stays a quarter of the size.
+// Use constant table subscripts so the driver need not materialize the tables
+// per fragment. Select a group of four in each case, then index the column
+// once per lookup. Doing that inside every case is costly to compile on D3D11.
 #define K4T_EIGHT(F,i) F(i) F(i+1) F(i+2) F(i+3) F(i+4) F(i+5) F(i+6) F(i+7)
-#define K4T_RANGE(i) case i: return mat4x2(kIX[4*(i)],kIX[4*(i)+1],kIX[4*(i)+2],kIX[4*(i)+3])[lane];
+#define K4T_RANGE(i) case i: block=mat4x2(kIX[4*(i)],kIX[4*(i)+1],kIX[4*(i)+2],kIX[4*(i)+3]); break;
 vec2 kItemRange(int id){
-  int lane=id%4;
+  mat4x2 block;
   switch(id/4){
     K4T_EIGHT(K4T_RANGE,0) K4T_EIGHT(K4T_RANGE,8) K4T_EIGHT(K4T_RANGE,16)
     K4T_RANGE(24) K4T_RANGE(25) K4T_RANGE(26) K4T_RANGE(27)
-    case 28: return lane==0?kIX[112]:kIX[113];
+    case 28: block=mat4x2(kIX[112],kIX[113],vec2(0.),vec2(0.)); break;
+    default: return vec2(0.);
   }
-  return vec2(0.);
+  return block[id%4];
 }
 #undef K4T_RANGE
 
 // Even entries are geometry, odd entries are material and animation.
-#define K4T_FOUR(i) mat4(kTB[i],kTB[(i)+2],kTB[(i)+4],kTB[(i)+6])[lane]
-#define K4T_GROUP(i) case i: G=K4T_FOUR(8*(i)); M=K4T_FOUR(8*(i)+1); break;
+#define K4T_FOUR(i) mat4(kTB[i],kTB[(i)+2],kTB[(i)+4],kTB[(i)+6])
+#define K4T_GROUP(i) case i: g=K4T_FOUR(8*(i)); m=K4T_FOUR(8*(i)+1); break;
 void kItemPair(int idx,out vec4 G,out vec4 M){
-  int lane=idx%4;
+  mat4 g,m;
   switch(idx/4){
     K4T_EIGHT(K4T_GROUP,0)  K4T_EIGHT(K4T_GROUP,8)   K4T_EIGHT(K4T_GROUP,16)  K4T_EIGHT(K4T_GROUP,24)
     K4T_EIGHT(K4T_GROUP,32) K4T_EIGHT(K4T_GROUP,40)  K4T_EIGHT(K4T_GROUP,48)  K4T_EIGHT(K4T_GROUP,56)
@@ -834,11 +840,13 @@ void kItemPair(int idx,out vec4 G,out vec4 M){
     K4T_EIGHT(K4T_GROUP,96) K4T_EIGHT(K4T_GROUP,104) K4T_EIGHT(K4T_GROUP,112) K4T_EIGHT(K4T_GROUP,120)
     K4T_EIGHT(K4T_GROUP,128) K4T_GROUP(136)
     case 137: // final three pairs
-      G=mat3x4(kTB[1096],kTB[1098],kTB[1100])[lane];
-      M=mat3x4(kTB[1097],kTB[1099],kTB[1101])[lane];
+      g=mat4(kTB[1096],kTB[1098],kTB[1100],vec4(0.));
+      m=mat4(kTB[1097],kTB[1099],kTB[1101],vec4(0.));
       break;
-    default: G=vec4(0.); M=vec4(0.); break;
+    default: g=mat4(0.); m=mat4(0.); break;
   }
+  int lane=idx%4;
+  G=g[lane]; M=m[lane];
 }
 #undef K4T_GROUP
 #undef K4T_FOUR
@@ -1264,6 +1272,16 @@ vec3 kNight(vec2 p,vec3 moon,float pxs){
     float lit=max(max(step(rowF,lv),step(kH(wi.y+ti,wi.x),.14)),tw2);
     float win=step(abs(wf.x-.5),.27)*step(abs(wf.y-.5),.24)*step(y,th-.12)*step(.1,y);
     vec3 wc=mix(vec3(.17,.13,.33),mix(vec3(1.,.8,.42),vec3(.6,.85,1.),step(.75,kH(wi.y,ti+3.))),lit)*(1.+.6*tw2);
+#if HD>=1 && !defined(PHONE)
+    // Recessed panes. Fade the transom and projecting sill before they get smaller than a pixel.
+    vec2 wp=pxs*vec2(2./hw2,6.5);
+    float trim=clamp(uDetail*.7,0.,1.)*(1.-smoothstep(.055,.14,max(wp.x,wp.y)));
+    float edge=kCov(abs(wf.x-.5)-.27,wp.x)*kCov(abs(wf.y-.5)-.24,wp.y);
+    win=mix(win,edge*step(y,th-.12)*step(.1,y),trim);
+    wc*=1.-trim*(.3*smoothstep(.57,.76,wf.y)+.52*kCov(abs(wf.y-.61)-.026,wp.y));
+    tcl*=1.+trim*kCov(abs(wf.x-.5)-.33,wp.x)*step(y,th-.12)
+             *(.55*kCov(abs(wf.y-.212)-.03,wp.y)-.52*kCov(abs(wf.y-.79)-.038,wp.y));
+#endif
     // a cat sitting in a few of the lit windows, seen from behind against the light
     vec2 cw=vec2((wf.x-.5)*.9,wf.y-.26);
     float dcs=min(min(kEll(cw-vec2(0.,.1),vec2(.1,.1)),length(cw-vec2(0.,.29))-.075),min(kTri(cw,vec2(-.075,.32),vec2(-.025,.36),vec2(-.065,.44)),kTri(cw,vec2(.075,.32),vec2(.025,.36),vec2(.065,.44))));
@@ -1408,7 +1426,14 @@ vec2 kSBay(float col,float ci,float i){
 /* ---------------------------------------------------------------- light
    rooms: a dim night base, a pool of lamp light in the lamp's colour (changes on the snare), city light from the
    window with the mids. street: pools under the street lamps. */
+#ifdef PHONE
+// Every layer uses the same room point and lamp state, including the covers in kJobs.
+vec3 gTownLight;
+vec3 kL(vec2 r){return gTownLight;}
+vec3 kRoomLight(vec2 r){
+#else
 vec3 kL(vec2 r){
+#endif
   if(gStreet>.5){
     float dx=mod(r.x-1.125+1.5,3.)-1.5;
     vec2 d=vec2(dx*1.4,(r.y-.5)*1.05);
@@ -1641,6 +1666,10 @@ vec4 kBayX(float reg,float kind,float rid,float colA,float ci,float hid,float ba
     X.x=abs(mod(gb,3.))<.5?90.:(abs(gb-7.)<.5?91.:(abs(gb-11.)<.5?92.:0.));
     X.y=abs(gb-4.)<.5||abs(gb-10.)<.5?94.:0.;
     X.z=X.x<.5?106.:0.;
+#if HD>=1 && !defined(PHONE)
+    // Use the stack's unused third site for the small top cone, on a different kick.
+    if(X.x==90.&&uDetail>=1.)X.z=107.;
+#endif
   }
   if(reg>3.5){
     float h=kH(hid*4.+bay+ci*1.7,77.);
@@ -1690,8 +1719,28 @@ void kHallBG(vec2 r,float kind,float rid,float gx,float eL,float eR){
     float ex=floor(gx*2.),ey=floor((r.y-.35)*8.);
     float lv=clamp(spec(fract(ex*.043+.03))*1.3+.7*gMd+.55*gBass*step(fract(ex*.5),.5)+.75*gHi*step(.5,fract(ex*.5))+.5*uKick*gFl,0.,1.)*10.;
     vec2 ef=vec2(fract(gx*2.),fract((r.y-.35)*8.));
-    float on=step(ey+.5,lv)*step(0.,ey)*step(abs(ef.x-.5),.3)*step(abs(ef.y-.5),.3);
-    wall=mix(wall,kLamp(ex+gSn+floor(ey/3.))*(.2+.2*gMd+.14*gBass+.55*uKick*gFl+.06*gHi),on*.6);
+    // A fold sees just the wedge ABOVE the dancers. Leave the low bars on as house lights in a break.
+    float rest=gQuiet*gFold;
+    // A short diagonal chase follows the hi-hats. The lit bars keep their spectrum colour.
+    float dist=abs(mod(ey+2.*ex-uM1[2][2]+4.,8.)-4.);
+    float chase=clamp(2.-dist,0.,1.)*min(1.,uP5.z*gFl);
+    // The snare leaves its new lamp colour in the bottom rows while the lids settle.
+    float sn=(1.-smoothstep(.08,.62,uP2.w))*min(1.,gFl*uDose)*clamp(3.-ey,0.,1.);
+    float on=max(step(ey+.5,max(lv,5.*rest)),max(chase,sn))*step(0.,ey)*step(ey,9.);
+#if HD>=1 && !defined(PHONE)
+    // Each long light has one rounded lens with four cells behind it.
+    vec2 lens=(ef-.5)*vec2(.5,.125);
+    float trim=clamp(.7*uDetail,0.,1.)*(1.-smoothstep(.003,.009,PX));
+    float bar=kBox(lens,vec2(.15,.0375),.009);
+    float cell=kCov(abs(fract(lens.x/.075+.5)-.5)*.075-.0016,PX);
+    float lip=kCov(abs(lens.y-.028)-.002,PX)*kCov(abs(lens.x)-.139,PX);
+    on*=kCov(bar,PX)*(1.-trim*(.55*cell+.32*smoothstep(.022,.036,-lens.y)-.31*lip));
+    wall*=1.-.58*trim*kCov(abs(bar-.003)-.003,PX)*step(0.,ey);
+#else
+    on*=step(abs(ef.x-.5),.3)*step(abs(ef.y-.5),.3);
+#endif
+    wall=mix(wall,kLamp(ex+gSn+floor(ey/3.))*(.2+.36*gMd+.14*gBass+.65*uKick*gFl+.1*gHi+.55*rest+.33*chase+.25*sn),on*.6);
+    L+=vec3(.4,.32,.55)*rest;
   }
   C=wall*L;
   // floor: chequered lino in the shops; in the club a light-up floor that shows the spectrum, row by row
@@ -1711,6 +1760,12 @@ void kHallBG(vec2 r,float kind,float rid,float gx,float eL,float eR){
       vec2 tf=vec2(fract(gx*3.+row*.5),fract(dn));
       float ed=min(min(tf.x,1.-tf.x)/3.,min(tf.y,1.-tf.y)*fT/(2.*(2.*v+1.)));
       C=mix(vec3(.08,.05,.12),tc*(.3+1.25*on*(1.+.5*uKick*gFl))*(1.-.12*row),smoothstep(0.,PX*1.5,ed-.003));
+#if HD>=1 && !defined(PHONE)
+      // Polished tile, with an inked front edge and a narrow reflection along the back bevel.
+      float bevel=clamp(.65*uDetail,0.,1.)*(1.-smoothstep(.003,.008,PX));
+      float back=kCov(abs(ed-.009)-.0017,PX)*smoothstep(.42,.72,tf.y);
+      C*=1.+bevel*(.27*back-.29*kCov(ed-.01,PX)*(1.-tf.y)-.13*tf.x);
+#endif
     }
     C=mix(C,KINK,kCov(abs(r.y-fT)-.002,PX)*KI);
   }
@@ -1791,6 +1846,13 @@ void kUpWin(vec2 q,float colA,float bi,float yy,float hs,vec3 L){
   C=mix(C,mix(KINK,wc,kCov(du+KO,PX)),kCov(du,PX));
   vec3 cu=kPal(colA*.29+bi*.41+hs*.07+gSn*.17)*.75;
   float dc=max(du,-(abs(uq.x)-.12+.1*smoothstep(-.15,.15,uq.y)));
+#if HD>=1 && !defined(PHONE)
+  // The same curtains, gathered at the sides with a sewn hem. Leave the silhouettes clear.
+  float trim=clamp(.7*uDetail,0.,1.)*(1.-smoothstep(.004,.011,PX));
+  float hem=kCov(abs(dc+.012)-.003,PX);
+  cu*=1.+trim*(.17*cos(140.*dc)-.46*hem);
+  C*=1.-.36*trim*kCov(abs(du+.009)-.006,PX);
+#endif
   C=mix(C,cu,kCov(dc,PX)*lit);
   if(kH(colA,bi+60.+hs)<.35){
     vec2 cq=uq-vec2(.03,-.08);
@@ -1929,7 +1991,10 @@ vec3 kMat(float mat,float var){
   if(mat==15.)c=vec3(.62,.27,.19);
   if(mat==16.)c=vec3(.6,.75,.88);
   if(mat==19.)c=kPal(var+.15)*.75;
-  if(mat>19.5)c=kColT(int(min(mat-20.,62.)));
+  // Only pots, chimneys and the tank use the furniture palette. Keep its full switch out of the site loop.
+  if(mat==20.)c=kColT(0);
+  if(mat==21.)c=kColT(1);
+  if(mat==65.)c=kColT(45);
   return c;
 }
 // lid and hole of a site at openness o (0..1+), lid angle ang; part 0 = behind the cats, 1 = in front
@@ -2054,7 +2119,7 @@ void kSiteDraw(vec2 r,vec4 SA,vec4 SB,float o,float ang,float var,float part){
 void kCatE(float sh,out vec4 E){
   E=vec4(.45*uHat*(sh<.5?1.:-1.)+.3*pow(max(0.,sin(uTime*1.1+sh*40.)),30.),mix(.5*uHat+.25*sin(uTime*1.7+sh*9.),.35*sin(uTime*.6+sh*9.),gQuiet),sh,0.);
 }
-void kJobs(vec2 r,float reg,float kind,float rid,float colA,float ci,float wx0,float mir,vec2 s,float dbg,float dbt,float gx,float bw,float hid){
+void kJobs(vec2 r,float reg,float kind,float rid,float colA,float ci,float wx0,float mir,vec2 s,float dbg,float dbt,float gx,float bw,float hid,vec4 own){
   float bi=clamp(floor(r.x/BW),0.,3.);
   float nb=bi+(r.x-(bi+.5)*BW>0.?1.:-1.);
   vec4 SA=vec4(0.),SB=vec4(0.),SC=vec4(0.);
@@ -2343,15 +2408,27 @@ void kJobs(vec2 r,float reg,float kind,float rid,float colA,float ci,float wx0,f
     }
   }
   E0.z=sh0;E1.z=sh1;
-#ifdef PHONE
   // Six character jobs, then 15 per bay. Sites extend at most .36 from
   // the bay centre after kSiteDef, plus the .15 margin in the site test.
   bool adjacent=nb>=0.&&nb<4.&&gZE>.62&&abs(r.x-(nb+.5)*BW)<.52;
   int nJ=(reg==2.||reg==3.)?6:(adjacent?36:21);
+  // The three sites in a bay share its items. The foreground already looked up our own.
+  vec4 other=vec4(0.);
+  if(nJ==36)other=kBayX(reg,kind,rid,colA,ci,hid,nb);
+#ifdef PHONE
+  // Skip leading empty slots, keeping the box front (1) and basket rim (2).
+  bool room=reg<.5&&kind<8.5;
+  int first=6;
+  if(on5>.5)first=5;
+  if(on4>.5&&abs(r.x-A4.x)<3.2*A4.z)first=4;
+  if(on3>.5&&abs(r.x-A3.x)<3.2*A3.z)first=3;
+  if((on2>.5&&abs(r.x-A2.x)<3.2*A2.z)||(room&&gLampX>-5.))first=2;
+  if((on1>.5&&abs(r.x-A1.x)<3.2*A1.z)||(room&&act>1.5&&act<2.5))first=1;
+  if(on0>.5&&abs(p0.x-A0.x)<3.2*A0.z)first=0;
+  for(int j=first;j<nJ;j++){
 #else
-  int nJ=36+int(min(uDetail,0.));
-#endif
   for(int j=0;j<nJ;j++){
+#endif
     float fj=float(j);
     vec4 A=vec4(0.),B=vec4(0.),Dd=vec4(0.,0.,-9.,0.),E=vec4(0.);
     float on=0.;
@@ -2388,7 +2465,7 @@ void kJobs(vec2 r,float reg,float kind,float rid,float colA,float ci,float wx0,f
         inS=0.;
         // (far out the neighbour bay's sites are skipped: their lids reach only a few pixels over the bay edge)
         if(bay>-.5&&bay<3.5&&abs(reg-2.)>.5&&abs(reg-3.)>.5&&(b<.5||gZE>.62)){
-          vec4 X=kBayX(reg,kind,rid,colA,ci,hid,bay);
+          vec4 X=mix(own,other,b);
           float bx=(bay+.5)*BW;
           var=kH(rid+bay*1.3,42.);
           float it=ss<.5?X.x:(ss<1.5?X.y+50.*step(.5,X.y)*step(reg,.5)*step(kind,8.5):X.z);
@@ -2398,6 +2475,9 @@ void kJobs(vec2 r,float reg,float kind,float rid,float colA,float ci,float wx0,f
           if(ss>1.5&&SB.w<.5&&SB.x<.5&&lowM<.2)SC.y=0.;
           sid=rid*13.+(bay*3.+ss)*1.7;
           float g=floor(kH(sid,9.)*3.);
+#if HD>=1 && !defined(PHONE)
+          if(it==107.)g=mod(floor(kH(rid*13.+bay*3.*1.7,9.)*3.)+1.,3.);
+#endif
           vec3 gm=step(abs(vec3(0.,1.,2.)-g),vec3(.5));
           float ao=dot(uP2.xyz,gm),ac=dot(uP3.xyz,gm);kn=dot(uP4.xyz,gm);
           // ripple: sites further right pop a little later
@@ -2425,21 +2505,20 @@ void kJobs(vec2 r,float reg,float kind,float rid,float colA,float ci,float wx0,f
             sO=clamp(op*(1.-cl),0.,1.3);
             // open lids flap with the bass, shut ones rattle on it
             sAng=min(angA*(peek>.5?.4:1.)*sO,SB.x<.5?(SA.z<.01||SB.w<.5?.42:mix(1.,.62,smoothstep(.25,.5,SA.y-SA.x))):9.)+bnc*pop+gBass*(1.-gQuiet)*(.14*min(sO,1.)+.08*step(SB.x,.5)*(1.-min(sO*8.,1.)));
+            // Keep a pumping tile below the smiles of the dancers behind it.
+            if(it==106.)sAng=min(sAng,.46+.09*gBass);
           }
         }
       }
-#ifdef PHONE
       // Five slots per hiding place. On a miss skip the remaining four.
       // Without a pop skip just the kittens, keeping the front cover.
       if(k==0.&&inS<.5)j+=4;
       else if(inS>.5&&(k==0.||k==4.)){
         kSiteDraw(r,SA,SB,sO,sAng,var,step(3.5,k));
-        if(k==0.&&pop<.5)j+=3;
+        // After the spring settles there are no visible kittens under the cover.
+        if(k==0.&&(pop<.5||tC>.3))j+=3;
       }
-#else
-      if(inS>.5&&(k<.5||k>3.5))kSiteDraw(r,SA,SB,sO,sAng,var,step(3.5,k));
-#endif
-      if(inS>.5&&pop>.5){
+      if(inS>.5&&pop>.5&&tC<=.3){
         float S0=SC.x;
         float cl=tC<0.?0.:smoothstep(0.,.11,tC);
         float kk=k<2.5?k:host;
@@ -2614,6 +2693,46 @@ void kDisco(vec2 Pw,vec2 r,float reg,float kind,float gx,float sky){
     }
   }
 }
+#if HD>=1 && !defined(PHONE)
+// Trim on the speaker stack and DJ cabinet. Work in the item's own coordinates, before any cats.
+void kCabinet(vec2 q,float item){
+  float trim=clamp(uDetail*.7,0.,1.)*(1.-smoothstep(.004,.011,PX));
+  vec3 violet=vec3(.35,.29,.64);
+  if(item==90.){
+    vec2 panel=abs(q-vec2(0.,.55));
+    float rim=kBox(panel,vec2(.282,.532),.016);
+    C=mix(C,KINK,kCov(abs(rim)-.003,PX)*trim);
+    float bolt=length(panel-vec2(.254,.503));
+    C=mix(C,mix(KINK,violet,kCov(bolt-.006,PX)),kCov(bolt-.011,PX)*trim);
+    // The bass moves the rolled surround and inner cone together with the original driver.
+    float top=step(.765,q.y);
+    float radius=(.13-.05*top)*(1.+.32*gBass);
+    vec2 p=(q-vec2(0.,.25+.35*step(.425,q.y)+.33*top))/radius;
+    float d=length(p),px=PX/radius;
+    float shine=clamp(.46+.56*(p.y-p.x),0.,1.);
+    float ring=kCov(abs(d-.89)-.045,px)+kCov(abs(d-.43)-.024,px);
+    vec3 rubber=violet*(.12+.28*shine);
+    vec3 cone=mix(KINK,rubber,.58*smoothstep(.42,.79,d));
+    cone=mix(cone,violet*(.37+.63*shine),ring);
+    float annulus=kCov(d-.97,px)*kCov(.36-d,px);
+    C=mix(C,cone,annulus*trim);
+    C=mix(C,violet,kCov(abs(d-.69)-.012,px)*smoothstep(.83,1.,shine)*trim*(.32+.46*gHi));
+  }
+  if(item==91.){
+    // Recessed faders below the neon stripe. The left and right banks have different settings.
+    vec2 p=vec2(abs(q.x)-.165,q.y-.138);
+    vec2 f=vec2(mod(p.x+.029,.058)-.029,p.y);
+    float bank=kCov(kBox(p,vec2(.131,.083),.012),PX);
+    C=mix(C,KINK,bank*trim*.65);
+    float slot=kBox(f,vec2(.004,.06),.003);
+    f.y-=.041*sin(floor((p.x+.029)/.058)*2.4+sign(q.x));
+    float knob=kBox(f,vec2(.019,.008),.003);
+    C=mix(C,violet,kCov(slot,PX)*trim*bank*.7);
+    C=mix(C,mix(violet,gLC,.4),kCov(knob,PX)*trim*bank);
+  }
+}
+#endif
+
 /* ---------------------------------------------------------------- one region of the town at P (world point) */
 void kTown(vec2 P,vec2 s,float dbg,float dbt){
   float colL=floor(P.x/CW),lx=P.x-colL*CW;
@@ -2672,7 +2791,7 @@ void kTown(vec2 P,vec2 s,float dbg,float dbt){
         if(b.y==1.)gCurX=bxi;
       }
     } else gLon=1.;
-    gLP=gLampX>-5.?vec2(gLampX,.63):vec2(.75+.75*floor(kH(rid,33.)*3.),kind>14.5?1.4:.72);
+    gLP=gLampX>-5.?vec2(gLampX,.63):vec2(.75+.75*floor(kH(rid,33.)*3.),kind>14.5?1.4-.93*gQuiet*gFold:.72);
     gLC=mix(kLamp(gSn+rid*6.-1.),kLamp(gSn+rid*6.),smoothstep(0.,.18,uP2.w));
   }
   if(reg>.5&&reg<1.5||reg>3.5){
@@ -2703,7 +2822,12 @@ void kTown(vec2 P,vec2 s,float dbg,float dbt){
     NV=kNight(np,mn,PX*(isWin>.5?2.2:.9));
   }
   vec2 tq=q;vec3 tids=vec3(0.);
+#ifdef PHONE
+  gTownLight=kRoomLight(r);
+  vec3 L=gTownLight;
+#else
   vec3 L=kL(r);
+#endif
   if(reg<.5){
     if(kind<8.5){
       kRoomBG(r,kind,rid,eL,eR);
@@ -2732,19 +2856,22 @@ void kTown(vec2 P,vec2 s,float dbg,float dbt){
   // disco light lies on the walls and floors, under the furniture and the cats
   kDisco(vec2(colA*CW+lx,P.y),r,reg,kind,hx,isSky);
   kItems(tq,tids,var,L,colA);
+#if HD>=1 && !defined(PHONE)
+  if(reg<.5&&kind>14.5)kCabinet(q,ids.x);
+#endif
   if(gBQ.w>.001)kBall(gBQ.xy,gBQ.z,gBQ.w);
   if(reg>.5&&reg<1.5&&ids.x==34.)kLampPost(q,L);
   if(bk<.5&&st>2.5)kRoof(hx,hw,P.y,hid,roofD,hgt);
   // every cat (and the near strip) in one loop
-  kJobs(r,reg,kind,rid,colA,ci,wx0,mir,s,dbg,dbt,hx,nc,hid);
+  kJobs(r,reg,kind,rid,colA,ci,wx0,mir,s,dbg,dbt,hx,nc,hid,X);
 }
 
 void realm(){
   vec2 s=scr();
   float VS=1.95,sq=uP5.x;
   float zm=max(uM1[1][2],1.);zm=mix(1.,zm,smoothstep(.45,.9,uZoom)*(1.-smoothstep(1.6,2.4,uZoom)));
-  // far out the zoom eases off a little (0.15 shows what 0.36 would): the town fills the frame, not the sky
-  float zf=uZoom<.5?.36+(uZoom-.15)*.4:uZoom;
+  // The club is a storey shorter. Ease in only at the far end, meeting the usual curve at .5.
+  float zf=uZoom<.5?.36+(uZoom-.15)*.4+(.5-uZoom)*.25*uM1[2][1]:uZoom;
   gZE=zf*zm;gFold=uM1[2][0];
   vec2 w=s/gZE*VS;
   PX=VS/(uRes.y*gZE);

@@ -40,8 +40,8 @@ function k4tInit(s) {
   return {
     camX: col * k4tCW + 1.2 + s[1] * 0.4, camY: 0.8, spd: 0.16, lt: -1, glide: 0, dAge: 0,
     ao: [9, 9.5, 10], ac: [8, 8.5, 9], kn: [Math.floor(s[2] * 50), Math.floor(s[3] * 50), 7],
-    kAge: 9, idleT: 0.6, sAge: 9, sn: Math.floor(s[1] * 60), walk: s[2] * 30, sq: 0, dropL: 0, hue: s[3],
-    hc: 0, hatUp: 0, near: s[3] * 400, quiet: 0, disco: 0, zm: 1, m1: new Float32Array(9), m2: new Float32Array(9), dbg: 0
+    kAge: 9, idleT: 0.6, sAge: 9, sn: Math.floor(s[1] * 60), walk: s[2] * 30, sq: 0, dropL: 0, hatLag: 0, hatLight: 0,
+    hc: 0, hatUp: 0, near: s[3] * 400, quiet: 0, disco: 0, zm: 1, club: 0, m1: new Float32Array(9), m2: new Float32Array(9), dbg: 0
   };
 }
 
@@ -62,12 +62,11 @@ function k4tOpen(c, all) {
 // the dance hall, the street, the roofs of the rooftop district; folded: the middle of a lit room or the pavement
 // how close the camera comes in each district (the house rooms are framed right at 1; outside it moves in so the
 // cats are a good size)
-function k4tCamZ(x) {
-  const col = Math.floor(x / k4tCW), D = k4tDistrict(((col % k4tPER) + k4tPER) % k4tPER, k4tH);
+function k4tCamZ(D) {
   return [1.15, 1.6, 1.5, 1.65, 1.65][D[0]]; // 10 Dec: a little closer on the cats everywhere
 }
-function k4tCamY(x, folded, quiet) {
-  const col = Math.floor(x / k4tCW), D = k4tDistrict(((col % k4tPER) + k4tPER) % k4tPER, k4tH);
+function k4tCamY(x, D, folded, quiet) {
+  const col = Math.floor(x / k4tCW);
   let y = 0.62, roof = 3.4;
   if (D[0] === 0) {
     const t = Math.min(1, Math.max(0, (D[1] * k4tCW + (x - col * k4tCW)) / (D[2] * k4tCW)));
@@ -77,7 +76,8 @@ function k4tCamY(x, folded, quiet) {
   }
   if (D[0] === 1) y = folded ? 0.3 : 0.5; // the street: pavement kittens low, the ledge cats on the fronts high
   if (D[0] === 2) { y = folded ? 0.42 : 0.3; roof = 3.4; }
-  if (D[0] === 3) { y = folded ? 0.36 : 0.5; roof = 0.8; } // in the club a quiet part lifts the camera only a little
+  // Keep a fold on the lit floor and the booth stripe when the dancers curl up.
+  if (D[0] === 3) { y = folded ? 0.33 : 0.5; roof = folded ? y : 0.8; }
   if (D[0] === 4) y = 3.34;
   return y + (Math.max(y, roof) - y) * quiet * 0.8;
 }
@@ -118,8 +118,13 @@ function k4tFrame(V, F, dt) {
   c.dropL = Math.max(0, c.dropL - d / (8 * beat));
   // the hi-hats step the fairy lights, bunting and neon along (a counter on each rising edge of the hat envelope)
   const hat = F.hat || 0;
-  if (!c.hatUp && hat > 0.3) { c.hatUp = 1; c.hc = (c.hc + 1) % 4096; }
+  if (!c.hatUp && hat > 0.3) { c.hatUp = 1; c.hc = (c.hc + 1) % 4096; c.hatLag++; }
   else if (c.hatUp && hat < 0.18) c.hatUp = 0;
+  // The wall follows the same steps, easing the gap to the next row even across a counter wrap.
+  const smooth = F.smooth ?? 0.75;
+  c.hatLag = ease(Math.min(2, c.hatLag), 0, d, 0.065 + 0.05 * smooth);
+  const lit = Math.min(1, hat * 3);
+  c.hatLight = ease(c.hatLight, lit, d, lit > c.hatLight ? 0.06 + 0.04 * smooth : 0.24);
   // walking clock in beats (the walkers step in time); a slow walk in silence
   if (c.lt < 0) c.lt = V.trav;
   const dtr = Math.max(0, Math.min(1, V.trav - c.lt)); c.lt = V.trav;
@@ -141,7 +146,8 @@ function k4tFrame(V, F, dt) {
     c.glide = nx + (nD[0] === 3 ? 4.6 : 1.0); c.dAge = 0;
   }
   // (10 Dec: the walk and the glide are both slower, he asked for a slower pan)
-  const tgt = (bpm > 40 && conf > 0.25 ? 0.1 * Math.min(1.4, Math.max(0.6, bpm / 120)) : 0.08) * (1 - 0.35 * (F.breakdown || 0)) * (folded ? 0.4 : 1) * (k4tCamZ(c.camX) > 1.62 ? 0.6 : 1);
+  const here = k4tDistrict(Math.floor(c.camX / k4tCW), k4tH);
+  const tgt = (bpm > 40 && conf > 0.25 ? 0.1 * Math.min(1.4, Math.max(0.6, bpm / 120)) : 0.08) * (1 - 0.35 * (F.breakdown || 0)) * (folded ? 0.4 : 1) * (k4tCamZ(here) > 1.62 ? 0.6 : 1);
   if (c.glide > 0) {
     const left = c.glide - c.camX;
     if (left <= 0.05) c.glide = 0;
@@ -151,19 +157,22 @@ function k4tFrame(V, F, dt) {
   // inside a district the walk stops short of its end, waiting for the next section
   const endX = (Math.floor(c.camX / span) + 1) * span - 1.6;
   if (c.glide === 0 && c.camX > endX) c.camX = endX;
-  c.camY = ease(c.camY, k4tCamY(c.camX, folded, c.quiet), dt || 0, c.glide > 0 ? 0.9 : (c.dropL > 0.3 ? 0.3 : 1.6));
-  c.zm = ease(c.zm, k4tCamZ(c.camX), dt || 0, 1.2);
+  const cell = Math.floor(c.camX / k4tCW), district = k4tDistrict(cell, k4tH);
+  c.camY = ease(c.camY, k4tCamY(c.camX, district, folded, c.quiet), dt || 0, c.glide > 0 ? 0.9 : (c.dropL > 0.3 ? 0.3 : 1.6));
+  c.zm = ease(c.zm, k4tCamZ(district), dt || 0, 1.2);
+  c.club = ease(c.club, district[0] === 3 ? 1 : 0, d, 1.5);
   // the near strip (fences, lamp posts, bunting) slides past faster than the town
   c.near = (c.near + c.spd * d * 1.6) % 800;
   // the bass squashes and stretches the buildings (moves eased: attack ~80 ms, release ~250 ms)
   const bass = Math.min(1, Math.max(0, (F.bassS ?? F.bass ?? 0) * 0.6 + (F.subS ?? F.sub ?? 0) * 0.4));
   c.sq = ease(c.sq, bass, dt || 0, bass > c.sq ? 0.07 + 0.05 * (F.smooth ?? 0.75) : 0.22);
-  const cell = Math.floor(c.camX / k4tCW);
   V.p1 = [cell, c.camX - cell * k4tCW, c.camY, beat];
   V.p2 = [c.ao[0], c.ao[1], c.ao[2], c.sAge];
   V.p3 = [c.ac[0], c.ac[1], c.ac[2], c.sn];
   V.p4 = [c.kn[0], c.kn[1], c.kn[2], c.walk];
-  V.p5 = [c.sq, c.dropL, c.hue, c.dbg || 0];
+  V.p5 = [c.sq, c.dropL, c.hatLight * (S.dose ?? 1), c.dbg || 0];
   c.m1[0] = c.hc; c.m1[1] = c.near; c.m1[2] = c.quiet; c.m1[3] = c.disco; c.m1[4] = k4tFlashes(); c.m1[5] = c.zm; c.m1[6] = folded ? 1 : 0;
+  c.m1[7] = c.club;
+  c.m1[8] = (c.hc + 8 - c.hatLag) % 8;
   V.m1 = c.m1;
 }

@@ -1,5 +1,5 @@
   {
-    key: 'foam', cont: ['k'], name: 'BB1LY', src: R_FOAM, cost: 2.7, phoneCost: 3.6, shadowRecovery: 0.6, kalZoom: 0.6,
+    key: 'foam', cont: ['k'], name: 'BB1LY', src: R_FOAM, cost: 2.7, phoneCost: 2.1, shadowRecovery: 0.6, kalZoom: 0.6,
     auto: { tier: 2, kind: '3d', kal: [6, 8, 5, 0, 12, 3, 4], kalCycle: true, kalZoom: 0.6, bars: 32, transitions: ['melt', 'vortex', 'portal'], fx: { warp: 0.35, trails: 0.5 }, notes: 'v12: calmer dive; 6/8/5 best (big rose windows), 12/3/4 good; 16 and 2 dropped (16 slices the foam into busy spokes); low warp keeps it crisp' },
     fb: { zoom: 0.002, rot: 0, decay: 0.2, warp: 0.03, echo: 0.1, droste: 0, win: 0, key: 0.15, live: 0.5 }, syms: [0, 0, 0, 6, 6, 8, 8, 5, 12, 4, 3],
     init: (s) => {

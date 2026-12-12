@@ -44,6 +44,30 @@ vec3 gC0,gC1,gC2,gC3,gC4,gCX;   // gCX (v20b): the palette's contrast accent, fr
 float oamSh(vec3 p){vec3 a=abs(p);return min(a.y,min(max(a.z,1e9*(1.-gSpF.x)),max(a.x,1e9*(1.-gSpF.y))));}
 vec2 oamSpF(float s){return vec2(step(s,1.5),step(abs(s-1.),.5));}
 // Apollonian sheet families (planes through the cell centre), repeatedly box-folded and sphere-inverted.
+#ifdef PHONE
+// The fold puts p inside the unit box. If the inversion also lands
+// inside, the next inversion takes us back, up to signs at the faces.
+// Distance and inverse scale change reciprocally, so the remaining
+// pairs only add roundoff. Stay just inside the boundary for this test.
+// Detail is at least .5, so the first ten folds need no count check.
+float map(vec3 p){
+  float si=1.,k=uP1.x,stopAt=max(1e-24,gFoot*.4);
+  for(int i=0;i<10;i++){
+    p=-1.+2.*fract(.5*p+.5);
+    float r2=max(dot(p,p),1e-9),q=k/r2;
+    p*=q;si*=r2*(1./k);
+    if(si<stopAt||all(lessThan(abs(p),vec3(.99998))))return oamSh(p)*si;
+  }
+  // Keep the original footprint stop for the remaining folds.
+  for(int i=10;i<int(gN);i++){
+    p=-1.+2.*fract(.5*p+.5);
+    float r2=max(dot(p,p),1e-9),q=k/r2;
+    p*=q;si*=r2*(1./k);   // accumulate inverse scale without a second dependent reciprocal
+    if(si<max(1e-24,gFoot*.4))break;
+  }
+  return oamSh(p)*si;
+}
+#else
 float map(vec3 p){
   float si=1.,k=uP1.x;
   for(int i=FO0;i<36;i++){
@@ -55,6 +79,7 @@ float map(vec3 p){
   }
   return oamSh(p)*si;
 }
+#endif
 // Six hand-curated jewel palettes (linear values of sRGB picks), five entries each: entry 0 is the deep tone.
 // Order matters: pk() blends neighbours (and runs deep, 1, 2, 3, 4, deep), so every adjacent pair is a clean hue step (no
 // warm/cool mud). v25: six clearly different colour worlds, each of two or three families with the deep tone between them, in
@@ -308,7 +333,12 @@ void realm(){
     // light hugging every surface the ray grazes; its colour is set by depth after the march
     float w=exp(-d/(sc*.025))*min(d,sc*.1)/sc*exp(-tt/fogL*.8);
     w*=step(e0,tt);gw+=w;gz+=w*tt/fogL;
+#ifdef PHONE
+    float reach=pd/pe;
+    if(all(lessThan(vec4(pd,pd,reach,e0),vec4(ppd,d,edge,pt)))){edge=reach;edgeT=pt;}
+#else
     if(pd<ppd&&d>pd&&pd/pe<edge&&pt>e0){edge=pd/pe;edgeT=pt;}
+#endif
     ppd=pd;pd=d;pe=eps;pt=tt;
     if(d<eps){hit=1.;break;}
     tt+=d;
@@ -333,11 +363,19 @@ void realm(){
   // D3D expands every pk() call site, so the colours this pixel needs are fetched in two shared loops
   float gzz=gz/max(gw,1e-6);
   vec3 lampCol=vec3(0.),mistC=vec3(0.),rimCol=vec3(0.),glowC=vec3(0.),camCol=vec3(0.);
+#ifdef PHONE
+  lampCol=mix(pk(rotC+(.6+.2*uMid)),vec3(1.),.15);
+  mistC=pk(rotC+(.4+.3*neb));
+  rimCol=pk(rotC+(.45+edgeT/fogL*.8));
+  glowC=pk(rotC+(.15+gzz*.7));
+  camCol=mix(pk(rotC+.8),vec3(1.),.55);
+#else
   for(int j=FO0;j<5;j++){
     vec3 v=pk(rotC+(j==0?.6+.2*uMid:j==1?.4+.3*neb:j==2?.45+edgeT/fogL*.8:j==3?.15+gzz*.7:.8));
     if(j==0)lampCol=mix(v,vec3(1.),.15);      // gap lanterns: warm entries, drifting with the mids
     else if(j==1)mistC=v;else if(j==2)rimCol=v;else if(j==3)glowC=v;else camCol=mix(v,vec3(1.),.55);   // v25: no longer tinted harder when zoomed out (the wide lens shows near walls, which it flooded)
   }
+#endif
   vec3 mist=(1.-.85*oamEv().x)*gC0*(.07+.14*neb)*(1.+.5*uBuild+.3*bSub)+mistC*neb*neb*.035*(1.+zo)
            +lampCol*exp(-gd*gd*.5)*.22*win*(1.+.4*uKick+.8*uBuild);
   vec3 col=mist;

@@ -282,7 +282,13 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
     col=mix(col,crC,solA(dCr,pq));
   }
   // inner ring: scalloped, offset half a petal, contrasting colour with a lighter core
+#ifdef PHONE
   float d2=r-.64*(.78+.22*abs(sin(.5*nn*o.z)));
+  // Outside the scalloped inner ring its coverage is zero.
+  if(solA(d2,pq)>0.){
+#else
+  float d2=r-.64*(.78+.22*abs(sin(.5*nn*o.z)));
+#endif
   vec3 c2=mix(solCMix(h.x*6.+cs+2.+2.*step(.45,sty)+mShift)*fl,ov.rgb*.8,ob);
   c2=mix(c2,mix(c2,vec3(1.28,1.18,1.04),.38),solA(d2+.07,pq)*lod);
   {float gm=min(.72*fract(uP2.z)+.55*sqrt(max(fract(uP2.w),0.))+.48*snGlint,1.);c2=mix(c2,c2*c2/max(max(c2.r,max(c2.g,c2.b)),.05)*1.28,gm)*(1.+.11*gm);}
@@ -301,15 +307,27 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
   }}
 #endif
   c2=mix(c2,c2*.28+solC(ci+2.)*.09,ik*(1.-solA(d2+w,pq)));
+#ifdef PHONE
   col=mix(col,c2,solA(d2,pq));
+  }
+#else
+  col=mix(col,c2,solA(d2,pq));
+#endif
   // snare starburst glint sparkling cleanly across petal shoulders as the snare wave ripples over the meadow
   if(snGlint>.02){
     vec2 gq=rot(h.z*1.7)*(q-vec2(.47,.51));vec2 ga=abs(gq);
     float gs=(.115+.09*h2.x)*snGlint;
     float dSg=ga.x*ga.y*22.+max(ga.x,ga.y)-gs;
     float sCov=solA(dSg,pq)*smoothstep(.16,.04,pq);
+#ifdef PHONE
+    if(sCov>0.){
+      vec3 sgC=mix(solCMix(ci+2.+mShift)*1.65,vec3(1.92,1.78,1.35),clamp(1.-3.*max(ga.x,ga.y)/max(gs,1e-3),0.,1.));
+      col=mix(col,sgC,sCov*.9);
+    }
+#else
     vec3 sgC=mix(solCMix(ci+2.+mShift)*1.65,vec3(1.92,1.78,1.35),clamp(1.-3.*max(ga.x,ga.y)/max(gs,1e-3),0.,1.));
     col=mix(col,sgC,sCov*.9);
+#endif
   }
   // face disc (warm 70s ivory, marigold yellow, or soft coral-pink — vibrant and readable, never clipped pale)
   float df=r-.4;
@@ -435,9 +453,26 @@ void realm(){
     if(sP>0){float sag=float(sP)*2.39996,srd=sqrt(max((float(sP)-.5)/max(float(sNS),1.),0.));sO=(vec2(.7,-.7)+.45*srd*vec2(cos(sag),sin(sag)))*.0065;}
   for(int i=iS;i<7+SOL0;i++){
 #else
+#ifdef PHONE
+  // Scan front to back. In the spiral only L=2 and the carpet have positive density.
+  int stride=fSpi>.5?3:1,front=fSpi>.5?3:6;
+  if(fTun>.5&&gs>=1.){
+    // Full card flip shrinks L>=2 to Rl=.001 inside radius .7. N>=5, and
+    // the spiral's L=2 has an even longer period vector, so J <= r*TAU/5.
+    // Hex radius <= .578 J, with jitter and dancing adding <= .34 J (hpR <= .183).
+    float r=max(length(p),1e-6),jMax=r*TAU/5.;
+    if((r+.98*jMax)*zm<.699&&max(.001*jMax,1e-4)<1.49*px)front=fSpi>.5?0:2;
+  }
+  for(int i=front;i>=first;i-=stride){
+#else
   for(int i=first;i<7;i++){
 #endif
+#endif
+#ifdef PHONE
+    // The loop bounds already account for the spiral.
+#else
     if(float(i)>6.-3.*fSpi)break;
+#endif
     float L=float(i)-1.;
 #if HD>=1
     if(sP>0){if(L<=tL0)continue;float hg=min(L-tL0,3.);p=pS+sO*hg;pa=solAt(p.y,p.x);}
@@ -495,7 +530,15 @@ void realm(){
     id-=256.*floor(id/256.);
     vec4 h=solH(id,L+floor(vs*50.));
     // spiral arms: three colour bands wind round the vortex, flowers evenly sized so the rows read
+#ifdef PHONE
     h.xy=mix(h.xy,vec2(arm/3.+.01,.97),fSpi);
+    float f0=step(float(i),.5)*(1.-fSc-fLav);
+    float dens=mix(mix(1.,.6,clamp(L/5.,0.,1.))-.12*step(4.5,L),4.*step(abs(L-2.),.5)-2.,fSpi)*(1.-fSc*(1.-fRow))*(1.-.62*fLav);
+    dens=max(max(mix(dens,.9,(fPar+fArc)*fRow),2.*max(fBrg,max(fBelt,max(fCg,fCh)*fRow))),.8*f0);
+    if(h.x>dens||rowP<.5)continue;
+#else
+    h.xy=mix(h.xy,vec2(arm/3.+.01,.97),fSpi);
+#endif
     float fSt=fCh*fRow,Rl=mix((.5-.04*fRow)*(.68+.32*h.y)/1.07,.34+.06*h.y,fSt);
     // chorus: the head sits up the stem, bobbing smoothly on the beat and swayed sideways by the stem
     vec2 vc=v;
@@ -521,7 +564,12 @@ void realm(){
     Rl*=mix(1.,swz,max(fCg*fRow,eR*(1.-fTun)*fx))*(1.+dK8*dq*mix(-.24,.1,step(0.,sRow)));
     if(fLav>.5)Rl*=smoothstep(lvT+.01,lvT+.08,solLava(cw,tr));   // v22 lava: flowers live inside the blobs and shrink away at the edge
     Rl=max(mix(Rl,min(Rl,.5),frF*(1.-fSpi))*mix(1.,lz*smoothstep(.1*J,.5*J,ldw),lOn*frF*step(2.5,L)),1e-3);
+#ifdef PHONE
     float Rs=max(Rl*J,1e-4),Rp=Rs/max(px,1e-6);
+    if(Rp<1.5&&f0<.5)continue;
+#else
+    float Rs=max(Rl*J,1e-4),Rp=Rs/max(px,1e-6);
+#endif
     vec4 h2=fract(h.yzwx*13.17+h.x*3.1);
     float n=mix(8.+2.*floor(h2.x*2.99),5.+floor(h2.x*2.99),step(fract(vs*17.3),.36)*(1.-fSpi));   // v20: in about a third of the visits the flowers are a chunky species with 5 to 7 petals
     float el=mix(elB,mix(1.5,1.,step(1.2,elB)),step(.8,h2.y));
@@ -538,7 +586,11 @@ void realm(){
     el*=1.+dK7*dq*.5*dUp+chorus*choir*(.09+.16*mix(bsS,mS,mod(id.y,2.)));
     ph+=chorus*choir*.17*dirL;
     vec2 qv=rot(lean)*v/max(Rl,1e-3)*(1.+dK4*dq*.1*dD*vec2(1.,-1.));
+#ifdef PHONE
+    float d=(fMu>.5?solMush(qv):fRb>.5?solRbw(qv):solSil(qv,n,el,ph,fNt))*Rs,dhd=d,dbd=1e3;
+#else
     float d=mix(mix(solSil(qv,n,el,ph,fNt),solRbw(qv),fRb),solMush(qv),fMu)*Rs,dhd=d,dbd=1e3;
+#endif
     if(fSt>.5){
       // stem (a bent stalk from the bed to the head), a leaf pair and the scalloped flower bed, in cell units
       float tt=clamp(vc.y*.5+.5,0.,1.),ax=abs(vc.x-sw*tt*tt);
@@ -549,25 +601,44 @@ void realm(){
     // density per layer (spiral: only the carpet and one clean spiral layer; parade characters 90%, belts, bridge,
     // conga rows always); the back carpet never thins out: below a few pixels its flowers swell into a closed mosaic
     // v22: the back carpet keeps gaps (deep ground shows between), hills and arches have no field layers, lava is sparser
+#ifdef PHONE
+    // Density and row visibility were tested before animating this cell.
+#else
     float f0=step(float(i),.5)*(1.-fSc-fLav);
     float dens=mix(mix(1.,.6,clamp(L/5.,0.,1.))-.12*step(4.5,L),4.*step(abs(L-2.),.5)-2.,fSpi)*(1.-fSc*(1.-fRow))*(1.-.62*fLav);
     dens=max(max(mix(dens,.9,(fPar+fArc)*fRow),2.*max(fBrg,max(fBelt,max(fCg,fCh)*fRow))),.8*f0);
+#endif
 #if HD>=1
     float fNeg=step(float(i),-.5);f0*=1.-fNeg;
 #endif
+#ifdef PHONE
+    d-=f0*(1.-smoothstep(1.5,4.,Rp))*Rs*1.5;
+#else
     float pres=step(h.x,dens)*max(step(1.5,Rp),f0)*rowP;d-=f0*(1.-smoothstep(1.5,4.,Rp))*Rs*1.5;
+#endif
 #if HD>=1
     pres*=1.-fNeg*step(Rp,4.);
 #endif
     d=mix(d,(abs(v.y)-1.+gs)*.13*J,fBelt);qv=mix(qv,v,fBelt);Rs=mix(Rs,J,fBelt);
+#ifdef PHONE
+    // Only present shapes reach the ink and shadow tests.
+#else
     d=mix(1e3,d,step(.5,pres));
+#endif
 #if HD>=1
     if(sP>0){sCov=max(sCov,solA(d,max(.12*Rs,1.5*px)));continue;}
 #endif
     float w=min(max(mix(.045,.075,step(2.5,L))*Rs,1.5*px),.3*Rs);   // v22: bolder ink round the medium and big flowers
     if(d<0.){tArm=fSpi;tL=L;tq=qv;tn=n;tel=el;tph=ph;tRs=Rs;th=h;tdl=dl;tcw=cw;tGs=1.-fRB-fBrg;tNt=fNt;tMu=mix(mix(3.*fRb,1.,fMu),2.,fBelt);
       // chorus stalks: 4 stem / leaf, 5 flower bed (tq = cell coordinates, tph = the bed edge distance for its ink)
+#ifdef PHONE
+      float sk=fSt*step(0.,dhd);tMu=mix(tMu,4.+step(dbd,0.),sk);tq=mix(tq,vc,sk);tph=mix(tph,dbd,sk);tRs=mix(tRs,J,sk);tel=mix(tel,sw,sk);tn=mix(tn,.95+.07*hop,sk);tNt*=1.-sk;tZ=lz;
+      ink=max(ink,(1.-solA(d+w,.7*px))*smoothstep(3.,9.,Rp));
+      break;
+    }
+#else
       float sk=fSt*step(0.,dhd);tMu=mix(tMu,4.+step(dbd,0.),sk);tq=mix(tq,vc,sk);tph=mix(tph,dbd,sk);tRs=mix(tRs,J,sk);tel=mix(tel,sw,sk);tn=mix(tn,.95+.07*hop,sk);tNt*=1.-sk;tZ=lz;ink=(1.-solA(d+w,.7*px))*smoothstep(3.,9.,Rp);sh=0.;}
+#endif
     else{ink=max(ink,clamp(.5-d/max(px,1e-6),0.,1.)*smoothstep(3.,9.,Rp));sh=max(sh,solA(d-.16*Rs,px)*smoothstep(6.,14.,Rp));}
   }
 #if HD>=1
@@ -647,7 +718,13 @@ void realm(){
       float rr=sr*5./(1.+.14*uBass),ri=floor(rr),fr2=fract(rr),nk=6.*max(ri,1.),ro=fract(ri*.5)*2.,pt=fract(sa/TAU*nk+.5*ro+(ro*2.-1.)*bt/nk);
       float pin=step(abs(pt-.5)*2.,.95*sqrt(max(0.,1.-fr2*fr2))-.08);
       // one palette lookup: each picture picks a colour index and brightness, or a fixed colour (sky, cloud, ink, heart)
+#ifdef PHONE
       float pm=max(pin,step(ri,.5)),si=ri*2.+3.*(1.-pm),sb=mix(.4,1.1+.5*uB1.y,pm),fx=0.;vec3 fc=vec3(0.);
+      // The mandala uses the colours above directly.
+      if(pic>1.5){
+#else
+      float pm=max(pin,step(ri,.5)),si=ri*2.+3.*(1.-pm),sb=mix(.4,1.1+.5*uB1.y,pm),fx=0.;vec3 fc=vec3(0.);
+#endif
       vec2 rc=sq-vec2(0.,-.55);float rb=length(rc),bi=floor((rb-.42)/.11),lb=dot(vec4(1.-step(.5,bi),step(.5,bi)-step(1.5,bi),step(1.5,bi)-step(2.5,bi),step(2.5,bi)-step(3.5,bi)),vec4(uB1.yzw,uB2.y))+step(3.5,bi)*uB2.z;
       vec2 ca=vec2(abs(sq.x),sq.y);float cl=min(length(ca-vec2(.62,-.52))-.22,length(ca-vec2(.88,-.58))-.15);
       float band=step(0.,bi)*step(bi,4.)*step(-.55,rc.y),cld=step(cl,0.);
@@ -664,7 +741,12 @@ void realm(){
       // v20 (event 13): an echo star: a five-point star whose bands glide smoothly outward on the groove
       {float a5=abs(fract((sa+bt*.21)/TAU*5.)-.5)*TAU/5.,sv=sr*(cos(a5)+2.404*sin(a5))*4.3/(1.+.14*uBass)-bt,sk=floor(sv);
        si=mix(si,sk,r4);sb=mix(sb,.8+.55*uB1.y*step(.5,fract(sk*.5))+.3*kick*step(sv+bt,1.),r4);fx*=1.-r4;}
+#ifdef PHONE
+      }
       vec3 sc=mix(solCMix(si+cs+.35*mS)*sb,fc,fx);
+#else
+      vec3 sc=mix(solCMix(si+cs+.35*mS)*sb,fc,fx);
+#endif
       mcol=mix(mcol,sc,step(sr,1.));inM=1.;
     }
     ov=vec4(mcol,inM*mix(step(.001,mw)*(1.+smoothstep(.6,.25,uZoom)),2.,gfx));
@@ -738,7 +820,13 @@ void realm(){
     // Let stars glide over the print, keeping the eyes and singing mouths legible.
     faceMask=fm*lod*(1.-smoothstep(.64,1.,length(fq)))*smoothstep(.5,1.,uDetail);
 #endif
+#ifdef PHONE
+    if(fm>0.&&lod>0.){
+      col=mix(col,solFace(col,fq,pq/fs,max(mo,step(0.,eo)*step(eo,.2)*(.3+.6*max(mOp.w,kick))),bl,brk,h,lod,eo,bsS),fm);
+    }
+#else
     col=mix(col,solFace(col,fq,pq/fs,max(mo,step(0.,eo)*step(eo,.2)*(.3+.6*max(mOp.w,kick))),bl,brk,h,lod,eo,bsS),fm);
+#endif
     // a sub-pixel carpet melts into the giant flowers' colours instead of shimmering
     col=mix(col,mix(mtint,col,step(mtint.x,-.5))*.75,(1.-smoothstep(2.,5.,tRs/max(px,1e-6)))*step(tL,.5));
     // cleaner visual separation between foreground smiling hero flowers and the rainbow/starfield background
@@ -820,10 +908,19 @@ void realm(){
     sz=min(sz,(.49-max(abs(starOffset.x),abs(starOffset.y)))/.74);
     vec2 aq=abs(sf);float ds=(aq.x*aq.y*30.+max(aq.x,aq.y)-sz*.74)/7.;
     float sp=solA(ds,rPx)*step(.003,sz),spInk=solA(ds-1.25*rPx,rPx)*step(.003,sz);
+#ifdef PHONE
+    if(spInk>0.||sp>0.){
+      float foilFace=clamp(.5+(sf.y-sf.x)/max(sz,.07),0.,1.);
+      vec3 stCol=mix(solCMix(sh4.z*6.+cs+.55*mS)*(1.78+.36*foilFace)+solCMix(sh4.z*6.+cs+2.+.55*mS)*foilFace*(.08+.22*htA),vec3(1.98,1.84,1.48),clamp(1.-3.*max(aq.x,aq.y)/(sz*.74+1e-3),0.,1.));
+      col=mix(col,SOLINK,spInk*.48);
+      col=mix(col,stCol,sp);
+    }
+#else
     float foilFace=clamp(.5+(sf.y-sf.x)/max(sz,.07),0.,1.);
     vec3 stCol=mix(solCMix(sh4.z*6.+cs+.55*mS)*(1.78+.36*foilFace)+solCMix(sh4.z*6.+cs+2.+.55*mS)*foilFace*(.08+.22*htA),vec3(1.98,1.84,1.48),clamp(1.-3.*max(aq.x,aq.y)/(sz*.74+1e-3),0.,1.));
     col=mix(col,SOLINK,spInk*.48);
     col=mix(col,stCol,sp);
+#endif
     // secondary tiny pinpoint four-point mod twinkles responding cleanly to hi-hats
     vec2 sg2=rot(.35)*p0*11.5;vec2 si2=floor(sg2);vec2 sf2=sg2-si2-.5;
     float tS2=tr*.85+h21(si2*2.19+3.7)*6.1,sCyc2=floor(tS2),sEnv2=sin(PI*fract(tS2));sEnv2*=sEnv2;
@@ -832,8 +929,15 @@ void realm(){
     float sz2=(.11+.15*sh5.z)*sEnv2*clamp(htA*1.4+uO2.w*1.1+uB2.w,0.,1.)*step(.52-.25*htA-.2*uB2.w,sh5.w);
     vec2 aq2=abs(sf2);float ds2=(aq2.x*aq2.y*34.+max(aq2.x,aq2.y)-sz2*.72)/11.5;
     float sp2m=solA(ds2,rPx)*step(.003,sz2);
+#ifdef PHONE
+    if(sp2m>0.){
+      vec3 stCol2=mix(solCMix(sh5.z*6.+cs+1.5+.65*mS)*1.82,vec3(1.95,1.82,1.45),clamp(1.-3.*max(aq2.x,aq2.y)/(sz2*.72+1e-3),0.,1.));
+      col=mix(col,stCol2,sp2m*.88);
+    }
+#else
     vec3 stCol2=mix(solCMix(sh5.z*6.+cs+1.5+.65*mS)*1.82,vec3(1.95,1.82,1.45),clamp(1.-3.*max(aq2.x,aq2.y)/(sz2*.72+1e-3),0.,1.));
     col=mix(col,stCol2,sp2m*.88);
+#endif
 #if HD>=1
     col=mix(col,underStars,.84*faceMask);
 #endif

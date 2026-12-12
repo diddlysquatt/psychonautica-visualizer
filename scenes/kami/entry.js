@@ -1,5 +1,5 @@
   {
-  key:'kami',name:'KAMI 9',src:R_KAMI,cost:1.3,phoneCost:1.7,cont:[],description:'origami animal procession',
+  key:'kami',name:'KAMI 9',src:R_KAMI,cost:1.3,phoneCost:1.2,cont:[],description:'origami animal procession',
   fb:{zoom:0,rot:0,decay:.1,warp:0,echo:0,droste:0,win:0,key:.42,live:.05},syms:[0,0,0,3,3,6,6,4,8,5,2],kalZoom:.7,
   auto:{kal:[0,3,6,4,8,5,2],kalCycle:true,kalZoom:.7,transitions:['portal','kaleido','shatter'],kind:'flat',notes:'papercraft procession: diagonal paper bands of origami cranes, foxes, hares and doves; routes re-form on phrases; drops unfold the flock from paper squares'},
   init:s=>{

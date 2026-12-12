@@ -48,6 +48,17 @@ const ivec4 MBPAL[28]=ivec4[28](
   ivec4(797776,2910384,9225456,15661311),ivec4(5216850,13625000,14870770,200732),
   ivec4(797294,2123464,14951982,16751258),ivec4(3055182,16248540,15913572,526868));
 int mbHex(int pal,int i){ivec4 q=MBPAL[min(pal,13)*2+(i>>2)];return q[i&3];}
+#ifdef PHONE
+// Four adjacent op words at a time, including groups that straddle matrix columns.
+float mbWord(int i){
+  vec4 v;
+  if(i<12)v=i<4?uP3:(i<8?uP4:uP5);
+  else if(i<20)v=i<16?vec4(uM1[0],uM1[1].x):vec4(uM1[1].yz,uM1[2].xy);
+  else v=i<24?vec4(uM1[2].z,uM2[0]):vec4(uM2[1],uM2[2].x);
+  vec2 p=(i&2)==0?v.xy:v.zw;
+  return (i&1)==0?p.x:p.y;
+}
+#else
 float mbWord(int i){   // (one exit: early returns are costly for the D3D compiler)
   // (one-hot dot products: exact, a single non-zero term)
   ivec3 g=ivec3(i>>2)-ivec3(0,1,2);float a=dot(uP3*float(g.x==0)+uP4*float(g.y==0)+uP5*float(g.z==0),vec4(equal(ivec4(i&3),ivec4(0,1,2,3))));
@@ -55,6 +66,7 @@ float mbWord(int i){   // (one exit: early returns are costly for the D3D compil
   vec3 v=cl==0?uM1[0]:(cl==1?uM1[1]:(cl==2?uM1[2]:(cl==3?uM2[0]:(cl==4?uM2[1]:uM2[2]))));
   return i<12?a:dot(v,vec3(equal(ivec3(r),ivec3(0,1,2))));
 }
+#endif
 uint mbH(uint x){x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;return x;}
 vec2 mbPos(int w){return vec2((float((w>>3)&63)/63.*2.-1.)*1.3,(float((w>>9)&31)/31.*2.-1.)*.8);}
 float mbSpace(int k){return k==1?.5:(k==2?.34:(k==3?.23:(k==4?.155:(k==5?.105:(k==6?.07:.047)))));}
@@ -63,7 +75,17 @@ float mbArea(int k){return k==0?.0045:(k==1?.008:(k==2?.0135:.022));}
 // ring colour sequences (ink index per ring, from the outside in), packed 3 bits per ring + period << 18
 const int MBSEQ[16]=int[16](100845192,100711184,67112280,100764321,100772448,83912328,67111696,100751181,33554479,67111528,100842479,100842796,137701952,146458971,145394257,139760453);
 int mbSeq(int pt){return MBSEQ[clamp(pt,0,15)];}
+#ifdef PHONE
+int mbRing(int sq,int m){
+  // Rings have periods 2..8 and m < 40. Bias exact multiples past reciprocal
+  // roundoff, well short of the next quotient (at least 1/8 away).
+  int n=sq>>24;
+  int j=m-int(float(m)*(1./float(max(n,1)))+.001)*n;
+  return (sq>>(3*j))&7;
+}
+#else
 int mbRing(int sq,int m){return (sq>>(3*int(uint(m)%uint(sq>>24))))&7;}   // m >= 0: unsigned modulo is one instruction
+#endif
 // ---- gallery prints: a bath of 12 ops per print (a flood, then drops and strokes by the print's family)
 // hb: the bath's hash (family, base angle, palette, vein style); op j of bath b
 uint mbBath(int sd,int b){return mbH(uint(sd)*747796405u+uint(b)*2891336453u+1u);}
@@ -269,16 +291,62 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   float eMin=1e4,bestE=1e4,fr=.5,wpx=1e3;vec2 tl=vec2(0);
   int nl=28+int(min(uTime,0.));
   // no continue and a single break per op in this loop: every early exit / early return cost the D3D compiler time
+#ifdef PHONE
   bool dn=false;
+  // The current generated bath is shared by every op down to its flood.
+  int gb=int(uint(K)/13u),gj=K-13*gb;
+  uint bath=mbBath(sd,gb);int family=int((bath>>8)%7u);
+#else
+  bool dn=false;
+#endif
   for(int i0=0;i0<28;i0++){
     int i=i0+lag;                                  // (the first lag ops are skipped)
     if(i>=N||i>=nl||dn)break;
+#ifdef PHONE
+    int w;
+    if(!gen)w=int(mbWord(i));
+    else if(family==2&&gj>i){
+      // Stone alternates sprinkles and simple waves. Keep the flood and any
+      // previous bath in mbGen, where the family may change.
+      int j=gj-i;
+      if(j<3||j==4||j==7||j==10)w=mbDropW(bath,j,2);
+      else{
+        uint h=mbH(bath^uint(j*40503+7));
+        int a0=int((bath>>12)&15u),al=(j&1)*2-1;
+        w=2|(((a0+8*(j&1))&15)<<3)|(int(1u+(h>>15)%2u)<<7)|((15+4*al)<<10)|(int((h>>18)&127u)<<15);
+      }
+    }else w=mbGen(sd,K-i);
+    int ty=w&7;
+#else
     int w=gen?mbGen(sd,K-i):int(mbWord(i)),ty=w&7;
+#endif
     if(!gen)w^=ty==1||ty==2?xm&0x3f8078:(ty==6?xm&0x1f00:xm&0x3ff8);
     float pr=i==0?pr0:(i==1?pr1:(i==2?pr2:1.));
     vec2 cw=mbPos(w);                              // the op's site (polar strokes and drops; one inlined copy)
     // if/else, not switch (a switch measured slower with FXC; D3D11 HLSL also rejects continue inside a switch)
+#ifdef PHONE
+    // Outside an ordinary drop only the edge distance and inverse push matter.
+    // Its cutoff is 1e30, so 1 - T/Rc2 rounds to 1. Keep the full Jacobian.
+    if(ty==0){
+      vec2 v=p-cw;float q2=dot(v,v),a=mbArea((w>>22)&3),a0=a*max(pr,0.);
+      if(i==0&&!gal)a0+=a*.85*sw;
+      float T=a*float((w>>14)&3)+a0;
+      if(q2>=T){
+        if(!sh){
+          float r=sqrt(max(q2,0.));vec2 nr=r>1e-7?v/r:vec2(1.,0.);
+          float g=max(length(nr*J),1e-7),e=(r-sqrt(max(T,0.)))/g;
+          if(e<eMin){eMin=e;eCol=slot*8+((w>>16)&7);}
+        }
+        float k=sqrt(max(1.-T/max(q2,1e-12),1e-10));
+        if(!sh)J=(k*mat2(1.)+(T/(k*q2*q2+1e-20))*outerProduct(v,v))*J;
+        p=cw+v*k;
+        continue;
+      }
+    }
+    if(ty==1||ty==2){
+#else
     if(ty==1||ty==2){                              // comb / stylus / wave: shear along the stroke direction
+#endif
       float th=float((w>>3)&15)*(PI/16.);vec2 m=vec2(cos(th),sin(th)),nn=vec2(-m.y,m.x);
       int spk=(w>>7)&7,lk=(w>>22)&3;
       float amp=float(((w>>10)&31)-15)/15.*pr,off=float((w>>15)&127)/128.,d=dot(nn,p),z,dz;
@@ -292,7 +360,13 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
         float u=clamp(.94*sn,-.999,.999),q=sqrt(max(1.-u*u,1e-4));
         float hn=lk==2?3.:2.,ha=lk==0?0.:(lk==2?.28:.45),hd=lk==0?0.:(lk==2?.84:.9),hs=lk==0?1.:(lk==2?.85:.8);
         bool tr=lk==1;
+#ifdef PHONE
+        if(tr){z=A*asin(u)*.82;dz=A*.94*cs/q*.82*k;}
+        else if(lk==0){z=A*sn;dz=A*cs*k;}
+        else{z=A*(sn+ha*sin(hn*ph))*hs;dz=A*(cs+hd*cos(hn*ph))*hs*k;}
+#else
         z=mix(A*(sn+ha*sin(hn*ph))*hs,A*asin(u)*.82,tr);dz=mix(A*(cs+hd*cos(hn*ph))*hs*k,A*.94*cs/q*.82*k,tr);
+#endif
       }
       p-=z*m;
       if(!sh)J=(mat2(1.)-dz*outerProduct(m,nn))*J;
@@ -331,7 +405,12 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
         go=!(hD>.45+.18*float((w>>19)&3)||(md==3&&hD>.27));
         R=rf*gs;Rc2=rc*rc*gs*gs;T=R*R*max(pr,0.);
         int cA=(w>>13)&7,cB=(w>>16)&7;
+#ifdef PHONE
+        if(!go)continue;
         if(md==3){                                 // gold leaf: a torn flake, laid on the bath (no push)
+#else
+        if(md==3){                                 // gold leaf: a torn flake, laid on the bath (no push)
+#endif
           leaf=true;vec2 lv=rot(hA*6.28)*(u-cu);
           dl=(max(abs(lv.x)-rf*(.45+.45*hC),abs(lv.y)-rf*(.22+.3*hB))+dot(vec2(rf*.5,rf*.15),mbVn2(lv*9./rf+hD*40.,lv*31./rf)-.5)+.03*(1.-pr))*gs;
         }else if(md==1){n=2;a0=T*.8;a=T*.2;sq=cA|(cB<<3)|(2<<24);}
@@ -346,7 +425,11 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
           T=a*float(n-1)+a0;}
       }
       vec2 v=p-c;float q2=dot(v,v),r=sqrt(max(q2,0.));
+#ifdef PHONE
+      if(q2>=Rc2)continue;
+#else
       go=go&&q2<Rc2;
+#endif
       vec2 nr=r>1e-7?v/r:vec2(1.,0.);
       if(go&&leaf){
         go=false;
@@ -360,7 +443,11 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
           }
         }else if(!sh&&e<eMin){eMin=e;eCol=slot*8+6;}
       }
+#ifdef PHONE
+      int outC=sq&7;                       // outermost ring colour (the first ink dropped)
+#else
       int outC=mbRing(sq,0);                       // outermost ring colour (the first ink dropped)
+#endif
       float s=1./max(1.-T/Rc2,1e-4);
       if(go&&q2<T){
         go=false;
@@ -474,7 +561,15 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   vec2 tq=rot(.62)*tl;
   if(jn<.0131){                                    // (every octave below has faded out beyond this footprint)
   vec2 n0=tq*44.+float(C0)*7.3,n1=tl*131.+3.1,n2=tq*430.+9.7,n3=tq*23.+float(C0);
+#ifdef PHONE
+  // Skip octaves only beyond the zero end of their footprint fades.
+  vec4 nz=vec4(.5);
+  nz.xw=mbVn2(n0,n3);
+  if(jn<.00344)nz.y=mbVn(n1);
+  if(jn<.00094)nz.z=mbVn(n2);
+#else
   vec4 nz=mbVn4(vec4(n0.x,n1.x,n2.x,n3.x),vec4(n0.y,n1.y,n2.y,n3.y));
+#endif
   float mt=(nz.x-.5)*(1.-smoothstep(.15,.45,44.*jn))+.6*(nz.y-.5)*(1.-smoothstep(.15,.45,131.*jn));
   float gr=(nz.z-.5)*(1.-smoothstep(.12,.4,430.*jn));
   float vk=abs(nz.w-.5),vw=23.*jn*1.2+.012;  // pigment veins: wandering iso-lines in wide rings
@@ -755,7 +850,29 @@ void realm(){
     for(int i=0;i<16;i++){
       float k=ka+kd*float(i>>1);
       if(i>=nI||t1<t0||(k-kb)*kd>.5)break;
+#ifdef PHONE
+      // Decode only the presence, centre and radius before paying for mbOrb.
+      float side=float(i&1)*2.-1.;
+      float kh=mod(k+float((c27>>17)&31),32.);
+      uint ho=mbH(uint(max(kh+64.,0.))*2654435761u^uint(max(side+2.,0.))*40503u^0x51f15e7du);
+      float fz=float((ho>>16)&255u)/255.,fw=float(ho>>24)/255.;
+      if(fw<.3||sA*7.5<=1.1*fz)continue;
+      vec2 xy=vec2(side*(1.75+1.25*fz),k*3.78+(fw-.5)*1.3);
+      vec2 off=pW-xy,cam=C.xy-xy;
+      // Bound the entire camera-to-floor segment. The neck reaches at most
+      // 1.45 * 1.65 radii, the ripple 2.3. Allow another 1.8 pixels for the halo.
+      float pad=2.4*(.24+.34*float(ho&255u)/255.)+.02+1.8*t1/max(uRes.y,1.);
+      vec2 away=max(min(cam,off),-max(cam,off));
+      if(max(away.x,away.y)>pad){
+        // The shadow can reach further along the light direction. Its centre
+        // travels by the globe height (under 2.6 even during the overshoot).
+        vec2 ray=vec2(.6163,-.7533);
+        if(length(off-ray*clamp(dot(off,ray),0.,2.6))>pad+.12)continue;
+      }
+      vec4 o;vec3 sk;vec4 S=mbOrb(k,kh,side,sA,bt,sw0,C,sDr,o,sk);
+#else
       vec4 o;vec3 sk;vec4 S=mbOrb(k,mod(k+float((c27>>17)&31),32.),float(i&1)*2.-1.,sA,bt,sw0,C,sDr,o,sk);
+#endif
       // (Dec 5) traced in the globe's own space, where the squashed globe is round again
       vec3 kv=vec3(1./sk.x,1./sk.x,1./sk.y),oc=(C-S.xyz)*kv,oDk=oD*kv;float ddk=max(dot(oDk,oDk),1e-6);
       float b=dot(oc,oDk),tc=-b/ddk,bd2=max(dot(oc,oc)-b*b/ddk,0.),pw=max(tc,1e-3)/max(uRes.y,1.)/sk.x,eP=(S.w-sqrt(bd2))/max(pw,1e-6);
@@ -898,14 +1015,24 @@ void realm(){
 #if HD>=1
         vec2 o=s<9?MBSS[s]:(fract(vec2(.5)+float(s)*vec2(.7548777,.5698403))-.5)*.9;
 #else
+#ifdef PHONE
+        // Keep the centre and an opposing pair from the five-point grid.
+        // Distant prints already using three samples retain their own offsets.
+        vec2 o=s==2&&ns==3&&!(gal&&lpx>.006)?MBSS[3]:MBSS[s];
+#else
         vec2 o=MBSS[s];
+#endif
 #endif
         float res,old;
         col+=mbSample(q+mbJ*o,lpx,gal,sd,build,res,old);oldA+=step(gsl-.5,old);
 #if HD>=1
         if(s==0)ns=(res<(gal?1.1:1.6)||uDetail>1.5)?min(MBSN,int(uDetail*4.)+1):1;
 #else
+#ifdef PHONE
+        if(s==0)ns=(res<(gal?1.1:1.6)||uDetail>1.5)?(uDetail>3.?9:(uDetail>1.5&&!(gal&&lpx>.006)?5:3)):1;
+#else
         if(s==0)ns=(res<(gal?1.1:1.6)||uDetail>1.5)?(uDetail>3.?9:(gal&&lpx>.006?3:5)):1;
+#endif
 #endif
       }
       col/=float(ns);oldA/=float(ns);
@@ -915,7 +1042,14 @@ void realm(){
     if(lpx<.0024){
     // (the four noises in one vectorised call: tooth, two layers of laid fibres, fine tooth)
     vec2 f0=rot(.9)*q*vec2(30.,560.),f1=rot(.9+1.9)*q*vec2(30.,560.)+17.;
+#ifdef PHONE
+    vec4 nz=vec4(0.);
+    nz.x=mbVn(q*260.);
+    if(lpx<.0009)nz.yz=mbVn2(f0,f1);
+    if(lpx<.00037)nz.w=mbVn(q*1100.);
+#else
     vec4 nz=mbVn4(vec4(q.x*260.,f0.x,f1.x,q.x*1100.),vec4(q.y*260.,f0.y,f1.y,q.y*1100.));
+#endif
     t1=nz.x*(1.-smoothstep(.2,.6,260.*lpx));
     float fb=(smoothstep(.58,.82,nz.y)+smoothstep(.58,.82,nz.z))*(1.-smoothstep(.15,.5,560.*lpx));
     col*=.97+.06*t1-.09*fb+.05*(1.-smoothstep(.1,.4,1100.*lpx))*(nz.w-.5);
@@ -936,7 +1070,11 @@ void realm(){
      if(cA>0.){
        vec2 cp=q-cO;if(cV>.5)cp=vec2(cp.y,-cp.x);cp=cp/cC+vec2(33.,3.5);
        float cw=cC/max(lpx,1e-6),bd=max(abs(cp.x-33.)-37.5,abs(cp.y-3.5)-6.5),bk=smoothstep(.5,-.5,bd*cw)*smoothstep(1.,2.5,13.*cw);
+#ifdef PHONE
+       if(bk>0.)col=mix(col,mix(vec3(.92,.07,.025),vec3(1.12,1.03,.86),max(mbChop(cp,cM)*smoothstep(.6,1.3,cw),smoothstep(-1.5,-1.,bd))),bk*cA);
+#else
        col=mix(col,mix(vec3(.92,.07,.025),vec3(1.12,1.03,.86),max(mbChop(cp,cM)*smoothstep(.6,1.3,cw),smoothstep(-1.5,-1.,bd))),bk*cA);
+#endif
      }}
   }
   col*=1.-.55*tsh;
@@ -957,7 +1095,12 @@ void realm(){
     // through the black, and the shard rim's white glow, which grew as the camera backed off. Now the black is black at every
     // distance; the engraving is drawn only while its finest motif spans about six pixels or more, in full white lines at
     // least 1.5 px wide, and fades to plain black (never to grey) before it gets too small to be crisp.
+#ifdef PHONE
+    if(shm<1.){  // opaque paper completely hides the mount
     vec3 mount;
+#else
+    vec3 mount;
+#endif
     {float d=max(dS,0.),pf=max(pxF,1e-5),G=.0325,dm=.0168;
      float swv=.5+.5*cos(eAlong*3.6+dot(p,vec2(.55,-.42))*2.1-uMT*1.35);
      float snSheen=pow(max(swv,0.),3.)*(.18+.72*uHit+.42*uO2.y+.25*uO2.x);
@@ -1002,11 +1145,20 @@ void realm(){
        mf=mix(mf,Wt*hf,mbLm(cr,.0016,pf));
      }
      mount=mix(ink,mf,fine);}
+#ifdef PHONE
     col=mix(mount,col,shm);
+    }
+#else
+    col=mix(mount,col,shm);
+#endif
     // crisp deckled shard rim + hi-hat pinpoint pearl glints along every polygonal/triangular shard edge
     float rim=exp(-abs(dB0)/max(1.5*lE,1e-6))*.35*shm*smoothstep(.88,.48,zm/.86);
     col+=rim*vec3(1.,.97,.92)*(.03+.26*on);
+#ifdef PHONE
+    if(!orb&&abs(dB0)<2.2*max(lE,1e-6)){
+#else
     if(!orb){
+#endif
       float eProx=smoothstep(2.2,.2,abs(dB0)/max(lE,1e-6))*(1.-smoothstep(.016,.052,lE));
       float eSpark=pow(max(0.,.5+.5*sin(eAlong*26.+float(sd)*1.7+uTime*2.4)*cos(eAlong*11.-uTime*1.7)),6.);
       float hatGlint=.14*(uB2.z+uB2.w)+.82*mbHK+.5*(mbOZ+mbOW);
@@ -1041,7 +1193,12 @@ void realm(){
       }
       col*=1.-aS;
       // the drop's ink (live palette; black off the sheet, as before)
+#ifdef PHONE
+      if(aA<=0.)continue;
       vec3 ik=shm>0.?mbInk((iw>>19)&7,(int(mod(uP2.x,4096.)+.5)&15)%14,0):vec3(0.);
+#else
+      vec3 ik=shm>0.?mbInk((iw>>19)&7,(int(mod(uP2.x,4096.)+.5)&15)%14,0):vec3(0.);
+#endif
       col=mix(col,ik*(.3+.8*aH)+vec3(.9)*pow(max(aH,0.),14.),aA);
     }
   }

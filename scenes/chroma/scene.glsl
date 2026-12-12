@@ -853,7 +853,17 @@ vec4 chRing(vec2 v,float pr,float phase,vec4 pal,vec4 palB,vec3 light,float hi,f
   }
   float spark=hats*step(.62,fract(hc*7.7+floor(uP5.w*3.)*.37));
   float bsh;
+#ifdef PHONE
+  // The shifted shadow ends before 1.6. A petal fits in (1,.43),
+  // expanded by (1,sqrt(26)) pixels from chPet's slope limit.
+  // Keep the runner below even when the bloom cannot reach this pixel.
+  vec4 b=vec4(0.);
+  bsh=0.;
+  if(length(f)<max(1.6,1.1+5.3*pr/cr))
+    b=chBloom(f,pr/cr,k,c1,c2,light,.55+.45*max(pop,smoothstep(.2,.8,wv.x)),spark,hc*6.+1.2*pop+.6*wv.x,bsh);
+#else
   vec4 b=chBloom(f,pr/cr,k,c1,c2,light,.55+.45*max(pop,smoothstep(.2,.8,wv.x)),spark,hc*6.+1.2*pop+.6*wv.x,bsh);
+#endif
   b.rgb*=(1.+.5*wv.x+.45*hi)*(1.+.6*pop);
   // the chicks hang on runners from their mother
   float runner=0.;
@@ -931,7 +941,12 @@ vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
   // Visit each leaf together across neighbouring pixels. Starting at a
   // different index per pixel scatters the expensive shading across iterations.
   float tiny=(1.-smoothstep(.20,.50,uZoom))*smoothstep(.012,.060,pixel);
+#ifdef PHONE
+  // Derive the accent from the selected family at the hit. This keeps
+  // two RGB triples out of the leaf loop's live state.
+#else
   vec3 accA=chAcc(pal),accB=chAcc(palB);   // the tip accents, once per plant rather than once per leaf
+#endif
   float hcut=hero?.3:.2;
   for(int index=CH0;index<89;index++){
     if(max(float(index-cnt)+.5,.001+.012*tiny-through)>0.)break;
@@ -975,6 +990,16 @@ vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
     // of them reads as one patch from far away instead of speckle
     float gradient=(1.36*age+.20*rolling)*(1.-.75*smoothstep(.015,.05,pixel));
     float t=wash+gradient+wave.y-2.+.46*wave.x;
+#ifdef PHONE
+    vec4 palNow=pal;
+    bool swap=uP5.x>=0.&&psi<uP5.x;
+    if(hero){
+      palNow=(age>.5)!=swap?palB:pal;
+      if(age<.14)palNow=vec4(pal.w,.06,pal.z,pal.w);
+    }
+    else if(swap)palNow=palB;
+    vec3 accNow=chAcc(palNow);
+#else
     vec4 palNow=pal;vec3 accNow=accA;
     bool swap=uP5.x>=0.&&psi<uP5.x;
     if(hero){
@@ -984,6 +1009,7 @@ vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
       if(age<.14){palNow=vec4(pal.w,.06,pal.z,pal.w);accNow=accA;}
     }
     else if(swap){palNow=palB;accNow=accB;}
+#endif
     vec3 localLight=vec3(dot(light.xy,dir)+.42*wave.x,dot(light.xy,vec2(-dir.y,dir.x)),light.z);
     vec3 wax=chShade(q,leaf,pg,palNow,accNow,t,localLight,spectrum,wave.x,max(hit.x,hit.y),hero?.75:mod(n,2.),hi,hats,kind,sp.cup,n+floor(phase*71.));
     // (Dec 5) the black aeonium: the older leaves near-black plum (the leaf's own sheen stays as gloss), a green heart
@@ -1258,7 +1284,19 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
   vec2 zb=z*zbS;
   // Only the two nearest pots or six neighbours on rings precede the carpet.
   int sites=9-7*int(lay==6)-3*int(lay==5);
+#ifdef PHONE
+  // Only one layout supplies neighbours. Keep its data live across the leaf loop
+  // instead of carrying the grids, pots and spiral basis together.
+  vec4 layoutA,layoutB;
+  if(lay==6){layoutA=pA;layoutB=pB;}
+  else if(lay==7){layoutA=vec4(bedMin,bedSp,bedN);layoutB=vec4(bedC,bedH,bedHalf);}
+  else if(lay==5){layoutA=vec4(rk0,thz,0.,0.);layoutB=vec4(0.);}
+  else if(lay==4){layoutA=vec4(vi0,vj0,vF1,vF2);layoutB=vec4(vN,0.,0.,0.);}
+  else{layoutA=vec4(fp,flp,side);layoutB=vec4(g,pxw,0.);}
   for(int slot=CH0;slot<14;slot++){
+#else
+  for(int slot=CH0;slot<14;slot++){
+#endif
     if(min(through,cover)<.001)break;
     if(lay==7&&slot>4)break;
     int i=slot+int(slot>sites)*(9-sites);
@@ -1299,7 +1337,11 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       if(max(dot(q,q)-3.7249*radius*radius,.002-visible)>0.)continue;
     }
     else if(i>0&&lay==6){
+#ifdef PHONE
+      vec4 pp=i==1?layoutA:layoutB;
+#else
       vec4 pp=i==1?pA:pB;
+#endif
       if(pp.z<.01||pp.z>.5)continue;
       {
         float h=pp.w,h2=fract(h*17.37);
@@ -1318,7 +1360,13 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
     else if(i>0&&lay==7){
       // the four plants round this pixel (a plant reaches less than one grid step), in one fixed order by the parity of
       // their grid cell, so a leaf lies over or under its neighbour the same way in every pixel
+#ifdef PHONE
+      vec2 bedMin=layoutA.xy,bedC=layoutB.xy;
+      float bedSp=layoutA.z,bedN=layoutA.w,bedH=layoutB.z,bedHalf=layoutB.w;
       float m=float(i-1);
+#else
+      float m=float(i-1);
+#endif
       vec2 b0=floor((z-bedMin)/bedSp-.5);
       vec2 gi=b0+mod(vec2(mod(m,2.),floor(m*.5))-b0,2.);
       if(min(min(gi.x,gi.y),bedN-1.-max(gi.x,gi.y))<0.)continue;
@@ -1349,7 +1397,12 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       // one global order: inner plants first, so a leaf is over or under its neighbour the same way in every pixel
       float h,ringKind=-1.,ringSet=0.;
       if(lay==4){
+#ifdef PHONE
+        float vi0=layoutA.x,vj0=layoutA.y,vF1=layoutA.z,vF2=layoutA.w,vN=layoutB.x;
         float m=float(i-1);
+#else
+        float m=float(i-1);
+#endif
         float di,dj;
         // the nine Fibonacci offsets sorted by index: (-1,-1)(0,-1)(-1,0)(1,-1)(0,0)(-1,1)(1,0)(0,1)(1,1)
         di=dot(vec4(-1.,0.,-1.,1.),step(abs(vec4(0.,1.,2.,3.)-m),vec4(.5)))+dot(vec4(0.,-1.,1.,0.),step(abs(vec4(4.,5.,6.,7.)-m),vec4(.5)))+step(7.5,m);
@@ -1386,7 +1439,12 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
         spin=mix(1.,-1.,mod(n,2.));
         lag=.10*sqrt(rn);
       } else {
+#ifdef PHONE
+        float rk0=layoutA.x,thz=layoutA.y;
         float m=float(i-1),k=rk0+floor(m/2.)-1.;
+#else
+        float m=float(i-1),k=rk0+floor(m/2.)-1.;
+#endif
         if(k<1.)continue;
         float R=rd*k+.06,Mk=2.*floor(PI*k+.5);
         float dir=mix(1.,-1.,mod(k,2.));
@@ -1418,7 +1476,13 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       if(max(max(1e-3-radius,dot(q,q)-3.7249*radius*radius),.002-visible)>0.)continue;
     }
     else if(i>0){
+#ifdef PHONE
+      vec2 fp=layoutA.xy,g=layoutB.xy;
+      float flp=layoutA.z,side=layoutA.w,pxw=layoutB.z;
       float row=floor(g.x+.5)+float((i-1)/3)-1.;
+#else
+      float row=floor(g.x+.5)+float((i-1)/3)-1.;
+#endif
       float offset=.24*mix(1.,-1.,mod(row,2.));
       float j=floor(g.y-offset+.5)+float((i-1)%3)-1.;
       vec2 id=vec2(mod(row,16.),mod(j,N/pitch.y));
@@ -1774,7 +1838,14 @@ vec3 chMoths(vec2 p,vec3 col,vec4 pal,vec4 palB){
     col*=1.-.55*fade*(1.-smoothstep(.55,1.05,length(sq*vec2(1.15,.95/open))));
     d=z-c;
     vec2 q=vec2(dot(d,hv),dot(d,vec2(-hv.y,hv.x)))/sz;
+#ifdef PHONE
+    // The shadow is already applied. While visible, pq < .14 and open >= .3,
+    // so even the wing fringe stays within 1 + .14/.3 of the body.
+    if(dot(q,q)>2.25)return col;
     vec3 m=chMothShape(q,open);
+#else
+    vec3 m=chMothShape(q,open);
+#endif
     float pq=px/sz;
     float a=(1.-smoothstep(-pq,pq,m.x))*fade;
     if(a>0.){
@@ -1832,12 +1903,20 @@ vec3 chMotes(vec2 p,vec3 col,vec4 pal,vec4 palB){
 #else
   const int NL=1;
 #endif
+#ifdef PHONE
+  for(int L=0;L<NL;L++){
+#else
   for(int L=CH0;L<NL;L++){
+#endif
     float fl=float(L),zl=pow(zm,mix(1.,.6,fl)),sc=mix(3.2,5.2,fl);
     float px=sc/(uRes.y*zl),lf=smoothstep(.07,.03,px);   // pulled far out the motes thin away (never speckle)
     vec2 z=rot(uSeed.y*TAU+1.3+fl*2.1)*p/zl*sc+vec2(t*.05,t*.031)*(1.-.4*fl)+vec2(.35*uP2.z,0.);
     vec2 b=floor(z-.5);
+#ifdef PHONE
+    for(int i=0;i<2;i++)for(int j=0;j<2;j++){
+#else
     for(int i=CH0;i<2;i++)for(int j=CH0;j<2;j++){
+#endif
       vec2 c=b+vec2(float(i),float(j));
       float h=h21(c+fl*41.7+uSeed.zw*19.);
       if(h<.3){   // (pass 2 Dec) half as many, finer: they had become a pink haze over everything

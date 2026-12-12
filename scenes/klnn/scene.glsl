@@ -142,7 +142,48 @@ float kdeF(vec3 p,bool fullK){
 // v29c: the march and the normal taps see each family's own seed shape; the shadow, occlusion and reflection rays use the light copy
 // (the family's twist and slide, the disc seed), so the extra code sits in one inlined copy fewer: home pays less for it
 float kdeR(vec3 p){return kdeF(p,true);}
+#ifdef PHONE
 float kdeL(vec3 p){return kdeF(p,false);}
+// The home family needs only distance during the march and lighting taps.
+// Keep its fold loop small by collecting the orbit trap just once at a hit.
+void kFoldStep(inout vec3 p,inout float df,vec3 C,float S){
+  p=2.*clamp(p,-C,C)-p;
+  float k=max(S/max(dot(p,p),1e-6),1.);
+  p*=k;df*=k;
+  p+=kSh;
+}
+float kHomeD(vec3 p){
+  vec3 C=uP1.xyz;
+  float w=sin(dot(p,vec3(.43,.31,.19))+uM2[2].y);
+  float fm=smoothstep(kPW*.85,kPW*1.2,length(p-uP2.xyz));
+  float S=clamp(mix(kSo,uP1.w,fm)+uM2[2].x*w,.6,.885);
+  float rim=uP3.x+.06*cos(dot(p,vec3(.27,-.37,.21))+uP3.y-8.*step(8.,uP3.y));
+  p=C-abs(mod(p+C,4.*C)-2.*C);
+  // Five or six iterations at the usual phone detail. Keep the first state over
+  // the pixel limit. Later folds only touch the temporary, even in a mixed quad.
+  float DF=1.;
+  // The periodic fold already placed p in the box.
+  DF=max(S/max(dot(p,p),1e-6),1.);
+  p*=DF;p+=kSh;
+  vec4 last=vec4(p,DF);
+  kFoldStep(p,DF,C,S);if(last.w*kFoot<=kLod)last=vec4(p,DF);
+  kFoldStep(p,DF,C,S);if(last.w*kFoot<=kLod)last=vec4(p,DF);
+  kFoldStep(p,DF,C,S);if(last.w*kFoot<=kLod)last=vec4(p,DF);
+  kFoldStep(p,DF,C,S);if(last.w*kFoot<=kLod)last=vec4(p,DF);
+  kFoldStep(p,DF,C,S);if(kIt>5. && last.w*kFoot<=kLod)last=vec4(p,DF);
+  p=last.xyz;DF=last.w;
+  float e=uP2.w,rxy=length(p.xy);
+  float base=max(rxy-rim,(abs(rxy*p.z)-e)/sqrt(dot(p,p)+e));
+  vec2 ab=abs(p.xy);float u=max(ab.x,ab.y),v=min(ab.x,ab.y);
+  float ds=min(min(v,.70710678*(u-v)),abs(.38268343*u-.92387953*v));
+  float dBar=ds*(1.+.16666667*ds*ds/max(dot(p.xy,p.xy),1e-10));
+  float big=(1.-smoothstep(2.6,6.,DF))*(1.-smoothstep(.25*kLod,.6*kLod,DF*kFoot));
+  float cut=min(dBar-kBr,rim-.03-rxy)-(1.-big)*.4;
+  return max(base,cut)/DF;
+}
+#else
+float kdeL(vec3 p){return kdeF(p,false);}
+#endif
 
 
 // ---- curated palettes: deep, body, edge A, edge B, atmosphere (linear-ish sRGB picks, squared on load)
@@ -302,7 +343,28 @@ void realm(){
   float tHr=hR>.02?min(.1*hR,1.):0.,tH=tHr;t=max(t,tH);
 #endif
   bool thr=tH>0.;
+#ifdef PHONE
+  // Dispatch once per ray. The other kernels, extra detail, and camera clearing
+  // still use the general march. A regular hit always leaves t at its last sample.
+  bool fastHome=!KFAM && kIt<=6. && !thr && dot(kSh,kSh)>=1e-12;
+  if(fastHome){
+    for(int i=KN0;i<850;i++){
+      if(float(i)>=nst)break;
+      kFoot=px*t*(1.+2.2*smoothstep(3.,20.,t));
+      d=kHomeD(ro+rd*t);
+      float tol=px*t*.6/sqrt(det),stp=.85*d;
+      float segment=max(0.,min(stp,FAR-t));
+      float g=exp(-max(d,0.)*90.)*segment/(1.+t*.35);
+      glow+=g;glowT+=g*t;
+      hit=d<tol;
+      if(hit||t>FAR)break;
+      t+=stp;
+    }
+    if(hit&&t<FAR)kdeR(ro+rd*t);
+  }else for(int i=KN0;i<850;i++){
+#else
   for(int i=KN0;i<850;i++){
+#endif
     if(float(i)>=nst)break;
     kFoot=px*t*(1.+2.2*smoothstep(3.,20.,t));
     d=kdeR(ro+rd*t);
@@ -346,7 +408,12 @@ void realm(){
   // the camera, each tile a jewel with a lit bezel (bass lifts the bezels, treble the jewels). Its size in pixels sets how much
   // of it is drawn: where the tiles get too small to resolve it dissolves into the atmosphere glow, so the centre never shimmers
   float rs=max(rv0/max(vf,.2),1e-3),w0=log(rs)*5.73+uMT*.85,fw0=fwidth(w0);
+#ifdef PHONE
+  // A surface replaces the sky. Its screen derivatives are already available above.
+  if(vf>.5&&(!hit||t>=FAR)){
+#else
   if(vf>.5){
+#endif
     float an2=kAt(dot(rpv,cv)/rv0,dot(rpv,cu)/rv0)/TAU+.5;
     float nA=18.;
     vec3 mo=vec3(0.);float mA=0.;
@@ -426,7 +493,12 @@ void realm(){
       float h=mix(.05*exp2(1.6*(fj-8.)),.015*(fj-3.)*(fj-3.),iA);
       vec3 hk=ne*vec3(ty*tz,ty,tz),nn=normalize(n+1e-9);
       vec3 q=mix(pos+nn*bias+BL*h,mix(pos+nn*h,pos+hk,iN),iN+iA);
+#ifdef PHONE
+      float dj;
+      if(fastHome)dj=kHomeD(q);else dj=kdeR(q);
+#else
       float dj=kdeR(q);
+#endif
       n+=hk*dj*iN;
       ao+=clamp(1.-dj/h,0.,1.)*w*iA;aw+=w*iA;w*=mix(1.,.6,iA);
       sh=min(sh,mix(1.,clamp(3.*dj/h,0.,1.),iS));

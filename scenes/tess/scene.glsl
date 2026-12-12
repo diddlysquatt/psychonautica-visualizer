@@ -170,6 +170,46 @@ void tsBar(vec4 A,vec4 B,vec2 ex,float h,float lb,float d,float fam){
   c=c*(.3+.8*z)*min(tsI,2.)*.6+mix(acc,vec3(1.),.55)*pu*2.4*(1.-smoothstep(.2,1.,u));
   tsLayer(c*ins,al,z);}
 }
+#ifdef PHONE
+// The exponent of the lowest set bit gives the next edge in draw order.
+// WebGL 2 has floatBitsToUint but no findLSB. Only called for nonempty masks.
+int tsTakeEdge(inout int mask){
+  int k=int(floatBitsToUint(float(mask&-mask))>>23u)-127;
+  mask=mask&(mask-1);
+  return k;
+}
+// Project opposite points together. The combined perspective divide is
+// xy / (1 - w/dW - z/4). Only the broad fill and rejection use this shortcut.
+vec4 tsPoles(vec4 r){
+  float u=r.w/tsDW+r.z*.25;
+  return vec4(r.xy/(1.-u),-r.xy/(1.+u));
+}
+bool tsCandidate(vec2 A,vec2 B){
+  vec2 M=(A+B)*.5;
+  A=mix(A,M,tsShr);B=mix(B,M,tsShr);
+  vec2 pa=tsQ-A-M*(tsEx+tsBst*tsBK),ba=B-A;
+  float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-9),0.,1.);
+  float d0=length(pa-ba*h);
+  tsHz+=exp2(-d0*d0*34.);
+  float wm=1.+.9*tsBassX+.3*tsKick,wB=min(max(tsLW*2.48*wm,tsPx*.75),tsPx*2.2*wm);
+  // Leave room for rounded angles and the second divide in the actual edge.
+  return (d0-.002-length(ba)*(abs(tsAB)+tsAH+tsAM))*tsS<=max(wB*4.+tsPx*2.5,tsVrK>0.?tsVR*(2.9+4.8*tsSpk)+tsPx*2.5:0.);
+}
+// Probe one side of a square. A pane needs all four edges for the layer
+// colour and inset. Close to an endpoint's y or the edge itself, force an
+// exact replay too (3 and 1-3 both stay nonzero under further parity flips).
+bool tsPossible(vec2 A,vec2 B,float band,float gem){
+  vec2 M=(A+B)*.5;
+  vec2 ex=M*(tsEx+tsBst*tsBK);
+  vec2 P=mix(A,M,tsShr)+ex-tsQ,Q=mix(B,M,tsShr)+ex-tsQ;
+  vec2 D=Q-P;
+  float h=clamp(-dot(P,D)/max(dot(D,D),1e-9),0.,1.);
+  if((P.y>0.)!=(Q.y>0.)&&P.x+(Q.x-P.x)*P.y/(P.y-Q.y)>0.)tsFPar=1.-tsFPar;
+  float d=length(P+D*h);
+  if(min(abs(P.y),abs(Q.y))<.001||d<.001)tsFPar=3.;
+  return d<band+length(D)*(abs(tsAB)+tsAH+tsAM)||min(dot(P,P),dot(Q,Q))<gem*gem;
+}
+#endif
 void tsEdge(vec4 a,vec4 b,float fam){
   vec4 A=tsProj(a),B=tsProj(b);
   vec2 M=(A.xy+B.xy)*.5;A.xy=mix(A.xy,M,tsShr);B.xy=mix(B.xy,M,tsShr);
@@ -388,7 +428,40 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
   if(bars){
     tsStr=1.;
     int faceEnd=fN-1;   // -1 for no panes, otherwise advance once per closed face
-    for(int e=z0;e<128;e++){
+    if(ty==0){
+      // The tesseract is eight squares in two perpendicular planes. Test
+      // ideal corners with slack for the rounded constants in tsEdgeOf.
+      // Keep the full gem test radius, including transparent depth layers.
+      float bh=min(max(tsS*.014*tsBW,tsPx*1.4),tsPx*10.)*(1.+.45*tsKA);
+      float band=(bh*2.2+tsPx*4.2)/tsS+.0015;
+      float gem=(bh*2.1*(1.7+3.5*tsSpk)+tsPx*24.)/tsS+.0015;
+      for(int g=z0;g<8;g++){
+        bool hi=g>=4;
+        vec4 centre=(float(g&1)-.5)*(hi?tsR[0]:tsR[2])+(float((g>>1)&1)-.5)*(hi?tsR[1]:tsR[3]);
+        vec4 X=hi?tsR[2]:tsR[0],Y=hi?tsR[3]:tsR[1];
+        vec4 p=.5*(X+Y),q=.5*(Y-X);
+        vec2 A=tsPoles(centre+p).xy,B=tsPoles(centre+q).xy,C=tsPoles(centre-p).xy,D=tsPoles(centre-q).xy;
+        int mask=0;
+        if(tsPossible(A,B,band,gem))mask|=1;
+        if(tsPossible(B,C,band,gem))mask|=2;
+        if(tsPossible(C,D,band,gem))mask|=4;
+        if(tsPossible(D,A,band,gem))mask|=8;
+        bool pane=tsFPar!=0.;if(pane)mask=15;
+        tsFPar=0.;
+        for(int i=z0;i<4;i++){
+          if(mask==0)break;
+          int k=tsTakeEdge(mask);
+          vec4 a,b;float fam;
+          tsEdgeOf(0,g*4+k,a,b,fam);tsEdge(a,b,fam);
+        }
+        if(pane&&tsFPar>.5){
+          vec3 fc=mix(tsK2,tsK0,smoothstep(-.22,.22,tsFW/float(fN)));
+          float ln=clamp((tsPx*.6-abs(tsFMin-tsBHw*2.2-tsPx*3.))/tsPx+.5,0.,1.);
+          tsFcC+=fc*(.014+.3*ln)*tsFk*min(tsI,2.)*.6;tsFcA=min(tsFcA+.34,1.);
+        }
+        tsFPar=0.;tsFMin=1e9;tsFW=0.;
+      }
+    }else for(int e=z0;e<128;e++){
       if(e>=ne)break;
       vec4 a,b;float fam;
       if(tyE==0)tsEdgeOf(0,e&em,a,b,fam);else tsEdgeOf(tyE,e,a,b,fam);
@@ -410,11 +483,25 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
       int c=g&3,s=g>>2;
       vec4 U=vec4(equal(ivec4(c),ivec4(1,2,3,0)));
       vec4 V=tsQm(U,vec4(s==0?vec3(1,1,1):s==1?vec3(1,-1,-1):s==2?vec3(-1,1,-1):vec3(-1,-1,1),0.)*.57735);
-      for(int k=z0;k<6;k++){
+      // Three antipodal pairs cover the hexagon. Keep the fill from all edges.
+      vec4 ru=tsR*U,rv=tsR*V;
+      vec4 a0=tsPoles(ru),a1=tsPoles(.5*ru+.8660254*rv),a2=tsPoles(-.5*ru+.8660254*rv);
+      int mask=0;
+      if(tsCandidate(a0.xy,a1.xy))mask|=1;
+      if(tsCandidate(a1.xy,a2.xy))mask|=2;
+      if(tsCandidate(a2.xy,a0.zw))mask|=4;
+      if(tsCandidate(a0.zw,a1.zw))mask|=8;
+      if(tsCandidate(a1.zw,a2.zw))mask|=16;
+      if(tsCandidate(a2.zw,a0.xy))mask|=32;
+      float glow=tsHz;   // tsEdge also adds haze, so restore this sum after shading
+      for(int i=z0;i<6;i++){
+        if(mask==0)break;
+        int k=tsTakeEdge(mask);
         float t=float(k)*1.0472,ct=cos(t),st=sin(t);
         vec4 a=ct*U+st*V,b=(ct*tsCd-st*tsSd)*U+(st*tsCd+ct*tsSd)*V;
         tsEdge(a,b,float(s));
       }
+      tsHz=glow;
     }
   }else if(ne2==0&&(ty==7||ty==8)){
     // Likewise for the six 600-cell fibres or the eight keyrings.
@@ -427,12 +514,27 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
       float th=sx?(f<.5?0.:1.1071487):(r<.5?1.05:2.2),ph=sx?TAU*(f-1.)/5.:TAU*mod(f,4.)*.25+r*.785;
       vec3 n=vec3(sin(th)*cos(ph),sin(th)*sin(ph),cos(th));float fam=sx?mod(f,4.):r*2.+mod(f,2.);
       vec4 U=vec4(-n.y,n.x,0.,1.+n.z)/sqrt(max(2.+2.*n.z,1e-4)),V=tsQm(U,vec4(0,0,1,0));
-      for(int k=z0;k<20;k++){
-        if(k>=period)break;
+      // Walk opposite halves of each fibre together. Keep the fill from all edges.
+      vec4 ru=tsR*U,rv=tsR*V;
+      vec4 pair=tsPoles(ru);
+      int halfN=period/2,mask=0;
+      for(int k=0;k<10;k++){
+        if(k>=halfN)break;
+        float t=TAU*float(k+1)/float(period);
+        vec4 pair2=tsPoles(cos(t)*ru+sin(t)*rv);
+        if(tsCandidate(pair.xy,pair2.xy))mask|=1<<k;
+        if(tsCandidate(pair.zw,pair2.zw))mask|=1<<(k+halfN);
+        pair=pair2;
+      }
+      float glow=tsHz;   // tsEdge also adds haze, so restore this sum after shading
+      for(int i=z0;i<20;i++){
+        if(mask==0)break;
+        int k=tsTakeEdge(mask);
         float t=TAU*float(k)/float(period),c=cos(t),s=sin(t);
         vec4 a=c*U+s*V,b=(c*tsCd-s*tsSd)*U+(s*tsCd+c*tsSd)*V;
         tsEdge(a,b,fam);
       }
+      tsHz=glow;
     }
   }else{
     // Draw partners in order with a fixed transform per shape. Only the
@@ -442,6 +544,12 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
       if(j>0){
         if(ne2==0)break;
         tsS=S*tsS2;tsQ=Q2;tsR=R2;tsCd=cd2;tsSd=sd2;tsT=tsT2;tsRc=tsRc2;tsI*=.85*smoothstep(26.,40.,sp2);tsVrK=0.;
+        // No faces or vertex rings on the partner. Its frame still determines
+        // the combined haze, even if it misses. Outside 1.6 that haze is zero.
+        float reach=1.01*inversesqrt(max(.9375-1./(tsDW*tsDW),.01));
+        float maxR=reach*(tsEx+tsBst*tsBK+sqrt(1.+4.1*tsSq(abs(tsAB)+tsAM+tsAH)));
+        float pad=tsPx*(2.6+8.8*(1.+.9*tsBassX+.3*tsKick));
+        if(length(tsQ)>max(1.6,maxR+pad/tsS))break;
       }
       tsFOn=j==0&&fN>0?1.:0.;
       int n=j==0?ne:min(128-ne,ne2),kind=j==0?ty:ty2,faceEnd=j==0?fN-1:-1;
