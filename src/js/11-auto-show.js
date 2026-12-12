@@ -336,5 +336,6 @@ function autoUpdate(dt) {
     colorSpeed: clamp(fx.colorSpeed, 0, 6), palette: 'auto', symmetry: 'auto', quality: 'auto', detail: 1 };
   for (const k of AUTO_KEYS) E[k] = autoActive(k) ? val[k] : S[k];
   E.autopilot=!!S.autoShow&&(Number(S.sceneDuration)!==0||scnTimed());E.switchBars=Number(S.switchBars); // ENGINE v24: scnTimed
+  if (PHONETEST.running) E.autopilot = false; // the phone self-test chooses the scenes
 }
 

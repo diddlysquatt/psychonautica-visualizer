@@ -805,14 +805,62 @@ void kBall(vec2 q,float rad,float amt){
 }
 
 float kBit(float f,float b){return mod(floor(f/b),2.);}
+#ifdef PHONE
+// Dynamic indexing of kTB can materialize the whole table per fragment. Keep
+// the original data, but give the compiler constant subscripts. Each case
+// selects one of four columns so the switch stays a quarter of the size.
+#define K4T_EIGHT(F,i) F(i) F(i+1) F(i+2) F(i+3) F(i+4) F(i+5) F(i+6) F(i+7)
+#define K4T_RANGE(i) case i: return mat4x2(kIX[4*(i)],kIX[4*(i)+1],kIX[4*(i)+2],kIX[4*(i)+3])[lane];
+vec2 kItemRange(int id){
+  int lane=id%4;
+  switch(id/4){
+    K4T_EIGHT(K4T_RANGE,0) K4T_EIGHT(K4T_RANGE,8) K4T_EIGHT(K4T_RANGE,16)
+    K4T_RANGE(24) K4T_RANGE(25) K4T_RANGE(26) K4T_RANGE(27)
+    case 28: return lane==0?kIX[112]:kIX[113];
+  }
+  return vec2(0.);
+}
+#undef K4T_RANGE
+
+// Even entries are geometry, odd entries are material and animation.
+#define K4T_FOUR(i) mat4(kTB[i],kTB[(i)+2],kTB[(i)+4],kTB[(i)+6])[lane]
+#define K4T_GROUP(i) case i: G=K4T_FOUR(8*(i)); M=K4T_FOUR(8*(i)+1); break;
+void kItemPair(int idx,out vec4 G,out vec4 M){
+  int lane=idx%4;
+  switch(idx/4){
+    K4T_EIGHT(K4T_GROUP,0)  K4T_EIGHT(K4T_GROUP,8)   K4T_EIGHT(K4T_GROUP,16)  K4T_EIGHT(K4T_GROUP,24)
+    K4T_EIGHT(K4T_GROUP,32) K4T_EIGHT(K4T_GROUP,40)  K4T_EIGHT(K4T_GROUP,48)  K4T_EIGHT(K4T_GROUP,56)
+    K4T_EIGHT(K4T_GROUP,64) K4T_EIGHT(K4T_GROUP,72)  K4T_EIGHT(K4T_GROUP,80)  K4T_EIGHT(K4T_GROUP,88)
+    K4T_EIGHT(K4T_GROUP,96) K4T_EIGHT(K4T_GROUP,104) K4T_EIGHT(K4T_GROUP,112) K4T_EIGHT(K4T_GROUP,120)
+    K4T_EIGHT(K4T_GROUP,128) K4T_GROUP(136)
+    case 137: // final three pairs
+      G=mat3x4(kTB[1096],kTB[1098],kTB[1100])[lane];
+      M=mat3x4(kTB[1097],kTB[1099],kTB[1101])[lane];
+      break;
+    default: G=vec4(0.); M=vec4(0.); break;
+  }
+}
+#undef K4T_GROUP
+#undef K4T_FOUR
+#undef K4T_EIGHT
+
+void kItems(vec2 q,vec3 ids,float var,vec3 L,float seed){
+  vec2 a=kItemRange(int(ids.x)),b=kItemRange(int(ids.y)),c=kItemRange(int(ids.z));
+#else
 void kItems(vec2 q,vec3 ids,float var,vec3 L,float seed){
   vec2 a=kIX[int(ids.x)],b=kIX[int(ids.y)],c=kIX[int(ids.z)];
+#endif
   int n=int(a.y+b.y+c.y);
   for(int k=0;k<n;k++){
     float fk=float(k);
     float idx=fk<a.y?a.x+fk:(fk<a.y+b.y?b.x+fk-a.y:c.x+fk-a.y-b.y);
+#ifdef PHONE
+    vec4 G,M;
+    kItemPair(int(idx),G,M);
+#else
     int ii=int(idx)*2;
     vec4 G=kTB[ii],M=kTB[ii+1];
+#endif
     float t=M.x,rr=M.y,cc=M.z,an=floor(M.w/64.+.01),fl=M.w-an*64.;
     // a bounding circle: most primitives are far from this pixel and cost nothing
     float isC=step(1.5,t)*step(t,2.5);
@@ -2295,7 +2343,14 @@ void kJobs(vec2 r,float reg,float kind,float rid,float colA,float ci,float wx0,f
     }
   }
   E0.z=sh0;E1.z=sh1;
+#ifdef PHONE
+  // Six character jobs, then 15 per bay. Sites extend at most .36 from
+  // the bay centre after kSiteDef, plus the .15 margin in the site test.
+  bool adjacent=nb>=0.&&nb<4.&&gZE>.62&&abs(r.x-(nb+.5)*BW)<.52;
+  int nJ=(reg==2.||reg==3.)?6:(adjacent?36:21);
+#else
   int nJ=36+int(min(uDetail,0.));
+#endif
   for(int j=0;j<nJ;j++){
     float fj=float(j);
     vec4 A=vec4(0.),B=vec4(0.),Dd=vec4(0.,0.,-9.,0.),E=vec4(0.);
@@ -2373,7 +2428,17 @@ void kJobs(vec2 r,float reg,float kind,float rid,float colA,float ci,float wx0,f
           }
         }
       }
+#ifdef PHONE
+      // Five slots per hiding place. On a miss skip the remaining four.
+      // Without a pop skip just the kittens, keeping the front cover.
+      if(k==0.&&inS<.5)j+=4;
+      else if(inS>.5&&(k==0.||k==4.)){
+        kSiteDraw(r,SA,SB,sO,sAng,var,step(3.5,k));
+        if(k==0.&&pop<.5)j+=3;
+      }
+#else
       if(inS>.5&&(k<.5||k>3.5))kSiteDraw(r,SA,SB,sO,sAng,var,step(3.5,k));
+#endif
       if(inS>.5&&pop>.5){
         float S0=SC.x;
         float cl=tC<0.?0.:smoothstep(0.,.11,tC);

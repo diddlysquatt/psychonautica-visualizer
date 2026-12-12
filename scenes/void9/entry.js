@@ -1,5 +1,5 @@
   {
-    key: 'void9', name: 'VOID 9', src: R_VOID9, cost: 2.2, cont: [], continuousJourney: true,
+    key: 'void9', name: 'VOID 9', src: R_VOID9, cost: 2.2, phoneCost: 4.4, cont: [], continuousJourney: true,
     description: 'endless stained-glass cathedral', kalZoom: 0.62,
     fb: { zoom: 0, rot: 0, decay: 0.16, warp: 0, echo: 0, droste: 0, win: 0, key: 0.1 }, syms: [0, 0, 0, 0, 4, 5, 6, 6, 8, 8, 12, 3],
     auto: { kal: [0, 8, 6, 4, 12, 3, 5], kalCycle: true, kalZoom: 0.62, transitions: ['portal', 'leak'], bars: 32, tier: 2, kind: '3d',

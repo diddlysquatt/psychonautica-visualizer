@@ -196,7 +196,16 @@ function swarmFrame(V, F, dt) {
     if ((live && c.tnP >= 1 && ((barG && c.gBars % 8 === 4) || (imp > 0 && imp < 0.45))) || W.SWARM_TURN) { W.SWARM_TURN = null; c.tnP = 0; c.tnD = (c.tnD + 1 + Math.floor(c.r3() * 6)) % 8; }
     if (c.tnP < 1) c.tnP = Math.min(1, c.tnP + dt * sp / 2.2);
     if (hit) c.rsD = -c.rsD;
-    c.rsP = (c.rsP + dt * sp * 0.9 * c.rsD + 64) % 64; }
+    c.rsP = (c.rsP + dt * sp * 3.6 * c.rsD + 64) % 64; }
+  // Alternate three and five flights. Their intermediate positions are loose
+  // flocks. A second envelope throws the outer ranks out on a strong arrival.
+  if (c.flight == null) { c.flight = c.flightTo = +(V.seed[1] > .5); c.throw = c.throwTo = 0; }
+  if (sec || drop) c.flightTo = 1 - c.flightTo;
+  if (drop) c.throwTo = Math.max(c.throwTo, Math.min(1, dropS * dose));
+  const motion = dt * sp, smooth = F.smooth ?? S.motionSmooth ?? .75;
+  c.flight = ease(c.flight, c.flightTo, motion, .32 + .24 * smooth);
+  c.throw = ease(c.throw, c.throwTo, motion, c.throw < c.throwTo ? .06 + .035 * smooth : .22 + .1 * smooth);
+  c.throwTo *= Math.exp(-motion * 1.8);
   c.fmX = Math.min(1, c.fmX + dt / 0.55);
   if (c.wp < 1.7) { c.wp += dt * c.wv; if (c.wp >= 1.7) { c.palF = c.palT; c.offF = c.offT; c.wp = 9; } }
   if (c.mt < 1) { c.mt = Math.min(1, c.mt + dt / c.mDur); if (c.mt >= 1) { c.figA = c.figB; c.mdA = c.mdB; c.slA = c.slB; } }
@@ -362,7 +371,7 @@ function swarmFrame(V, F, dt) {
   { const q = (x) => clamp(x || 0, 0, 3.99);   // the flocks' turn and the spin of the figure's odd rings
     V.m2[6] = q(c.lv0 * dose) + 4 * (c.gA + 8 * c.gB + 64 * Math.round(clamp(c.gm, 0, 1) * 255));
     V.m2[7] = q(c.lv1 * dose) + 4 * (Math.round(c.tnP * 255) + 256 * c.tnD);
-    V.m2[8] = q(c.lv2 * dose) + 4 * Math.min(255, Math.floor((c.rsP % 1) * 256)); }
+    V.m2[8] = q(c.lv2 * dose) + 4 * (Math.min(255, Math.floor((c.rsP % 1) * 256)) + 256 * Math.round(127 * c.flight)); }
   const enc = (f, md, sl) => (sl || 0) * 128 + md * 16 + f + c.prm[f] * 0.98;   // v20: string-art mode in the 128s
   V.p1 = [enc(fA, dA, c.slA), enc(fB, dB, c.mt < 1 ? c.slB : c.slA), Math.min(mm, 0.999) + Math.round(clamp(c.rest, 0, 1) * 63), scl];   // v27: z = morph (fract) + rest (63rds)
   // y: the helix screw offset, or (100 + growth) while the tree is on screen
@@ -390,7 +399,7 @@ function swarmFrame(V, F, dt) {
   if (c.cnT > 2.1) c.cnT = -1;
   const cnAl = c.cnT < 0 ? 0 : Math.round(15 * clamp(Math.min(c.cnT / 0.3, (2.1 - c.cnT) / 0.5), 0, 1));
   V.p3 = [Math.min(c.ex, 1) * 0.999 + Math.floor(clamp(shC, 0, 7.9) * 32), clamp(c.shR, 0, 3.99) + 4 * (c.fmA + 8 * c.fmB + 64 * Math.round(clamp(c.fmX, 0, 1) * 63)),   // v27: y = burst shell radius + 4 * (formation from, to, slide 63rds)
-     Math.min(bT, 0.999) + (c.seaM || 0) + 4 * (c.seaP || 0) + 16 * cnAl, Rb];
+     Math.min(bT, 0.999) + (c.seaM || 0) + 4 * (c.seaP || 0) + 16 * cnAl + 256 * Math.round(63 * c.throw), Rb];   // upper bits only, leaving the sea and constellation fields intact
   V.p4 = [c.wp, c.palF + c.offF * 0.98, c.palT + c.offT * 0.98, (((c.wd % 6.2832) + 6.2832) % 6.2832) + 8 * (c.cnA || 0)];
   const gain = (1 + 0.6 * c.visS + 0.5 * c.zoS + 0.5 * c.bass * dose) * (1 - 0.3 * c.bu);
   V.p5 = [pos[0], pos[1], pos[2], Math.min(Math.floor(gain * 256), 1023) + 1024 * Math.round(clamp(c.foldS, 0, 1) * 15) + (((c.car / 6.283185) % 1 + 1) % 1) * 0.999];   // v26: + 1024 * fold amount (15ths): folded, the backdrop thickens into dust the kaleidoscope can turn into a mandala   // w: universe gain (256ths) + carousel phase

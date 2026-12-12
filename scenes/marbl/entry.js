@@ -1,5 +1,5 @@
   {
-  key:'marbl',name:'MARBL',src:R_MARBL,cost:1.3,cont:[],description:'Liquid marbling played live',kalZoom:.45,
+  key:'marbl',name:'MARBL',src:R_MARBL,cost:1.3,phoneCost:2.4,cont:[],description:'Liquid marbling played live',kalZoom:.45,
   fb:{zoom:0,rot:0,decay:.12,warp:0,echo:.02,droste:0,win:0,key:.2,live:.12},syms:[0,0,0,0,0,6,6,8,12,4,16,5],
   auto:{kal:[0,12,8,6,16],kalCycle:true,kalZoom:.78,tier:2,kind:'flat',transitions:['melt','leak'],fx:{warp:.25},notes:'v12: folds rendered at kalZoom .45 and .68 on 3 seeds; at .45 the print frame cuts the folds into black-leaded polygons, from ~.7 the fold stays inside the marbled print (only the corners touch the frame), so Auto folds at .78; 12/8/6/16 make full marbled rosettes, 2-5 show the frame'},
   init:s=>{

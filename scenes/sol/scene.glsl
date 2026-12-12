@@ -153,6 +153,12 @@ vec3 solFace(vec3 col,vec2 f,float pf,float mo,float bl,float slp,vec4 h,float l
   // closed: a thin smiling line; open: a singing grin
   float cy=-.3,ry=.022+.39*max(mo,0.);vec2 m=vec2(f.x,f.y-.62*f.x*f.x-cy);
   float dm=max(solEl(m,vec2(.44,ry)),m.y-.015);
+#if HD>=1
+  // Near a closed smile the ellipse distance pinches into two long points.
+  // Round the ends of the ink stroke until the mouth opens.
+  float closeLip=(1.-smoothstep(.038,.11,ry))*smoothstep(.5,1.,uDetail);
+  dm=mix(dm,length(vec2(max(abs(m.x)-.41,0.),m.y))-.003,closeLip);
+#endif
   vec3 mc=mix(vec3(.55,.02,.06),vec3(1.5,.35,.45),solA(length(m-vec2(0.,-ry))-ry*.62,pf));
   col=mix(col,mc,solA(dm,pf)*lod);
   col=mix(col,SOLINK,solA(abs(dm)-lw*.5,pf)*lod);
@@ -160,7 +166,7 @@ vec3 solFace(vec3 col,vec2 f,float pf,float mo,float bl,float slp,vec4 h,float l
 }
 // full flower shading (units of its radius): iconic smiling daisies + 3 subtle 70s pop-art varieties
 // (striped cosmos pinwheel, double-crown retro sunburst, peace-petal heart-tipped mod daisy)
-vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo,float bl,float slp,float cs,float lod,float spa,float fl,vec4 ov,float ntc,float mShift,float snGlint){
+vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo,float bl,float slp,float cs,float lod,float spa,float fl,vec4 ov,float ntc,float mShift,float snGlint,float paired){
   float nn=max(n,3.),ee=max(el,.25),w=max(.021,.82*pq),r=length(q),sty=h2.w,ik=smoothstep(.13,.07,pq);
   // keep classic smiling heroes majority (~58%), sprinkle 3 tasteful 70s pop-art variations (~15% pinwheel, ~15% double-crown, ~12% heart-tipped)
   float vId=mix(fract(h2.z*5.17+h.w*2.31),.2,step(.1,spa));
@@ -169,8 +175,11 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
   float isHrt=ntc;
   vec3 o=solRing(q,nn,ee,ph,isHrt);
   // petal colour schemes: rainbow (every petal its own colour), two-tone, mono; pinwheel cosmos uses bold alternating candy tones
-  float ciBase=h.x*6.+cs+mix(o.y,mod(o.y,2.)*3.+floor(o.y*.5)*step(.76,sty),step(.45,sty));
-  float ci=mix(ciBase,h.x*6.+cs+mod(o.y,2.)*3.,isPin);
+  // A layout repeats three inks in both halves of the palette. Stepping three
+  // there printed the very same colour on both sides of a two-tone flower.
+  float alternate=3.-paired;
+  float ciBase=h.x*6.+cs+mix(o.y,mod(o.y,2.)*alternate+floor(o.y*.5)*step(.76,sty),step(.45,sty));
+  float ci=mix(ciBase,h.x*6.+cs+mod(o.y,2.)*alternate,isPin);
   float oa=min(ov.a,1.),ob=max(ov.a-1.,0.);
   // The large field picture tints its flowers and keeps each petal readable; mids glide hues smoothly
   vec3 col=mix(solCMix(ci+mShift),ov.rgb,oa*.41)*fl*(1.+spa*2.*(spec(fract((o.y+.5)/nn+.75))-.3));
@@ -180,8 +189,13 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
   {float sc=TAU/nn,k0=floor(o.z/sc+.5),a0=o.z-sc*k0-sc*step(.5,abs(mod(k0,nn)-o.y));
    vec2 ps=(r*vec2(cos(a0),sin(a0))-vec2(pc,0.))/rt;   // petal space in half widths: x runs out along the petal
    float pxp=pq/rt,vis=(.27+.73*smoothstep(.48,2.7,uDetail))*smoothstep(.3,.13,pxp)*smoothstep(0.,rt*.12,-o.x),st=fract(sty*3.+h.y*5.7);
+#if HD>=1
+   // At Detail 1 the base print is faint. Bring out the plate only on petals
+   // wide enough to keep the stitchwork and shadow hatch apart.
+   vis=min(1.,vis*(1.+.72*(1.-smoothstep(.046,.115,pxp))*smoothstep(.5,1.,uDetail)));
+#endif
    if(vis>.002){
-     vec3 tc=mix(col,solCMix(ci+3.+mShift)*fl,.82),dc=col*mix(vec3(.62),col/max(max(col.r,max(col.g,col.b)),.05),.7)*.78;
+     vec3 tc=mix(col,solCMix(ci+alternate+mShift)*fl,.82),dc=col*mix(vec3(.62),col/max(max(col.r,max(col.g,col.b)),.05),.7)*.78;
      dc=mix(dc,col*col/max(max(col.r,max(col.g,col.b)),.05)*1.48,min(sqrt(max(fract(uP2.w),0.))*1.1+.55*snGlint,1.));
      float e0;
      if(isPin>.5){
@@ -203,10 +217,17 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
      // v22: close up the inset keyline becomes a stitched seam (dashes) with a cream running stitch inside it, and a fine
      // Ben-Day print appears in the petal
 #if HD>=1
-     {float cz=smoothstep(.05,.025,pxp),stA=solAt(ps.y,ps.x/max(ee,.5))*9.;
-      col=mix(col,dc,vis*solA(abs(o.x/rt+.17)-max(.03,.55*pxp),pxp)*mix(1.,1.-smoothstep(.28,.34,abs(fract(stA)-.5)),cz));
-      col=mix(col,mix(col*1.3,vec3(1.75,1.62,1.3),.55),vis*cz*solA(abs(o.x/rt+.31)-max(.018,.5*pxp),pxp)*(1.-smoothstep(.2,.26,abs(fract(stA+.5)-.5))));
-      vec2 bdq=rot(.6)*ps*13.;col=mix(col,dc,vis*.3*smoothstep(.014,.007,pxp)*solA((length(fract(bdq)-.5)-.17)/13.,pxp));}
+     // One continuous seam, even across the angular wrap. Resolve the breaks in the
+     // thread separately from its width so distant stitches merge into the keyline.
+     {float cz=(1.-smoothstep(.025,.062,pxp))*smoothstep(.5,1.1,uDetail);
+      float stA=solAt(ps.y,ps.x/max(ee,.5))*(48./TAU),end=abs(fract(stA)-.5);
+      float dash=solA(end-.31,pxp*7.),seam=abs(o.x/rt+.19);
+      vec3 thread=mix(dc,SOLINK,.65*cz);
+      col=mix(col,thread,vis*solA(seam-max(.034,.55*pxp),pxp)*mix(1.,.3+.7*dash,cz));
+      float stitch=solA(abs(o.x/rt+.28)-.019,pxp)*solA(.29-end,pxp*7.);
+      col=mix(col,mix(col,vec3(1.67,1.42,.96),.68),vis*cz*stitch);
+      vec2 bdq=rot(.6)*ps*13.;
+      col=mix(col,thread,vis*.42*(1.-smoothstep(.008,.021,pxp))*solA((length(fract(bdq)-.5)-.19)/13.,pxp));}
 #else
      col=mix(col,dc,vis*solA(abs(o.x/rt+.17)-max(.03,.55*pxp),pxp));            // the inset keyline
 #endif
@@ -229,11 +250,14 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
       float phi=solAt(ps.y,ps.x/ee)*2.2281,beadD=length(vec2(-o.x/rt-.34,(fract(phi)-.5)*.5))-.05;
       col=mix(col,col*1.36+.05,vis*smoothstep(.09,.05,pxp)*solA(beadD,pxp));}
      // a line of tiny five-petal florets up the middle (two at Native, more with every tier; kept subtle on pinwheel stripes)
-     {float fm=vis*smoothstep(.075,.035,pxp)*(1.-.65*isPin);
+     {float fm=vis*(1.-smoothstep(.031,.071,pxp))*(1.-.58*isPin);
       if(fm>.002){int nf=int(clamp(uDetail,1.,6.));
-       for(int j=SOL0;j<nf;j++){float xj=mix(-.45*ee,.5*ee,(float(j)+.5)/float(nf)),rj=max(.21*mix(1.,.5,float(j)/max(float(nf)-1.,1.)),1e-4);
+       // Keep the last floret on the visible shoulder, clear of the scalloped collar.
+       float spacing=.76*ee/float(nf);
+       for(int j=SOL0;j<nf;j++){float xj=.43*ee-spacing*float(nf-1-j);
+         float rj=min(.43*spacing,.21-.065*float(j)/max(float(nf)-1.,1.));
          vec2 fq=(ps-vec2(xj,0.))/rj;float sf=solSil(fq,5.,1.15,ph*3.+float(j)*1.7,0.)*rj;
-         col=mix(col,SOLINK,fm*solA(sf-.035,pxp));
+         col=mix(col,SOLINK,min(1.,1.35*fm)*solA(sf-.037,pxp));
          col=mix(col,solC(ci+float(j)+2.)*fl*1.12,fm*solA(sf,pxp));
          col=mix(col,vec3(1.82,1.54,.44),fm*solA(length(fq)-.3,pxp/rj));
 #if HD>=4
@@ -243,7 +267,7 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
        }}}
 #endif
    }}
-  col=mix(col,col*.32+solC(ci+1.)*.16,ik*(1.-solA(o.x+w,pq)));
+  col=mix(col,col*.27+solC(ci+1.)*.1,ik*(1.-solA(o.x+w,pq)));
   // double-crown retro sunburst blossoms: a layered inner pointed jewel petal crown rotated half a petal out of phase
   if(isCrn>.5){
     float sc2=TAU/nn,sa2=o.z+.5*sc2,kc2=floor(sa2/sc2+.5),a2=sa2-kc2*sc2;
@@ -265,14 +289,23 @@ vec3 solFlower(vec2 q,float pq,float n,float el,float ph,vec4 h,vec4 h2,float mo
   c2=mix(c2,c2*.55,smoothstep(.07,.03,pq)*solA(abs(d2+.045)-max(.009,.5*pq),pq));   // v20: inset keyline
 #if HD>=1
   {float pl=smoothstep(.05,.015,pq)*smoothstep(.0,.04,-d2);if(pl>.002){float M=3.*nn,lp=abs(fract(o.z*M/TAU)-.5)*TAU/M*r-.0045;c2=mix(c2,mix(c2,SOLINK,.55),pl*solA(lp,pq));
-   float dt=length(vec2(r-.53,(fract(o.z*M*.5/TAU)-.5)*TAU*.53/(M*.5)))-.012;c2=mix(c2,vec3(1.7,1.56,1.28)*fl,pl*solA(dt,pq));}}
+   // Print an ink socket and a cream bead along each scallop, with a narrow shadow
+   // just under the face. Keep the pitch integral on five- and seven-petal flowers.
+   float fine=pl*(1.-smoothstep(.006,.022,pq))*smoothstep(.5,1.1,uDetail);
+   float dt=length(vec2(r-.542,(fract(o.z*nn/TAU)-.5)*TAU*.542/nn));
+   c2=mix(c2,SOLINK,fine*.85*solA(dt-.022,pq));
+   c2=mix(c2,vec3(1.7,1.48,.91)*fl,pl*solA(dt-.012,pq));
+   float hem=abs(d2+.044)-.006;
+   c2=mix(c2,SOLINK,fine*.65*solA(hem,pq));
+   c2*=1.-fine*.34*solA(r-.43,pq);
+  }}
 #endif
-  c2=mix(c2,c2*.36+solC(ci+2.)*.12,ik*(1.-solA(d2+w,pq)));
+  c2=mix(c2,c2*.28+solC(ci+2.)*.09,ik*(1.-solA(d2+w,pq)));
   col=mix(col,c2,solA(d2,pq));
   // snare starburst glint sparkling cleanly across petal shoulders as the snare wave ripples over the meadow
   if(snGlint>.02){
-    vec2 gq=rot(h.z*1.7)*(q-vec2(.52,.56));vec2 ga=abs(gq);
-    float gs=(.13+.11*h2.x)*snGlint;
+    vec2 gq=rot(h.z*1.7)*(q-vec2(.47,.51));vec2 ga=abs(gq);
+    float gs=(.115+.09*h2.x)*snGlint;
     float dSg=ga.x*ga.y*22.+max(ga.x,ga.y)-gs;
     float sCov=solA(dSg,pq)*smoothstep(.16,.04,pq);
     vec3 sgC=mix(solCMix(ci+2.+mShift)*1.65,vec3(1.92,1.78,1.35),clamp(1.-3.*max(ga.x,ga.y)/max(gs,1e-3),0.,1.));
@@ -377,6 +410,9 @@ void realm(){
   // The pattern marches one punch a beat; a flower near its edge shrinks to nothing instead of being cut or popping.
   float lay=floor(fract(vs*23.71)*6.),lOn=step(1.5,lay)*(1.-fSpi)*(1.-fSc-fLav);
   float lvT=.5+.13*sqrt(max(fract(uP2.w),0.))-.07*kick-.05*bsS;   // lava: the snare pinches the blobs apart, kick and bass swell them
+  // A close fold can show just the valley between blobs. Let the glass fill a little
+  // further when the inner shoulder goes dry. Use the same level for silhouettes and colour.
+  if(fLav>.5)lvT-=smoothstep(.42,.96,zm)*clamp(.51-solLava(vec2(.22,0.),tr),0.,.36);
   float lR=step(abs(lay-2.),.5),lS=step(abs(lay-3.),.5),lV=step(abs(lay-4.),.5),lB=step(4.5,lay);
   float lP=mix(1.8,2.6,fract(vs*31.3)),lN=mix(5.,8.,step(.5,fract(vs*41.9))),lWarm=step(.5,fract(vs*5.1));
   vec4 lW=vec4(lR/lP,lS*lN+lV*3.,lV*2.4,lB/lP);   // x = lW.x r + lW.y angle/TAU + lW.z log r + lW.w (band axis)
@@ -386,18 +422,22 @@ void realm(){
   // Parade: field layers, then conveyor belts, then the marching characters on them.
   float tL=-9.,tn=12.,tel=1.,tph=0.,tRs=1.,tMu=0.,ink=0.,sh=0.,tdl=0.,tGs=0.,tArm=0.,tNt=0.;
   vec2 tq=vec2(0.),tcw=vec2(0.);vec4 th=vec4(0.);
+  // Hills have two rows and arches one. Neither has a carpet. Spiral has only
+  // the carpet and L=2, so finish at that layer even in the shadow passes.
+  int first=SOL0+int(5.*fHil+6.*fArc);
 #if HD>=1
   // v19: extra carpet layers under the field (down to the pixel footprint) and real paper shadows: each shadow sample is one more
   // packing pass over the layers above this pixel's top layer, offset away from the light, each layer by its height above the receiver
-  int solK=int(clamp(1.+floor(1.6*log2(max(uDetail,1.))),0.,6.)),sNS=int(clamp(uDetail*SOLKS,0.,40.)),iS=SOL0-solK;
+  int solK=int(clamp(1.+floor(1.6*log2(max(uDetail,1.))),0.,6.)),sNS=int(clamp(uDetail*SOLKS,0.,40.)),iS=first-solK*(1-int(fSc));
   float tL0=-9.,occ=0.,paS=pa;vec2 pS=p;
   for(int sP=SOL0;sP<=sNS;sP++){
     float sCov=0.;vec2 sO=vec2(0.);
     if(sP>0){float sag=float(sP)*2.39996,srd=sqrt(max((float(sP)-.5)/max(float(sNS),1.),0.));sO=(vec2(.7,-.7)+.45*srd*vec2(cos(sag),sin(sag)))*.0065;}
   for(int i=iS;i<7+SOL0;i++){
 #else
-  for(int i=SOL0;i<7;i++){
+  for(int i=first;i<7;i++){
 #endif
+    if(float(i)>6.-3.*fSpi)break;
     float L=float(i)-1.;
 #if HD>=1
     if(sP>0){if(L<=tL0)continue;float hg=min(L-tL0,3.);p=pS+sO*hg;pa=solAt(p.y,p.x);}
@@ -477,7 +517,7 @@ void realm(){
     float dl=mix(length(cw)*.5,dot(cw,ddir.yx*vec2(1.,-1.))*.35+.5,step(.45,wvT));
     float scD=length(cw)*zm-fract(uP2.x),scW=max(0.,1.-scD*scD*14.);
     float blP=fract(evb*.25-dl*.8),blK=eBl*smoothstep(0.,1.,min(evb,16.-evb))*smoothstep(0.,.16,blP)*(1.-solEase(clamp((blP-.16)/.62,0.,1.)));
-    Rl*=(1.+.085*kick*mix(Lb/5.,1.,fRow)+.21*bsS*(1.-Lb/5.)*(1.-fRow)+.14*mS*mix(max(0.,1.-abs(L-2.5)/1.7),.6,fRow)+.07*mOp.w*step(3.5,L)+frF*.45*fract(uP2.y)*scW)*(1.-gs*step(1.5,L)*smoothstep(.9,.7,length(cw)*zm))*(1.-.72*frF*blK)*rowK;   // v22: the card stunt shrinks only the flowers inside its disc
+    Rl*=(1.+.094*kick*mix(Lb/5.,1.,fRow)+.238*bsS*(1.-Lb/5.)*(1.-fRow)+.14*mS*mix(max(0.,1.-abs(L-2.5)/1.7),.6,fRow)+.07*mOp.w*step(3.5,L)+frF*.45*fract(uP2.y)*scW)*(1.-gs*step(1.5,L)*smoothstep(.9,.7,length(cw)*zm))*(1.-.72*frF*blK)*rowK;   // v22: the card stunt shrinks only the flowers inside its disc
     Rl*=mix(1.,swz,max(fCg*fRow,eR*(1.-fTun)*fx))*(1.+dK8*dq*mix(-.24,.1,step(0.,sRow)));
     if(fLav>.5)Rl*=smoothstep(lvT+.01,lvT+.08,solLava(cw,tr));   // v22 lava: flowers live inside the blobs and shrink away at the edge
     Rl=max(mix(Rl,min(Rl,.5),frF*(1.-fSpi))*mix(1.,lz*smoothstep(.1*J,.5*J,ldw),lOn*frF*step(2.5,L)),1e-3);
@@ -559,12 +599,20 @@ void realm(){
   vec3 col;
   float t=uP1.y;
 #if HD>=1
+  float faceMask=0.;
+#endif
+#if HD>=1
   float gnd=step(tL,-8.5);
 #else
   float gnd=step(tL,-5.);
 #endif
   vec4 h=th,h2=fract(h.yzwx*13.17+h.x*3.1);
-  h2.w=mix(h2.w,.9,tArm);
+  // Keep the three spiral arms distinct, with a few rainbow petals in each
+  // instead of every blossom sharing the same warm alternating pair.
+  h2.w=mix(h2.w,.9,tArm*step(.32,h.w));
+  // Offset the back spiral by one ink, so that its petals show through
+  // the gaps in a different part of the same palette than the front spiral.
+  h.x+=tArm*step(tL,.5)/6.;
   cs=csN+step(tdl*1.2+.02,ramp);
   // macro structure: giant flowers (each petal one colour, a cream face disc with dark eyes and a red mouth that
   // sings) are painted by recolouring the small flowers whose centres fall inside them (and the ground between them).
@@ -679,18 +727,24 @@ void realm(){
     float act=step(tdl*.45,evp)*(1.-step(.55+tdl*.45,evp));
     float eo=mix(-1.,mix(mix(.25,.4,step(1.5,ev)),.1,step(2.5,ev)),act*step(.5,ev)*step(ev,3.5));
     // mids gracefully glide vivid 70s hues across rows; snares ripple smooth sparkling starburst glints across the meadow
-    float mShift=.52*mS*sin(tL*1.05+tdl*2.1+tr*.24)*(1.-tArm*.5);
+    float mShift=.58*mS*sin(tL*1.05+tdl*2.1+tr*.24)*(1.-tArm*.5);
     float sdW=(ramp-tdl*1.2-.06)*4.6;
     float snWave=step(.001,ramp)*step(ramp,1.98)*exp(-sdW*sdW)*(1.-smoothstep(1.65,1.98,ramp));
     if(tMu>2.5){col=solRainbow(tq,pq,cs,fl,bsS,mShift);fm=0.;}
     else if(tMu>.5){col=solShroom(tq,pq,h,mo,bl,cs,lod,fl);fq=(tq-vec2(0.,-.45))/.3;fs=.3;
       vec2 b=abs(tq-vec2(0.,-.48))-vec2(.25,.36);fm=solA(length(max(b,0.))+min(max(b.x,b.y),0.)-.08+max(.04,1.3*pq),pq)*step(tq.y,-.1);}
-    else{col=solFlower(tq,pq,tn,tel,tph,h,h2,mo,bl,brk,cs,lod,hero*.55,fl,ov,tNt,mShift,snWave);}
+    else{col=solFlower(tq,pq,tn,tel,tph,h,h2,mo,bl,brk,cs,lod,hero*.55,fl,ov,tNt,mShift,snWave,lOnP);}
+#if HD>=1
+    // Let stars glide over the print, keeping the eyes and singing mouths legible.
+    faceMask=fm*lod*(1.-smoothstep(.64,1.,length(fq)))*smoothstep(.5,1.,uDetail);
+#endif
     col=mix(col,solFace(col,fq,pq/fs,max(mo,step(0.,eo)*step(eo,.2)*(.3+.6*max(mOp.w,kick))),bl,brk,h,lod,eo,bsS),fm);
     // a sub-pixel carpet melts into the giant flowers' colours instead of shimmering
     col=mix(col,mix(mtint,col,step(mtint.x,-.5))*.75,(1.-smoothstep(2.,5.,tRs/max(px,1e-6)))*step(tL,.5));
     // cleaner visual separation between foreground smiling hero flowers and the rainbow/starfield background
-    col*=mix(mix(.5,1.04,clamp((tL+1.)/3.5,0.,1.)),1.,gfx);   // v22: the back layers are deep jewel tones, the front bright
+    // A lighter face against a dark tinted rim keeps small daisies legible at the wide end.
+    float depth=mix(.54,1.12,clamp((tL+1.)/3.65,0.,1.));
+    col*=mix(depth*(1.-tArm*(.14+.26*step(tL,.5))),1.,gfx);   // rear spiral is seen between the turns
   }
   // v22 backdrops of the new places, as flat blocks after the colouring chain (cheaper for the D3D compiler)
   if(gnd*fHil>.5){
@@ -727,33 +781,43 @@ void realm(){
     // soft coloured halo; flowers float up inside them
     float lb=solLava(p,tr),lin=smoothstep(lvT-.012,lvT+.012,lb),lg=smoothstep(lvT,lvT+.22,lb);
     vec3 bc=solCMix(floor(3.+2.9*sin(p.x*.9+1.3*sin(p.y*.7-tr*.03)))+cs+.3*mS);
-    vec3 outC=vec3(.05,.008,.065)+bc*.16*smoothstep(lvT-.14,lvT,lb);
-    col=mix(outC,bc*mix(.35,1.3,lg)*(1.+.35*bsS),lin);}
-  col*=1.-.5*sh;
+    vec3 outC=vec3(.076,.014,.104)+bc*.13*smoothstep(lvT-.14,lvT,lb);
+    col=mix(outC,bc*mix(.22,1.3,lg)*(1.+.35*bsS),lin);}
+  col*=1.-.46*sh;
   solPA=uM1;solPB=uM2;
 #if HD>=1
-  col=mix(col,col*vec3(.55,.5,.75),.6*occ*mix(.55,1.,clamp(smoothstep(-1.6,-.6,tL)+gnd,0.,1.))*(1.-hero));   // v19: soft paper shadows from the sheets above
+  // Give the row of singers a clearer edge over the busy parade carpet.
+  float paper=smoothstep(.5,1.25,uDetail);
+  col*=1.-.21*paper*fPar*(1.-smoothstep(2.,4.,tL))*(1.-gfx);
+  col=mix(col,col*vec3(.55,.5,.75),(.6+.13*paper)*occ*mix(.55,1.,clamp(smoothstep(-1.6,-.6,tL)+gnd,0.,1.))*(1.-hero));   // v19: soft paper shadows from the sheets above
 #endif
   // back-layer ink is a rich tint of the flower colour (never a black net); foreground hero flowers get crisp comic ink separation
 #if HD>=1
   ink*=mix(.35,1.,clamp(smoothstep(-1.6,-.6,tL)+gnd,0.,1.));   // v19: the extra carpet stays colourful: its ink is thinner
 #endif
-  float fgInk=max(gnd*.58,smoothstep(1.2,3.3,tL)*.95);
-  col=mix(col,mix(col*.38+solC(cs+th.x*6.+1.)*.09,SOLINK,fgInk),ink*.94);
+  // L=2 is the front of the spiral. Give it the same ink as a foreground flower.
+  float fgInk=max(max(gnd*.58,.94*tArm),smoothstep(1.4,3.5,tL)*.97);
+  col=mix(col,mix(col*.32+solC(cs+th.x*6.+1.)*.07,SOLINK,fgInk),ink*.94);
   col=mix(col,SOLINK,solA(abs(dg+.01)-.022,px));
   col=mix(col,vec3(1.92,1.84,1.68),solA(od-.024,1./max(uRes.y,1.))*eBn*step(0.,od));col=mix(col,SOLINK,solA(abs(od-.026)-.0035,1./max(uRes.y,1.))*eBn);
   // ---- v13 air: a holographic sticker sheen gliding diagonally; tempered over bright faces so they never wash out pale
   {float cMax=max(max(col.r,max(col.g,col.b)),.05);
-   col+=.52*aiA*mix(1.,.35,smoothstep(1.25,2.0,cMax))*smoothstep(.55,1.,sin(dot(p0,vec2(2.3,1.4))*9.-uTime*2.6))*col*col/cMax;}
+   col+=.79*aiA*min(1.,uDose)*mix(1.,.22,smoothstep(1.15,1.92,cMax))*smoothstep(.38,1.,sin(dot(p0,vec2(2.3,1.4))*9.-uTime*2.6))*col*col/cMax;}
   // ---- hi-hat sparkles: smooth twinkling four-point mod stars (zero hard pop/teleport; looks great unfolded & 8-fold kaleido)
   {
     float rPx=1./max(uRes.y,1.);
+#if HD>=1
+    vec3 underStars=col;
+#endif
     // primary mod stars
     vec2 sg=p0*7.;vec2 si=floor(sg);vec2 sf=sg-si-.5;
     float tS=tr*.58+h21(si*1.37)*5.3,sCyc=floor(tS),sEnv=sin(PI*fract(tS));sEnv*=sEnv;
     vec4 sh4=fract(h21(si+sCyc*7.13)*vec4(1.,13.7,71.3,313.1));
-    sf-=(sh4.xy-.5)*.48;
+    vec2 starOffset=(sh4.xy-.5)*.48;
+    sf-=starOffset;
     float sz=(.15+.23*sh4.z)*sEnv*(1.+.45*uB2.w+.3*htA)*clamp(htA*1.25+uO2.w+1.25*uB2.w,0.,1.)*step(.42-.28*uB2.w-.12*htA,sh4.w);
+    // The point at full hat strength must still fit inside this star's tile.
+    sz=min(sz,(.49-max(abs(starOffset.x),abs(starOffset.y)))/.74);
     vec2 aq=abs(sf);float ds=(aq.x*aq.y*30.+max(aq.x,aq.y)-sz*.74)/7.;
     float sp=solA(ds,rPx)*step(.003,sz),spInk=solA(ds-1.25*rPx,rPx)*step(.003,sz);
     float foilFace=clamp(.5+(sf.y-sf.x)/max(sz,.07),0.,1.);
@@ -770,6 +834,9 @@ void realm(){
     float sp2m=solA(ds2,rPx)*step(.003,sz2);
     vec3 stCol2=mix(solCMix(sh5.z*6.+cs+1.5+.65*mS)*1.82,vec3(1.95,1.82,1.45),clamp(1.-3.*max(aq2.x,aq2.y)/(sz2*.72+1e-3),0.,1.));
     col=mix(col,stCol2,sp2m*.88);
+#if HD>=1
+    col=mix(col,underStars,.84*faceMask);
+#endif
   }
   // ---- transition edges: one five-band rainbow ribbon (ink separations) along the hoop ring, the flower-wave front
   // (under its marching flowers) or the opening fan blade; the fan also gets folded-paper shading and ink ribs

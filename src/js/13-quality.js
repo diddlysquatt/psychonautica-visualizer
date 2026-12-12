@@ -33,6 +33,7 @@ function autoBudget() {
   return (Q.lastScale = Q.realmScale[ri]);
 }
 function targetScale() {
+  if (MOBILE && !OFF.on) return phoneSplit(phoneBudget())[0]; // PHONE GOVERNOR (11 Dec 2026): every setting on a phone
   if (E.quality === 'max') return MOBILE ? QUALITY.high : OFF.on ? (DBG.maxScale || 1) : maxScaleNow(); // ENGINE v26 (a phone: 'high')
   if (E.quality !== 'auto') return QUALITY[E.quality] || 0.75;
   if (OFF.on) return 1; // a virtual clock has no meaningful realtime performance signal
@@ -227,6 +228,7 @@ function maxMemNote(R, st) {
 }
 function maxMemSave() { try { const m = MXQ.mem; if (m) localStorage.setItem(MAX_MEM_KEY, JSON.stringify({ sig: m.sig, n: m.n, s: m.s })); } catch (e) { /* storage blocked */ } }
 function qualityUpdate(dt) {
+  if (MOBILE && !OFF.on && D.cur) { phoneGovUpdate(dt); return; } // PHONE GOVERNOR (11 Dec 2026)
   if (E.quality === 'max' && !OFF.on && !MOBILE && D.cur) { maxUpdate(dt); return; } // ENGINE v26
   if (OFF.on || E.quality !== 'auto' || !D.cur) { Q.detailNow = 1; return; }
   // the detail multiplier eases (a step in loop counts would pop); resolution changes are discrete anyway
@@ -259,6 +261,86 @@ function qualityUpdate(dt) {
   Q.realmScale[ri] = clamp(b, .09 * minDetail, 1);
 }
 
+/* PHONE GOVERNOR (11 Dec 2026). On a phone (MOBILE) this replaces the fixed steps and the Auto controller above, at EVERY
+   Resolution setting: the owner's S25 Ultra lagged badly on heavy scenes even at Low with Detail at its minimum, because Low was
+   a fixed 0.42 scale with nothing watching the frame rate. The setting is now a CEILING (Auto and Native: the whole canvas,
+   Low .42, Medium .58, High .78; the canvas itself is capped at 1.5 device pixels per CSS pixel) and the governor keeps the
+   frame rate up under it. One cost budget per scene (b = render scale^2 x detail multiplier) is spent in this order:
+     resolution down to PHONE_RES_SOFT (Low's own scale), then the scene's detail (uDetail) down to PHONE_DETAIL_MIN, then
+     resolution down to PHONE_RES_MIN (a quarter of the canvas each way).
+   The signal is the frame interval (phones have no GPU timer): windows of half a second; a window whose median frame is over
+   25 ms (under 40 fps) or with 30% of its frames over 25 ms cuts the budget in proportion to how slow it was (a 15 fps window
+   cuts it to about 40% at once, so a heavy scene is fixed within about a second); a stall over 250 ms (a compile, the tab
+   hiccuping) is not counted. It climbs back by 15% only after two seconds of frames under 19 ms (over 52 fps) and never within
+   four seconds of a cut; a climb that has to be undone within six seconds blocks that level for 20 s, then 40, 80 ... so it
+   does not hunt. Render sizes are rounded to 1/32 of the canvas, so small budget changes never reallocate the targets.
+   A scene not seen yet starts from what this phone has shown it can afford (PHG.rate, learned from the scenes before it and
+   remembered in the browser) divided by the scene's phone cost (R.phoneCost: GPU ms for the whole canvas at detail 1, measured
+   on the RTX 5060 in phone mode; R.cost stands in when a scene has none), so heavy scenes START low and light ones high.
+   The budgets each scene settled at are remembered for the next visit (phoneStore, 07-webgl-core.js). Desktop never runs this. */
+const PHONE_RES_SOFT = 0.42, PHONE_RES_MIN = 0.25, PHONE_DETAIL_MIN = 0.35, PHONE_RATE0 = 2.2;
+const PHG = { b: Object.create(null), key: '', t: 0, n: 0, dts: [], stall: 0, good: 0, cut: -1e9, climb: -1e9, climbFrom: 0, block: 0, blockT: -1e9, fails: 0, hold: 0, since: 0, log: [] };
+function phoneCeil() { const q = E.quality === 'max' ? 'high' : E.quality; return q === 'auto' ? 1 : Math.min(1, QUALITY[q] || 0.75); }
+function phoneDetailFloor() { return clamp(PHONE_DETAIL_MIN / Math.max(baseDetail(), 1e-3), 0.05, 1); }
+function phoneFloorBudget() { return PHONE_RES_MIN * PHONE_RES_MIN * phoneDetailFloor(); }
+function phoneSplit(b) { // cost budget -> [resolution scale, detail multiplier]
+  const c = phoneCeil(), soft = Math.min(PHONE_RES_SOFT, c), s2 = soft * soft, dmin = phoneDetailFloor();
+  b = clamp(b, phoneFloorBudget(), c * c);
+  if (b >= s2) return [Math.min(c, Math.sqrt(b)), 1];
+  if (b >= s2 * dmin) return [soft, b / s2];
+  return [Math.max(PHONE_RES_MIN, Math.sqrt(b / dmin)), dmin];
+}
+function phoneCostOf(R) { return R && R.phoneCost > 0 ? R.phoneCost : R && R.cost >= 2 ? 6 : 3; }
+function phoneStart(R) { // what this phone can afford (learned), for this scene's cost
+  const m = phoneStore.b && phoneStore.b[R.key];
+  if (m > 0) return m;
+  return (phoneStore.rate > 0 ? phoneStore.rate : PHONE_RATE0) / phoneCostOf(R);
+}
+function phoneB(R) { if (!R) return PHONE_RES_SOFT * PHONE_RES_SOFT; let b = PHG.b[R.key]; if (b == null) b = PHG.b[R.key] = phoneStart(R); return clamp(b, phoneFloorBudget(), phoneCeil() ** 2); }
+function phoneBudget() {
+  if (!D.cur) return PHG.hold || phoneB(REALMS[RP.first]);
+  // a crossfade or a peek renders at the lower of the two scenes' budgets: a heavy scene never comes in at a light one's size
+  let b = phoneB(D.cur.R);
+  for (const V of [D.nxt, D.peek]) if (V && V.R !== D.cur.R) b = Math.min(b, phoneB(V.R));
+  // rounded to 1/32 of the canvas in scale, so a small change in the budget never reallocates the targets
+  const sp = phoneSplit(b), q = Math.max(PHONE_RES_MIN, Math.round(sp[0] * 32) / 32);
+  return (PHG.hold = q * q * sp[1]);
+}
+function phoneGovUpdate(dt) {
+  const R = D.cur.R, now = TIME;
+  Q.detailNow = ease(Q.detailNow, phoneSplit(phoneB(R))[1], dt, 0.5);
+  if (PHG.key !== R.key) { PHG.key = R.key; PHG.t = PHG.n = PHG.stall = PHG.good = 0; PHG.dts.length = 0; PHG.since = now; PHG.hadCut = false; PHG.block = 0; PHG.fails = 0; PHG.climb = -1e9; }
+  if (D.nxt || D.peek || D.timeIn < 0.6 || now - PHG.cut < 0.6) { PHG.t = PHG.n = 0; PHG.dts.length = 0; return; } // the change settles first
+  if (dt > 0.25) { PHG.stall++; return; } // a stall (compile, tab hiccup): not the scene's cost
+  PHG.dts.push(dt); PHG.t += dt;
+  if (PHG.t < 0.5 || PHG.dts.length < 8) return;
+  const d = PHG.dts.slice().sort((a, b) => a - b), med = d[d.length >> 1], late = PHG.dts.filter((x) => x > 0.025).length / PHG.dts.length;
+  PHG.t = 0; PHG.dts.length = 0;
+  let b = phoneB(R); const floor = phoneFloorBudget(), ceil2 = phoneCeil() ** 2;
+  let act = 0;
+  if ((med > 0.025 || late > 0.3) && b > floor * 1.001) {
+    const f = clamp((1 / 48) / Math.max(med, 1 / 48), 0.4, 0.85) * (med > 0.025 ? 1 : 0.9);
+    if (now - PHG.climb < 6 && PHG.climbFrom > 0) { PHG.fails++; PHG.block = PHG.climbFrom; PHG.blockT = now + 20 * Math.pow(2, PHG.fails - 1); } // that climb did not hold
+    b = Math.max(floor, b * f); PHG.cut = now; PHG.good = 0; PHG.climbFrom = 0; act = -1;
+  } else if (med < 0.0192 && late < 0.03 && b < ceil2 * 0.999) {
+    if (++PHG.good >= 4 && now - PHG.cut > 4) {
+      const nb = Math.min(ceil2, b * 1.15);
+      if (!(PHG.block > 0 && now < PHG.blockT && nb > PHG.block * 1.001)) { PHG.climbFrom = b; b = nb; PHG.climb = now; act = 1; }
+      PHG.good = 0;
+    }
+  } else PHG.good = 0;
+  PHG.b[R.key] = b;
+  PHG.log.push([Math.round(now * 10) / 10, R.key, +(med * 1000).toFixed(1), +late.toFixed(2), +b.toFixed(3), act, RW + 'x' + RH]); if (PHG.log.length > 300) PHG.log.shift();
+  // learning: once a scene has held steady for 6 s, what it settled at tells what this phone affords (a scene that never had to
+  // come down only says the phone affords at least that much); the scene's own budget is remembered for its next visit
+  if (act < 0) PHG.hadCut = true;
+  if (now - PHG.since > 6 && now - PHG.cut > 4 && act === 0) {
+    const r = b * phoneCostOf(R), st = phoneStore.b = phoneStore.b || {};
+    const rate = clamp(PHG.hadCut ? r : Math.max(phoneStore.rate || 0, r), 0.2, 60);
+    if (Math.abs((st[R.key] || 0) - b) > 0.02 * b || Math.abs((phoneStore.rate || 0) - rate) > 0.02 * rate) { st[R.key] = +b.toFixed(4); phoneStore.rate = +rate.toFixed(3); phoneStoreSave(); }
+  }
+}
+
 // v22: around a scene change the exposure meter's time constant is tau (s) instead of 0.8 (during it and 1.5 s after), and the
 // composite's brightness bridge (uBridgeW) holds the picture toward the outgoing scene's screen level: weight 1 through the
 // change, then a 2.5 s ease to 0. ref: this frame the meter stores the outgoing scene's level (the change has just begun).
@@ -273,12 +355,21 @@ function bridgeUpdate() {
   EXPO_FAST.w = on ? 1 : 0.5 + 0.5 * Math.cos(Math.PI * x);
 }
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, MOBILE ? MOBILE_DPR : 2); // MOBILE: lower DPR cap
+  let dpr = Math.min(window.devicePixelRatio || 1, MOBILE ? MOBILE_DPR : 2); // MOBILE: lower DPR cap
+  // PHONE GOVERNOR: the governor's scale is relative to the 1.5-DPR canvas; while it renders the scene at under half of that
+  // canvas (Low, or a heavy scene), the canvas itself drops to 1 device pixel per CSS pixel, so the full-screen passes (the
+  // upscale and the composite: a cost no render scale reduces) draw 2.25x fewer pixels. Same scene pixels; back above .6.
+  let phoneK = 1;
+  if (MOBILE && !OFF.size) {
+    const s = targetScale();
+    if (!PHG.lowDpr && s < 0.5) PHG.lowDpr = true; else if (PHG.lowDpr && s > 0.6) PHG.lowDpr = false;
+    if (PHG.lowDpr && dpr > 1) { phoneK = dpr; dpr = 1; }
+  }
   const cw = OFF.size?.width ?? Math.max(1, Math.floor(canvas.clientWidth * dpr));
   const ch = OFF.size?.height ?? Math.max(1, Math.floor(canvas.clientHeight * dpr));
   if (cw !== W || ch !== H) { W = canvas.width = cw; H = canvas.height = ch; }
   // MOBILE: cap the scene's pixel count (render targets are ~60 bytes/pixel in total) to fit phone GPU memory
-  const requested = targetScale(), maxPix = Math.min(PIXEL_BUDGET[E.quality] || 8.5e6, MOBILE ? ((QUALITY[E.quality] || 0) > 1 ? MOBILE_PIX_SS : MOBILE_PIX) : Infinity);
+  const requested = Math.min(1, targetScale() * phoneK), maxPix = Math.min(PIXEL_BUDGET[E.quality] || 8.5e6, MOBILE ? ((QUALITY[E.quality] || 0) > 1 ? MOBILE_PIX_SS : MOBILE_PIX) : Infinity);
   const mts = MAXTEX || 4096;
   const sc = Math.min(requested, Math.sqrt(maxPix / (W * H)), mts / W, mts / H);
   Q.requestedScale = requested; Q.appliedScale = sc;

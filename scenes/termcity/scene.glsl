@@ -291,6 +291,11 @@ const vec2 TCPER=vec2(24.,16.);
 #ifndef TC_EDGES
 #define TC_EDGES 0
 #endif
+#ifdef PHONE
+#define TC_PN 110
+#define TC_PI 110.
+#define TC_PE .0017
+#endif
 // (6 Dec, owner: "make it feel massive, enormous") the colossi: on the camera's avenue one every 23 blocks (368 m), on
 // one side or the other by turns, so one is in view down the street most of the time; off the avenue one block in thirty
 float tcColo(vec2 id){
@@ -396,6 +401,11 @@ float tcDE(vec3 P){
   gTr=0.;
   {float zc=q.z-8.,kk=floor(zc/160.+.5),tz=zc-160.*kk,trk=mod(kk,40.);
    float yT=46.+16.*h11(trk*1.37+.5),dir=h11(trk*2.1)<.5?-1.:1.;
+#ifdef PHONE
+   // (11 Dec, phone) the rail, its trains, wires, signals and platforms all lie within 5 m of the rail's line across and
+   // from 3 m under to 5 m over it: where that box is further off than what was found already, none of them can be nearer
+   if(length(max(abs(vec2(q.y-yT-1.,tz))-vec2(4.1,5.1),0.))<dd){
+#endif
    vec2 bq=abs(vec2(q.y-yT+2.55,tz))-vec2(.42,1.25);
    float dB=length(max(bq,0.))+min(max(bq.x,bq.y),0.);
    float xT=mod(uP5.z*26.*dir+trk*317.,560.)-280.;   // (pass 2 Dec) three trains on each line, was one: one is over the street more often than not
@@ -427,7 +437,11 @@ float tcDE(vec3 P){
    float dT=max(min(min(dB,dC),dX),gap-dcam);
    if(dT<dd){gTr=1.;bool rl=dB<dC;gTrL=rl?vec3(q.x,q.y-yT,tz):vec3(lx,q.y-yT,tz);gTrK=rl?-1.-trk:kc+trk*7.;
      if(dX<min(dB,dC)){gTrK=dW<min(dS,dP)?-1000.:dS<dP?-2000.-sgs:-3000.;gTrL=vec3(dS<dP?sx:q.x,q.y-yT,tz);}}   // (the rail: its x along the city, a negative tag; the wires, the signals and the platforms their own tags)
+#ifdef PHONE
+   dd=min(dd,dT);}}
+#else
    dd=min(dd,dT);}
+#endif
   // the people: stick figures 3.6 m tall (tiny beside the towers, big enough to read as figures), here and there on
   // the streets walking or dancing on the spot, and now and then one on a rooftop. One figure per slot; the slot's
   // bound keeps the march honest, and above head height the figure is only a floor to step down to.
@@ -490,6 +504,13 @@ float tcStripe(float x,float P,float w,float a){a=max(a,1e-4);return (tcStripeI(
 // ---- the glyph renderer. ONE call site: (lp: position in the character cell in dots, x 0..6, y 0..9 up;
 // code: 0 blank, 1..63 font, 64+ rune; aw: anti-alias width in dots; split: red/blue offset in dots)
 vec3 tcGlyph(vec2 lp,float code,vec2 aw,float split){
+#ifdef PHONE
+  // (11 Dec, phone) a letter under about two pixels a dot needs no font: the same rows / average ink as below, unread
+  {vec2 a3=max(aw,vec2(.03));
+   if(max(a3.x,a3.y)>=2.2){float ra3=.42*step(.5,code)*step(1.,lp.y)*step(lp.y,8.);
+     float dy3=clamp((mix(.42,.5,smoothstep(.3,.8,max(a3.x,a3.y)))-abs(fract(lp.y)-.5))/a3.y+.5,0.,1.);
+     return mix(vec3(ra3*dy3),vec3(step(.5,code)*.24),smoothstep(1.5,2.2,a3.y));}}
+#endif
   vec2 ab=tcFont(min(code,63.));
   if(code>63.5)ab=tcRune(code);
   if(code>999999.)ab=tcKana(code-1e6);
@@ -557,7 +578,14 @@ vec4 tcRoadW(float xq,float raM,float W,float ry,float bD,vec2 fp,float sd){
   float aC=max(fp.x/W,1e-3);
   float dash=clamp((s0+wL-.15-cx)/aC+.5,0.,1.)*clamp((cx-s0)/aC+.5,0.,1.)*wOk;
   dash=mix(dash,.42,smoothstep(1.,3.,aC));
+#ifdef PHONE
+  // (11 Dec, phone) at a pixel over a dot (1.1) the caller no longer shows the letters: no font lookup there
+  float gR=0.;
+  if(max(aP.x,aP.y)<1.1)gR=tcGlyphR(lp,code,aP);
+  return vec4(gR*inR,tcStripe(ry-1.,9.,7.,aP.y)*(.1+.28*dash)*inR,hc,ws);
+#else
   return vec4(tcGlyphR(lp,code,aP)*inR,tcStripe(ry-1.,9.,7.,aP.y)*(.1+.28*dash)*inR,hc,ws);
+#endif
 }
 // (4 Dec) the ground's own frame at a physical point, from the bend alone (no marching): its up, the direction across
 // the city's avenues (flat x) and along them (flat z). The road's pixel footprint is worked out from these and the
@@ -586,6 +614,31 @@ void realm(){
   float focal=max(uM1[0][1],.1),fr=clamp((1.-z)/.85,0.,1.);
   vec3 rd=normalize(sp.x*rt+sp.y*up+focal*fw);
   // ---- march
+#ifdef PHONE
+  // (11 Dec, phone) a lighter march: fewer steps, and a hit threshold of about a pixel at phone size (the phone's pixels are
+  // two to four times the desktop's). A ray that runs out still shows its tower's banded colour, as on the desktop.
+  float t=.05,tmax=3200.,dl=1.,eh=.003;
+  float maxI=TC_PI;
+  for(int i=0;i<TC_PN;i++){
+    float d=tcDE(ro+rd*t);
+    eh=(TC_PE*t+.003)*(1.+3.*float(i)/maxI);
+    dl=d/eh;
+    if(dl<1.)break;
+    t+=d;
+    if(t>tmax)break;
+  }
+  if(dl>=1.&&t<tmax){
+    vec3 P=ro+rd*t,nU,eX,eZ;tcGroundFrame(P,nU,eX,eZ);
+    float d0=tcDE(P),hq=gQ.y,s=-dot(rd,nU);
+    if(s>.002&&hq>0.&&hq<2.5&&d0>hq*.85){
+      float t2=t+hq/s,ok=step(0.,tcDE(ro+rd*mix(t,t2,.5)));   // (one look between instead of two)
+      ok*=step(t2,tmax);
+      t=mix(t,t2,ok);
+      float d5=tcDE(ro+rd*t);
+      dl=mix(dl,min(d5/eh,.5),ok);
+    }
+  }
+#else
   float t=.05,tmax=3200.,dl=1.,eh=.002;
   float maxI=110.+20.*log2(max(uDetail,1.));
 #if HD>=1
@@ -617,6 +670,7 @@ void realm(){
       dl=mix(dl,min(d5/eh,.5),ok);
     }
   }
+#endif
   float hit=step(t,tmax);      // a ray that ran out of steps shows what it reached (far city), never a hole
   float conv=1.-smoothstep(1.,2.5,dl);   // ... but only as that tower's average colour: its surface data is not a surface
   vec3 q=gQ;vec2 lc=gLc,id=gId;vec3 bb=gB;
@@ -785,7 +839,15 @@ void realm(){
   float iw=exp(-pow((t-uP4.z*420.)/35.,2.))*step(uP4.z,5.)*uM1[1][0]*hit;
   // most words are written in the tower's own invented script (40 runes), some are scrambles of letters and
   // symbols, a few come from the lexicon (nonsense syllables, hex, punctuation)
+#ifdef PHONE
+  // (11 Dec, phone) writing too small to read is drawn as rows below and never looks the word up (a stand-in word of
+  // eight letters, so its sparks fall as before)
+  float gLp=max(max(smoothstep(.2,.32,awT.y/tx),smoothstep(.24,.38,awT.x/cw)),grit);
+  vec2 wf=vec2(266305.);
+  if(gLp<.999)wf=tcWord(floor(wseed*128.));
+#else
   vec2 wf=tcWord(floor(wseed*128.));
+#endif
   float lexc=tcUnpack(pos<3.5?wf.x:wf.y,mod(pos,4.))*step(pos,7.5);
   float rnd=1.+floor(h21(vec2(ci,li)+fseed*5.+hf)*62.99);
   // (pass 1 Dec) three in ten of the scrambled characters are katakana or kanji
@@ -910,12 +972,21 @@ void realm(){
     float sd=h11(floor(avn>.5?q.x/TCPER.x:q.z/TCPER.y)*3.7+hR*1.3+avn*.7);   // (each half of each street its own text)
     // mids: the right half's lines flow away up the street, the left half's come toward the camera
     float ry=(al-uP4.y*(.5+.6*sd)*(2.*hR-1.))/bD;
+#ifdef PHONE
+    // (11 Dec, phone) the near size only where it still shows
+    float m1=max(fg.x/aD,fg.y/bD),m2=max(fg.x/(1.5*aD),fg.y/(3.*bD)),f1=smoothstep(.75,1.05,m1);
+    vec4 r1=vec4(0.),r2;
+    if(f1<.999)r1=tcRoadW(xq,raM,W,ry,bD,fg,sd);
+    r2=r1;
+    if(f1>.001)r2=tcRoadW(xq,raM,1.5*W,ry/3.,3.*bD,fg,fract(sd+.5));
+#else
     vec4 r1=tcRoadW(xq,raM,W,ry,bD,fg,sd),r2=r1;
     // where those letters get under about a pixel a dot (far up the street; sooner at a low angle) the same writing
     // takes over at one and a half times the width and three times the length (on the same lines), so the road reads
     // much further up; past that, each of its lines becomes a faint dash of word light, then the lane's even glow
     float m1=max(fg.x/aD,fg.y/bD),m2=max(fg.x/(1.5*aD),fg.y/(3.*bD)),f1=smoothstep(.75,1.05,m1);
     if(f1>.001)r2=tcRoadW(xq,raM,1.5*W,ry/3.,3.*bD,fg,fract(sd+.5));
+#endif
     rdC=mix(r1.x,mix(r2.x,r2.y,smoothstep(.75,1.1,m2)),f1);
     rdH=mix(r1.z,r2.z,step(.5,f1));rdS=mix(r1.w,r2.w,step(.5,f1));rdF=smoothstep(.6,1.2,m2);
   }

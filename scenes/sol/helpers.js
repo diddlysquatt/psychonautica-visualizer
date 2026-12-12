@@ -30,6 +30,13 @@ function solNext(c,newFam,isDrop){
   const fam=newFam?solFam(c):c.B.fam;
   const kf=(isDrop?c.r()<.55:c.r()<.1)?1+Math.floor(c.r()*4):0;
   c.B=solComp(c.r,fam,kf);c.wipe=0;c.wipeSpd=isDrop?1.9:.8;c.unf=kf?c.bars+(isDrop?4:2):-1;
+  // A weaker impact keeps its setting. If it picked the same layout again,
+  // use the opposite slot in the six-way layout selector in realm(). The first
+  // two slots both mean an even carpet. Leave the seeded sequence untouched.
+  if(!newFam && fam<=4 && fam!==3){
+    const layout=v=>Math.max(1,Math.floor((v*23.71%1)*6));
+    if(layout(c.A.vs)===layout(c.B.vs))c.B.vs+=(c.B.vs<.5?.5:-.5)/23.71;
+  }
   // transition style: drops and folded bursts keep the fast hoop; phrase changes pick hoop / wave / fan, never the
   // same one twice running
   let wm=0;if(!isDrop&&!kf){wm=Math.floor(c.r()*4);if(wm===c.wmL)wm=(wm+1+Math.floor(c.r()*3))%4;}

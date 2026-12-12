@@ -88,9 +88,9 @@ vec3 oGrad(mat3 P,float g){
 // box-filtered pulse train (period 1, on for fract(x)<d) against a pixel of width w
 float oIP(float x,float d){return floor(x)*d+min(fract(x),d);}
 float oPulse(float x,float d,float w){w=max(w,1e-4);return mix((oIP(x+.5*w,d)-oIP(x-.5*w,d))/w,d,smoothstep(.5,1.,w));}
-// stripes that never melt into grey: where a stripe falls under ~5 px, pairs merge into one (an octave coarser)
-float oStripe(float x,float d,float w){
-  float L=clamp(log2(max(w,1e-5)/.2),0.,3.),L0=floor(L),s=exp2(-L0),t=smoothstep(.55,1.,L-L0);
+// Pairs merge into one stripe. The ink alternation and the stripe use the same octave.
+float oStripe(float x,float d,float w,float L){
+  float L0=floor(L),s=exp2(-L0),t=smoothstep(.55,1.,L-L0);
   return mix(oPulse(x*s,d,w*s),oPulse(x*s*.5,d,w*s*.5),t);
 }
 float oBar(float x,float hw,float w){w=max(w,1e-4);return clamp((hw-abs(x))/w+.5,0.,1.)*min(1.,2.*hw/w);}
@@ -99,7 +99,9 @@ float oBar(float x,float hw,float w){w=max(w,1e-4);return clamp((hw-abs(x))/w+.5
 // y = 3D cylindrical neon tube shading (+ fine glowing refractive flutes when zoomed in)
 // z = incandescent plasma hot core along ribbon spine (or gem center when dt=1)
 // w = luminous silhouette rim (catches sweeping bar sheen, snare prism waves, hi-hat glints and kick swells)
-float oBl;
+#if HD>=1
+vec2 oEtch;
+#endif
 vec4 oDet(float x,float d,float w,float hk,float dt){
   float f=fract(x),in_=step(f,d),u=mix((f-d)/max(1.-d,1e-3),f/max(d,1e-3),in_);
   float span=mix(1.-d,d,in_)/max(w,1e-4),pw=1./max(span,1e-3),hw=max(.8*pw,.016)*(1.+1.7*hk);   // (9 Dec: 1.6 px at least)
@@ -118,7 +120,12 @@ vec4 oDet(float x,float d,float w,float hk,float dt){
   float core=smoothstep(3.8,10.,span)*oBar(rc,max(.16,.75*pw),2.*pw);
   float ed=mix(min(u,1.-u),1.-u,dt);
   float rim=clamp(1.7-ed*span,0.,1.);
-  oBl=0.;
+#if HD>=1
+  // Keep the engraved cuts through the glint. Only wide ribbons have room
+  // for a fine second-ink lip just inside each cut, clear of the hot core.
+  float lip=oBar(abs(u-.5)-.295,max(.009,.8*pw),pw);
+  oEtch=vec2(eg,lip*smoothstep(28.,54.,span)*(1.-dt))*in_;
+#endif
   return vec4(h*(1.-in_),cyl,core*in_,rim*in_);
 }
 // dual-harmonic silky longitudinal satin-silk veins gliding along curved 3D ribbons (awakened richly by highs)
@@ -302,7 +309,9 @@ void oMotif(vec2 q,float code){
     float wl=.72+.34*dot(fx,vec2(-.58,.81));
     float vpGlow=0.;
     float seam=(1.-nm.z)*exp(-abs(al.x-al.y)*18.)*smoothstep(.96,.76,n0);
-    oS=wl*(.34+.66*smoothstep(0.,.58,n))*smoothstep(.98,.92,n0);
+    // Keep the receding faces lit at a distance, with the black mouth frame intact.
+    float farWall=1.-smoothstep(.24,.49,uZoom);
+    oS=wl*(.34+.66*smoothstep(0.,.58,n)+.32*farWall)*smoothstep(.98,.92,n0);
     oSp=(pow(max(dot(fx,vec2(-.58,.81)),0.),2.)*smoothstep(.1,.7,n)*(.58+.46*L)+vpGlow*.38)*inT;
     oRm=(vpGlow*.86+seam*.54)*inT;
     oC=dp*.28+.08*(q.x+q.y)+.12*inT*dot(fx,vec2(.8,.6))-uP3.y*.06;oL=L;
@@ -1006,7 +1015,12 @@ void realm(){
   // the kick's pressure ring and the lenses ripple it with the wall
   float hMA=h11(mA*3.7+.4),hMB=h11(mB*3.7+.4),phM=flow*.08;
   vec2 pM=q0-uP2.xy-rot(uP2.z)*vec2(.62,-.38)/uZoom*uP2.w;
-  vec4 M=mix(oMac(pM,mod(mA*5.+4.,6.),hMA,W,phM),oMac(pM,mod(mB*5.+4.,6.),hMB,W,phM),smoothstep(.1,.9,mt));
+  // The design is invisible at home. Only a change of world needs a second print.
+  vec4 M=vec4(0.);
+  if(uZoom<.5){
+    M=oMac(pM,mod(mA*5.+4.,6.),hMA,W,phM);
+    if(mA!=mB)M=mix(M,oMac(pM,mod(mB*5.+4.,6.),hMB,W,phM),smoothstep(.1,.9,mt));
+  }
   float dMF=min(fract(M.x),1.-fract(M.x))/max(M.z*pxR,1e-5);
   float dMG=mix(1e4,min(fract(M.y),1.-fract(M.y))/max(M.w*pxR,1e-5),step(1e-4,M.w));
   // (9 Dec, second round) the great design belongs to the far view: it fades in below zoom .5, so the home and close
@@ -1015,7 +1029,7 @@ void realm(){
   // (10 Dec) no snare wipe any more: every snare swapped figure and ground along a front sweeping diagonally across
   // the far view, which flashed big bands from bright to dark ("flashing through diagonally"); the swap holds still now
   float polM=mod(floor(M.x)+floor(M.y),2.)*sM;
-  float klM=clamp(1.45+1.1*uM1[2].x-min(dMF,dMG),0.,1.)*sM;   // the hats thicken the keylines
+  float klM=clamp(1.45+1.1*uM1[2].x+.0014*uRes.y*sM-min(dMF,dMG),0.,1.)*sM;   // the hats thicken the keylines
   // seven travelling transition fronts: 0 figure-by-figure from centre, 1 across, 2 scalloped iris, 3 venetian slats,
   // 4 morph (fine slats changing one by one), 5 scattered figures, 6 spiral sweep; smooth fronts (2, 3, 6) cut with a
   // laser prism seam. (5 Dec, Claude) every pixel draws ONE motif, the old or the new one, so the shader holds one copy
@@ -1058,16 +1072,22 @@ void realm(){
   ph-=d*polM;ps-=d*polM;d=mix(d,1.-d,polM);
   // far out the figure of the design prints ink-heavy (the black lines thin, not below about 1.5 px at 1080p) and its ground falls back
   float zf=smoothstep(.46,.17,uZoom)*sM;
-  d=mix(d,max(d,.76),zf*polM);
+  d=mix(d,mix(min(d,.57),max(d,.76),polM),zf);
   // (26 Nov, Claude) footprint without a one-pixel spike on the jump lines: coils and corridors wind whole turns, so
   // their phase jumps by a whole number on one line (the atan line, one corridor corner); each motif also says what
   // its phase would be with that line moved elsewhere (oJ), and the smaller footprint is right everywhere
   float wf=min(fwidth(ph),fwidth(ph+J)),wg=fwidth(ps);
-  // (9 Dec, second round) no ink line and no black line under about 1.5 px
-  d=clamp(d,min(1.6*wf,.5),max(1.-1.6*wf,.5));
-  float a=mix(oStripe(ph,d,wf),oPulse(ph,d,wf),dt),c=oStripe(ps,d,wg);
+  // At the far end merge pairs a little sooner, especially on the ground.
+  // Limit the duty against the surviving stripe. Using the original, tiny period
+  // forced both figure and ground to 50% ink on the most tightly packed forms.
+  float merge=zf*(1.-dt);
+  vec2 oct=clamp(log2(max(vec2(wf,wg),1e-5)/.2)+merge*(.95-.35*polM),0.,3.);
+  float minInk=min(1.6*wf*exp2(-oct.x*merge),.5);
+  d=clamp(d,minInk,1.-minInk);
+  float a=mix(oStripe(ph,d,wf,oct.x),oPulse(ph,d,wf),dt),c=oStripe(ps,d,wg,oct.y);
   float iA=a*(1.-c*xr),iB=c*xr*(1.-a),iX=a*c*xr;
-  mat3 PA=oPal(mod(floor(uP1.x/512.),16.)),PB=oPal(mod(floor(uP1.y/512.),16.));
+  // The front already chose a single motif code for this pixel, including its inks.
+  mat3 PM=oPal(mod(floor(code/512.),16.));
   float hat=uM1[2].x,hi=uM1[2].y,irid=uM2[2].x,eng=uM2[2].y,spk=uM2[2].z;
   // sweeping holographic bar sheen + snare liquid-prism wave gliding organically across crests and portals
   vec2 sd=vec2(cos(uM2[0].z),sin(uM2[0].z));
@@ -1083,8 +1103,6 @@ void realm(){
               // (25 Nov, Claude) the colour families stream across the wall with the mids' flow (flow wraps at 200, so
               // this wraps at a whole number of ink cycles: no jump)
               +.055*flow;
-  // in a morph each ribbon transitions ink cleanly without passing through grey
-  float bc=bs;
   // (5 Dec) every relief form takes its own ink family
   gc+=oRin*floor(oRid*3.)/3.+oRnI*.34;
   // (9 Dec, second round) the bands of the great design run through all three inks of the set
@@ -1093,8 +1111,7 @@ void realm(){
   // lands in the black gap, where a band begins; two steps make a whole cycle, so a coil that winds a whole number of
   // turns, always an even number of bands, shows no seam), and the slow colour field over the wall is half as steep, so the
   // inks change band by band, not as blobs laid across the bands; merged far-out stripes keep one ink each
-  float Lm=floor(clamp(log2(max(wf,1e-5)/.2)+.3,0.,3.)),sLm=exp2(-Lm);
-  float sLmB=exp2(-floor(clamp(log2(max(wg,1e-5)/.2)+.3,0.,3.)));
+  float sLm=exp2(-floor(oct.x+.3)),sLmB=exp2(-floor(oct.y+.3));
   float bnA=mod(floor(ph*sLm),2.)*.5,bnB=mod(floor(ps*sLmB),2.)*.5;   // (the same steps modulo a whole ink cycle)
   // (10 Dec) where even the merged bands fall under about three pixels (packed rims of domes and tori, small forms far
   // out) the band-by-band ink step would change ink from pixel to pixel (speckle): it fades out there by footprint
@@ -1102,9 +1119,6 @@ void realm(){
   float cHalf=-.5*(.42*sp.x*cos(irid*.58)+.36*sp.y*sin(irid*.46)+.26*sin(sp.x*2.1-sp.y*1.55+irid*1.25)+.24*(g1-g2));
   bnA*=1.-zf;bnB*=1.-zf;   // far out the design's own bands carry the inks
   float gcA=gc+cField+cHalf+irid*.22+vA*.12+bnA,gcB=gc+cField+cHalf+irid*.22+.34+vB*.12+bnB,gcH=gc+cField+cHalf+irid*.22+.67+bnA;
-  // (25 Nov, Claude: the two ink sets are blended before the ramp, three ramps instead of six; bc is 0 or 1 almost
-  // everywhere, so the picture is the same)
-  mat3 PM=PA*(1.-bc)+PB*bc;
   oGw=fwidth(gcA);
   vec3 kA=oGrad(PM,gcA);float klI=oKl;
   vec3 kB=oGrad(PM,gcB),kH=oGrad(PM,gcH);
@@ -1112,6 +1126,9 @@ void realm(){
   float lift=(1.+.34*lv+.14*eng+.12*W)*(1.+.50*rg+.14*fract(uM1[2].z)+.35*oRwv)*macroLit;
   float hk=max(hat,hi*.68);
   vec4 dA=oDet(ph,d,wf,hk,dt);
+#if HD>=1
+  vec2 etchA=oEtch;
+#endif
   vec4 dB=oDet(ps,d,wg,hk,0.);
   float fl=hat*(.4+.85*swp)+spk*.14*swp+sn*.18;   // (10 Dec: the hats' edge flash a notch softer, no strobing)
   float gl=smoothstep(.82,1.08,sh)*(hat*1.10+hi*.55+snSwp*.85);
@@ -1179,12 +1196,21 @@ void realm(){
        -outF*.12*smoothstep(.42,.17,uZoom),.03);   // (10 Dec: .32 -> .12, the far view was too dark)
   // (8 Dec) the hole of a torus and the gaps of the weave look down to the wall far below
   col*=1.-.62*oRho;
-  col+=mix(kH,kA,.3)*spec*(.45+1.1*clamp(iA+iB+iX,0.,1.))*(.6+1.6*hat+.7*hi+.5*rg+.6*snSwp)*oRin;
+  // A broad glint catches the printed ridges, leaving the cuts between them dark.
+  float glossInk=1.55-dark*(1.1+.37*smoothstep(.65,1.4,uZoom));
+  col+=mix(kH,kA,.3)*spec*glossInk*(.6+1.6*hat+.7*hi+.5*rg+.6*snSwp)*oRin;
   // (6 Dec) a second, coloured light from the lower right picks out the shaded side of every form in the set's other
   // inks, so each form is modelled in two colours of light
   float bnc=max(dot(oRn,normalize(vec3(-Lw,.4))),0.);
   bnc=clamp((bnc-.55)/max(fwidth(bnc),.01)+.5,0.,1.)*.4;
   col+=(kB*.62+kH*.25)*bnc*clamp(iA+iB+iX,0.,1.)*oRin*(.32+.25*W+.2*rg);
+#if HD>=1
+  // Print onto the relief, underneath all its bezels and windows.
+  float detailInk=smoothstep(.35,.85,uZoom)*smoothstep(.35,1.8,uDetail);
+  vec2 etch=detailInk*(iA*etchA+iB*oEtch);
+  col=mix(col,paper,.86*etch.x);
+  col=mix(col,kH*shd*(.86+.35*hi+.32*hat),.82*etch.y);
+#endif
   float bzD=oBar(oRrim,max(.009*oMs,pxR*.85),pxR)*oRbz,bzL=oBar(oRrim,max(.0022*oMs,pxR*.8),pxR)*oRbz;
   float bzO=oBar(oRrim-.016*oMs,max(.001*oMs,pxR*.8),pxR)*oRcell*outF;
   col=mix(col,paper,bzD*.94);

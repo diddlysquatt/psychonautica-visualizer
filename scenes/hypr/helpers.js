@@ -294,7 +294,9 @@ function hyprFrame(V, F, dt) {
   c.flipR = Math.min(60, c.flipR + dt * 22);
   // kick: a ring of light runs out through the generations of tiles (the outlines pulse on the engine kick envelope)
   if (F.onKick) { c.ringR = 0; c.ringA = Math.min(1.2, 0.5 + F.kick) * dz; }
-  c.ringR += dt * bps * 3.2; c.ringA *= Math.exp(-dt * 1.6);
+  // Let an arrival without a kick launch the same wave. Leave the camera alone.
+  if (F.onImpact && !F.onKick) { c.ringR = 0; c.ringA = (F.impactStrength || 0) * dz; }
+  c.ringR += dt * sp * bps * 3.2; c.ringA *= Math.exp(-dt * 1.15);
   c.midPh += dt * (0.15 + 0.8 * B[2] + 0.8 * B[3]) * sp; if (c.midPh > 1000) c.midPh -= 1000;
   c.la += dt * (0.12 + 0.5 * F.build - (c.breakdown ? 0.06 : 0)) * sp;
   // v29d: the Julia flowers' dive phase (uM1[1].z): slow on its own, pushed by the eased sub/bass level, never backward
@@ -373,6 +375,10 @@ function hyprFrame(V, F, dt) {
   // Wythoff morph: every 8 beats the point glides to a new keyframe (the tiling morphs through its truncations);
   // now and then a sweep runs through all of them in 8 beats
   if (c.lastWy !== ph8) { c.lastWy = ph8; c.wyT = hyprPick(rand, HYPR_WY); if (c.sweep < 0 && rand() < 0.12) c.sweep = bc; }
+  // A new section opens or closes the Wythoff faces on their usual spring.
+  // Don't interrupt an existing sweep, drop, dive or restyle, or draw another random number.
+  if (F.onSection && c.sweep < 0 && !dropEdge && !c.B && T0.motif === 3)
+    c.wyT = HYPR_WY[c.wy[0] > 0.54 ? 2 : 6];
   if (c.sweep >= 0) {
     const k = (bc - c.sweep) / 8 * (HYPR_WY.length - 1), i = Math.floor(k);
     if (k < 0) c.wyT = HYPR_WY[0];

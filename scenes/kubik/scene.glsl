@@ -160,6 +160,15 @@ float kuTri(float x){return abs(fract(x)-.5)*2.;}
 // v27: written as masks per kind (straight-line arithmetic; the old run-time-indexed table compiled slowly on Direct3D)
 struct KuC{vec3 cen,he;float yaw,th,ax,rs,p,pil,bx,sel,sp,mh,ms,hc,tp;};
 float kuDa,kuDb,kuDl,kuFF,kuHF;
+#ifdef PHONE
+// Two conservative height tests in kuCell. A negative half extent signals an empty
+// column to the walk. Neither test changes the DDA intervals or the step budget.
+float kuRyL,kuDM,kuFlM,kuFar,kuStill,kuPopExtra,kuHM;
+float kuPeak(float a,float delay,float duration){
+  // Each bounce peaks at half duration. Clamp the peak to the possible ages.
+  return kuBounce(clamp(.5*duration,a-delay,a)/duration);
+}
+#endif
 KuC kuCell(vec2 cell,bool lite){
   KuC C;
   vec2 c=cell+.5,q=c/kuSc;
@@ -178,6 +187,16 @@ KuC kuCell(vec2 cell,bool lite){
   float h=mix(-2.7,kuForm(fS,q,hc)*pow(kuSc,.75),sk),pil=kuIsPil(fS);
   // v27: in the totem grove only the totems are columns; the cubes between them stand free
   pil*=1.-step(6.5,fS)*step(fS,7.5)*step(.14,fract(hc*7.31));
+#ifdef PHONE
+  // The stairs can go down as well as up. Fade their signed height and the
+  // dance bound together, retaining the full size allowance until lite takes over.
+  float stair=.54*kuActW*kuWS*pow(kuSc,.75)*(kuTri((floor((c.x+c.y)*.5)+kuTk)/8.)*4.6-2.1);
+  float reach=(lite?kuFar:mix(kuDM+stair,kuStill,fz))+step(fract(hc*53.1+kuHatC*.381),.12)*kuPopExtra;
+  // Bound the travelling thump by its exponential envelope. kuHM covers the
+  // remaining spectrum, onset, ring, snare and lift contributions.
+  float swell=.95*abs(kuBass)*kuSq*exp(-20.*max(fract(kuPh*.5-dC*.0045/kuSq)-.15,0.));
+  if(kuRyL>max(h*(1.-.45*min(kuSA,1.))+kuHM+reach+swell,kuFlM)){C.he=vec3(-1.);return C;}
+#endif
   // v11: the grid plays the spectrum. Each cell belongs to one band (rows, rings, diagonals or patches); its cube rides
   // that band's smoothed envelope, and a few chosen cubes per band pop up on that band's onsets (smoothed pops).
   float bx=kuBx(c),bv=kuBand(bx),sel=step(fract(hc*13.7),.13);
@@ -197,6 +216,10 @@ KuC kuCell(vec2 cell,bool lite){
   // lite is the copy compiled for shadow and reflection rays: dance heights and rotations, plus the routines, are skipped there
   // v19: EVERY cube is an instrument. Its kind (the same kind its face is painted with, so a district of speakers is a
   // district that plays the kick) sets which sound it answers and how. (v29: the far cubes keep their kind, so their faces)
+#ifdef PHONE
+  // Now the pre-dance height is exact. Only surviving columns need a kind.
+  if(kuRyL>max(h+reach,kuFlM)){C.he=vec3(-1.);return C;}
+#endif
   float hs1=h21(mod(floor((cell+.5)/5.),512.)+13.3),hs2=h21(mod(cell,512.)+41.7);
   float kind=floor(mod(mix(hs1*9.,hs2*30.,step(hs2,.3)),9.));
   C.sp=kind;
@@ -224,6 +247,28 @@ KuC kuCell(vec2 cell,bool lite){
   twirl=.038*(K4.x*sin(TAU*eH)*dirH+K4.y*sin(TAU*eS)*dirS+K4.z*sin(TAU*eS)*step(.5,hc3));flip=.043*K3.w*sin(TAU*kuEase(ka/kickBeats));
   // v19: the choreography. One routine at a time runs across the whole city (the weights are set once per pixel in realm):
   // a leap that runs along some ordering of the city, pistons, marching stairs, a ticking clock arm, craters, or the gasp.
+#ifdef PHONE
+  float aw=kuActW;
+  if(kuLW+kuWP>0.){
+    float rw0=mod(floor(dot(c,kuLV)),kuLM);
+    if(kuLW>0.){
+      float ord=mix(mix(rw0,abs(rw0-kuLM*.5),kuLMir),floor(h21(mod(floor(c/6.),256.)+7.7)*16.),kuLBl);
+      float agl=mod(kuPh-floor(ord/kuLR),kuLM/kuLR);
+      h+=aw*kuLW*ps*(kuLA+kuLB*kuBand(mix(min(1.,ord/(15.-7.5*kuLMir)),hc1,kuLBl)))*.44*kuBounce(agl/.80);
+    }else{
+      h+=.42*aw*kuWP*ps*(1.-2.*mod(rw0,2.))*(.55+1.*kuBass)*kuPulse(kuPh-hc1*.04);
+    }
+  }else if(kuWS>0.){
+    h+=stair;
+  }else if(kuWA>.5){
+    float da=dot(c,kuArm),arm=step(0.,da)*step(abs(dot(c,vec2(kuArm.y,-kuArm.x))),1.6*kuSq);
+    h+=aw*ps*arm*(.82+1.9*kuBass)*min(da*.25,1.);
+  }else if(kuWC>0.){
+    float d=length(c-kuCr)/kuSq,a2=clamp(kuCrA/.7,0.,1.),e=(d-a2*9.)/1.5;
+    h+=.53*aw*kuWC*ps*smoothstep(0.,.1,a2)*(1.-a2)*(1.-a2)*(5.*exp(-e*e)-4.5*exp(-d*d*.2));
+  }
+  ga=mix(1.,.66+.34*smoothstep(.1,.86,min(kuKA,kuKB)),aw*kuWG);
+#else
   float aw=kuActW,rw0=mod(floor(dot(c,kuLV)),kuLM);
   float ord=mix(mix(rw0,abs(rw0-kuLM*.5),kuLMir),floor(h21(mod(floor(c/6.),256.)+7.7)*16.),kuLBl);
   // v23: the running leap launches its rows in groups on the beat (kuLR rows per beat leap together), so between beats nothing is in the air
@@ -234,20 +279,50 @@ KuC kuCell(vec2 cell,bool lite){
   if(kuWA>.5){float da=dot(c,kuArm),arm=step(0.,da)*step(abs(dot(c,vec2(kuArm.y,-kuArm.x))),1.6*kuSq);h+=aw*ps*arm*(.82+1.9*kuBass)*min(da*.25,1.);}
   {float d=length(c-kuCr)/kuSq,a2=clamp(kuCrA/.7,0.,1.),e=(d-a2*9.)/1.5;h+=.53*aw*kuWC*ps*smoothstep(0.,.1,a2)*(1.-a2)*(1.-a2)*(5.*exp(-e*e)-4.5*exp(-d*d*.2));}
   ga=mix(1.,.66+.34*smoothstep(.1,.86,min(kuKA,kuKB)),aw*kuWG);
+#endif
   // v19: a build sends the cubes into a drum roll that doubles as it climbs
+#ifdef PHONE
+  if(kuBW>0.){float u=smoothstep(.45,.85,kuBW),p2=kuPulse(kuPh*2.-hc1*.06),p8=kuPulse(kuPh*4.-hc1*.1);h+=kuBW*(mix(.9*p2,.55*p8,u)*(1.-.5*pil))*ps;}
+#else
   {float u=smoothstep(.45,.85,kuBW),p2=kuPulse(kuPh*2.-hc1*.06),p8=kuPulse(kuPh*4.-hc1*.1);h+=kuBW*(mix(.9*p2,.55*p8,u)*(1.-.5*pil))*ps;}
+#endif
   // v19: the drop detonates the city: everything is thrown skyward at its own height and spin, then rains back and lands
   {
+#ifdef PHONE
+    // Even at the maximum delay (1.2) and duration (4.8), the arc, landing
+    // and clamp are finished by these ages. Keep the final sin(TAU) residual.
+    float x=kuDA>7.93?1.4:clamp((kuDA-1.2*hc3)/(3.2+1.6*hc1),0.,1.4);
+    if(kuDA<6.01)h+=kuArc(x)*(1.-.55*pil)*min((2.6+4.1*hc1)*ps,max(kuCamY-h-1.8,0.));
+    flip+=.084*step(.5,hc3)*sin(TAU*kuEase(x))*(1.-pil);twirl+=.1*sign(hc1-.5+1e-4)*sin(TAU*kuEase(x))*(1.-pil);
+    if(kuDA<7.61)sqz=max(sqz,.9*kuLand((x-1.)*3.));
+#else
     float x=clamp((kuDA-1.2*hc3)/(3.2+1.6*hc1),0.,1.4);
     h+=kuArc(x)*(1.-.55*pil)*min((2.6+4.1*hc1)*ps,max(kuCamY-h-1.8,0.));
     flip+=.084*step(.5,hc3)*sin(TAU*kuEase(x))*(1.-pil);twirl+=.1*sign(hc1-.5+1e-4)*sin(TAU*kuEase(x))*(1.-pil);
     sqz=max(sqz,.9*kuLand((x-1.)*3.));
+#endif
   }
   // v29: the dance fades with distance (see fz), never cut
   // (heights fade smoothly; the small squash, stretch and spin stop with the dance, past kuDb, where a cube is a few pixels)
   h=mix(h,h0,fz);
   }
   // cascade: each cube rolls a quarter turn (ease-out-back) when the front reaches it, hopping as it goes
+#ifdef PHONE
+  float p=1.,xm=step(abs(c.y),abs(c.x));
+  vec2 rv=vec2(sign(c.x)*xm,sign(c.y)*(1.-xm));
+  if(kuCT>0.||uP4.w<2.78){
+    float ct=mod(kuCT,4.);
+    vec4 cm=step(abs(ct-vec4(0.,1.,2.,3.)),vec4(.5));
+    float dl=dot(cm,vec4(r*kuK,(dot(c,kuDir)+18.*kuSq)*kuK*.55,hc*1.7,(abs(c.x)+abs(c.y))*kuK*.8));
+    p=clamp((uP4.w-floor(min(dl,2.)+.5))/.77,0.,1.);
+    float ha=floor(hc*4.);
+    vec2 rH=vec2(step(ha,.5)-step(abs(ha-1.),.5),step(abs(ha-2.),.5)-step(2.5,ha));
+    rv=(cm.x+cm.w)*rv+cm.y*kuDir+cm.z*rH;
+  }
+  C.p=p;
+  C.ax=1.-step(.5,abs(rv.x));C.rs=rv.x+rv.y;
+  C.th=PI*.5*kuEase(p)*kuRoll;
+#else
   float ct=mod(kuCT,4.);
   vec4 cm=step(abs(ct-vec4(0.,1.,2.,3.)),vec4(.5));
   float dl=dot(cm,vec4(r*kuK,(dot(c,kuDir)+18.*kuSq)*kuK*.55,hc*1.7,(abs(c.x)+abs(c.y))*kuK*.8));
@@ -259,6 +334,7 @@ KuC kuCell(vec2 cell,bool lite){
   vec2 rv=(cm.x+cm.w)*rOut+cm.y*kuDir+cm.z*rH;
   C.ax=1.-step(.5,abs(rv.x));C.rs=rv.x+rv.y;
   C.th=PI*.5*kuEase(p)*kuRoll;
+#endif
   // v19 flip is a whole number of turns, so a cube always lands on its own face. Pillars stand firm.
   C.th+=TAU*flip*(1.-pil);
   float hs=sin(PI*p);h+=.47*kuHop*hs*hs;
@@ -287,10 +363,19 @@ KuC kuCell(vec2 cell,bool lite){
   float bot=mix(h-sy2,KU_FLOOR,pil),top=h+sy2;
   C.cen=vec3(c.x,(top+bot)*.5,c.y);C.he=vec3(sx,(top-bot)*.5,sx);C.pil=pil;
   // v19 popcorn: every hat, a new fifth of the cubes spit a little cube out of their tops; it arcs and falls back in
+#ifdef PHONE
+  C.hc=hc;C.tp=top;C.ms=0.;C.mh=0.;
+  if(kuHatA<.501&&mod(kuHatC,2.)>.5){
+    float x=clamp((kuHatA-.1*hc1)/.4,0.,1.),on=step(fract(hc*53.1+kuHatC*.381),.12)*step(.001,x)*step(x,.999);
+    C.ms=on*(1.-fz)*.15*sqrt(ps)*(1.-.35*x)*smoothstep(0.,.15,x)*smoothstep(1.,.8,x)*(1.-smoothstep(.3,.6,length(vec3(c.x-kuRo.x,kuRo.y,c.y-kuRo.z))*kuPix/(.15*sqrt(ps))));
+    C.mh=top+C.ms+.05+1.05*kuBounce(x)*ps;
+  }
+#else
   {float pa=kuHatA-.1*hc1,x=clamp(pa/.4,0.,1.),on=step(fract(hc*53.1+kuHatC*.381),.12)*step(.5,mod(kuHatC,2.))*step(.001,x)*step(x,.999);
    // v20: the popcorn grows out of the top and shrinks back in (it used to appear and vanish at full size), and is not thrown where it would be under about two pixels:
    // far away it was a field of single bright pixels blinking, most of this realm's measured flicker that was not a cube actually jumping
    C.ms=on*(1.-fz)*.15*sqrt(ps)*(1.-.35*x)*smoothstep(0.,.15,x)*smoothstep(1.,.8,x)*(1.-smoothstep(.3,.6,length(vec3(c.x-kuRo.x,kuRo.y,c.y-kuRo.z))*kuPix/(.15*sqrt(ps))));C.mh=top+C.ms+.05+1.05*kuBounce(x)*ps;C.hc=hc;C.tp=top;}
+#endif
   return C;
 }
 
@@ -494,7 +579,17 @@ bool kuTrace(vec3 ro,vec3 rd,float tMax,float NF,out KuC C,out vec2 cell,out flo
       if(steps>=NF+fb||tc>=t1)break;
       steps+=mix(1.,.3,step(tF,tc));
       float tn=min(min(tM.x,tM.y),t1);
+#ifdef PHONE
+      kuRyL=ro.y+rd.y*(rd.y<0.?tn:tc);
+#endif
       C=kuCell(cell,lt1);
+#ifdef PHONE
+      if(C.he.x<0.){
+          if(tM.x<tM.y){cell.x+=sg.x;tM.x+=ia.x;}else{cell.y+=sg.y;tM.y+=ia.y;}
+        tc=tn;
+        continue;
+      }
+#endif
       // cheap reject: the ray's height over this column against the cube's vertical reach (and any popcorn above it)
       float ya=ro.y+rd.y*tc,yb=ro.y+rd.y*tn,ext=C.he.y+(1.-C.pil)*.5*C.he.x+(HD>=1?.5:0.),up=C.ms>0.?C.mh+C.ms-C.cen.y:ext;
       if(max(ya,yb)>C.cen.y-ext&&min(ya,yb)<C.cen.y+max(ext,up)){
@@ -945,6 +1040,9 @@ void realm(){
   vec3 rt2=rt*cr+up*sr;up=up*cr-rt*sr;
   vec3 rd=normalize(p.x*rt2+p.y*up+uP1.w*fw);
   kuPix=1./(uRes.y*uP1.w);kuCamY=ro.y;kuRo=ro;
+#ifdef PHONE
+  // Load the inks and set up the sky after tracing to keep them out of the loop.
+#else
   kuPalA=floor(kuCA/8.);
   kuGnd=kuInk(kuPalA,5.);kuInk6=kuInk(kuPalA,6.);kuCream=kuInk(kuPalA,7.);
   kuI0=kuInk(kuPalA,0.);kuI1=kuInk(kuPalA,1.);kuI2=kuInk(kuPalA,2.);kuI3=kuInk(kuPalA,3.);kuI4=kuInk(kuPalA,4.);
@@ -973,6 +1071,7 @@ void realm(){
    kuSunR=Rs/foc*(1.+.05*exp(-4.*min(kuKA,kuKB)));
    kuSunV=max(min(mix(max(1.15*kuSunR,kuSunR+.032),.85*kuSunR,smoothstep(.11,.18,Rs)),atan((.462-Rs)/foc)-pit),-.5*kuSunR);
    kuSunAz=atan(fw.z,fw.x)+atan(xs*cos(pit)/foc);}
+#endif
   float wow=max(max(kuIsPil(kuFA)*step(6.5,kuFA),kuIsPil(kuFB)*step(6.5,kuFB)),max(kuIsCl(kuFA),kuIsCl(kuFB)));
   float pz=pow(kuSc,.75);
   kuYT=(4.8+kuSA*3.6+2.4+wow*10.*(1.+1.4*kuLift))*pz+6.5+5.*kuLift+1.6*kuHop+3.*kuPopB(.3);
@@ -985,6 +1084,32 @@ void realm(){
   // engine's resolution changes never move the shore; at most 140, inside the walk's reach on a diagonal, so a ray always
   // meets the shore before it runs out of steps). Fixed per frame from the camera height and lens, so they never jitter.
   kuFF=0.;kuDa=34.*kuSq+.6*max(ro.y-8.,0.);kuDb=kuDa*1.6+10.;kuDl=min(clamp(sqrt(max(ro.y+1.,1.)*uP1.w*600.),kuDb+20.,900.),140.);
+#ifdef PHONE
+  // Upper bounds only. The exact height, orientation and intersection still
+  // decide every hit. Instrument rows are mutually exclusive, as are routines.
+  {vec4 b=max(kuB0,kuB1),bp=max(kuP0,kuP1);
+   float bmx=max(max(b.x,b.y),max(b.z,b.w)),ab=abs(kuBass);
+   float k=.38*max(kuPeak(kuKA,.07,.8),kuPeak(kuKB,.07,.8)),s=.33*kuPeak(kuSnA,.07,.78);
+   float D=.8*pz*(.3*k+max(max(2.3*k,2.7*s),max(2.3*kuMi,max(1.3*kuAi,1.4*kuPr))));
+   // Row starts and periods are whole beats. Only the current fractional
+   // beat can be in the .8-beat leap. Stairs are accounted for per cell.
+   D+=kuActW*pz*(kuLW*(kuLA+kuLB*bmx)*.44*kuBounce(fract(kuPh)/.8)+.42*kuWP*(.55+ab)+kuWA*(.82+1.9*ab)+.53*kuWC*5.*(1.-clamp(kuCrA/.7,0.,1.)));
+   D+=kuBW*.9*pz+6.7*pz*step(kuDA,6.01);
+   // Half-width is at most .485, squash never increases the height.
+   // Include the walk's half-width allowance or the entire popcorn arc,
+   // whichever reaches higher, and leave .04 for floating point error.
+   float sy=.485*(1.+max(max(.45*k,.65*s),.8*kuMi));
+   float pop=(kuHatA<.501&&mod(kuHatC,2.)>.5)?.3*sqrt(pz)+.05+1.05*pz*kuPeak(kuHatA,.1,.4):0.;
+   kuPopExtra=max(0.,pop-.2425);
+   float pad=.2425+.04,hop=.47*max(kuHop,0.)*step(uP4.w,2.8);
+   kuFar=.485+pad+hop;kuStill=sy+pad+hop;kuDM=kuStill+D;
+   kuFlM=KU_FLOOR+2.*sy+.25+pad+kuPopExtra;
+   // Sample each ring at its crest. For snare rows the envelope bounds the Gaussian.
+   float rings=kuRing(uP3.y,mod(uP3.y,64.)*11.*kuSq)+kuRing(uP3.z,mod(uP3.z,64.)*11.*kuSq)+kuRing(uP3.w,mod(uP3.w,64.)*11.*kuSq);
+   float sa=mod(uM1[2][2],128.),sb=mod(uM2[2][2],128.);
+   kuHM=.52*rings+.54*.75*(smoothstep(.55,.3,sa)+smoothstep(.55,.3,sb))+4.8*max(kuLift,0.)
+       +pz*(kuSA*(2.95*bmx*sqrt(bmx)-.65)+.62*max(max(bp.x,bp.y),max(bp.z,bp.w)));}
+#endif
   KuC C;vec2 cell;float tH,steps;vec3 lv,lw,lt;
   bool hit=false;
 #if HD>=1
@@ -1038,6 +1163,31 @@ void realm(){
 #else
   {vec3 u1,u2;float u3;hit=kuTrace(ro,rd,1e5,N,C,cell,tH,lv,lw,lt,steps,false,u1,u2,u3,true,false);}
 #endif
+#ifdef PHONE
+  float tEnd=-1.,fn=1.,wat=0.,tq=0.,wW=0.;
+  if(!hit&&rd.y<0.){tq=(mix(KU_FLOOR,-.2,step(.5,kuFF))-ro.y)/rd.y;wW=step(1.5,kuFF);}
+  kuPalA=floor(kuCA/8.);
+  kuGnd=kuInk(kuPalA,5.);kuInk6=kuInk(kuPalA,6.);kuCream=kuInk(kuPalA,7.);
+  kuI0=kuInk(kuPalA,0.);kuI1=kuInk(kuPalA,1.);kuI2=kuInk(kuPalA,2.);kuI3=kuInk(kuPalA,3.);kuI4=kuInk(kuPalA,4.);
+  kuL=normalize(-rt*.5+vec3(0,.9,0)-fw*.6);
+  {vec3 w0=kuI0,w1=kuI1,w2=kuI2;float s0=w0.r-w0.b,s1=w1.r-w1.b,s2=w2.r-w2.b;
+   vec3 hw=s1>s0?w1:w0;hw=s2>max(s0,s1)?w2:hw;
+   vec3 cl=kuI4.b-kuI4.g>kuI3.b-kuI3.g?kuI4:kuI3;
+   hw*=.085/max(dot(hw,vec3(.2126,.7152,.0722)),.01);
+   kuHor=(hw+kuGnd*.5)*(1.+.3*uB1.x);
+   kuSkM=mix(hw,cl,.6);kuSkM*=.032/max(dot(kuSkM,vec3(.2126,.7152,.0722)),.005);
+   kuSkT=kuGnd*.9+cl*.12+kuSkM*.85;
+   kuSun=mix(kuI1,kuCream,.3);kuSun*=.85/max(dot(kuSun,vec3(.2126,.7152,.0722)),.05);
+   float foc=uP1.w,pit=asin(clamp(-fw.y,-1.,1.)),Rs=.072*clamp(pow(foc/1.66,.9),.7,3.3),asp=uRes.x/uRes.y;
+   float lim=max(.5*asp-1.15*Rs,0.),xs=clamp(.52*sin(atan(fw.z,fw.x)+TAU*uSeed.y),-lim,lim);
+   kuSunR=Rs/foc*(1.+.05*exp(-4.*min(kuKA,kuKB)));
+   kuSunV=max(min(mix(max(1.15*kuSunR,kuSunR+.032),.85*kuSunR,smoothstep(.11,.18,Rs)),atan((.462-Rs)/foc)-pit),-.5*kuSunR);
+   kuSunAz=atan(fw.z,fw.x)+atan(xs*cos(pit)/foc);}
+  vec3 col=kuHor,wcol=kuHor;
+  if(wW>0.)wcol=kuWat(rd);
+  {vec2 pc=hit?cell:floor((ro+rd*tq).xz);
+   vec2 im=kuImg2(vec2(mod(kuCA,8.),mod(kuCB,8.)),(pc+.5)/kuSc);kuFcA=kuInk(floor(kuCA/8.),im.x);kuFcB=kuInk(floor(kuCB/8.),im.y);}
+#else
   vec3 col=kuHor,wcol=kuHor;
   // v29: how a ray that found no cube ends (kuFF from the walk): on the floor; past the shore (rows of cubes finer than a
   // pixel there) in the lagoon, which carries its own detail at any distance (ripple lines, the sun's path, torch streaks);
@@ -1047,6 +1197,7 @@ void realm(){
   if(wW>0.)wcol=kuWat(rd);
   {vec2 pc=hit?cell:floor((ro+rd*tq).xz);
    vec2 im=kuImg2(vec2(mod(kuCA,8.),mod(kuCB,8.)),(pc+.5)/kuSc);kuFcA=kuInk(floor(kuCA/8.),im.x);kuFcB=kuInk(floor(kuCB/8.),im.y);}
+#endif
   vec3 nw=vec3(0.,1.,0.);float top=1.;
   if(hit){
     col=kuSurf(ro,rd,C,cell,tH,lv,lw,lt,nw,top);

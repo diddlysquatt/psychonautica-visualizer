@@ -72,7 +72,7 @@ function optikInit(s) {
     m, v, p, w, A: optikCode(m, v, p, w), B: optikCode(m, v, p, w), nm: m, nv: v, np: p, nw: w, pr: -1, spd: 1, st: 0, fa: 0,
     spin: s[0] * 6, spDir: s[2] > .5 ? 1 : -1,
     lt: null, b: [.3, .3, .3, .3, .3, .3, .3, .3], bV: [.3, .3, .3, .3, .3, .3, .3, .3],
-    W: .25, WV: .25, hi: .25, hiV: .25,
+    W: .25, WV: .25, hi: .25, hiV: .25, shimmer: 0,
     flow: Math.floor(s[1] * 10) * 20, sw: 0, swV: 0, swDir: s[2] > .5 ? 1 : -1,
     sn: 0, snV: 0, snWave: 3, lastSn: -9, t: 0,
     rings: [[9, 0], [9, 0], [9, 0]], hat: 0, imp: 0, ten: 0, tenV: 0, sa: s[0] * 6.28,
@@ -142,6 +142,10 @@ function optikFrame(V, F, dt) {
   const ringA = r => r[1] * Math.exp(-r[0] * 1.32) * Math.min(1, r[0] * 8) * dz;
   // hi-hats: crisp iridescent diamond micro-highlights & jewel hairlines dancing along curved silk crests
   c.hat = Math.max(c.hat * Math.exp(-dt * 6.5), c1(F.hat), .82 * c1(BO[6]), c1(BO[7]));
+  // Let a run of hats catch the satin threads and curl their edges after the glint.
+  // Leave headroom for sustained highs and keep this out of the travel clocks.
+  c.shimmer += (c.hat - c.shimmer) * ex(c.hat > c.shimmer ? 9 : 3.8);
+  const silk = c.hi + .24 * c.shimmer * Math.max(0, Math.min(1, dz) - c.hi);
   const imp = F.onImpact ? c1(F.impactStrength) : 0;
   c.imp = Math.max(c.imp * Math.exp(-dt * 1.5), imp);
   // continuous iridescent 3-ink color current + crystalline prism sparkle
@@ -224,7 +228,7 @@ function optikFrame(V, F, dt) {
   V.p3 = [c.W, c.flow, c.sw, c.sn];
   V.p4 = [c.b[0], c.b[1], c.b[2], c.b[3]];
   V.p5 = [c.b[4], c.b[5], c.b[6], c.b[7]];
-  V.m1 = new Float32Array([R[0][0], ringA(R[0]), R[1][0], ringA(R[1]), R[2][0], ringA(R[2]), c.hat * Math.min(1.3, dz), c.hi, Math.floor(c.wvT * 50) + Math.min(c.imp, .999)]);
+  V.m1 = new Float32Array([R[0][0], ringA(R[0]), R[1][0], ringA(R[1]), R[2][0], ringA(R[2]), c.hat * Math.min(1.3, dz), silk, Math.floor(c.wvT * 50) + Math.min(c.imp, .999)]);
   // holographic sheen sweeps gracefully across the canvas once every two bars, turning smoothly each pass
   const sw4 = (((V.trav || 0) % 8) + 8) % 8 / 8;
   if (sw4 < (c.sw4 ?? 0)) c.sa += .9 + rand() * .8;

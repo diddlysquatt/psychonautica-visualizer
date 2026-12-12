@@ -1,5 +1,5 @@
   {
-  key:'flux',name:'ISOBAR',src:R_FLUX,cost:0.9,screenMotion:.12,cont:['K0','warp0'],description:'Liquid screenprint contour fields',
+  key:'flux',name:'ISOBAR',src:R_FLUX,cost:0.9,phoneCost:1.0,screenMotion:.12,cont:['K0','warp0'],description:'Liquid screenprint contour fields',
   fb:{zoom:0,rot:0,decay:.32,warp:0,echo:0,droste:0,win:0,key:.3,live:.035},syms:[0,0,0,0,6,6,8,8,12,4,5,3,16,2],kalZoom:.65,
   auto:{fx:{warp:.12,trails:.6,chroma:.12,bloom:.55},kal:[6,0,8,5,12,4,16,3],kalCycle:true,kalZoom:.65,transitions:['melt','leak','kaleido'],notes:'v12: re-rendered all folds on 3 seeds: 6, 8 and 5 make the strongest contour flowers, 12/4/16/3 also full; unfolded stays in the cycle. v11: all audio motion low-passed and level-robust (no flicker at any sensitivity); every fold reads as a contour mandala'},
   init:s=>{

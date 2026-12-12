@@ -4,7 +4,7 @@
   // src: the GLSL string from scene.glsl. description: a few words for the scene list.
   key:'termcity',name:'T3RM',src:R_TERMCITY,description:'An endless city of skyscrapers built from tiny characters that folds, glitches and collapses on the beat',
   // cost: rough GPU cost against the other scenes (1 = light, 2.5 = heavy). Phones show light scenes first.
-  cost:1.8,
+  cost:1.8,phoneCost:5.7,
   // fb: how the engine's feedback pass treats this scene's picture (trails and echo). Crisp line work wants little
   // of it: low decay, no warp, a small echo (leave echo out and you get the engine default 0.7), live low so the engine's own
   // kick zoom and prism split stay gentle. key is the brightness the auto-exposure aims for.

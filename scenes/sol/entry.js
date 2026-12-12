@@ -1,5 +1,5 @@
   {
-  key:'sol',name:'SOL 70',src:R_SOL,cost:1.25,cont:[],description:'superflat flower power',
+  key:'sol',name:'SOL 70',src:R_SOL,cost:1.25,phoneCost:1.3,cont:[],description:'superflat flower power',
   auto:{kal:[0,6,8,0,12,5,16],kalCycle:false,kalZoom:.75,tier:1,kind:'flat',bars:48,transitions:['shatter','melt','kaleido'],fx:{chroma:.25,bloom:.74},
     notes:'v12: folds re-rendered on 3 seeds (5 added: full flower star). v11: unfolded is the hero view (the realm runs its own hoop / flower-wave / fan transitions and card stunts); 6/8/12 make flower mandalas, 16 a fine rosette; 2/3/5 crop the big front flowers'},
   fb:{zoom:0,rot:0,decay:.1,warp:0,echo:0,droste:0,win:0,key:.08,live:.05},syms:[0,0,0,6,6,8,8,12,16,4],kalZoom:.75,

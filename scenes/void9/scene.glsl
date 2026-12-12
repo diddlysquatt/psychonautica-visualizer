@@ -123,17 +123,31 @@ float v9TK(vec2 bl,vec2 a,float st){return mix(mix(max(a.x,a.y),v9Oct(a),step(.5
 // 11 bell tower (a square shaft, an open belfry with a bell that rocks on the snare, a pyramid spire)
 vec2 v9TH(vec2 bb,float cm){
   vec2 m=mod(bb,16.);float hb=h21(m+.37),ty=mod(m.x*3.+m.y*5.+vSEED*2.,12.)*(1.-v9GK(hb));
+#ifdef PHONE
+  // Only bridge-bearing types have a nonzero height. Type zero uses the original 99 sentinel.
+  float hs=1.3*(1.-.4*cm)*(1.+.07*vSMB)*(1.+.45*step(.7,fract(hb*29.3))),h2=fract(hb*13.7);
+  float H=99.*step(ty,.5);
+#else
   float hs=1.3*(1.-.4*cm)*(1.+.07*vSMB)*(1.+.45*step(.7,fract(hb*29.3))*(1.-step(abs(ty-6.),.1))),h2=fract(hb*13.7),H=99.;
+#endif
   H=mix(H,(2.2+1.6*h2)*hs,step(abs(ty-1.),.1));
   H=mix(H,(1.4+.9*h2)*hs,step(abs(ty-2.),.1));
   H=mix(H,(4.+3.*h2)*hs,step(abs(ty-5.),.1));
   H=mix(H,(2.+.9*h2)*hs,step(abs(ty-7.),.1));
   H=mix(H,(2.9+1.7*h2)*hs*.64,step(abs(ty-10.),.1));
+#ifdef PHONE
+
+#else
   H*=1.-step(abs(ty-3.),.1)-step(abs(ty-4.),.1)-step(abs(ty-6.),.1)-step(abs(ty-8.),.1)-step(abs(ty-9.),.1)-step(abs(ty-11.),.1);
+#endif
   return vec2(ty,H);
 }
 // (Dec 9) which kinds can take a bridge: keep, rotunda, court, ramp tower, gatehouse, twin towers
+#ifdef PHONE
+
+#else
 float v9BOk(float t){return step(t,2.5)+step(abs(t-5.),.1)+step(abs(t-7.),.1)+step(abs(t-10.),.1);}
+#endif
 // (Dec 9) one half-timbered house of a row (index xi, -1..1, a metre wide): 2 to 4 floors, each jettied out over the one below,
 // a steep gable to the street and a chimney. x: walls, y: roof
 vec2 v9House(vec2 q,float xi,float yk,float hs,float hb){
@@ -148,7 +162,11 @@ vec2 v9House(vec2 q,float xi,float yk,float hs,float hb){
   w=min(w,max(max(abs(xl-.24*sign(hh-.5))-.075,abs(q.y-.28)-.075),max(Ht-yk,yk-Ht-Rh-.45)));
   return vec2(w,rf);
 }
+#ifdef PHONE
+vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm,float limit){
+#else
 vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
+#endif
   vec2 a=abs(bl);
   float cheb=max(a.x,a.y),uu=mix(bl.x,bl.y,step(a.y,a.x));
   float hb=h21(mod(bb,16.)+.37);
@@ -182,7 +200,15 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
   float rf=max((rT-.47*(1.-th))*.72,max(tH-yt,yt-tH-1.7));
   float fn=max(rT-max(.016,tw),max(tH+1.6-yt,yt-tH-2.25));
   // the keep: three stepped drums, crenellated at every step, under a roof (cone, onion or pyramid)
+#ifdef PHONE
+  // Only the keep uses the default shaft, rim, spire and finial. Other blocks replace all four.
+  float tyB=v9TH(bb,cm).x,hB=9.,lb=length(bl);
+  vec4 tower=vec4(9.);
+  if(tyB<.5){
   float st=kp.x,R0=kp.y,Hs=kp.z,rk=v9TK(bl,a,st);
+#else
+  float st=kp.x,R0=kp.y,Hs=kp.z,rk=v9TK(bl,a,st);
+#endif
   float ty=yk/max(Hs,1e-4),k=clamp(floor(ty),0.,2.);
   float sh=max(rk-R0*(1.-.24*k),yk-(k+1.)*Hs);
   sh=min(sh,max(rk-R0*(1.-.24*max(k-1.,0.)),yk-k*Hs));
@@ -212,11 +238,21 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
   float y3=3.*Hs+.05,hr=kp.w,hh=clamp((yk-y3)/max(hr,1e-4),0.,1.);
   float pr=mix(1.-hh,1.18*sin(PI*(.18+.82*pow(max(hh,1e-5),.62))),step(.5,st)*step(st,1.5));
   float rk2=max((rk-.56*R0*pr)*.6,max(y3-yk,yk-y3-hr));
+#ifdef PHONE
+  float fy=y3+hr;
+#else
   float fy=y3+hr,lb=length(bl);
+#endif
   float fk=min(max(lb-max(.022,tw),max(fy-.15-yk,yk-fy-1.3)),length(vec3(bl,yk-fy-.3))-.13);
   // (Dec 4) one block in seven or so is still a keep; the rest are the other kinds (v9TH), each built from the same pieces so they shade
   // as the keep's do (painted walls, gilt, tiled roofs, finials) and rise and sink with the music as the keeps do
+#ifdef PHONE
+    tower=vec4(sh,rim,rk2,fk);
+  }
+  float sh=tower.x,rim=tower.y,rk2=tower.z,fk=tower.w;
+#else
   float tyB=v9TH(bb,cm).x,hB=9.;
+#endif
   // (Dec 9) the new kinds stand without corner bartizans, so their silhouettes differ from the keeps' at a glance
   { float nB=9.*step(6.5,tyB);bz+=nB;rf+=nB;fn+=nB; }
   if(tyB>.5){
@@ -363,15 +399,32 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
   sh+=wo;rim+=wo;rk2+=wo;fk+=wo;
   // bridges across the courts: a spoke from each block to the street's midline; both halves of a span share the edge's id
   float zk=1.-smoothstep(.5,.72,max(uP2.w,0.));
+#ifdef PHONE
+  // A live bridge starts at yb >= 2.2 and its arch drops at most 1.67.
+  // A disabled one has the +9 offset and can get no closer than 8.64.
+  float br=9.;
+  if(limit>8.5||(zk>.02&&v9TH(bb,cm).y>=2.4&&min(a.x,a.y)-.36<=limit&&yt>=.52-limit)){
   vec2 dr=sign(bl)*vec2(step(a.y,a.x),1.-step(a.y,a.x));
+#else
+  vec2 dr=sign(bl)*vec2(step(a.y,a.x),1.-step(a.y,a.x));
+#endif
   float eh=h21(mod(bb+max(dr,vec2(0.))+abs(dr)*.31,16.)+.91);
   // (Dec 4) a bridge only joins two buildings that can take it (keeps, rotundas, courts, ramp towers), and no higher than the lower one
   vec2 nT0=v9TH(bb,cm),nT1=v9TH(bb+dr,cm);
+#ifdef PHONE
+  float bOk=step(2.4,min(nT0.y,nT1.y));
+#else
   float bOk=v9BOk(nT0.x)*v9BOk(nT1.x)*step(2.4,min(nT0.y,nT1.y));
+#endif
   float al=max(a.x,a.y),sd=min(a.x,a.y),yb=min(4.7+3.2*fract(eh*5.3),min(nT0.y,nT1.y)-.2),sp=al-2.;
   float bK=9.*step(eh,.33)+9.*step(zk,.02)+9.*(1.-bOk);
   float yu=yb-.42-1.25*v9Sq(1.-clamp(sp*.5,0.,1.));
+#ifdef PHONE
+  br=max(max(sd-.36*zk,max(yu-yt,yt-yb)),1.3-al)+bK;
+  }
+#else
   float br=max(max(sd-.36*zk,max(yu-yt,yt-yb)),1.3-al)+bK;
+#endif
 #if HD>=1
   // crenellated rails along each bridge; a gatehouse turret where the span meets its block at Cinema and up
   float cq=(fract(al*2.)-.5)*.5;
@@ -395,8 +448,12 @@ vec2 v9Top(vec2 bl,vec2 bb,float yt,float tw,float well,float cm){
     par=min(par,max(length(pa-ba*fh)-.075,fv-.075)*.8+wo+9.*cm*step(rz,.95)+9.*step(.5,tyB)); }
 #endif
   // (v20) the spiral gallery: a walkway winding up one keep in two, a helter-skelter of lamps
+#ifdef PHONE
+  float hel;
+#else
   float hx=step(.5,fract(hb*11.3)),Pp=1.25+.5*fract(hb*21.),yw=mod(yk-atan(bl.y,bl.x+1e-6)/TAU*Pp+Pp*.5,Pp)-Pp*.5;
   float Rc=R0*(1.-.24*k),hel=max(max(abs(rk-Rc-.06)-.1,abs(yw)-.05)*.85,max(.04-yk,yk-(k+1.)*Hs))+wo+9.*(1.-hx);
+#endif
 #if HD<1
   hel=9.;
 #endif
@@ -435,7 +492,11 @@ vec2 v9Float(vec3 p,float yt,float tw){
   return vec2(d*.9,id);
 }
 #endif
+#ifdef PHONE
+float de(vec3 p,bool cappedStep){
+#else
 float de(vec3 p){
+#endif
   float Ly=vLY,lv=min(floor(p.y/Ly),0.),y=p.y-lv*Ly,lev=mod(lv,8.),top=step(-.5,lv);
   vec2 cc=floor(p.xz*.125+.5),uv=p.xz-cc*8.,a2=abs(uv);
   vec2 bb=floor(p.xz*.125),bl=p.xz-bb*8.-4.;
@@ -443,14 +504,35 @@ float de(vec3 p){
   float ac=min(a2.x,a2.y),q=max(a2.x,a2.y)-vW,s=ac-vW,K=vRV/vW;
   // pixel footprint here: thin mouldings never get thinner than about two pixels, so far silhouettes stay unbroken
   float tw=length(p-uP1.xyz)*gPx,tw9=.9*tw;
+#ifdef PHONE
+  // Above the courts by more than the nave half-width, the nearest hall term is
+  // the wall top until the +9 masks can compete. Only capped march steps can
+  // discard larger distances. Keep exact samples for normals, AO and the cut.
+  float d,cheb=max(abs(bl.x),abs(bl.y)),mWell,mRot;
+  if(top>.5&&y>=gYD+2.01&&vCUT>1e3&&(cappedStep||y<gYD+8.5)){
+    d=min(y-gYD,8.5);gMat=0.;
+    mWell=v9Well(bb);mRot=0.;
+  }else{
   float ct=v9Cross(cc,lev),bt=v9Block(bb,lev),oc=v9Oct(a2);
+#else
+  float ct=v9Cross(cc,lev),bt=v9Block(bb,lev),oc=v9Oct(a2);
+#endif
   // room masks (branch-free: every shape is computed and switched off with a large offset)
+#ifdef PHONE
+  float mRose=step(2.5,bt)*step(bt,3.5),mGlass=step(4.5,bt),mArc=1.-mRose-mGlass;
+  mRot=step(1.5,bt)*step(bt,2.5);mWell=step(.5,bt)*step(bt,1.5);
+#else
   float mRose=step(2.5,bt)*step(bt,3.5),mGlass=step(4.5,bt),mArc=1.-mRose-mGlass,mRot=step(1.5,bt)*step(bt,2.5),mWell=step(.5,bt)*step(bt,1.5);
+#endif
   float mLan=step(ct,.5),mDome=step(.5,ct)*step(ct,1.5);
   // (v19) the top level has no vault: its naves are open courts
   float nave=mix(v9Sec(ac,y,vW,vYS,vRV),ac-vW,top);
   // aisles: pointed groin vaults over a unit grid of piers (a glazed core wall closes them in blocks of type 0)
+#ifdef PHONE
+  vec2 f=abs(fract(bl)-.5);float ra=.5*vKA,yy=max(y-vYA,0.),vp=fract(q)-.5;
+#else
   vec2 f=abs(fract(bl)-.5);float ra=.5*vKA,yy=max(y-vYA,0.),vp=fract(q)-.5,cheb=max(abs(bl.x),abs(bl.y));
+#endif
   float ais=max(min(length(vec2(f.x+ra-.5,yy)),length(vec2(f.y+ra-.5,yy)))-ra,step(bt,.5)*(1.-cheb)-9.*step(.5,bt));
   // elevation: arcade, a triforium gallery of three openings per bay, a splayed clerestory window
   float tri=max(v9Arch(vec2((fract(q*3.)-.5)/3.,y-gT0),.136,gT1-gT0-.32,0.,1.25),s-.4);
@@ -490,10 +572,31 @@ float de(vec3 p){
   rib=max(rib,max(nave-.01,vYS-.08-y));
   rib=max(rib,top*(y-gYD+.3)-(1.-top));
   // diagonal and ridge ribs of the vault (the crossing's diagonals run corner to corner); none across shafts and domes
+#ifdef PHONE
+  // Vault ribs, hanging wheels and portcullises have +9 here on the open level.
+  float vr=9.,cor=9.,por=9.;
+  if(top<.5||y>gYD+2.01){
+    float sv=clamp((y-vYS)/max(gApex-vYS,.01),0.,1.);
+    float dg=mix(abs(abs(vp)-.5*(1.-sv))*.75,abs(a2.x-a2.y)*.7071,step(q,0.));
+    vr=max(max(min(dg,ac)-max(.05,tw9),abs(nave+.05)-.06),vYS-y);
+    vr=max(vr,mLan*(1.6-oc)+mDome*(1.8-length(uv))-(1.-mLan-mDome))+9.*top;
+    float cq=(q-.5+gSw)*.5,cqd=abs(cq-floor(cq+.5))*2.,cR=length(vec2(ac,cqd)),cY=gApex-1.15-.35*vSMB;
+    cor=length(vec2(cR-.72-.2*vSMB,y-cY))-.024;
+    cor=min(cor,length(vec2(cR,y-cY+.62))-.075);
+    cor=min(cor,max(cR-.034,cY-y));
+    cor=min(cor,length(vec2(cR,y-cY-.34))-.1);
+    cor+=9.*step(q,.02)+9.*top;
+    float pyy=vYS+.85-.6*vSMB,pdx=abs(fract(ac/.36+.5)-.5)*.36-.024,pdy=abs(fract((y-pyy)/.5+.5)-.5)*.5-.024;
+    por=max(max(min(pdx,pdy),pyy-y),max(abs(bz)-.05,nave));
+    por=min(por,max(max(pdx+.024*smoothstep(pyy,pyy-.3,y),pyy-.3-y),max(max(abs(bz)-.05,y-pyy),nave)));
+    por+=9.*(top+1.-maj);
+  }
+#else
   float sv=clamp((y-vYS)/max(gApex-vYS,.01),0.,1.);
   float dg=mix(abs(abs(vp)-.5*(1.-sv))*.75,abs(a2.x-a2.y)*.7071,step(q,0.));
   float vr=max(max(min(dg,ac)-max(.05,tw9),abs(nave+.05)-.06),vYS-y);
   vr=max(vr,mLan*(1.6-oc)+mDome*(1.8-length(uv))-(1.-mLan-mDome))+9.*top;
+#endif
   // arcade archivolts: a gilt moulding with lamps round every arch of the nave arcade
   float aA=length(vec2(abs(vp)-.5+ra,yy))-ra;
   float arc=max(max(abs(aA-.045)-max(.045,tw9),abs(s+.015)-.055),vYA-.02-y)+9.*(1.-mArc*step(.05,q));
@@ -502,12 +605,16 @@ float de(vec3 p){
   // jewel beneath it and a fine chain up to the crown. It is the realm's only structure in the air, so a nave reads as a
   // vaulted volume with depth instead of as a tube of rings, and it gives the high and air bands a surface of their own.
   // (the wheel is 0.72 across, so it needs the two-bay window: one corona every two bays)
+#ifdef PHONE
+
+#else
   float cq=(q-.5+gSw)*.5,cqd=abs(cq-floor(cq+.5))*2.,cR=length(vec2(ac,cqd)),cY=gApex-1.15-.35*vSMB;
   float cor=length(vec2(cR-.72-.2*vSMB,y-cY))-.024;                 // the wheel
   cor=min(cor,length(vec2(cR,y-cY+.62))-.075);             // the pendant jewel under it
   cor=min(cor,max(cR-.034,cY-y));                          // the chain up into the vault
   cor=min(cor,length(vec2(cR,y-cY-.34))-.1);               // the crown it hangs from
   cor+=9.*step(q,.02)+9.*top;                                     // naves only (not over a crossing or a well)
+#endif
   // (v18) banners hang in front of the arcade every second bay; they sway with the smoothed bass only
   float bbq=fract(q*.5)-.5,by1=gT0-.1;
   float ban=max(max(abs(s+.28)-.008,abs(bbq)-.17),max(y-by1,by1-1.75-.45*vSMB-y))+9.*step(q,.02);
@@ -519,20 +626,57 @@ float de(vec3 p){
     banH=min(banH,max(length(vec2(s+.28,y-by1-.01))-.022,abs(bbq)-.23));
     ban=mix(banH+9.*step(q,.02),ban,top); }
   // (v19) portcullises hang raised in the great halls' crossing arches, and slam a little lower on every kick (smoothed bass only)
+#ifdef PHONE
+
+#else
   float pyy=vYS+.85-.6*vSMB,pdx=abs(fract(ac/.36+.5)-.5)*.36-.024,pdy=abs(fract((y-pyy)/.5+.5)-.5)*.5-.024;
   float por=max(max(min(pdx,pdy),pyy-y),max(abs(bz)-.05,nave));
   por=min(por,max(max(pdx+.024*smoothstep(pyy,pyy-.3,y),pyy-.3-y),max(max(abs(bz)-.05,y-pyy),nave)));
   por+=9.*(top+1.-maj);
+#endif
   // (v19) the citadel above the wall tops
   // (v25) ... and THE CUT CITY: in the cutaway (a lower level seen from above, the vaults sliced off) the same keeps stand on the cut blocks,
   // at .6 scale with lower drums, and rise out of the cut / sink back on the music (v9Rise). The same single call: on the top level it is
   // the citadel (sliced by the cut like everything else), below it the cut city (added after the cut, clipped just under it, none over the
   // wells and rotundas)
+#ifdef PHONE
+  // Resolve hall materials before visiting the skyline. A tie still goes to the city.
+  float d0=min(min(wall,rib),min(pier,vr));
+  d=min(d0,min(cor,min(ban,por)));
+  float dd=d+1e-5;
+  gMat=mix(mix(3.*step(vr,dd),2.,step(pier,dd)),1.+3.*step(arc,dd),step(rib,dd));
+  gMat=mix(gMat,6.,step(cor,d0));
+  gMat=mix(gMat,7.,step(ban,min(d0,cor)));
+  gMat=mix(gMat,14.,step(por,min(min(d0,cor),ban)));
+  }
   float cm=(1.-top)*step(vCUT,1e3),sK=mix(1.,.6,cm);
+#else
+  float cm=(1.-top)*step(vCUT,1e3),sK=mix(1.,.6,cm);
+#endif
   // (only evaluated where it can exist: the halls away from the cutaway skip the citadel altogether)
   vec2 tT=vec2(9.,8.);
+#ifdef PHONE
+  // Test the hall's distance against the parts of the citadel that extend below
+  // the roof. Keep the full field for cuts, wide footprints and points near a tie.
+  // The widest regular foundation reaches 1.80. The keep, dome and stepped
+  // eaves use their own bounds. The parapet and corner turrets descend .72 and 1.35.
+  float ty=v9TH(bb,0.).x;
+  float gap=gYD-y-max(d,0.);
+  bool under=gap>.32&&top>.5&&vCUT>1e3&&tw9<.75&&d<3.;
+  float edge=cheb-1.81;
+  if(ty<.5)edge=cheb-v9KP(h21(mod(bb,16.)+.37),bb,0.).y;
+  else if(ty<1.5)edge=length(bl)-2.021;
+  else if(ty>7.5&&ty<8.5)edge=min(edge,(cheb-1.481)*.8);
+  bool clearBase=(gap>.73||cheb>d+2.23)&&(gap>1.36||ty>6.5||length(abs(bl)-1.84)>d+.35);
+  if(top+cm>.5&&!(under&&clearBase&&cheb>=1.5&&d<edge-.001)){
+#else
   if(top+cm>.5){
+#endif
+#ifdef PHONE
+    tT=v9Top(bl/sK,bb,mix(y-gYD,(p.y-vCUT)/sK,cm),tw9/sK,max(mWell,mRot*cm),cm,vCUT>1e3?d:1e4);
+#else
     tT=v9Top(bl/sK,bb,mix(y-gYD,(p.y-vCUT)/sK,cm),tw9/sK,max(mWell,mRot*cm),cm);
+#endif
     tT.x=max(tT.x*sK,mix(-9.,vCUT-.9-p.y,cm));
 #if HD>=1
     { vec2 tF2=v9Float(p,y-gYD,tw9);tF2.x+=9.*cm;tT=mix(tT,tF2,step(tF2.x,tT.x)); }
@@ -540,6 +684,10 @@ float de(vec3 p){
   }
   float dC=tT.x+9.*(1.-cm);
   tT.x+=9.*(1.-top);
+#ifdef PHONE
+  gMat=mix(gMat,tT.y,step(tT.x,d));
+  d=min(d,tT.x);
+#else
   float d0=min(min(wall,rib),min(pier,vr)),d=min(d0,min(cor,min(ban,min(por,tT.x))));
   // material id without branches: 0 wall, 1 transverse arch, 2 pier, 3 vault rib, 4 arcade arch, 5 tunnel arch,
   // 6 corona (added by the same arithmetic: nearest surface wins)
@@ -549,6 +697,7 @@ float de(vec3 p){
   gMat=mix(gMat,7.,step(ban,min(d0,cor)));
   gMat=mix(gMat,14.,step(por,min(min(d0,cor),ban)));
   gMat=mix(gMat,tT.y,step(tT.x,min(min(d0,cor),min(ban,por))));
+#endif
   // (v13) zoomed far out a horizontal cut slices the building open (a cutaway seen from above)
   d=max(d,p.y-vCUT);
   gMat=mix(gMat,tT.y,step(dC,d));
@@ -811,7 +960,15 @@ void v9Scene(vec2 p){
   float t=.02+.1*h21(gl_FragCoord.xy),tTot=0.,bounce=0.,hit=0.,mode=0.,tk=0.,e=1e-4;
   vec3 hp=vec3(0.),fpos=vec3(0.),n=vec3(0.,1.,0.),nacc=vec3(0.);
   float ao1=1.,hT=0.;
+#ifdef PHONE
+  float mHp=0.;
+#endif
+#ifdef PHONE
+  // (phone) a shorter march: the far nave is already deep in the haze, and at phone resolution a looser hit (below) lands sooner
+  float tmax=(40.+8.*sqrt(detail))*(1.+1.2*zo),stepN=min(44.+30.*detail+50.*zo,250.);
+#else
   float tmax=(55.+12.*sqrt(detail))*(1.+1.2*zo),stepN=100.+60.*detail+80.*zo;
+#endif
   vec3 sunD=normalize(mix(vec3(.42,.72,.55),gMD+vec3(0.,.5,0.),1.-gHC));   // (Dec 8) the moon lights the city from a little above where it hangs, so roofs read
 #if HD>=1
   // (v19) the detail range. One loop, one de() call site, so the extra rays cost almost nothing to compile: after the hit the same
@@ -822,7 +979,11 @@ void v9Scene(vec2 p){
 #if HD>=1
   for(int i=V90;i<9000;i++){
 #else
+#ifdef PHONE
+  for(int i=V90;i<260;i++){
+#else
   for(int i=V90;i<1200;i++){
+#endif
 #endif
     // after the hit the same loop takes the four tetrahedral normal taps, one AO tap and the hit point itself (so the
     // material id is the hit's)
@@ -842,19 +1003,37 @@ void v9Scene(vec2 p){
     float d=de(qq0);
 #else
     if(float(i)>=stepN+1e4*mode)break;
+#ifdef PHONE
+    // Below this footprint the hit threshold is < 4 even at detail .5. Both
+    // the floor comparison and the forward step saturate by de = 4.
+    float d=de(mix(ro+rd*t,hp+mix(e*tv,n*.2*step(tk,4.5),step(3.5,tk)),mode),mode<.5&&gPx*(tTot+t)<1.25);
+#else
     float d=de(mix(ro+rd*t,hp+mix(e*tv,n*.2*step(tk,4.5),step(3.5,tk)),mode));
 #endif
+#endif
     if(mode<.5){
+#ifdef PHONE
+      float tt=tTot+t,thr=max(gPx*tt*2.2/sqrt(detail),2e-5);   // (phone) a hit within about two pixels (gPx follows the render size)
+#else
       float tt=tTot+t,thr=max(gPx*tt*.8/sqrt(detail),2e-5);
+#endif
       // the camera level's floor is a mirror: when it is the nearest surface, bounce instead of hitting it
       // (Dec 4) only when this step really reaches the floor along the ray: the old test (the height over the floor against the
       // distance bound) let a grazing ray leap past the pier bases and the banners' feet to the plane, which cut them off at the floor
       if(all(bvec3(bounce<.5,tF<1e8,tF-t<min(d,4.)+thr+1e-3)))t=tF;
       else if(d<min(thr+1e3*step(stepN-1.,float(i)),max(thr,.3))){
+#ifdef PHONE
+        // (phone) the hit's material is kept here, so the extra tap at the hit point itself is not needed
+        hit=1.;mode=1.;hp=ro+rd*t;hT=tt;mHp=gMat;
+        e=max(gPx*hT*.6,1e-4);continue;
+      }
+      else t+=min(d*1.2,4.);
+#else
         hit=1.;mode=1.;hp=ro+rd*t;hT=tt;
         e=max(gPx*hT*.6,1e-4);continue;
       }
       else t+=min(d,4.);
+#endif
       if(all(bvec2(t>=tF,bounce<.5))){bounce=1.;fpos=ro+rd*tF;tF0=tF;tTot=tF;ro=fpos;rd.y=-rd.y;t=max(gPx*tF*.7/sqrt(detail),2e-5)/max(rd.y,.015);tF=1e9;continue;}
 #if HD>=1
       if(any(bvec2(tTot+t>tmax,t>(22.+30.*zo)*bounce+1e3*(1.-bounce)))){
@@ -862,7 +1041,11 @@ void v9Scene(vec2 p){
         mode=6.;vk=0.;vm=0.;vl=1.;vs=h21(gl_FragCoord.xy*1.13)*vEnd/nV;continue;
       }
 #else
+#ifdef PHONE
+      if(any(bvec2(tTot+t>tmax,t>(18.+26.*zo)*bounce+1e3*(1.-bounce))))break;
+#else
       if(any(bvec2(tTot+t>tmax,t>(22.+30.*zo)*bounce+1e3*(1.-bounce))))break;
+#endif
 #endif
     }else{
 #if HD>=1
@@ -928,7 +1111,11 @@ void v9Scene(vec2 p){
         t2=.02;sres=1.;ns=0.;mode=2.;continue;
       }
 #else
+#ifdef PHONE
+      if(tk>3.5){gMat=mHp;break;}
+#else
       if(tk>4.5)break;
+#endif
 #endif
       tk+=1.;
     }

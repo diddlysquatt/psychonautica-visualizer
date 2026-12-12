@@ -216,9 +216,13 @@ vec3 chShade(vec2 q,vec3 leaf,float px,vec4 pal,vec3 acc,float t,vec3 light,
   if(fine>.01){
     float grain=h21(floor(q*163.)+seed);
     float bloom=.45+.22*sin(q.x*18.+seed)*sin(q.y*29.+1.7*seed);
-    float vein=abs(fract((q.y*(1.11-.18*s)+.012*sin(9.*s))*34.)-.5);
-    float ribs=(1.-smoothstep(.035,.14+px*12.,vein))*smoothstep(.12,.30,s)*(1.-smoothstep(.83,1.,side));
-    wax*=1.+fine*(.19*(grain-.5)+.19*(bloom-.45)-.21*ribs);
+    // Follow the taper of the leaf. A rib has a shaded groove and a fine
+    // light-facing side, fading together before the pitch falls below 3 px.
+    float vein=fract((q.y*(1.11-.18*s+.24*tip)+.012*sin(9.*s))*34.)-.5;
+    float ribs=smoothstep(.12,.30,s)*(1.-smoothstep(.78,.98,side))*(1.-smoothstep(.005,.010,px));
+    float furrow=1.-smoothstep(.035,.145+px*10.,abs(vein));
+    float ridge=1.-smoothstep(.02,.14+px*8.,abs(vein-.21*light.y));
+    wax*=1.+fine*(.12*(grain-.5)+.19*(bloom-.45)+ribs*(.15*ridge-.33*furrow));
     float mucro=smoothstep(.925,.975,s)*(1.-smoothstep(.12,.34,side))*float(kind!=2);
     wax=mix(wax,blush*.16,fine*mucro*.85);
     float silk=abs(fract(s*28.+q.y*9.)-.5);
@@ -259,6 +263,10 @@ vec3 chShade(vec2 q,vec3 leaf,float px,vec4 pal,vec3 acc,float t,vec3 light,
   wax=mix(wax,strike,snap*(.62+.3*tip+.27*rim));
   // (Dec 8) the ink outline at least about 1.5 px wide at the plant sizes of a home view (it fades out far off, never a flood of ink)
   float lwI=max(.016,.7*px),line=(1.-smoothstep(lwI-px,lwI+px,margin))*min(1.,.06/px);
+  // With only a few pixels across a leaf, the tip, flash and farina share one
+  // footprint. Let its own body colour carry the plant across the wide shot.
+  float small=(1.-smoothstep(.20,.50,uZoom))*smoothstep(.045,.22,px);
+  wax=mix(wax,body*(.64+.22*mature+.34*wave+.18*band),.43*small);
   return mix(wax,ink,line*.94);
 }
 
@@ -920,14 +928,13 @@ vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
     through=(1.-ca)*(1.-.5*csh*(1.-ca));
     cnt=0;
   }
-  // Younger leaves cannot reach beyond this conservative radial bound.
-  float inner=max((r/1.3-.47)/2.08,0.);
-  int first=int(floor(inner*inner*last));
+  // Visit each leaf together across neighbouring pixels. Starting at a
+  // different index per pixel scatters the expensive shading across iterations.
+  float tiny=(1.-smoothstep(.20,.50,uZoom))*smoothstep(.012,.060,pixel);
   vec3 accA=chAcc(pal),accB=chAcc(palB);   // the tip accents, once per plant rather than once per leaf
   float hcut=hero?.3:.2;
-  for(int i=CH0;i<89;i++){
-    int index=first+i;
-    if(max(float(index-cnt)+.5,.001-through)>0.)break;
+  for(int index=CH0;index<89;index++){
+    if(max(float(index-cnt)+.5,.001+.012*tiny-through)>0.)break;
     bool dcs=kind==9||kind==13;
     float n=float(index),nd=dcs?floor(n*.5)*2.:n,age=nd/last;
     float born=(.017+.49*sqrt(age)+.493*age)*mix(1.,.87,blade);
@@ -963,7 +970,7 @@ vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
     float a=(1.-smoothstep(-pg,pg,d))*blendOrigin;
     float weight=through*a;
     through*=(1.-a)*(1.-(hero?.8:.62+.17*sp.cup)*shadow*shadow*blendOrigin);
-    if(a<=0.)continue;
+    if(weight<=.009*tiny)continue;
     // (Dec 9) a plant only a few pixels across loses its own heart-to-rim contrast: it reads as one rosette of colour, so a drift
     // of them reads as one patch from far away instead of speckle
     float gradient=(1.36*age+.20*rolling)*(1.-.75*smoothstep(.015,.05,pixel));
@@ -999,14 +1006,30 @@ vec4 chRosette(vec2 p,float radius,float px,float phase,vec4 pal,vec4 palB,
       float nl=mix(sign(ac)*lx,localLight.x,tk);
       vec3 edgeC=chMixC(chRamp(palNow,t+1.)*.75,accNow,.1+.25*tk)*(.55+.6*max(nl,0.))*(1.+1.7*wave.x+.8*hi+.5*breathe);
       float sideB=fo*(1.-smoothstep(wallW-pg,wallW+pg,mg))*smoothstep(.1,.3,s);
+#if HD>=1
+      // Round the coloured wall from the ink outline up to the rolled lip.
+      float relief=smoothstep(.5,1.8,uDetail)*(1.-smoothstep(.010,.044,pg));
+      float bevel=clamp((mg-lw)/max(wallW-lw,pg),0.,1.);
+      float crest=1.-smoothstep(.02,.16+pg/max(wallW-lw,pg),abs(bevel-.71+.13*nl));
+      edgeC*=1.+relief*(-.55+.60*smoothstep(.0,.64,bevel)+.24*crest-.23*smoothstep(.8,1.,bevel));
+      float seam=1.-smoothstep(.003,.012+pg,abs(mg-wallW-.019));
+      wax*=1.-.48*relief*seam*smoothstep(.18,.46,s);
+#endif
       wax=mix(wax,edgeC,sideB);
       wax=mix(wax,wax*1.25+edgeC*.35+.04,fo*(1.-smoothstep(.0,1.3*pg+.01,abs(mg-wallW)))*smoothstep(.2,.5,s)*.8);
-      float ew=wallW-lw;
       // dew along the margins: hats light a new third of the beads each time
       float dk=floor(s*6.),dhh=h21(vec2(dk,n));
       vec2 dv=vec2((fract(s*6.)-.5)/6.*1.29*scale.x/scale.y,mg-wallW-.045);
       float dr=max(.045,1.3*pg),dew=fo*(1.-smoothstep(dr-pg,dr+pg,length(dv)))*step(.5,dhh)*smoothstep(.2,.35,s)*(1.-smoothstep(.85,.92,s));
       wax=mix(wax,mix(edgeC,vec3(1.,.98,.92)*1.6,clamp(hats*step(.55,fract(dhh*7.+floor(uP5.w*3.)*.37))+.25,0.,1.)),dew);
+#if HD>=1
+      // A dark contact edge, a transmitted crescent and the reflected light.
+      vec2 bead=dv/dr,ld=vec2(localLight.x,-sign(ac)*lx);
+      float rimD=smoothstep(.47,.95,length(bead));
+      float glint=1.-smoothstep(.09,.29+pg/dr,length(bead-.54*ld));
+      vec3 drop=wax*(.76-.46*rimD+.78*rimD*max(-dot(bead,ld),0.));
+      wax=mix(wax,mix(drop,vec3(1.,.97,.89),glint*(.66+.30*hi)),dew*relief);
+#endif
       // fine stipple close up (fades before it could speckle)
       float stp=1.-smoothstep(.012,.03,pg);
       if(stp>0.){vec2 sg=q*vec2(24.,34.);float sh2=h21(floor(sg)+n);wax*=1.-stp*.3*(1.-smoothstep(.15,.28,length(fract(sg)-.5)))*step(.5,sh2)*smoothstep(.25,.6,s)*(1.-sideB);}
@@ -1032,7 +1055,8 @@ vec3 chGround(vec2 z,vec2 g,float pg,float px,vec4 pal,float t,vec3 under,float 
   float pr=length((rot(speck*9.)*stone)*vec2(1.,1.2+.5*fract(speck*3.1)));
   float pebble=(1.-smoothstep(prad,prad+.03+px*10.,pr))*step(.62,speck)*(1.-smoothstep(.1,.4,px*10.))*(1.-bed);
   float pshade=(1.-smoothstep(prad,prad+.14,pr))*step(.62,speck)*(1.-bed);
-  vec3 soil=vec3(.035,.022,.016)*(1.+.28*speck)*(1.-.6*pshade);
+  // The slate dressing still catches indirect light between closed plants.
+  vec3 soil=mix(vec3(.035,.022,.016),vec3(.064,.058,.067),bed)*(1.+.28*speck)*(1.-.6*pshade);
   float y=g.y-.24*cos(PI*g.x);
   float stem=fract(y+.5)-.5;
   float stemMask=1.-smoothstep(.012,.027+pg,abs(stem));
@@ -1230,11 +1254,15 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
   // so a zoom moves it less than the bed above it. Two staggered grids; grid A over grid B and
   // even columns over odd ones, the same in every pixel.
   float zbS=pow(zm,.24),sb=.17;
+  float farD=1.-smoothstep(.2,.5,zm);
   vec2 zb=z*zbS;
-  for(int i=CH0;i<14;i++){
+  // Only the two nearest pots or six neighbours on rings precede the carpet.
+  int sites=9-7*int(lay==6)-3*int(lay==5);
+  for(int slot=CH0;slot<14;slot++){
     if(min(through,cover)<.001)break;
-    if(lay==5&&i>6&&i<10)continue;
-    if(lay==7&&i>4)continue;
+    if(lay==7&&slot>4)break;
+    int i=slot+int(slot>sites)*(9-sites);
+    if(i>=14)break;
     vec2 q=z-origin,center=origin;
     float radius=garden?(lay==6?.42:.31):.41,pixel=px,phase=al+.30*float(spE);
     float tone=.86+.23*al,armBand=mod(floor(al*7.),8.),spin=1.,lag=0.,lift=1.,alt=0.;
@@ -1242,6 +1270,7 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
     bool flowering=true;
     int kind=motherKind;
     if(i>=10){
+      if(potIn<=1.-px/potR)break;
       // the carpet: grid A holds medium rosettes and cacti, grid B the small pups in the gaps between them
       float m=float(i-10),gB=step(1.5,m),sc=mix(.27,.15,gB);
       vec2 cell=sc*vec2(1.,1.732),off=vec2(.5)*gB;
@@ -1263,14 +1292,13 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       armBand=mod(cx+ci.y,8.);
       spin=-1.;
       lag=.15+.10*sqrt(length(site));
-      lift=mix(1.,.82,gB)*(1.-.5*(1.-smoothstep(1.,1.32,potIn)));
+      lift=mix(1.,.82,gB)*(1.-.5*(1.-smoothstep(1.,1.32,potIn)))*(1.-.46*farD*float(lay!=2));
       flowering=false;
       visible*=smoothstep(1.-px/potR,1.+px/potR,potIn);
       visible*=1.-smoothstep(.07,.24,pixel/radius);
       if(max(dot(q,q)-3.7249*radius*radius,.002-visible)>0.)continue;
     }
     else if(i>0&&lay==6){
-      if(i>2)continue;
       vec4 pp=i==1?pA:pB;
       if(pp.z<.01||pp.z>.5)continue;
       {
@@ -1351,7 +1379,7 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
           float mt=.85*mrow+6.*fract(mcol*.381966)+1.5*mf.x;
           alt=mix(alt,mod(mcol+mrow,2.),step(.5,mAmt));
           tone=mix(tone,mix(mt+3.,mt,inLeaf)+.2*fract(h*7.3),mAmt);
-          lift=mix(1.,.45,mAmt*(1.-inLeaf));
+          lift=mix(1.,.45-.21*farD,mAmt*(1.-inLeaf));
           radius*=mix(1.,mix(.66,1.08,inLeaf),mAmt);
         }
         armBand=mod(n,8.);
@@ -1411,7 +1439,6 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       radius=1.66+.55*h2;   // a little smaller than the row pitch, so dark soil and bead stems show between the plants
       if(h<.23)radius*=.8;
       if(h>.86)radius*=1.065;
-      float farD=1.-smoothstep(.2,.5,zm);
       if(dl.x>2.5)radius*=.7-.15*farD;
       radius*=1.-.2*farD*step(.5,abs(dl.y-1.));   // far off, the plants beside a path stand back from it so the path reads
       if(kind==3)radius=min(radius,2.30);
@@ -1424,7 +1451,9 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
       phase=.9*al+h*TAU;
       float dc=length((dl-vec2(1.5,1.))/vec2(1.5,1.));
       tone=6.*fract(dH*3.7)+(1.5+2.5*farD)*dc+.2*h2*(1.-farD)+.15*(reg*id.x/16.+around*id.y*pitch.y/N);
-      lift=1.-.5*farD*smoothstep(.5,1.3,dc);
+      // Shade each drift as a group, holding its inner plants together and
+      // keeping the smaller outer ones a step below them.
+      lift=1.-.68*farD*smoothstep(.43,1.30,dc);
       // the families rotate over neighbouring drifts (two in five the bed's family, two its partner, one a companion), never by chance,
       // so no stretch of beds is all one colour
       float fi=mod(dI.x+2.*dI.y,5.);
@@ -1690,7 +1719,12 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
   float lum=dot(col,vec3(.2126,.7152,.0722));
   // (pass 2 Dec) far off the plants melt into one sheet of colour: deepen the gaps between them back toward ink, more the
   // further out the view, so the carpet keeps its clumps and its dark between them (the lit parts are untouched)
-  col*=mix(1.,.3+.7*smoothstep(.03,.32,lum),smoothstep(.55,.2,uZoom));
+  // The chain of whorls already has dark lanes between the drifts. Keep
+  // the lower garden visible through those lanes when the plants close.
+  float recession=(1.-smoothstep(.20,.55,uZoom))*(.70-.94*float(lay==2));
+  col*=1.-recession*(1.-smoothstep(.03,.32,lum));
+  // Bounce light off the slate in the display beds, below the lit leaf faces.
+  col*=1.+.78*float(lay==7)*(1.-smoothstep(.08,.32,lum));
   // (Dec 8, owner: "it's all just blending together into the same blah") at every zoom the half-lit gaps between plants sink
   // toward ink, and the bright, loud parts get their chroma back instead of lightening to pastel (no muting)
   // the music lifts the ink a little on the beat (the kick and the low end most, the mids and highs some), so the gaps breathe

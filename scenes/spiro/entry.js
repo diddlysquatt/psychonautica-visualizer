@@ -1,5 +1,5 @@
 {
-  key:'spiro',name:'GUILL0',src:R_SPIRO,cost:1,cont:['spd'],description:'Engraved neon banknotes: medallions holding floating 3D emblems (a swirling sun, a peeling globe, a star that bursts into plates), ticking serials and holographic foil',
+  key:'spiro',name:'GUILL0',src:R_SPIRO,cost:1,phoneCost:0.8,cont:['spd'],description:'Engraved neon banknotes: medallions holding floating 3D emblems (a swirling sun, a peeling globe, a star that bursts into plates), ticking serials and holographic foil',
   fb:{zoom:0,rot:0,decay:.06,warp:0,echo:.02,droste:0,win:0,key:.34,live:.15},syms:[0,0,0,6,6,8,12,16,4,5],kalZoom:.6,
   auto:{kal:[0,6,8,12,16,4,5],kalCycle:true,kalZoom:.6,transitions:['kaleido','portal','shatter'],notes:'v12: zoomed out (and in tours) each 3x3 block of notes carries a giant two-family guilloche rosette whose lobes bloom with the band of their sector, lit by the air band, kick ring riding out through it; kick lights every note frame, air/hats glitter the bead chains and line glints. v11: unfolded is the hero (5 layouts incl. the spirograph garden, a floating 3D sun, globe and star in the hubs, four wipe styles, grand-tour events); 6/8/12 turn the notes into rosette clusters, 16 a fine doily; 2/3 crop the notes'},
   init:s=>{

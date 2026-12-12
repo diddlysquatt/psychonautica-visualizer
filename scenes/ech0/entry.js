@@ -3,7 +3,7 @@
   // figures dance in front of a great rose-window flower, and their silhouette echoes outward one beat at a time as thick
   // enamel bands (see helpers.js). No window path: the echo is drawn, not fed back, so every band stays crisp.
   key:'ech0',name:'ECH0',src:R_ECH0,description:'Three flower dancers in front of a great rose-window flower, their silhouette echoing outward on every beat in many-coloured enamel bands',
-  cost:1,
+  cost:1,phoneCost:0.7,
   fb:{zoom:0,rot:0,decay:0,warp:0,echo:.02,droste:0,win:0,key:.14,live:.25},
   syms:[0,0,0,6,8,12],kalZoom:.9,
   // the same as the auto row in scene.json, for builds where that row does not reach the engine's table

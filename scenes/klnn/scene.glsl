@@ -6,7 +6,7 @@ const R_KLNN = `
 // successive bays are different buildings rather than one repeated sheet.
 float knSquarePortable(float x){return x*x;}
 vec2 kQ;vec4 kTr;float kDF,kFoot,kIt,kLod,kRr,kSl,kBr,kCd,kCb;vec3 kP;
-vec3 kc0,kc1,kc2,kc3,kc4;float kRs,kSo,kPW;
+vec3 kc0,kc1,kc2,kc3,kc4;float kRs,kSo,kPW,kAccent;
 // per-visit inversion structure: a twist (cos,sin) and a shift applied after every inversion (both isometries)
 vec3 kSh=vec3(0.);
 // v29 FRACTAL FAMILIES. The group's generators stay (box reflections + the sphere inversion); what changes is the seed shape the group
@@ -68,7 +68,7 @@ float kHall(vec3 ro,vec3 rd){
 float kAt(float y,float x){
   vec2 a=abs(vec2(x,y));float m=min(a.x,a.y)/max(max(a.x,a.y),1e-12),q=m*m;
   float r=((-.0464964749*q+.15931422)*q-.327622764)*q*m+m;
-  r=mix(r,1.5707963-r,step(a.x,a.y));r=mix(r,3.1415927-r,step(x,0.));return y<0.?-r:r;
+  r=mix(r,1.5707963-r,step(a.x,a.y));r=mix(r,3.1415927-r,step(x,0.));return mix(-r,r,step(0.,y));
 }
 float kdeF(vec3 p,bool fullK){
   vec3 C=uP1.xyz;
@@ -97,6 +97,9 @@ float kdeF(vec3 p,bool fullK){
       p.xy=TW*p.xy;p+=sh;
       if(DF*kFoot>kLod)break;
     }
+  }else if(dot(kSh,kSh)<1e-12 && dot(p,p)>=S){
+    // Already in the box, outside the inversion sphere, no slide. Every iterate is p.
+    qm=p.xy;tr.w=dot(p,p);
   }else{
     for(int i=KN0;i<32;i++){
       if(float(i)>=kIt)break;
@@ -127,7 +130,12 @@ float kdeF(vec3 p,bool fullK){
   // opening cut in the folded coordinates lands on all of them as conformal, ring-following lace: bars stay, the panes
   // between them are gone and the view carries on through into the next nave. Only the biggest images open (the fine
   // crust keeps its density), and the bass breathes the width of the bars.
-  float aN=fract(kAt(p.y,p.x)*2.5464791+.5),dBar=abs(aN-.5)*.3926991*rxy,big=(1.-smoothstep(2.6+.8*float(HD),6.+2.2*float(HD),DF))*(1.-smoothstep(.25*kLod,.6*kLod,DF*kFoot)); // v20: from Native up, smaller discs are pierced as well: real lace, not paint
+  // Fold into one octant and take the distance to the nearest of its three spokes.
+  // The cubic asin term recovers the arc to within .000023 radii over the half sector.
+  vec2 ab=abs(p.xy);float u=max(ab.x,ab.y),v=min(ab.x,ab.y);
+  float ds=min(min(v,.70710678*(u-v)),abs(.38268343*u-.92387953*v));
+  float dBar=ds*(1.+.16666667*ds*ds/max(dot(p.xy,p.xy),1e-10));
+  float big=(1.-smoothstep(2.6+.8*float(HD),6.+2.2*float(HD),DF))*(1.-smoothstep(.25*kLod,.6*kLod,DF*kFoot)); // v20: from Native up, smaller discs are pierced as well: real lace, not paint
   float cut=min(dBar-kBr,kRr-.03-rxy)-(1.-big)*.4-3.*fk.y;kCd=cut;kCb=base; // v29: the pearls are whole shells (no lace)
   return max(base,cut)/DF;
 }
@@ -180,7 +188,9 @@ void kLoadPal(float m){
   mat3 H=mat3(ca+o,o+k*sa,o-k*sa, o-k*sa,ca+o,o+k*sa, o+k*sa,o-k*sa,ca+o);
   kc0=max(H*kMixP(KPAL[ia],KPAL[ib],m),0.);kc1=max(H*kMixP(KPAL[ia+1],KPAL[ib+1],m),0.);kc2=max(H*kMixP(KPAL[ia+2],KPAL[ib+2],m),0.);
   kc3=max(H*kMixP(KPAL[ia+3],KPAL[ib+3],m),0.);kc4=max(H*kMixP(KPAL[ia+4],KPAL[ib+4],m),0.);
-  // which way the face interiors turn in hue, per palette (bits 1,3,5,6 = +): always away from olive yellow
+  // Exchange the two groups of panes at the same depth as the district sweep.
+  kAccent=mix(mod(pA,2.),mod(pB,2.),m);
+  // Turn face interiors away from olive yellow, per palette.
   kRs=mod(floor(153450./exp2(m<.5?pA:pB)),2.)*2.-1.;
 }
 // position t in 0..1 along deep>body>edgeA>edgeB (never through grey)
@@ -211,6 +221,27 @@ vec2 kMotif(vec2 q,float kd,float e){
   float line=1.-smoothstep(lw-e,lw+e,min(abs(d),d2));
   return vec2(line,1.-smoothstep(-e,e,d));
 }
+#if HD>=1
+// An eight-point cut shared by the rim cabochons and the larger seed pearls.
+// q is measured in stone radii. Fade the cuts before their ink gaps close.
+vec3 kInlay(vec3 base,vec3 edge,vec2 q,float px,float detail){
+  vec2 a=abs(q);float hi=max(a.x,a.y),lo=min(a.x,a.y);
+  float r=length(q),facet=min(lo,.707107*(hi-lo));
+  float star=max(hi,.707107*(hi+lo))+.54*facet;
+  float e=max(.008,.75*px);
+  float seat=1.-smoothstep(.023,.023+e,abs(r-.84));
+  float groove=1.-smoothstep(.024,.024+e,abs(star-.54));
+  float lip=1.-smoothstep(.015,.015+e,abs(star-.61));
+  float crown=1.-smoothstep(.48-e,.48+e,star);
+  float cut=1.-smoothstep(.012,.012+e,facet);
+  float bevel=clamp(.45+.55*dot(q,vec2(-.63,.77)),0.,1.);
+  vec3 stone=base*(.65+.46*bevel+.24*crown)*(1.-.33*cut*(1.-crown));
+  stone=mix(stone,edge*(.5+.65*bevel),.7*lip+.27*crown);
+  stone*=1.-.76*max(seat,groove);
+  float vis=detail*(1.-smoothstep(.052,.146,px))*(1.-smoothstep(.9,1.,r));
+  return mix(base,stone,vis);
+}
+#endif
 void realm(){
   // zoom: the view widens to ~117 deg by .72 and a little more down to .6 (v28: .6 to .72 was a dead zone); below .6 the camera
   // rises into the lattice (JS)
@@ -238,10 +269,13 @@ void realm(){
   // side stood three times farther off than the wall around its mouth: far-field scale inside a hard round outline, which read as a giant ball let into the wall
   kXA*=1.-smoothstep(9.,17.,hR);kXR=mix(2.4,1.4,smoothstep(8.,14.,hR));
   vec2 lp=p+uLook*vec2(.5,.35);
-  float kS=uM2[1].y,snr=uM2[1].x,hat=uHat*uDose,flash=mod(uM2[2].z,2.),ecl=uM2[0].y;
+  float kS=uM2[1].y,snr=uM2[1].x,hat=uHat,flash=mod(uM2[2].z,2.),ecl=uM2[0].y;
   float fo=.75-.03*kS+.1*uBuild;
   vec3 rd=normalize(lp.x*cu+lp.y*cv+fo*cw);
   float det=clamp(uDetail,.5,16.);
+#if HD>=1
+  float engraving=smoothstep(.55,1.85,det);
+#endif
   float px=1.1/(uRes.y*zf*fo);
   kIt=floor(min(32.,4.5+2.*det));
   kLod=.9*sqrt(det);
@@ -343,9 +377,11 @@ void realm(){
   vec3 kBk=vec3(0.);
   if(KFAM){
     float armB=dot(kDB,vec4(1.))>.001?kTB.w:kTA.w,Nb=3.*floor(armB+.5);
-    float an=kAt(dot(rpv,cv)/rv0,dot(rpv,cu)/rv0)/TAU,fa=min(fwidth(an),fwidth(fract(an+.5)));
+    // atan wraps at half a turn. Measure again with a seam at zero, so the
+    // footprint never mistakes the wrap for an unresolved strip through the spiral.
+    float an=kAt(dot(rpv,cv)/rv0,dot(rpv,cu)/rv0)/TAU,fa=min(fwidth(an),fwidth(fract(an)));
     float lrs=log(rs),u=an*Nb+lrs*2.2-uMT*.3,fu=Nb*fa+2.2*fwidth(lrs),fr=fract(u),tn=mod(floor(u),3.);
-    vec3 bt=tn<1.?kc1:(tn<2.?kc2*.88:kc3*.88);
+    vec3 bt=mix(mix(kc1,kc2*.88,step(1.,tn)),kc3*.88,step(2.,tn));
     float kl=1.-smoothstep(.045,.045+1.5*fu,min(fr,1.-fr)),th=1.-smoothstep(.02,.02+1.2*fu,abs(fr-.5));
     vec3 bk=bt*(.6+.45*uB1.y*uB1.y+.35*uP5.w);bk=mix(bk,mix(kc2,vec3(1.),.25)*(.8+.8*uB1.w*uB1.w),th*.8);bk=mix(bk,kc0*.25,kl);
     kBk=mix(mix(kc1,kc3,.5)*.6,bk,1.-smoothstep(.25,.5,fu))*uP4.w*(1.-.8*ecl);
@@ -359,8 +395,12 @@ void realm(){
   float kFD=0.,kFS=0.;vec3 kFl=vec3(0.),kFu=vec3(1.),kFa=vec3(0.,0.,1.);
   if(hR>1.){
     vec3 eH=ro+rd*min(tHr,8.*FAR),fH=max(max(abs(dFdx(eH)),abs(dFdy(eH))),1e-6),aB3=2.*uP1.xyz/fH;
+    // With the hall off the start point is at most one unit away. A cell spans
+    // at least .6 frame heights, so the far-block hierarchy always selects level 0.
+#if KHALL
     kFD=kFH*(1.-smoothstep(6.,12.,min(aB3.x,min(aB3.y,aB3.z))));
     vec3 kf=clamp(log2(.03*uRes.y/aB3),-1.,14.);kFl=smoothstep(.75,1.,fract(kf));kFu=exp2(floor(kf)+1.);
+#endif
     // v20b second pass: the axis the wall is seen along (largest footprint) is the one a block's figure ignores, so every cut through a block shows the whole figure
     kFa=step(max(fH.yzx,fH.zxy),fH);
     // how edge-on the wall is: the two screen directions' footprints on that axis. Past about 5:1 a block is a streak, not a block
@@ -380,6 +420,7 @@ void realm(){
     // the realm's compile time for the nested shadow loop)
     float ao=0.,w=1.,aw=0.,sh=1.,bias=max(px*t*2.,.0015);
     for(int j=KN0;j<11;j++){
+      if(hR>1.5 && j>=8)break; // the risen view disables cone shadows below
       // taps 0-3: a tetrahedron around the hit (normal); 4-7 along the normal (AO); 8-10 toward the far light
       float fj=float(j),ty=step(1.5,fj)*2.-1.,tz=mod(fj,2.)*2.-1.,iN=step(fj,3.5),iA=step(3.5,fj)*step(fj,7.5),iS=step(7.5,fj);
       float h=mix(.05*exp2(1.6*(fj-8.)),.015*(fj-3.)*(fj-3.),iA);
@@ -460,6 +501,8 @@ void realm(){
     // each bay of the nave gets its own accent: a hash of the cell picks a position on the palette ramp
     vec3 cid=floor((pos+uP1.xyz)/(2.*uP1.xyz));
     float ch=fract(sin(dot(cid,vec3(7.13,157.1,113.7)))*43758.55);
+    // Each sixteenth plays a different group of bays, from stone to wire.
+    float hatW=hat*step(.5,fract(ch*7.13+floor(uBeat*4.)*.382));
     // pigment: the big structural levels carry the body colour, fine crust sinks to the deep tone
     // v28: each bay leans further toward its own accent on the ramp, so one palette never floods the frame in a single hue
     vec3 body=mix(kc1,kRamp(.2+.6*ch),.45);
@@ -536,7 +579,7 @@ void realm(){
     float pgh=fract(sin(dot(vec2(pj,prg),vec2(12.9898,78.233))+ch*37.7)*43758.55);
     float pglit=pow(fract(pgh*7.31+uTime*(.10+.26*pgh)),14.);
     float kRip=exp(-knSquarePortable((rq-fract(uBeat)*1.15)*5.))*uP5.w*1.3;
-    float glassE=(1.-lead)*gtile*(.16+.9*kRip+.34*uB1.y*uB1.y*(.6+.8*mf.y)+.09*uB1.x);
+    float glassE=(1.-lead)*gtile*(.16+.98*kRip+.47*uB1.y*uB1.y*(.6+.8*mf.y)+.11*uB1.x);
     float glassG=(1.-lead)*gtile*pglit*(.20+2.6*uB2.z*uB2.z+2.2*uO2.z);
     // the fine crust is stained glass: orbit-trap bands walk the dark half of the ramp, never the complementary edge
     // (deep to body only: body to edge A can cross complementary hues and turn grey)
@@ -597,22 +640,23 @@ void realm(){
     // (Tried and removed, by eye and by the share of deep darks in real music: lifts of whole tiles or tops, a glow in the crevices, coloured rims. Each matched base's
     // numbers and each washed the crust pink or pale.)
     {float bq=mod(cid.x+cid.y+cid.z,2.),fgK=ao*ao*smoothstep(.25,.6,max(alb.r,max(alb.g,alb.b)));
-     col+=.5*alb*wl*(.4+.75*min(Ld,1.3))*fgK*(bq*(1.4*max(uB1.z-.5,0.)+.5*uO1.z)+(1.-bq)*.85*snr+.15*max(uP5.w-.25,0.)+smoothstep(.25,.75,kTop)*(2.5*max(uB2.w-.5,0.)+.8*uO2.w))*(1.-.88*ecl);}
+     col+=.5*alb*wl*(.4+.75*min(Ld,1.3))*fgK*(bq*(1.4*max(uB1.z-.5,0.)+.5*uO1.z)+(1.-bq)*.85*snr+.15*max(uP5.w-.25,0.)+smoothstep(.25,.75,kTop)*(2.6*max(uB2.w-.5,0.)+.86*uO2.w+1.8*hatW))*(1.-.88*ecl);}
     // backlit glass: the panes glow from behind with the sub/bass, the leading network pulses with the mids, and the
     // mosaic's own sparkle (highs) sits on top. Pane emission is the bass's own visible register.
     col+=glass*glassE*.75*uP4.w*(.6+.4*sqrt(ao))*(1.-.88*ecl);
     // v20: the snare, mids and highs used to reach far faces through ring lines that had merged into a flat flood. They now light the panes themselves, in each pane's own
     // colour and in a checker that swaps every beat, so the response is as broad but stays a crisp mosaic
     {float pk=max(uP5.y-.3,0.),pc=mod(psg+prg+floor(uBeat),2.);
-     col+=glass*(1.-lead)*gtile*pk*(.1+.42*pc)*(.6+.4*sqrt(ao))*(1.-.88*ecl);
+     pc=abs(pc-kAccent);
+     col+=glass*(1.-lead)*gtile*(pk*(.1+.44*pc)+hatW*(1.-pc)*.92)*(.6+.4*sqrt(ao))*(1.-.88*ecl);
      col+=tFig*tF.y*tVis*pk*.3*step(.5,mod(tRow+floor(uBeat),2.))*sqrt(ao)*(1.-.88*ecl);}
     // v20b: low-mids light the figures of alternate panes (the other half from the snare's checker), the kick flashes alternate rings of panes
     col+=glass*(1.-lead)*gtile*mf.y*mVis*(.9*snr+.6*uO2.w+(.9*uB1.z*uB1.z+.9*uO1.z)*mod(psg+prg+1.,2.))*(1.-.88*ecl)*.8;
     col+=glass*(1.-lead)*gtile*.4*max(uP5.w-.25,0.)*mod(prg,2.)*(.6+.4*sqrt(ao))*(1.-.88*ecl);
-    col+=mix(kc2,vec3(1.),.12)*lead*gtile*(.03+.5*uB1.w*uB1.w)*uP4.w*(1.-.88*ecl);
+    col+=mix(kc2,vec3(1.),.12)*lead*gtile*(.03+.72*uB1.w*uB1.w)*uP4.w*(1.-.88*ecl);
     // v20b: the ink line of every pane figure is a wire: low-mids burn it in the edge colours on one half of the panes, the air band on the other half (the kick's ring passes along all of them)
-    {float pc2=mod(psg+prg,2.);
-     col+=mix(mix(kc2,kc3,pc2),vec3(1.),.15)*mf.x*mVis*(1.-lead)*gtile*(pc2*(1.3*uB1.z*uB1.z+1.6*uO1.z)+(1.-pc2)*(1.2*uB2.w*uB2.w+1.2*uO2.w)+.8*kRip)*(.6+.4*sqrt(ao))*(1.-.88*ecl);}
+    {float pc2=abs(mod(psg+prg,2.)-kAccent);
+     col+=mix(mix(kc2,kc3,pc2),vec3(1.),.15)*mf.x*mVis*(1.-lead)*gtile*(pc2*(1.3*uB1.z*uB1.z+1.75*uO1.z)+(1.-pc2)*(1.2*uB2.w*uB2.w+1.2*uO2.w+1.6*hatW)+.8*kRip)*(.6+.4*sqrt(ao))*(1.-.88*ecl);}
     col+=mix(glass,vec3(1.),.2)*glassG*.8*uP4.w;
 #if HD>=1
     // the chased lace catches the neon: gold-leaf lines on the body, brighter with the mids and highs
@@ -653,7 +697,7 @@ void realm(){
     col+=kc4*(.011+.137*pow(rv,10.))*(.05+.5*fre)*ao*uP4.w*(1.-fine*.5);
     // luminous rims: grazing faces glow with the atmosphere; a snare flips them to edge B and flares them
     vec3 rimC=mix(kc4,mix(kc4,kc2,.34),snr);
-    col+=rimC*fre*fre*(.19+.98*snr+.23*max(uP5.z-.3,0.)+.63*uO2.w+.53*uO1.w+.41*uO2.z)*sqrt(ao)*(1.-.45*fine)*(.5+.5*uP4.w);
+    col+=rimC*fre*fre*(.19+1.05*snr+.25*max(uP5.z-.3,0.)+.65*uO2.w+.65*uO1.w+.45*uO2.z+1.2*hatW)*sqrt(ao)*(1.-.45*fine)*(.5+.5*uP4.w);
     // the drop flares the rims in the bay's own edge colour (never the atmosphere: that was a flat orange wash)
     col+=mix(mix(kc2,kc3,step(.5,ch)),vec3(1.),.35)*fre*fre*.7*flash*sqrt(ao);
     // each beat a ring of light runs away from the camera down the nave (two per beat in a build)
@@ -690,7 +734,7 @@ void realm(){
     // dense crust is lit from within: its crevices glow softly in edge A, like light through stained glass
     col+=mix(kc2,kc1,.5)*.08*(1.-.5*ao)*smoothstep(.3,.7,sl)*(.6+.4*uP4.w);
     // v20: the cloison lines burn in their ring's band; each band's onset flashes its whole ring of figures
-    col+=mix(kc2,kc3,mod(tRow,2.))*tF.x*tVis*(.05+.25*tNear+1.6*tLv*tLv+1.6*tOn+.6*uB1.w*uB1.w+.9*uB1.z*uB1.z+.9*uB2.w*uB2.w+.9*snr)*uP5.y*.55*sqrt(ao)*(1.-.88*ecl);
+    col+=mix(kc2,kc3,mod(tRow,2.))*tF.x*tVis*(.05+.25*tNear+1.6*tLv*tLv+1.6*tOn+.72*uB1.w*uB1.w+1.05*uB1.z*uB1.z+.9*uB2.w*uB2.w+.98*snr+2.*hatW)*uP5.y*.55*sqrt(ao)*(1.-.88*ecl);
     float tRun=exp(-knSquarePortable((fract(tuv.x/18.-uBeat)-.5)*14.))*uP5.w*step(.5,mod(tRow,2.));
     col+=tFig*tF.y*tVis*(.04+.7*tOn+1.6*tRun+.6*max(uP5.w-.25,0.)*step(mod(tRow,2.),.5)+1.5*snr*step(.5,mod(tRow+floor(uBeat),2.))+.6*uO2.w)*sqrt(ao)*(1.-.88*ecl);
     // jewel crust in the crevices; hats make it twinkle white-hot
@@ -708,8 +752,6 @@ void realm(){
     bool cf=((ch<.5)!=(snr>.3))!=(flash>.04&&fract(t*.7+flash*3.)>.5);
     // the drop burns the linework white-hot for a moment (a saturated magenta or orange flood clips into a flat peak)
     vec3 cC=mix(cf?kc2:kc3,vec3(1.),.15+.5*flash);
-    // v12: every hat sixteenth lights the neon rings of a different half of the rose windows
-    float hatW=hat*step(.5,fract(ch*7.13+floor(uBeat*4.)*.382));
     col+=mix(cC,vec3(1.),.08*hatW)*rl*uP5.y*(.5+2.2*sd*sd+2.5*band+2.5*bandS+4.5*hatW)*(1.3+1.2*uBuild)*(1.+.8*ecl);
     // (v14) the neon really glows: a wide soft halo around every tracery ring and rim band. The line itself stays
     // crisp - this is light around it, not blur - so the walls read as lit neon tubing rather than printed linework,
@@ -766,7 +808,15 @@ void realm(){
       float rcRail=1.-smoothstep(.04,.04+2.*rcE,abs(abs(rcq.y)-.82));
       vec3 rcG=mix(kc1,kc3,.25)*.42*(.8+.4*sqrt(ao)),rcC=mix(mix(kc2,kc3,mod(rcId,2.)),kc4,step(5.5,rcBi));
       float rcP=max(uP5.y-.3,0.);
-      vec3 rcCol=rcG*(1.+.8*rcP)+rcC*rcFill*(.35+1.7*rcLv*rcLv+2.6*rcOn+.55*rcP*mod(rcId+floor(uBeat*2.),2.))+mix(kc2,vec3(1.),.1)*max(rcLn*(1.-rcFill),rcRail)*(.3+.9*uB1.w*uB1.w+1.3*rcP);
+      vec3 rcCol=rcG*(1.+.8*rcP)+rcC*rcFill*(.35+1.7*rcLv*rcLv+2.6*rcOn+(.55*rcP+1.15*hat)*mod(rcId+floor(uBeat*2.),2.))+mix(kc2,vec3(1.),.1)*max(rcLn*(1.-rcFill),rcRail)*(.3+.9*uB1.w*uB1.w+1.3*rcP);
+#if HD>=1
+      if(rcVis>.01 && rcE<.085){
+        rcCol=kInlay(rcCol,rcC*(.62+rcLv*rcLv)+kc4*.22,rcq*vec2(1.,1.3)/.58,rcE/.58,engraving);
+        // A fine dark channel immediately inside each luminous rail.
+        float chisel=abs(abs(rcq.y)-.685);
+        rcCol*=1.-.72*engraving*(1.-smoothstep(.014,.014+rcE,chisel));
+      }
+#endif
       col=mix(col,rcCol*(1.-.88*ecl),rcVis);
     }
 #if HD>=1
@@ -806,6 +856,14 @@ void realm(){
       }
     }
 #endif
+#if HD>=1
+    // Leave ink beside the two concentric lights and their spokes, even where
+    // reflection and backlight coincide on the glass. Respect the original tubes.
+    float wireGap=abs(min(spk,rg2)-.012);
+    float rebate=1.-smoothstep(.0015,.0015+pf,wireGap);
+    float ink=rebate*fIn*(1.-roseT)*smoothstep(.06,.14,rq)*(1.-smoothstep(.003,.008,pf));
+    col*=1.-engraving*(.68*ink+.23*gtile*lead*(1.-roseT));
+#endif
     // v20: FAR LOD. A window too far away for its panes (under about 60 pixels across) becomes one bold disc of its bay's edge colour with a dark ink rim, lit by the
     // snare, mids, highs and the beat ring. Before v20 this look came by accident from ring lines that had merged into a flood; removing the flood without this left distant
     // walls as dark speckle under the haze, with the palette's two edge hues averaged away.
@@ -815,10 +873,15 @@ void realm(){
     vec3 kBl=cf?kc2:kc3;vec4 kFg=vec4(0.);float kFn=0.;
     if(hR>1.){
       vec3 qb=(pos+uP1.xyz)/(2.*uP1.xyz),iA=floor(qb/kFu)*kFu,iB=floor(qb*.5/kFu)*2.*kFu,wB=vec3(0.);
+      #if KHALL
       for(int k=KN0;k<8;k++){
         vec3 sl3=vec3(mod(float(k),2.),mod(floor(float(k)*.5),2.),floor(float(k)*.25)),w3=mix(1.-kFl,kFl,sl3);
         float wk=w3.x*w3.y*w3.z;
         if(wk<.004)continue;
+      #else
+      {
+        vec3 sl3=vec3(0.);float wk=1.;
+      #endif
         float h=fract(sin(dot(mix(iA,iB,sl3),vec3(7.13,157.1,113.7)))*43758.55),bj=floor(fract(h*13.7)*7.99);
         vec4 oh=vec4(equal(vec4(mod(bj,4.)),vec4(0.,1.,2.,3.)));
         float lv=dot(mix(uB1,uB2,step(4.,bj)),oh),on=dot(mix(uO1,uO2,step(4.,bj)),oh);
@@ -881,7 +944,7 @@ void realm(){
     // still drawn; the mids run colour along the chains, courses and bands.
     float gen=lg*1.25,gPar=mod(floor(gen),2.);
     float kPul=exp(-knSquarePortable((gen-.3-fract(uBeat)*6.5)*1.2))*uP5.w;
-    float dW=dot(fD,vec4(1.));
+    float dW=dot(fD,vec4(1.)),flatW=0.;
     if(KFAM&&dW>.003){
       float snA=(floor(uM1[1].z*.5)+smoothstep(0.,.45,mod(uM1[1].z,2.)))*(gPar*2.-1.)/24.;
       float angS=ang+snA;
@@ -895,6 +958,7 @@ void realm(){
         vec2 bu=vec2(angS*24.,asin(clamp(la,-1.,1.))*7.64);float bRow=floor(bu.y);bu.x+=.5*mod(bRow,2.);
         vec2 bc=fract(bu)-.5,bid=floor(bu);
         float du=TAU*rr3*cla/24.,dv=rr3*.4111,bsz=min(du,dv),bV=smoothstep(2.5,6.,bsz/pf)*smoothstep(.15,.3,cla);
+        bsz=max(bsz,1e-5);
         float bdd=length(bc*vec2(du,dv))/bsz,be=pf/bsz;
         float bead=1.-smoothstep(.36-be,.36+be,bdd),bez=1.-smoothstep(.04,.04+1.5*be,abs(bdd-.43));
         float bh=fract(sin(dot(bid,vec2(12.9898,78.233))+gen*3.1)*43758.55);
@@ -909,6 +973,9 @@ void realm(){
         // a big bead is a cabochon: an inner ink ring and a lit heart in the next hue, once it is many pixels across
         float bIn=smoothstep(14.,30.,bsz/pf)*bead*bV*(1.-pole),bRg=1.-smoothstep(.022,.022+1.5*be,abs(bdd-.24)),bHt=1.-smoothstep(.12-be,.12+be,bdd);
         bCol=mix(bCol,kc0*.5,bRg*bIn);bCol=mix(bCol,mix(kRot(bCol,kRs),kc4,.35)*1.2,bHt*bIn);
+#if HD>=1
+        if(bIn>.01)bCol=kInlay(bCol,mix(kc2,kc4,gPar),bc*vec2(du,dv)/(.36*bsz),be/.36,engraving);
+#endif
         vec3 pc=mix(gnd,bCol,bead*bV*(1.-pole))+mix(kc2,vec3(1.),.2)*bez*bV*(1.-pole)*.55;
         pc=mix(pc,mix(kc3,kc4,.25)*1.25,jew);pc=mix(pc,kc0*.6,jRim*.8);
         float btw=pow(fract(bh*7.31+uTime*(.6+bh)),8.)*hat*(1.-smoothstep(6.,14.,bsz/pf));
@@ -933,32 +1000,41 @@ void realm(){
         dC+=fD.z*lc;dAc+=fD.z;
         dE+=fD.z*lV*(gold*lLn*(.4+1.2*uB1.z*uB1.z+1.6*kPul+.8*max(mHue,0.))+enm*lIn*(.1+.9*uB1.y*uB1.y)+mix(kc4,vec3(1.),.4)*lLn*hat*pow(fract(lid*.618+uTime*.9),8.)*2.);
       }
-      vec3 dCol=dC/max(dAc,1e-3);float cov=clamp(dAc,0.,1.),dInk=0.,flatW=0.;
+      vec3 dCol=dC/max(dAc,1e-3);float cov=clamp(dAc,0.,1.),dInk=0.;
       // curls and spirals: bands winding on the log spiral (one arm or two), every other band enamelled (the nave's own glass, or the
       // chain links, show in the bands between), each band carrying a line of script
       if(fD.w>.003){
         float arms=mix(kTA.w,kTB.w,fmH),sb=(angS*max(arms,1.)+lr*.55)*8.,sid=floor(sb),sf=fract(sb);
-        float swd=TAU*rxy/(8.*max(arms,1.))*.85,se=pf/swd,sV=smoothstep(.16,.07,se);
+        // Keep the footprint independent of the surface normal. Neighbouring
+        // subpixel folds can face opposite ways even inside a single flat band.
+        float se=1.498*max(arms,1.)*pf/max(rxy,.001);
+        float sV=1.-smoothstep(.07,.16,se);
         float tone=mod(sid+gPar,3.);vec3 bC=tone<1.?kc1:(tone<2.?kc2*.85:kc3*.85);bC=mix(bC,kRot(bC,1.),clamp(mHue,0.,1.)*.8);
-        float rule=1.-smoothstep(.04,.04+1.5*se,min(sf,1.-sf));
+        float edge=min(sf,1.-sf),aa=max(.65*se,.001);
+        float rule=1.-smoothstep(.058-.4*aa,.058+1.6*aa,edge);
         // the script: along each band a run of dashes and dots, its rhythm from a hash of the band
         float sa=(lr*4.-angS*TAU*.5)*3.,gi=floor(sa),gh=fract(sin(gi*12.9898+sid*78.233)*43758.55),gx=fract(sa);
         float gw=mix(.18,.42,step(.45,gh)),glyph=(1.-smoothstep(gw-1.5*se,gw+1.5*se,abs(gx-.5)))*(1.-smoothstep(.09-se,.09+1.5*se,abs(sf-.5)))*step(.12,gh)*smoothstep(.1,.05,se);
         vec3 spc=mix(kc0*1.15,bC*.8,.85);spc=mix(spc,kc0*.4,rule);
         spc=mix(mix(kc1,kRot(kc1,kRs),gPar)*.55,spc,sV);
-        float sOn=step(.5,mod(sid,2.)),sw=fD.w*sOn*sV;
+        float sOn=mix(.5,mod(sid,2.),smoothstep(0.,aa,edge)),sw=fD.w*sOn*sV;
         dCol=cov>.001?mix(dCol,spc,sw):spc;cov=max(cov,sw);
         // v29c: where the bands are too small to draw, the next-coarser level takes over (bands four times wider, every one filled
         // in a flat jewel tone with an ink keyline), and where even those are too small, the backdrop (so no speckle, no black, no haze)
-        float sb4=sb*.25,sf4=fract(sb4),se4=se*.25,sV4=smoothstep(.16,.07,se4),t4=mod(floor(sb4)+gPar,3.);
+        float sb4=sb*.25,sf4=fract(sb4),se4=se*.25,sV4=1.-smoothstep(.07,.16,se4),t4=mod(floor(sb4)+gPar,3.);
         vec3 c4=t4<1.?kc1:(t4<2.?kc2*.85:kc3*.85);c4=mix(c4,kRot(c4,1.),clamp(mHue,0.,1.)*.6);
         float rl4=1.-smoothstep(.035,.035+1.5*se4,min(sf4,1.-sf4));
+        // Unresolved turns use the same flat colour as a ray through the opening.
+        // Neither the tiny surface shadows nor the normals belong to the backdrop.
         vec3 sCo=mix(kBk,mix(c4*.8,kc0*.25,rl4),sV4);
         float sFar=fD.w*(1.-sV);
-        dCol=cov>.001?mix(dCol,sCo,sFar*(1.-cov)):sCo;cov=max(cov,sFar);flatW=sFar*(1.-sV4);
+        // Keep a single continuous surface as the lettering gives way to wide bands.
+        // The previous max left a gap at half coverage and exposed unrelated window colours.
+        float under=sFar*(1.-cov);
+        dCol=mix(dCol,sCo,under/max(cov+under,.001));cov+=under;flatW=sFar*(1.-sV4);
         dE+=sFar*sV4*c4*(1.-rl4)*(.04+.5*uB1.y*uB1.y+.9*kPul)*.5;
-        dInk=fD.w*sV*rule*.85;
-        dE+=fD.w*sV*(bC*(1.-rule)*sOn*(.08+.8*uB1.y*uB1.y+1.4*kPul)*.6+mix(kc4,vec3(1.),.3)*glyph*(.25+1.4*uB2.y*uB2.y+2.*uO2.x+2.5*hat*pow(fract(gh*5.3+uTime*.7),6.)));
+        dInk=fD.w*sV*rule*.92;
+        dE+=fD.w*sV*(bC*(1.-rule)*sOn*(.08+.8*uB1.y*uB1.y+1.4*kPul)*.6+mix(kc4,vec3(1.),.3)*glyph*(.25+1.4*uB2.y*uB2.y+2.*uO2.x+3.*hat*pow(fract(gh*5.3+uTime*.7),5.)));
       }
       // (the light's strength only: the lantern's amber tint turned every family's jewels orange)
       float litL=dot(lit,vec3(.2126,.7152,.0722));
@@ -978,6 +1054,9 @@ void realm(){
     vec3 fogC=(kc0*.55+kc1*.07*smoothstep(1.5,7.,t)+kc4*(.05+.55*focus+.11*hzW)*smoothstep(2.,16.,t))*uP4.w*(1.-.8*ecl);
     // v20b: in the great hall the air is clear. Its fog laid the atmosphere colour over half of every wall beyond the nearest (the lilac or magenta veil over the windows)
     fg=mix(fg,max(pow(fg,.4),.7),smoothstep(1.,5.,hR));
+    // At subpixel sizes the links, their highlights and the kick travel
+    // together into the flat spiral colour, just as they do at long range.
+    fg*=1.-.45*flatW;
     col=col*fg+mix(fogC*(.78+.22*focus),kBk,fAw)*(1.-fg);
   }
   // silhouette halos: every edge the rays graze glows, near halos in edge A, far ones in the atmosphere colour

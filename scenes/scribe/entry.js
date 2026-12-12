@@ -1,5 +1,5 @@
   {
-  key:'scribe',name:'GL1PH',src:R_SCRIBE,cost:1.1,cont:[],evolves:true,description:'an alchemical codex at the centre of a great gold seal: emblem plates, sigils that draw themselves, drolleries walking the floor, a script nobody can read',
+  key:'scribe',name:'GL1PH',src:R_SCRIBE,cost:1.1,phoneCost:1.4,cont:[],evolves:true,description:'an alchemical codex at the centre of a great gold seal: emblem plates, sigils that draw themselves, drolleries walking the floor, a script nobody can read',
   fb:{zoom:0,rot:0,decay:.1,warp:0,echo:0,droste:0,win:0,key:.05,live:.05},syms:[0,0,0,0,8,6,12,4,2],kalZoom:.8,
   auto:{kal:[0,0,0,2,4,8,6],kalCycle:true,kalZoom:.8,zoom:[.2,1.6],transitions:['kaleido','melt','portal'],kind:'flat',fx:{bloom:.3,chroma:.1,flashes:.2,trails:.3,warp:.15},notes:'An alchemical codex on a great gold seal. Emblem plates (a plant of the unknown herbal, the alembic, Sol, the ouroboros, a drollery, Luna, the green pools, the tree of metals) face a page of invented script. Sigils draw themselves on sections; each strong arrival advances the Work a stage.'},
   init:(s)=>{

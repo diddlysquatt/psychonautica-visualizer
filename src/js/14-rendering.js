@@ -230,7 +230,7 @@ const liveFor = (live, key) => lerp(live, 1, sliderBoost(key));
 function flashGain() { const v = clamp(Number(E.flashes) || 0, 0, 1), d = DEFAULTS.flashes; return v <= d ? v : d + (v - d) * 7; }
 // The detail the realm shaders get: the chosen detail times Auto's internal multiplier (1 unless the GPU is behind).
 function baseDetail() { return Math.min(16, E.detail * (DETAIL_BY_QUALITY[E.quality] || 1)); }
-function effectiveDetail() { return baseDetail() * (OFF.on || (E.quality !== 'auto' && E.quality !== 'max') ? 1 : Q.detailNow); } // ENGINE v26: max
+function effectiveDetail() { return baseDetail() * (OFF.on || (!MOBILE && E.quality !== 'auto' && E.quality !== 'max') ? 1 : Q.detailNow); } // ENGINE v26: max; a phone: every setting (PHONE GOVERNOR)
 // res (optional): the uRes the shader sees, when it differs from the target (the 2x2 warm-up draw stands in for a
 // corner of a full frame, so the realm runs its usual per-pixel work instead of a degenerate 2-pixel-high frame)
 function renderRealm(V, target, res) {

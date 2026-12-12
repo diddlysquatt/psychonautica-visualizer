@@ -1,5 +1,5 @@
   {
-    key: 'klnn', cont: ['S', 'R', 'e', 'sa'], name: 'KLNN', src: R_KLNN, cost: 2.4, kalZoom: 0.72, evolves: true,
+    key: 'klnn', cont: ['S', 'R', 'e', 'sa'], name: 'KLNN', src: R_KLNN, cost: 2.4, phoneCost: 4.2, kalZoom: 0.72, evolves: true,
     fb: { zoom: 0.0015, rot: 0, decay: 0.2, warp: 0.04, echo: 0.04, droste: 0, win: 0, key: 0.2 }, syms: [0, 0, 0, 0, 3, 4, 5, 6, 6, 8, 12, 12, 16],
     auto: { kal: [6, 8, 0, 12, 4, 5, 16, 3], kalCycle: true, kalZoom: 0.72, transitions: ['vortex', 'kaleido'], bars: 32, tier: 2, kind: '3d',
       notes: 'v28: a camera director (cruise, arrival at a crossing, rise over the lattice, plunge or climb down a shaft) and districts that rebuild the lattice from the vanishing point on sections' },
@@ -124,7 +124,7 @@
       }
       // a build ends a lookout: the camera gets going toward the arrival
       if (c.mode === 1 && build > 0.45) setMode(0, 8);
-      // a breakdown dims the stone halfway toward an eclipse, so the neon carries the quiet
+      // a breakdown dims the stone less than a full eclipse, retaining the glass in a fold
       if (bdn > 0.5) c.bdH = 1;
       else if (c.bdH && bdn < 0.3) c.bdH = 0;
       c.impCd = Math.max(0, (c.impCd || 0) - dt);
@@ -140,7 +140,7 @@
         if (c.pgo) { if (c.famN === c.fam) c.pgo = 2; c.distPend = 2; } else startDist(true);
       } else if (imp > 0) { c.fl = Math.max(c.fl || 0, 0.45); c.sjT = (rand() < 0.5 ? -1 : 1) * 0.01; }
       c.kf1 = ease(c.kf1 ?? c.kf, c.kv, dt, 0.6); c.kf = ease(c.kf, c.kf1, dt, 0.6);
-      const eT = c.eclB > 0 ? 1 : c.bdH ? 0.45 : 0; c.ecl = ease(c.ecl || 0, eT, dt, eT > (c.ecl || 0) ? 0.12 : 0.5);
+      const eT = c.eclB > 0 ? 0.68 : c.bdH ? 0.24 : 0; c.ecl = ease(c.ecl || 0, eT, dt, eT > (c.ecl || 0) ? 0.12 : 0.5);
       c.fl = env(c.fl || 0, 0, 0.01, 0.6);
       // palette (and district): a drop (fast) or a phrase change (slow) sweeps the next one in from the vanishing point
       c.pm = c.pgo ? Math.min(1, c.pm + dt / (c.pgo === 2 ? 0.8 : 4)) : 0;
@@ -301,8 +301,15 @@
       V.p3 = [R0, 8 * c.wk + ph[1], c.hu + Math.round(S0o * 10000), (0.075 - 0.035 * build + 0.03 * bdn) / (1 + 0.09 * hR)];
       // the drop no longer pumps the atmosphere (that was the orange wash): it lights the coloured linework instead
       const drop = F.drop || 0, kick = F.kick || 0;
-      V.p4 = [c.bl[0], c.bl[1], c.bl[2], (0.75 + 0.4 * c.bs * dose + 0.3 * build + 0.15 * drop) * (0.7 + 0.3 * dose) * (1 - 0.35 * bdn)];
-      V.p5 = [(0.65 + 0.25 * kick * dose) * (1 + 0.15 * drop) * (1 - 0.3 * bdn), 0.3 + (1.4 * c.sn + 0.65 * c.md + 0.55 * c.hi) * dose + 0.35 * drop, 0.35 + 2.0 * c.hi * dose, (0.25 + 1.1 * kick) * dose + 0.35 * drop];
+      // Let the lead and the lamp carry the first quiet instant as exposure settles.
+      c.arrival = Math.max(0, (c.arrival ?? 1) - dt * (S.speed ?? 1) * 1.5);
+      const light = c.arrival * c.arrival;
+      V.p4 = [c.bl[0], c.bl[1], c.bl[2], (0.75 + 0.4 * light + 0.44 * c.bs * dose + 0.3 * build + 0.15 * drop) * (0.7 + 0.3 * dose) * (1 - 0.25 * bdn)];
+      // The snare and the two glass bands share the same wires. Let each use
+      // the headroom left by the others, so a dense chorus keeps ink between panes.
+      const glass = 0.81 * c.md + 0.59 * c.hi - 0.46 * c.md * c.hi;
+      const wire = 1.5 * c.sn + (1 - 0.36 * c.sn) * glass;
+      V.p5 = [(0.65 + 0.24 * light + 0.25 * kick * dose) * (1 + 0.15 * drop) * (1 - 0.2 * bdn), 0.3 + 0.52 * light + wire * dose + 0.35 * drop, 0.35 + 2.15 * c.hi * dose, (0.25 + 1.2 * kick) * dose + 0.35 * drop];
       // uM2: [palettes pi + 32 pn + 1024 family + 8192 incoming family, eclipse, sweep], [snare, smoothed kick, structure family], [S drift, phase, flash + 2 x bar width]
       V.m2 = new Float32Array([c.pi + 32 * c.pn + 1024 * (c.fam || 0) + 8192 * (c.famN || 0), c.ecl, c.pm, c.sn * dose, c.ks * dose, c.kf + 4 * Math.round((c.hP[0] + 0.1) * 1000), c.sa, ph[0], c.fl + 2 * kBq]);
     }

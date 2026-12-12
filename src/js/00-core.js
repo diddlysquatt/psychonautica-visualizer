@@ -51,6 +51,9 @@ const MOBILE = (() => {
     return touch && (coarse || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || ''));
   } catch (e) { return false; }
 })();
+// PHONE SELF-TEST (11 Dec 2026): ?phonetest=1 runs every scene in turn and shows a results table (21p-phone-test.js). While it
+// runs the Auto Show never changes the scene by itself (11-auto-show.js).
+const PHONETEST = { on: qs.get('phonetest') === '1', running: false };
 const MOBILE_DPR = 1.5, MOBILE_AHEAD = 1, MOBILE_KEEP = 6, MOBILE_PIX = 1.6e6, MOBILE_PIX_SS = 4e6, MOBILE_START_BUDGET = 0.3;
 if (MOBILE) {
   document.body.classList.add('mobile');

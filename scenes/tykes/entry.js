@@ -1,5 +1,5 @@
   {
-  key:'tykes',name:'TYK3S',src:R_TYKES,cost:1.4,cont:[],evolves:true,description:'the machine elf overlay: interlocking clockwork elves, laughing',
+  key:'tykes',name:'TYK3S',src:R_TYKES,cost:1.4,phoneCost:2.0,cont:[],evolves:true,description:'the machine elf overlay: interlocking clockwork elves, laughing',
   fb:{zoom:0,rot:0,decay:.1,warp:0,echo:0,droste:0,win:0,key:.06,live:.06},syms:[0,0,0,0,8,6,5,12,16],kalZoom:.7,
   auto:{kal:[0,0,8,6,5,12,16],kalCycle:true,kalZoom:.7,zoom:[.22,1.3],transitions:['shatter','kaleido','portal'],kind:'flat',notes:'v22. unfolded is the hero view (the figures leaving their tiles and landing in each other\'s only read whole); 8, 6 and 5 fold it into mandalas of laughing faces; 12 and 16 only pulled back (the wedge is narrower than a figure at home); the mirrors (1, 2), 3 and 4 cut the faces in half, leave them out. Self-similar every factor of 4 in zoom: the largest figures are always between .4 and 1.6 of the frame height; home .6'},
   init:(s)=>{
@@ -83,7 +83,7 @@
     if((F.onHat||((F.hat||0)>.5&&c.hatP<.3))&&c.hgap>.17){c.shA=1;c.hf=1;c.hK=(c.hK+1)%8;c.hgap=0;}
     c.hatP=F.hat||0;
     c.shA*=Math.exp(-dt*8);c.hf=(c.hf||0)*Math.exp(-dt*6);c.shP=(c.shP+dt*40)%(2*Math.PI);c.shk=Math.sin(c.shP)*c.shA*Math.min(1,dose);
-    c.kq*=Math.exp(-dt*5.5);c.lol*=Math.exp(-dt*.9);
+    c.kq*=Math.exp(-dt*3.9);c.lol*=Math.exp(-dt*.9);
     for(const s of c.slots){tykesSpr(s,'th',s.thT,wS,dt);tykesSpr(s,'lag',s.th,(c.mode===3?.3:.5)*wS,dt);}
     tykesSpr(c,'sway',c.swT*(.6+.5*Math.min(1,dose)),wS*.8,dt);
     tykesSpr(c,'pour',c.pourT,wS*.5,dt);
@@ -95,8 +95,19 @@
     for(const s of c.slots)s.thT+=dt*bps*(s===sP?.5:.2)*bass*bass*Math.min(1,dose)*c.dir*(s===sF?-1:1)*TYKES_FAM[s.fam].step;
     c.bn=ease(c.bn,bass*bass*Math.min(1,dose),dt,bass*bass>c.bn?.05:.2);
     c.build=ease(c.build,F.build||0,dt,.3);
+    // Counterweights on the three axles. Bass pulls the driving side,
+    // the tune winds the following side, snare and treble lift the return.
+    const pull=(key,target)=>{
+      const old=c[key]||0;
+      c[key]=ease(old,target,dt*spd,(target>old?.065:.21)*(1+.55*sm));
+    };
+    pull('drive',Math.min(1,.70*bass+.65*(F.kickS??F.kick??0))*dose);
+    pull('wind',Math.min(1,.87*(F.midS??mid)+.42*(F.noteS??F.note??0))*dose);
+    pull('returnLift',Math.min(1,.65*(F.highS??F.high??0)+.92*(F.hitS??F.hit??0)+.95*(F.hatS??F.hat??0))*dose);
     // (8 Dec) the cogs spin up through a build: up to about two turns a second at the top of it
-    c.spin=((c.spin||0)+dt*spd*12*c.build*c.build*Math.min(1,dose+.3))%(Math.PI*2);
+    // Every kick winds the brass a little further. Keep its momentum
+    // between strokes rather than snapping back to the idle position.
+    c.spin=((c.spin||0)+dt*spd*(12*c.build*c.build*Math.min(1,dose+.3)+2.8*c.drive))%(Math.PI*2);
     for(const w of c.waves)if(w[2]>=0){w[2]+=dt;if(w[2]>8)w[2]=-1;}
     // drift: each level slides slowly on its own; a ring layout turns instead
     c.slots.forEach((s,i)=>{const a=i*2.1+.4,v=.05*spd*(flat?1:.5);s.pan[0]+=dt*v*Math.cos(a);s.pan[1]+=dt*v*Math.sin(a)*(flat?1:0);});
@@ -142,8 +153,24 @@
       else if(ev===8){c.chainT=1;c.chainB=c.bars;}                                                       // the outlines are chains of tiny figures holding hands
       else{c.layB=lean!=null?lean:(flat&&r()<.5?c.layA:tykesFlat(r));c.shB=1+Math.floor(r()*2);toB(2);c.palB=r()<.5?c.pal:c.palB;c.wPark=chap&&lean==null&&r()<.5?1:0;}   // metamorphosis: a seam crosses, one family goes in and another comes out
     };
+    // Let a section open the clasped columns through the usual seam.
+    // A drop keeps its own move. Never interrupt a flight or a journey.
+    const clasp=sec&&!big&&!ringN&&settled&&!c.js&&!c.jq.length&&still&&c.age>6&&
+      c.age-(c.claspAt??-45)>42&&c.layA!==43&&c.sgT<0;
     if(!ringN&&!c.wipeOn&&(c.layA&3)===1&&((c.layA>>2)&15)>=12&&((c.layA>>2)&15)<14)c.layBars=Math.max(c.layBars,8);
     if(ringN&&!ringOk&&!c.wipeOn&&settled&&c.evGap>.8){c.evGap=0;c.lastEv=4;c.layB=1+4*ringN;c.shB=0;toB(0);}
+    else if(big&&settled&&still&&!ringN&&!c.js&&!c.jq.length&&dose>.15&&c.sgT<0){
+      // The wind-up releases from the centre. A travelling ring of brass
+      // mechanisms opens onto the next formation, without moving the camera.
+      c.evGap=0;c.lastEv=4;c.jSec=0;c.wPark=0;c.shB=0;c.ringL=14;c.hyst=1.35;
+      c.layB=c.layA===43?35:(flat?tykesLay(r,c.layA):tykesFlat(r));
+      c.strikeRate=clamp(bps/2.55,.61,1.)*(.88+.12*imp);
+      toB(3);
+    }
+    else if(clasp){
+      c.claspAt=c.age;c.evGap=0;c.ringL=14;c.lastEv=4;c.shB=0;c.layB=43;c.wPark=0;c.jSec=0;
+      toB(2);
+    }
     else if(c.wipeOn&&c.wPark&&(big||med||chap||c.wPark<0)){c.wPark=0;c.evGap=0;}
     else if(imp>0&&imp<.45&&c.evGap>1.5){for(const s of c.slots)s.cw=(s.cw+1)%4;}
     else if(big||med||chap||idle||stale){
@@ -239,7 +266,8 @@
     if(c.DT<=-6&&c.D<=-6){c.DT+=3;c.D+=3;}
     if(c.wipeOn){
       // a ring opens faster and faster; a fold takes a second; a seam takes two beats (and may stop half way for a few bars)
-      if(c.wty===0)c.wipe+=dt*(1.6+2.2*c.wipe);else if(c.wty===1)c.wipe+=dt*1.15;
+      if(c.wty===3)c.wipe+=dt*spd*c.strikeRate;
+      else if(c.wty===0)c.wipe+=dt*(1.6+2.2*c.wipe);else if(c.wty===1)c.wipe+=dt*1.15;
       else{if(c.wPark>0&&c.wipe>=.6){c.wPark+=dt*bps;if(c.wPark>17)c.wPark=-1;}else c.wipe+=dt*bps*.6;}
       if(c.wipe>(c.wty===0?1.25:1.2)){
         c.layA=c.layB;c.pal=c.palB;c.wipe=0;c.wipeOn=false;c.wPark=0;c.layBars=0;c.layT=0;
@@ -258,9 +286,11 @@
       if(d.D!=null)c.D=c.DT=d.D;if(d.kq!=null)c.kq=d.kq;if(d.pal!=null)c.pal=c.palB=d.pal;if(d.palB!=null)c.palB=d.palB;if(d.lay!=null)c.layA=d.lay;if(d.layB!=null)c.layB=d.layB;if(d.wipe!=null)c.wipe=d.wipe;if(d.mpos!=null)c.mpos=d.mpos;if(d.sway!=null)c.sway=d.sway;if(d.sgC!=null){c.sgC=d.sgC;c.sgA=d.sgA;}
       if(d.mv){c.mv.ty=d.mv[0];c.mv.st=d.mv[1];c.mv.u=d.mv[2];c.calm=1;}if(d.amp!=null)c.amp=c.ampT=d.amp;if(d.chain!=null)c.chain=d.chain;if(d.look!=null)c.look=d.look;if(d.hyst!=null)c.hyst=d.hyst;if(d.wty!=null)c.wty=d.wty;if(d.shB!=null)c.shB=d.shB;if(d.calm!=null)c.calm=d.calm;if(d.wflip!=null)c.wflip=d.wflip;if(d.deal!=null)c.deal=[d.deal,d.deal,0];}
     const Dm=((c.D%3)+3)%3;
-    V.p1=[c.slots[0].th,c.slots[1].th,c.slots[2].th,Dm];
-    V.p2=[c.slots[0].lag,c.slots[1].lag,c.slots[2].lag,Math.min(1,c.kq+.5*c.lol)];
-    V.p3=[c.sway,Math.min(1.2,c.bn+.5*c.build),c.shk,c.sw+8*(Math.floor(c.spin/(Math.PI*2)*256)&255)];
+    const lead=.20*c.drive-.12*c.wind+.10*c.returnLift;
+    const follow=.20*c.wind-.13*c.drive-.23*c.returnLift;
+    V.p1=[c.slots[0].th+lead,c.slots[1].th-lead,c.slots[2].th+lead,Dm];
+    V.p2=[c.slots[0].lag+follow,c.slots[1].lag-follow,c.slots[2].lag+follow,Math.min(1,c.kq+.5*c.lol)];
+    V.p3=[c.sway,Math.min(1.2,c.bn+.5*c.build+.45*c.drive),c.shk,c.sw+8*(Math.floor(c.spin/(Math.PI*2)*256)&255)];
     V.p4=[tykesWp(c.waves[0]),c.waves[0][2],tykesWp(c.waves[1]),c.waves[1][2]];
     V.p5=[c.pal+16*c.palB+256*c.sK+2048*c.hK+16384*c.mK+131072*Math.round(clamp(c.hf,0,1)*15*Math.min(1,dose)),
       Math.round(clamp(c.mv.ty?c.mv.u:0,0,1)*4095)+4096*(c.mv.ty&7)+32768*(c.mv.st&7)+262144*c.top+1048576*Math.round(clamp(c.calm,0,1)*15),

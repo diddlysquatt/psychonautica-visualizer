@@ -1,5 +1,5 @@
   {
-    key: 'mandala', cont: ['orient', 'sb'], name: 'DALA62', src: R_MANDALA, cost: 1.6,
+    key: 'mandala', cont: ['orient', 'sb'], name: 'DALA62', src: R_MANDALA, cost: 1.6, phoneCost: 4.4,
     // v25: the dive is endless, so the engine's 16-bar fresh visit (which restarted the dive every time) is off.
     // v26: the scene no longer cuts to a new family itself either (that was the owner's "skip"): one family per visit
     evolves: true,

@@ -32,6 +32,9 @@ vec4 tsXin,tsXo2;vec3 tsXc0,tsXc1,tsYc0,tsYc1;vec2 tsXrk;float tsGi,tsFlw,tsPw,t
 // (28 Nov, Claude) the hero is drawn on top: tsCov is how much of this pixel its lines (and a pixel round them) cover
 float tsCov,tsCvOn;
 float tsSgn;   // (10 Dec) the signed distance across a hero bar, for its close-up finish
+#ifdef PHONE
+float tsFOn;   // (phone) 1 when the current draw fills faces (so its edges keep the face parity)
+#endif
 float tsSq(float x){return x*x;}
 // how strongly a kick shockwave front is passing over the point c right now (light and a smoothed size swell)
 float tsWv(vec2 c){float l=length(c-tsH);return exp2(-tsSq((l-tsWF.x)*6.))*tsWA.x+exp2(-tsSq((l-tsWF.y)*6.))*tsWA.y;}
@@ -81,6 +84,10 @@ vec4 tsProj(vec4 v){
 void tsVert(vec2 c,float vz,vec3 col,float fl){
   vec2 dq=(tsQ-c)*tsS;float d=length(dq);
   float rr=tsVR*(.45+.9*vz)*(1.+.75*tsHatE+.45*tsSpk);
+#ifdef PHONE
+  // (phone) exact early out: beyond the spark's reach and the girdle's outer edge every term below is zero
+  if(d>max(rr*(1.5+4.6*tsSpk),rr*1.2+tsLW*.55+tsPx)+tsPx)return;
+#endif
   float w=tsLW*.55,ang=atan(dq.y,dq.x+1e-7);
   // (8 Dec) the vertex is a small cut gem: a hexagonal girdle turning a twelfth on each beat, a table and star facets inside it
   float gp=uSeed.y*TAU+vz*2.1+(floor(uP5.w)+smoothstep(0.,.3,fract(uP5.w)))*.5236,sa=mod(ang+gp,1.0472)-.5236,dh=d*cos(sa)*1.1547;
@@ -91,7 +98,11 @@ void tsVert(vec2 c,float vz,vec3 col,float fl){
   if(rr>tsPx*5.&&d<rr*1.2)nd+=clamp((w*.7-abs(dh-rr*.5))/tsPx+.5,0.,1.)+clamp((w*.6-d*abs(sin(.5236-abs(sa))))/tsPx+.5,0.,1.)*step(rr*.5,dh)*step(dh,rr);
   // The joints are cut stones. Opposite facets trade light as the four
   // dimensional vertex turns; the band of its incident edges tints the cut.
+#ifdef PHONE
+  if(rr>tsPx*3.2 && d<rr*.79 && uDetail>.55){   // (phone) at the minimum detail the cut is weighted under 1%: skipped
+#else
   if(rr>tsPx*3.2 && d<rr*.79){
+#endif
     vec2 facet=dq/max(rr,tsPx);
     float phase=(uSeed.y+vz*.27)*TAU,edgeAngle=ang+phase;
     float side=floor(edgeAngle/(TAU/6.));
@@ -167,6 +178,30 @@ void tsEdge(vec4 a,vec4 b,float fam){
   float h=clamp(dot(pa,ba)/max(dot(ba,ba),1e-9),0.,1.);
   // every edge is elastic: the low end bows it, its own mid band bends it into a slow S; the amplitudes come from
   // smoothed envelopes and vanish at the vertices, so the polytope always stays a polytope
+#ifdef PHONE
+  // (phone) the same edge, rejected early: for line work (not the hero's bars) the face parity and the fill are taken first
+  // (the fill from the straight edge, a soft glow the bow hardly moves), then an edge whose straight distance, less the
+  // largest bow the strings can reach, is already past the draw radius returns before the bow and the colour are worked out
+  float lb=length(ba),sg0=mod(fam,2.)*2.-1.;
+  if(tsStr<.5){
+    if(tsFOn>.5){vec2 a2=A.xy+ex-tsQ,b2=B.xy+ex-tsQ;
+      if((a2.y>0.)!=(b2.y>0.)&&a2.x+(b2.x-a2.x)*a2.y/(a2.y-b2.y)>0.)tsFPar=1.-tsFPar;}
+    float d0=length(pa-ba*h);
+    tsHz+=exp2(-d0*d0*34.);
+    float wm=1.+.9*tsBassX+.3*tsKick,wB=min(max(tsLW*2.48*wm,tsPx*.75),tsPx*2.2*wm);   // the widest this edge's line can be
+    if((d0-lb*(abs(tsAB)+tsAH+tsAM))*tsS>max(wB*4.+tsPx*2.5,tsVrK>0.?tsVR*(2.9+4.8*tsSpk)+tsPx*2.5:0.))return;
+  }
+  float bel=sin(3.14159*h);
+  vec4 sel=vec4(equal(vec4(mod(fam,4.)),vec4(0.,1.,2.,3.)));
+  float bo=dot(tsBOn,sel),fb=dot(tsBand,sel);
+  vec2 v0=pa-ba*h-vec2(-ba.y,ba.x)/max(lb,1e-4)*lb*bel*(sg0*tsAB+tsAH*sin(h*TAU*2.-uMT*3.2+fam)*fb+tsAM*fb*cos(3.14159*h)*sin(uTime*2.3+fam*1.7));
+  float dl=length(v0),d=dl*tsS;
+  if(tsStr>.5){
+    {vec2 a2=A.xy+ex-tsQ,b2=B.xy+ex-tsQ;
+     if((a2.y>0.)!=(b2.y>0.)&&a2.x+(b2.x-a2.x)*a2.y/(a2.y-b2.y)>0.)tsFPar=1.-tsFPar;
+     tsFMin=min(tsFMin,d);tsFW+=mix(A.w,B.w,h);}
+    tsSgn=dot(v0,vec2(-ba.y,ba.x))/max(lb,1e-6)*tsS;tsBar(A,B,ex,h,lb,d,fam);return;}
+#else
   float lb=length(ba),bel=sin(3.14159*h),sg0=mod(fam,2.)*2.-1.;
   vec4 sel=vec4(equal(vec4(mod(fam,4.)),vec4(0.,1.,2.,3.)));
   float bo=dot(tsBOn,sel),fb=dot(tsBand,sel);
@@ -178,6 +213,7 @@ void tsEdge(vec4 a,vec4 b,float fam){
   if(tsStr>.5){tsSgn=dot(v0,vec2(-ba.y,ba.x))/max(lb,1e-6)*tsS;tsBar(A,B,ex,h,lb,d,fam);return;}
   // edge density: summed over the body it becomes a soft luminous fill
   tsHz+=exp2(-dl*dl*34.);
+#endif
   float z=mix(A.z,B.z,h);
   // the family's own band sets how thick this edge is, so a band that comes in visibly fattens its own edges
   float w=clamp(tsLW*(.35+1.25*z*z)*(.8+.75*fb)*(1.+.9*tsBassX+.3*tsKick),tsPx*.75,tsPx*(1.1+1.1*z)*(1.+.9*tsBassX+.3*tsKick));   // (6 Dec) never wider than a few pixels at any zoom: fine line work, close up too
@@ -188,6 +224,9 @@ void tsEdge(vec4 a,vec4 b,float fam){
   // (9 Dec, round 2) hats: a dancer's vertices sparkle (a crisp bead at each corner that swells with the top end)
   if(tsRk>.85){float vd=length(h<.5?pa:tsQ-B.xy-ex)*tsS;tsAcc+=mix(col,vec3(1.),.6)*tsI*tsSpk*clamp((tsPx*(.9+1.5*tsSpk)-vd)/tsPx+.5,0.,1.)*1.3;}
   if(tsVrK>0.){bool s=h<.5;tsVert((s?A.xy:B.xy)+ex,s?A.z:B.z,mix(col,vec3(1.),.35*tsHotK),fe);}
+#ifdef PHONE
+  if(d>w*4.+tsPx*2.5)return;   // (phone) a pixel kept only for the joint: the line terms below are all zero this far out
+#endif
   float core=clamp((w-d)/tsPx+.5,0.,1.),sep=(w+tsPx*(2.8+.8*z))*tsStr,hx=0.;vec3 hxc=vec3(0.);
   // (6 Dec, owner: "don't make those lines so thick") the hero's edge is a fine centre wire with two hairline strands beside it,
   // so it reads as delicate, engraved line work and still holds its own over the field
@@ -208,7 +247,11 @@ void tsEdge(vec4 a,vec4 b,float fam){
   // Resolved wires carry a line of diamond-cut collars astride their rails.
   // The link count is a property of the 4-D edge; rotation only changes the
   // projected width of its links and hence their antialiasing.
+#ifdef PHONE
+  float railDetail=0.;   // (phone) the collars sit under a tenth of strength at detail 1 and are a pixel or two wide here
+#else
   float railDetail=smoothstep(.50,3.1,uDetail);
+#endif
   if(railDetail>.002){
     float count=clamp(floor(2.+6.*length(b-a)),3.,12.);
     float linkPx=lb*tsS/max(tsPx*count,.00001);
@@ -321,7 +364,103 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
   bool bars=tsStr>.5;tsBD=ne>40?.72:1.;   // dense polytopes (24-cell, duoprisms) take slimmer bars
   int fN=bars||tsRk>.85?(ty<2?4:ty==2?6:ty==4?5:0):0;
   if(bars){tsVrK=vr&&ty!=5&&ty!=6&&ty!=12&&ty!=7&&ty!=8?1.:0.;tsHzK=0.;}
+#ifdef PHONE
+  tsFOn=fN>0?1.:0.;
+#endif
   tsFk=(1.-smoothstep(.02,.15,tsEx))*(1.-smoothstep(0.,.05,tsShr))*(1.+.7*tsKick);
+#ifdef PHONE
+  // Single wire shapes only. Even distant edges can flip a pane's parity, and a
+  // partner changes the frame used by the final glow (which ends at radius 1.6).
+  if(!bars&&fN==0&&ne2==0&&ty!=10){
+    // Both divides together give xy / (1 - w/dW - z/4). Max radius on the
+    // unit sphere is 1/sqrt(1 - 1/dW^2 - 1/16). Allow for rounding and the bow:
+    // |mix(A,B,h)|^2 <= R^2-h(1-h)|B-A|^2 and sin(pi*h) <= 2 sqrt(h(1-h)).
+    float reach=1.01*inversesqrt(max(.9375-1./(tsDW*tsDW),.01));
+    float maxR=reach*(tsEx+tsBst*tsBK+sqrt(1.+4.1*tsSq(abs(tsAB)+tsAM+tsAH)));
+    float wm=1.+.9*tsBassX+.3*tsKick;
+    float pad=tsPx*(2.6+8.8*wm);
+    if(tsVrK>0.)pad=max(pad,tsVR*(2.9+4.8*tsSpk)+tsPx*2.6);
+    if(length(tsQ)>max(1.6,maxR+pad/S))return;
+  }
+  // tsJob uses bars only for single shapes, including the unfolding net.
+  // Give each edge loop a fixed job. In particular the lattice never has
+  // to test for a partner, a glass face, an unfolding net or a hero bar.
+  if(bars){
+    tsStr=1.;
+    int faceEnd=fN-1;   // -1 for no panes, otherwise advance once per closed face
+    for(int e=z0;e<128;e++){
+      if(e>=ne)break;
+      vec4 a,b;float fam;
+      if(tyE==0)tsEdgeOf(0,e&em,a,b,fam);else tsEdgeOf(tyE,e,a,b,fam);
+      if(ty==10)tsNet(e,a,b,fam);
+      tsEdge(a,b,fam);
+      if(e==faceEnd){
+        if(tsFPar>.5){
+          vec3 fc=mix(tsK2,tsK0,smoothstep(-.22,.22,tsFW/float(fN)));
+          float ln=clamp((tsPx*.6-abs(tsFMin-tsBHw*2.2-tsPx*3.))/tsPx+.5,0.,1.);
+          tsFcC+=fc*(.014+.3*ln)*tsFk*min(tsI,2.)*.6;tsFcA=min(tsFcA+.34,1.);
+        }
+        tsFPar=0.;tsFMin=1e9;tsFW=0.;faceEnd+=fN;
+      }
+    }
+  }else if(ty==2&&ne2==0&&tsRk==0.){
+    // 24-cell lattice. One basis per hexagon, same endpoints and edge order as tsEdgeOf.
+    tsStr=0.;tsCvOn=0.;tsRk=0.;tsFOn=0.;
+    for(int g=z0;g<16;g++){
+      int c=g&3,s=g>>2;
+      vec4 U=vec4(equal(ivec4(c),ivec4(1,2,3,0)));
+      vec4 V=tsQm(U,vec4(s==0?vec3(1,1,1):s==1?vec3(1,-1,-1):s==2?vec3(-1,1,-1):vec3(-1,-1,1),0.)*.57735);
+      for(int k=z0;k<6;k++){
+        float t=float(k)*1.0472,ct=cos(t),st=sin(t);
+        vec4 a=ct*U+st*V,b=(ct*tsCd-st*tsSd)*U+(st*tsCd+ct*tsSd)*V;
+        tsEdge(a,b,float(s));
+      }
+    }
+  }else if(ne2==0&&(ty==7||ty==8)){
+    // Likewise for the six 600-cell fibres or the eight keyrings.
+    tsStr=0.;tsFOn=0.;tsVrK=0.;tsCvOn=0.;
+    bool sx=ty==7;
+    int count=sx?6:8,period=sx?20:16;
+    for(int group=z0;group<8;group++){
+      if(group>=count)break;
+      float f=float(group),r=floor(f*.25);
+      float th=sx?(f<.5?0.:1.1071487):(r<.5?1.05:2.2),ph=sx?TAU*(f-1.)/5.:TAU*mod(f,4.)*.25+r*.785;
+      vec3 n=vec3(sin(th)*cos(ph),sin(th)*sin(ph),cos(th));float fam=sx?mod(f,4.):r*2.+mod(f,2.);
+      vec4 U=vec4(-n.y,n.x,0.,1.+n.z)/sqrt(max(2.+2.*n.z,1e-4)),V=tsQm(U,vec4(0,0,1,0));
+      for(int k=z0;k<20;k++){
+        if(k>=period)break;
+        float t=TAU*float(k)/float(period),c=cos(t),s=sin(t);
+        vec4 a=c*U+s*V,b=(c*tsCd-s*tsSd)*U+(s*tsCd+c*tsSd)*V;
+        tsEdge(a,b,fam);
+      }
+    }
+  }else{
+    // Draw partners in order with a fixed transform per shape. Only the
+    // first shape can have panes or vertex gems. Keep the shared 128-edge cap.
+    tsStr=0.;tsCvOn=0.;
+    for(int j=z0;j<2;j++){
+      if(j>0){
+        if(ne2==0)break;
+        tsS=S*tsS2;tsQ=Q2;tsR=R2;tsCd=cd2;tsSd=sd2;tsT=tsT2;tsRc=tsRc2;tsI*=.85*smoothstep(26.,40.,sp2);tsVrK=0.;
+      }
+      tsFOn=j==0&&fN>0?1.:0.;
+      int n=j==0?ne:min(128-ne,ne2),kind=j==0?ty:ty2,faceEnd=j==0?fN-1:-1;
+      for(int e=z0;e<128;e++){
+        if(e>=n)break;
+        vec4 a,b;float fam;
+        // Constant types let the common tesseract and 16-cell skip the other generators.
+        if(kind==0)tsEdgeOf(0,e,a,b,fam);
+        else if(kind==1)tsEdgeOf(1,e,a,b,fam);
+        else tsEdgeOf(kind,e,a,b,fam);
+        tsEdge(a,b,fam);
+        if(e==faceEnd){
+          if(tsFPar>.5)tsAcc+=tsRc*(.03+.3*tsMidX+.04*tsKick)*tsFk*min(tsI,1.2);
+          tsFPar=0.;faceEnd+=fN;
+        }
+      }
+    }
+  }
+#else
   for(int e=z0;e<128;e++){
     if(e>=neT)break;
     if(e==ne){
@@ -341,6 +480,7 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
         tsFcC+=fc*(.014+.3*ln)*tsFk*min(tsI,2.)*.6;tsFcA=min(tsFcA+.34,1.);}
       tsFPar=0.;tsFMin=1e9;tsFW=0.;}
   }
+#endif
   float lq=length(tsQ);
   tsAcc+=mix(tsK0,tsK1,.5+.5*cos(TAU*(T+.3*lq)))*(tsHz*tsHzK*tsI/(4.+.25*float(ne)))*smoothstep(1.6,.5,lq)*(.03+.2*tsKick)*min(1.,1./(tsZE*tsZE));
   { vec3 dA=tsAcc-acc0;float lm=dot(dA,vec3(.3333));dA=max(lm+(dA-lm)*mix(1.5,1.28,big),0.);

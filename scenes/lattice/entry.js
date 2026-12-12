@@ -1,5 +1,5 @@
   {
-    key: 'lattice', cont: ['er', 'fa'], name: 'LED 06', src: R_LATTICE, cost: 2.4,
+    key: 'lattice', cont: ['er', 'fa'], name: 'LED 06', src: R_LATTICE, cost: 2.4, phoneCost: 2.0,
     fb: { zoom: 0.0018, rot: 0.0004, decay: 0.7, warp: 0.2, echo: 0.45, droste: 0, win: 0.75, key: 0.3, live: 0.5 },
     // Auto folds about one visit in six: 6 and 8 turn the starburst vertices into star mandalas
     syms: [0, 0, 0, 0, 0, 0, 0, 0, 6, 8, 5, 12], kalZoom: 0.7,
@@ -24,7 +24,7 @@
       return c;
     },
     frame(V, F, dt) {
-      const c = V.c, M = LED6, dr = c.dr || Math.random;
+      const c = V.c, M = LED6, dr = c.dr || rand;
       if (c.lt === null) c.lt = V.trav;
       const dTr = clamp(V.trav - c.lt, 0, 0.5); c.lt = V.trav;
       // v12: the engine's beat surge of V.trav is averaged out (1.4 s), so the flight glides instead of lurching on every
@@ -53,7 +53,15 @@
           c.sty = [c.sty[1], (c.sty[1] + 1 + h3) % 4]; c.front = 9.5; c.styBar = c.bars; c.log.sty++; }
       }
       if (F.onDrop && !c.reboot && dr() < 0.5) { c.reboot = 1; c.bootT = 0; c.log.reboot++; }
-      c.progT = Math.min(1, c.progT + dt / 1.7);
+      // Accents reach the strips even between bar lines. Fade the existing
+      // ripple pattern in and out without advancing the program or palette.
+      if ((F.onSection || F.onImpact) && c.bars >= 4) {
+        c.accent = F.onImpact ? .6 + .4 * clamp(F.impactStrength || 0, 0, 1) : .68;
+      }
+      const dsLed = dt * S.speed;
+      c.accentNow = ease(c.accentNow || 0, c.accent || 0, dsLed, .07 + .08 * (F.smooth ?? .75));
+      c.accent = (c.accent || 0) * Math.exp(-dsLed / 1.15);
+      c.progT = Math.min(1, c.progT + dsLed / 1.7);
       // the region front closes in from the far distance (about 7 s); once it has passed the camera the new region is the whole world
       if (c.front > -1.5) c.front -= dt * (1.15 + 0.5 * clamp(Number(F.levelS ?? F.level) || 0, 0, 1)) * S.speed; else { c.front = -2; c.sty[0] = c.sty[1]; }
       // reboot: lights fade out (far first), the new honeycomb is swapped in while dark, then boots up near to far
@@ -121,7 +129,7 @@
       const lvA = BANDS.lv || [];
       for (let k = 0; k < 8; k++) { const x = clamp(Number(lvA[k]) || 0, 0, 1); if (x >= c.pk[k]) { c.pk[k] = x; c.pkH[k] = 0.45; } else if ((c.pkH[k] -= dt) < 0) c.pk[k] = Math.max(x, c.pk[k] - dt * 0.62); }
       const q7 = (k) => Math.round(clamp(c.pk[k], 0, 1) * 127), p7 = (a, b, d) => q7(a) + 128 * q7(b) + 16384 * (d < 0 ? 0 : q7(d));
-      V.p1 = [c.HC[0] * 100 + c.HC[1] * 10 + c.HC[2], p7(0, 1, 2), p7(3, 4, 5), clamp(c.front, -2, 9.5) + 4 + 16 * (c.sty[0] + 4 * c.sty[1])];   // w: region front + 16 x the two region styles (the lens reads the visit's fov from uSeed.w)
+      V.p1 = [c.HC[0] * 100 + c.HC[1] * 10 + c.HC[2] + .25 * c.accentNow, p7(0, 1, 2), p7(3, 4, 5), clamp(c.front, -2, 9.5) + 4 + 16 * (c.sty[0] + 4 * c.sty[1])];   // w: region front + 16 x the two region styles (the lens reads the visit's fov from uSeed.w)
       V.p2 = [c.rip, F.beat, c.fa * c.faNow, c.er]; // y: a light pulse runs along every LED strip once per beat
       const LL = latticeLens(V, c.fov);
       const tl = (k) => { const u = c.subs[((k - c.sty0 + 4) % 4 + c.psi) % c.subs.length]; return u[0] * 16 + u[1]; };   // each region style its own membrane tiling
@@ -133,7 +141,7 @@
       const pt = c.progT * c.progT * (3 - 2 * c.progT);
       // v20b neurons: a band pair's onset fires a pulse (rate-limited, so pulses stay apart); its age runs in half-edges of travel, faster when the music is loud
       if (!c.na) c.na = [9, 9, 9, 9];
-      for (let k = 0; k < 4; k++) { c.na[k] = Math.min(7.99, c.na[k] + dt * (1.5 + 0.9 * lvlL));
+      for (let k = 0; k < 4; k++) { c.na[k] = Math.min(7.99, c.na[k] + dt * S.speed * (1.5 + 0.9 * lvlL));
         if ((Math.max(o[2 * k], o[2 * k + 1]) > 0.45 || (k === 0 && F.onKick) || (k === 3 && (F.hat || 0) > 0.7)) && c.na[k] > 0.6) c.na[k] = 0; }
       const nP = (a, b) => Math.floor(clamp(a, 0, 7.99) * 128) + 1024 * Math.floor(clamp(b, 0, 7.99) * 128);
       V.m2 = new Float32Array([oq(0, 1), oq(2, 3), oq(4, 5), oq(6, 7), LL[0], nP(c.na[0], c.na[1]), nP(c.na[2], c.na[3]),

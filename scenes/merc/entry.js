@@ -1,5 +1,5 @@
   {
-  key:'merc',name:'BOOMB0X',src:R_MERC,cost:1.1,cont:[],description:'old-school hip-hop cartoon sound-system wall of little music machines: every band lights its own tiles like a giant level meter, cones pump on the kick, LEDs fire on the hats, the machines do a trick on the drop',
+  key:'merc',name:'BOOMB0X',src:R_MERC,cost:1.1,phoneCost:3.2,cont:[],description:'old-school hip-hop cartoon sound-system wall of little music machines: every band lights its own tiles like a giant level meter, cones pump on the kick, LEDs fire on the hats, the machines do a trick on the drop',
   fb:{zoom:0,rot:0,decay:.04,warp:0,echo:0,droste:0,win:0,key:.6,live:.05},syms:[0,0,0,0,8,12,6,16],kalZoom:.7,
   auto:{kal:[0,8,12,6,16],kalCycle:true,kalZoom:.7,transitions:['portal','kaleido','vortex'],kind:'flat',fx:{bloom:.42,chroma:.22},notes:'unfolded is the hero view (stepping wall / marching parade / ring mandala round the woofer face / log-polar tunnel; zoomed out the tiles form a giant picture); 8 and 12 make ring mandalas of gear, 6 and 16 fine rosettes (the TUNNEL formation is best folded); 2/3 look lopsided, 4/5 grid-busy'},
   init:s=>{

@@ -27,6 +27,7 @@
     "js/19-offline-render.js",
     "js/20-scene-packs.js",
     "js/21-scene-manager.js",
+    "js/21p-phone-test.js",
     "js/22-automation-api.js",
     "shell-tail.html"
   ],

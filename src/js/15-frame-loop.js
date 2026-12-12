@@ -23,6 +23,7 @@ function step(dt) {
   autoUpdate(dt); // v10: Auto Show publishes the effective settings E before the director reads them
   autoZoomUpdate(); // v13b: default framing per realm, Auto Show zoom glides
   directorUpdate(dt);
+  guardTick(dt); // PHONE CRASH GUARD (phones only)
   qualityUpdate(dt);
   // Travel is counted in beats. With a confident tempo it surges on every beat (the shape integrates to exactly
   // one unit per beat), runs half-time in breakdowns and double-time after a drop; without one it follows loudness.
@@ -312,7 +313,7 @@ function prepareVisualizer(mode) {
 const LOST = { bad: new Set(), timer: 0 };
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); glReady = false; spStatus.textContent = 'Graphics context lost. Restoring...';
-  if (!document.hidden) { const sus = RP.cur >= 0 ? RP.cur : (D.cur && D.timeIn < 3 ? D.cur.ri : -1); if (sus >= 0) LOST.bad.add(sus); }
+  if (!document.hidden) { const sus = RP.cur >= 0 ? RP.cur : (D.cur && D.timeIn < 3 ? D.cur.ri : -1); if (sus >= 0) { LOST.bad.add(sus); guardBad(REALMS[sus].key, 'lost'); } } // PHONE CRASH GUARD: remembered on a phone
   if (splashGone) toast('The graphics were reset by the system. Restoring...');
   clearTimeout(LOST.timer); LOST.timer = setTimeout(lostCheck, 8000);
 });
@@ -342,7 +343,7 @@ canvas.addEventListener('webglcontextrestored', () => {
   // only the current realm is prepared again before the picture returns; anything else in flight is dropped
   Object.assign(D, { nxt: null, upcoming: null, peek: null, queue: null, mix: 0, hurry: false });
   try { initGL(); } catch (error) { preparationFailed(error); }
-  LOST.bad.forEach((ri) => { REALMS[ri].failed = true; console.warn('[HyperVisualizer] skipping realm "' + REALMS[ri].key + '" after a context loss'); });
+  LOST.bad.forEach((ri) => { REALMS[ri].failed = true; if (MOBILE) REALMS[ri].phoneSkip = 'lost'; console.warn('[HyperVisualizer] skipping realm "' + REALMS[ri].key + '" after a context loss'); });
   if (splashGone) toast('Graphics restored.');
 });
 

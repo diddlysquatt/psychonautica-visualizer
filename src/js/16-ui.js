@@ -12,8 +12,8 @@ function markRealmChips(ri) { scnMark(ri); document.querySelectorAll('.realm-chi
 function markRealmStates() {
   document.querySelectorAll('.realm-chip').forEach((b) => {
     const R = REALMS[Number(b.dataset.ri)]; if (!R) return;
-    const state = R.ready ? 'ready' : R.failed ? 'failed' : RP.want && RP.want.ri === Number(b.dataset.ri) ? 'queued' : (MOBILE && !R.P && PREPARE.mode !== 'full') ? 'later' : 'loading'; // MOBILE: 'later' = prepared on demand
-    if (b.dataset.state !== state) { b.dataset.state = state; b.setAttribute('aria-disabled', String(state === 'failed')); b.title = b.dataset.tip + ({ loading: ' (loading)', queued: ' (opens when ready)', failed: ' (unavailable)', later: '' }[state] || ''); }
+    const state = R.ready ? 'ready' : R.failed ? (R.phoneSkip ? 'skipped' : 'failed') : RP.want && RP.want.ri === Number(b.dataset.ri) ? 'queued' : (MOBILE && !R.P && PREPARE.mode !== 'full') ? 'later' : 'loading'; // MOBILE: 'later' = prepared on demand; 'skipped' = PHONE CRASH GUARD
+    if (b.dataset.state !== state) { b.dataset.state = state; b.setAttribute('aria-disabled', String(state === 'failed')); b.title = b.dataset.tip + ({ loading: ' (loading)', queued: ' (opens when ready)', failed: ' (unavailable)', skipped: ' (stopped the page on this phone last time: tap to try again)', later: '' }[state] || ''); }
   });
 }
 function buildRealmChips() {
@@ -31,7 +31,7 @@ function buildRealmChips() {
     const star = document.createElement('span'); star.className = 'fav'; star.textContent = '★'; star.title = 'Favourite (L)'; star.setAttribute('aria-hidden', 'true');
     star.addEventListener('click', (e) => { e.stopPropagation(); toggleFavourite(R.key); });
     b.appendChild(star); if (S.favs.includes(R.key)) b.dataset.fav = '1';
-    b.addEventListener('click', () => { if (RP.want) { RP.want = null; markRealmStates(); } goRealm(i, 1.6); }); // the newest choice wins
+    b.addEventListener('click', () => { if (RP.want) { RP.want = null; markRealmStates(); } if (R.phoneSkip) guardRetry(R); goRealm(i, 1.6); }); // the newest choice wins; a scene the phone guard skipped gets another try
     host.appendChild(b);
   });
   if (D.cur) markRealmChips(D.nxt ? D.nxt.ri : D.cur.ri);

@@ -13,7 +13,6 @@
 const R_ECH0 = `
 float eT,eR1,eER,eOpen,eA,eH,eAR,eFL,eHI,eKP,eBR,eME,eWA,eWP,eTw,eFo,eFn,ePn,ePe,eSn,eSc,eMw,eCw,eDh,eSpin;
 vec2 e0Pk(float v){return vec2(floor(v/4096.),mod(v,4096.))/4095.;}
-float e0Hash(float n){return fract(sin(n*127.1+.31)*43758.5453);}
 vec3 e0Hue(float h){vec3 c=clamp(abs(fract(h+vec3(0.,2.,1.)/3.)*6.-3.)-1.,0.,1.);return c*c*(3.-2.*c);}
 // the echo buffer: slot k mod 20 of uP1..uP5, picked with masks (no run-time array index)
 float e0Ring(float k){
@@ -24,8 +23,14 @@ float e0Ring(float k){
 }
 // ink keyline then fill: inside d < kl is ink, inside d < 0 the fill
 void e0Put(inout vec3 col,float d,vec3 f,float kl,float px){
+#if HD>=1
+  // Linear pixel coverage for both edges of the keyline.
+  vec2 cover=clamp(.5+(vec2(kl,0.)-d)*(.66/px),0.,1.);
+  col=mix(mix(col,vec3(.004),cover.x),f,cover.y);
+#else
   col=mix(col,vec3(.004),smoothstep(px,-px,d-kl));
   col=mix(col,f,smoothstep(px,-px,d));
+#endif
 }
 // the lean of dancer i (-1, 0, 1) at dance phase ph: they hit it on the beat, back and forth. Unison; mirror (the outer
 // pair opposite, the middle one bobs); canon (a third of a beat apart)
@@ -35,14 +40,46 @@ float e0Lean(float i,float ph){
   return eA*s*mix(1.,i,eMw);
 }
 // the kick pulse at echo age k (it leaves the heart at -1 and runs out along the echoes)
-float e0Wv(float k){return eWA*exp(-pow((k-eWP)/1.1,2.));}
+float e0Wv(float k){float x=(k-eWP)/1.1;return eWA*exp(-x*x);}
+
+#if HD>=1
+// Shade the enamel across its curved face. The paired incisions follow the
+// taper of each petal and disappear before the two edges merge in a pixel.
+float e0Fine;
+void e0Petal(inout vec3 c,vec2 uv,float d,float b,float px){
+  float scale=b/px,depth=-d/b;
+  float side=abs(uv.y);
+  float line=side-.42*(1.-1.5*uv.x*uv.x);
+  float fine=e0Fine*clamp((scale-8.)/13.,0.,1.);
+  vec2 lines=clamp(.5+(.023-abs(line-vec2(0.,.061)))*(.5*scale),0.,1.);
+  float carve=fine*clamp(min(side-.04,depth-.18)*7.,0.,1.);
+  float face=.47+.53*smoothstep(0.,.48,depth)-.27*uv.y;
+  c*=mix(1.,face,e0Fine)*(1.-.8*lines.x*carve);
+  c=mix(c,vec3(1.),.21*lines.y*carve);
+}
+// The index either side of the angle wrap belongs to the same petal.
+float e0Index(float k,float count){return k-count*step(.5*count,k);}
+// Round off a midrib along its local axis at native resolution.
+float e0Rib(vec2 p,float start,float end,float w,float px){
+  float d=length(vec2(p.x-clamp(p.x,start,end),p.y));
+  return 1.-smoothstep(w-px,w+px,d);
+}
+// A small domed inset, with a dark seat and a reflection on its upper left.
+vec3 e0Jewel(vec3 c,vec2 p,float px){
+  float f=e0Fine*clamp((1./px-2.)*.25,0.,1.);
+  vec2 s=p-vec2(-.29,.36);
+  float tone=clamp(1.28+.34*p.y-dot(p,p),.18,1.25);
+  c*=mix(1.,tone,f);
+  return mix(c,vec3(1.),.68*f*clamp(1.38-dot(s,s)*18.,0.,1.));
+}
+#endif
 
 // ---------------- the great flower (behind the dancers)
 void e0Flower(inout vec3 col,vec2 q,float px,float kl){
   q/=1.+.06*eKP;
   float r=length(q),th=atan(q.y,q.x);
   float hb=eDh+.55;
-  float pulse=eWA*exp(-pow((r-(eWP+1.)*1.1)/.1,2.));
+  float wave=(r-(eWP+1.)*1.1)/.1,pulse=eWA*exp(-wave*wave);
   float lit=1.+1.4*pulse+.25*eBR;
   // the window: deep jewel ground, engraved spokes
   vec3 g=e0Hue(hb+.5)*.07;
@@ -54,12 +91,20 @@ void e0Flower(inout vec3 col,vec2 q,float px,float kl){
   float op=eOpen;
   float sa=TAU/12.,a1=th+eR1*.22,k1=floor(a1/sa+.5),t1=a1-k1*sa;
   vec2 p1=vec2(r*cos(t1),r*sin(t1));
+#if HD>=1
+  k1=e0Index(k1,12.);
+#endif
   float o1=op+.3*max(0.,sin(k1*TAU/6.-uBarPh*TAU));   // a wave of opening runs round the ring once a bar
   float A1=.27*(.78+.32*o1),B1=.13*(.6+.6*o1);
   float d1=(length((p1-vec2(.72,0.))/vec2(A1,B1))-1.)*B1;
   vec3 c1=e0Hue(hb+.04*sin(k1))*mix(.4,1.12,smoothstep(.5,.95,p1.x))*lit;
   c1=mix(c1,mix(e0Hue(hb+.06),vec3(1.),.35)*1.35*lit,smoothstep(.012+px,.012-px,abs(d1+.024))*.85);   // the enamel lip
+#if HD>=1
+  c1=mix(c1,e0Hue(hb+.5)*1.3*lit,e0Rib(p1,.52,.9,.007,px));
+  vec4 enamel=vec4((p1-vec2(.72,0.))/vec2(A1,B1),d1,B1);
+#else
   c1=mix(c1,e0Hue(hb+.5)*1.3*lit,smoothstep(.007+px,.007-px,abs(p1.y))*step(.52,p1.x)*step(p1.x,.9));
+#endif
   e0Put(col,d1,c1,kl,px);
   // second layer: twelve between them, the other way
   float a2=th-eR1*.3,k2=floor(a2/sa)+.5,t2=a2-k2*sa;
@@ -68,6 +113,9 @@ void e0Flower(inout vec3 col,vec2 q,float px,float kl){
   float d2=(length((p2-vec2(.56,0.))/vec2(A2,B2))-1.)*B2;
   vec3 c2=e0Hue(hb+.33)*mix(.45,1.15,smoothstep(.38,.74,p2.x))*lit;
   c2=mix(c2,mix(e0Hue(hb+.33),vec3(1.),.4)*1.3*lit,smoothstep(.01+px,.01-px,abs(d2+.018))*.8);
+#if HD>=1
+  enamel=mix(enamel,vec4((p2-vec2(.56,0.))/vec2(A2,B2),d2,B2),step(d2,kl+px));
+#endif
   e0Put(col,d2,c2,kl,px);
   // inner petals: eight, turning faster
   float sb=TAU/8.,a3=th+eR1*.5,k3=floor(a3/sb+.5),t3=a3-k3*sb;
@@ -75,23 +123,51 @@ void e0Flower(inout vec3 col,vec2 q,float px,float kl){
   float A3=.16*(.8+.3*op),B3=.1*(.65+.5*op);
   float d3=(length((p3-vec2(.41,0.))/vec2(A3,B3))-1.)*B3;
   vec3 c3=e0Hue(hb+.62)*mix(.5,1.2,smoothstep(.27,.55,p3.x))*lit;
+#if HD>=1
+  c3=mix(c3,vec3(1.,.95,.85)*1.3*lit,e0Rib(p3,.32,.53,.005,px));
+  enamel=mix(enamel,vec4((p3-vec2(.41,0.))/vec2(A3,B3),d3,B3),step(d3,kl+px));
+#else
   c3=mix(c3,vec3(1.,.95,.85)*1.3*lit,smoothstep(.005+px,.005-px,abs(p3.y))*step(.32,p3.x)*step(p3.x,.53));
+#endif
   e0Put(col,d3,c3,kl,px);
+#if HD>=1
+  // Only the front petal can show its engraving. Shade all three ranks here.
+  if(enamel.z<px)e0Petal(col,enamel.xy,enamel.z,enamel.w,px);
+#endif
   // a toothed ring counter-rotating round the heart
   float tz=1.-abs(fract((th-eR1*1.3)*16./TAU)*2.-1.);
   float d4=max(abs(r-.235)-.03-.035*tz,-(r-.19));
-  e0Put(col,d4,e0Hue(hb+.18)*(.8+.4*tz)*lit,kl,px);
+  vec3 ring=e0Hue(hb+.18)*(.8+.4*tz)*lit;
+#if HD>=1
+  // A recessed facet on each of the sixteen teeth.
+  float inset=abs(r-.239)+.035*(1.-tz);
+  float edge=1.-smoothstep(.003-px,.003+px,abs(inset-.026));
+  float metal=e0Fine*clamp((.04/px-3.)/7.,0.,1.);
+  ring*=mix(1.,clamp(.38-26.*d4,.38,1.)*(1.-.8*edge),metal);
+  ring=mix(ring,vec3(1.),.34*metal*clamp(1.8-100.*inset,0.,1.));
+#endif
+  e0Put(col,d4,ring,kl,px);
   // the heart: an eight-point star with a jewel
   float st=pow(abs(cos(4.*(th-eR1*.8))),5.);
   float d5=r-.17*(.62+.38*st);
   vec3 c5=e0Hue(hb+.85)*mix(1.25,.55,r/.17)*(1.+.8*pulse+.3*eKP);
+  vec3 jewel=mix(e0Hue(hb+.42),vec3(1.),.35)*(1.3+.6*eKP);
+#if HD>=1
+  c5*=mix(1.,(.48+.52*st)*(.42+.75*smoothstep(0.,.021,-d5)),e0Fine);
+  jewel=e0Jewel(jewel,q/.055,px/.055);
+#endif
   e0Put(col,d5,c5,kl,px);
-  e0Put(col,r-.055,mix(e0Hue(hb+.42),vec3(1.),.35)*(1.3+.6*eKP),kl*.7,px);
+  e0Put(col,r-.055,jewel,kl*.7,px);
   // the bead rim: forty beads turning, lit by the highs, a twinkle on the hats
   float nb=40.,ab=(th-eR1*.6)*nb/TAU,cb=fract(ab)-.5;
   float d6=length(vec2(cb*TAU*.98/nb,r-.98))-.026;
-  float tw=step(.6,e0Hash(floor(ab)+floor(uTime*20.)*.37))*uHat;
-  e0Put(col,d6,e0Hue(hb+.25)*(.75+.9*eHI+1.2*tw)*lit,kl*.8,px);
+  // Five-bead groups pass the glint around the rim without random flicker.
+  float tw=(.5+.5*cos(floor(ab)*(TAU/5.)-eR1*7.))*uHat;
+  vec3 bead=e0Hue(hb+.25)*(.75+.9*eHI+1.2*tw)*lit;
+#if HD>=1
+  bead=e0Jewel(bead,vec2(cb*TAU*.98/nb,r-.98)/.026,px/.026);
+#endif
+  e0Put(col,d6,bead,kl*.8,px);
 }
 
 // ---------------- the dancer nearest to q (they never reach into each other's lane)
@@ -142,7 +218,7 @@ void e0Dancer(inout vec3 col,vec2 q,float px,float kl){
   vec2 dl=vec2(sa*cos(al),sin(al)),v=q-vec2(xa,ya);
   float lu=dot(v,dl),lw=dot(v,vec2(-dl.y,dl.x))*sa;
   float ln=.5*(1.+.1*eAR),lx=clamp(lu/ln,0.,1.);
-  float hw=.14*pow(sin(PI*lx),.75);
+  float hw=.14*pow(max(0.,sin(PI*lx)),.75);
   float dL=max(abs(lw)-hw,max(-lu,lu-ln));
   vec3 cl=e0Hue(.27+.05*sa)*mix(1.2,.45,smoothstep(-.08,.1,lw));
   cl=mix(cl,e0Hue(.18)*1.5,smoothstep(.009+px,.009-px,abs(lw))*step(.04,lu)*step(lu,ln*.88));
@@ -151,8 +227,13 @@ void e0Dancer(inout vec3 col,vec2 q,float px,float kl){
   // the head: a flower that tilts with the lean and twirls on the snare
   float n=mix(mix(6.,8.,m1),7.,m2);
   vec2 hq=rot(-L*.45+eSpin*(.7+.3*i))*(q-hc);
-  float r=length(hq),th=atan(hq.y,hq.x),sa2=TAU/n;
+  float r=length(hq);
+  if(r>hr*1.3+2.*(kl+px))return;   // outside the longest fluttering petal, including its keyline
+  float th=atan(hq.y,hq.x),sa2=TAU/n;
   float kk=floor(th/sa2+.5),tl=th-kk*sa2;
+#if HD>=1
+  kk=e0Index(kk,n);
+#endif
   float fl=1.+.16*eFL*sin(kk*2.4+uTime*29.+sel*1.7);
   vec2 pp=vec2(r*cos(tl),r*sin(tl));
   float pa=.44*hr*fl,pb=.27*hr;
@@ -160,8 +241,16 @@ void e0Dancer(inout vec3 col,vec2 q,float px,float kl){
   float dP=(length(pe)-1.)*pb;
   vec3 cp=e0Hue(hd+.03*sin(kk*1.7))*mix(.4,1.2,smoothstep(.2*hr,.95*hr,pp.x));
   cp=mix(cp,mix(e0Hue(hd+.06),vec3(1.),.35)*1.4,smoothstep(.016+px,.016-px,abs(dP+.03))*.85);   // the enamel lip
-  cp=mix(cp,e0Hue(hd+.5)*1.2,smoothstep(.012+px,.012-px,abs(pp.y))*step(.3*hr,pp.x)*step(pp.x,.9*hr*fl));   // the midrib
+#if HD>=1
+  cp=mix(cp,e0Hue(hd+.5)*1.2,e0Rib(pp,.3*hr,.88*hr*fl,.012,px));
+#else
+  cp=mix(cp,e0Hue(hd+.5)*1.2,smoothstep(.012+px,.012-px,abs(pp.y))*step(.3*hr,pp.x)*step(pp.x,.9*hr*fl));
+#endif
   cp*=1.-.4*smoothstep(.006+px,.006-px,abs(fract((pp.x-abs(pp.y)*1.7)/hr*7.)-.5)*hr/7.)*step(.025,abs(pp.y))*step(dP,-.05)*smoothstep(.01,.004,px);
+#if HD>=1
+  // Keep the existing herringbone veins under the raised rim.
+  cp*=mix(1.,.48+.52*smoothstep(0.,.055,-dP)-.22*pe.y,e0Fine);
+#endif
   e0Put(col,dP,cp,kl,px);
   float k2=floor(th/sa2)+.5,t2=th-k2*sa2;
   vec2 p2=vec2(r*cos(t2),r*sin(t2));
@@ -169,12 +258,21 @@ void e0Dancer(inout vec3 col,vec2 q,float px,float kl){
   float dQ=(length((p2-vec2(.4*hr,0.))/vec2(qa,qb))-1.)*qb;
   vec3 cq=e0Hue(hd+.5)*mix(.5,1.25,smoothstep(.15*hr,.62*hr,p2.x));
   cq=mix(cq,mix(e0Hue(hd+.5),vec3(1.),.4)*1.3,smoothstep(.012+px,.012-px,abs(dQ+.022))*.8);
+#if HD>=1
+  e0Petal(cq,(p2-vec2(.4*hr,0.))/vec2(qa,qb),dQ,qb,px);
+#endif
   e0Put(col,dQ,cq,kl,px);
   // the seed disc: two families of spirals cross into a lattice of seeds (fades to its tone when small)
   float lr=log(max(r,1e-3)/hr);
   float sd=cos(13.*th+24.*lr)*cos(21.*th-24.*lr);
   float sv=smoothstep(4.,9.,r*TAU/21./max(px,1e-5));
   vec3 cd=e0Hue(hd+.14)*mix(.95,mix(.3,1.35,smoothstep(-.1,.4,sd)),sv)*(1.+.3*eKP);
+#if HD>=1
+  // A dark seat around the lattice and a light-catching tip on each seed.
+  float seat=smoothstep(.15,.26,r/hr);
+  cd*=mix(1.,(1.-.65*seat)*(1.-.36*sv*(1.-abs(sd))),e0Fine);
+  cd=mix(cd,vec3(1.),.28*e0Fine*sv*smoothstep(.78,.99,sd));
+#endif
   e0Put(col,r-.26*hr,cd,kl,px);
 }
 
@@ -196,27 +294,32 @@ void realm(){
   float cz=smoothstep(.9,2.4,uZoom);
   vec2 q=scr()/(uZoom*U)+mix(E0C,vec2(.55*(uVar.y-.5),mix(-.2,-1.05,uVar.x)),cz);
   float px=1./(uRes.y*uZoom*U);
-  float kl=max(.022,1.8*px);
+#if HD>=1
+  e0Fine=smoothstep(.4,2.35,uDetail);
+#endif
+  float kl=clamp(1.8*px,.022,.048);   // keep a sliver of colour inside distant petals
   float rq=length(q);
   vec3 col=vec3(.006);
 
   // ---------------- the echoes: test the few whose scale band can reach this pixel; the newest one hit is in front
-  float hit=0.,hT=0.,hK=0.,hN=0.,hA=0.,hW=.08,hW0=.08;
+  float hit=0.,hT=0.,hK=0.,hN=0.,hD=0.,hA=0.,hW=.08,hW0=.08;
   vec2 qc=(q-E0C)*(1.-.07*eKP);
   float rc=length(qc);
-  if(rc>.95){
+  // The rose window is opaque. Elsewhere walk the same candidates front to
+  // back and stop at the first hit, including its black border.
+  if(rc>.95&&rq>1.03-px){
     float Lq=log(rc);
-    float n0=floor(eT-(Lq+.45)/eSc);
+    float front=min(floor(eT),floor(eT-(Lq+.45)/eSc)+9.);
     for(int j=0;j<10;j++){
-      float n=n0+float(j);
-      float kc=eT-n;
-      float D=e0Ring(n);
-      // this echo's behaviour: twist, fold (count), petal bloom (count), swing
-      float b=mod(floor(D/262144.),8.);
-      vec4 mb=step(abs(b-vec4(1.,2.,3.,4.)),vec4(.5));float m5=step(abs(b-5.),.5);
-      float fo=mb.y+m5;
-      float lr=Lq-eSc*kc;   // log radius in this echo's own units
-      if(kc>=0.&&lr>-.45&&lr<1.35){
+      float n=front-float(j),kc=eT-n;
+      float lr=Lq-eSc*kc;
+      if(lr<=-.45)break;
+      if(lr<1.35){
+        float D=e0Ring(n);
+        // this echo's behaviour: twist, fold (count), petal bloom (count), swing
+        float b=mod(floor(D/262144.),8.);
+        vec4 mb=step(abs(b-vec4(1.,2.,3.,4.)),vec4(.5));float m5=step(abs(b-5.),.5);
+        float fo=mb.y+m5;
         float hop=mod(floor(D/256.),16.)/15.,ty=mod(D,4.),dr=1.-2.*floor(D/2097152.);
         float tw=dot(mb,vec4(.3,.06,.1,0.))*dr-.16*m5*dr,fn=6.-3.*m5,pe=.16*mb.z+.07*m5,pn=8.-mb.z+m5,sn=mb.w;
         float g1=min(kc,1.);
@@ -255,35 +358,43 @@ void realm(){
         float wb=wb0*(1.+.4*e0Wv(kc)+.22*eBR);
         float t=(rel-.095)/wb;
         float on=step(abs(t),1.2)*(1.-fo*step(pr,1.1));   // a folded echo shows only its outer ring
-        hit=max(hit,on);hT=mix(hT,t,on);hK=mix(hK,kc,on);hN=mix(hN,n,on);hA=mix(hA,pa,on);hW=mix(hW,wb,on);hW0=mix(hW0,wb0,on);
+        if(on>.5){
+          hit=1.;hT=t;hK=kc;hN=n;hD=D;hA=pa;hW=wb;hW0=wb0;
+          break;
+        }
       }
     }
   }
   // ---------------- dress the front echo as enamel: keylines, a light lip, two tones, an inlaid ornament row
   if(hit>.5){
-    float D=e0Ring(hN);
+    float D=hD;
     float ty=mod(D,4.),ht=mod(floor(D/4.),4.)/3.,ld=mod(floor(D/16.),16.)/15.,hu=floor(D/4096.)/63.;
     float t=hT,pt=px/(max(rc,.5)*hW);
     float wv=e0Wv(hK);
     vec3 c1=e0Hue(hu),c2=e0Hue(hu+.5);
     float lit=(.9+.25*ld)*(1.+.9*wv);
     vec3 bc=c1*mix(1.15,.46,smoothstep(-.8,.9,t))*lit;
-    bc*=1.+.9*max(uHat,eFL)*(1.-smoothstep(-.6,.4,t));   // the hats lift the light side of every band
+    // The light runs along the inlay. Only the inlay flexes, never the silhouette.
+    float gleam=cos(12.*hA-7.*eR1+2.*hN);
+    float spk=uHat*(.5+.5*gleam)*(.65+.35*ht);
+    bc*=1.+1.55*spk*(1.-smoothstep(-.6,.4,t));
     bc=mix(bc,mix(c1,vec3(1.),.5)*(1.2+.5*eHI)*lit,smoothstep(.06+pt,.06-pt,abs(t+.84)));   // the light lip
     bc=mix(bc,vec3(.004),smoothstep(.05+pt,.05-pt,abs(t-.78)));                              // a dark pinstripe
     // the ornament row: beads (kick), teeth (snare), scallops (bass), a cord (no drums)
-    float Wt=mix(mix(mix(1.5,1.6,step(.5,ty)),1.25,step(1.5,ty)),3.,step(2.5,ty));
+    // Hats on alternate beats stretch the snare stitching. Spacing stays fixed at birth.
+    float tooth=1.6+.54*ht*mod(hN,2.);
+    float Wt=mix(mix(mix(1.5,tooth,step(.5,ty)),1.25,step(1.5,ty)),3.-.52*ht,step(2.5,ty));
     float N=floor(TAU/(Wt*hW0)+.5);
     float W=TAU/(N*hW),uu=hA*N/TAU,cu=fract(uu)-.5,x=cu*W;
-    float oB=min(length(vec2(x,t+.02))-.34,abs(t+.02)-.07);                       // beads on a string
-    float oT=(abs((t+.02)-.42*(abs(cu)*4.-1.))-.15)*.8;                            // a zigzag
-    float oS=max(abs(length(vec2(x,t+.4))-.56)-.11,-(t+.4));                        // a lace of scallops
-    float oC=min(abs(t+.02-.34*sin(uu*TAU)),abs(t+.02+.34*sin(uu*TAU)))-.12;       // a twisted cord
+    float v=t+.02+.16*eFL*gleam;
+    float oB=min(length(vec2(x,v))-.34,abs(v)-.07);                          // beads on a string
+    float oT=(abs(v-.42*(abs(cu)*4.-1.))-.15)*.8;                            // a zigzag
+    float oS=max(abs(length(vec2(x,v+.38))-.56)-.11,-(v+.38));               // a lace of scallops
+    float oC=abs(abs(v)-.34*abs(sin(uu*TAU)))-.12;                           // a twisted cord
     float dO=mix(mix(mix(oB,oT,step(.5,ty)),oS,step(1.5,ty)),oC,step(2.5,ty));
     float cpx=max(rc,.5)*TAU/N/px;
     float fo=smoothstep(4.,10.,cpx);
-    float spk=step(.6,e0Hash(floor(uu)+hN*37.+floor(uTime*24.)*.71))*uHat*(.5+.5*ht);
-    vec3 oc=c2*mix(1.3,.6,smoothstep(-.4,.5,t))*(1.+.8*max(uHat,eFL)+1.6*spk)*lit;
+    vec3 oc=c2*mix(1.3,.6,smoothstep(-.4,.5,t))*(1.+2.3*spk)*lit;
     vec3 bo=bc;
     e0Put(bo,dO,oc,.12,pt);
     bo=mix(bo,mix(c2,vec3(1.),.6)*1.4*lit,smoothstep(.05+pt,.05-pt,abs(dO+.12))*.7*step(dO,0.));   // a bright rim in the inlay
@@ -292,6 +403,11 @@ void realm(){
     // engraving in the dark side of the body, close up
     float eg=smoothstep(.07+pt,.07-pt,abs(fract(uu*4.+t*1.5)-.5)*.6)*smoothstep(.45,.6,t)*step(t,.72);
     bc*=1.-.5*eg*smoothstep(14.,30.,cpx);
+    // Bevel the existing inlay and cut a second, finer line along its seat.
+    float fine=e0Fine*smoothstep(16.,40.,cpx);
+    float seat=1.-smoothstep(.018-pt,.018+pt,abs(dO-.204));
+    float edge=smoothstep(-.095,.0,dO)*(1.-smoothstep(.105,.17,dO));
+    bc*=1.-fine*(.64*seat+.56*edge+.42*smoothstep(.85,1.,abs(t)));
 #endif
     float a=smoothstep(1.+pt,1.-pt,abs(t));
     col=mix(col,bc,a);

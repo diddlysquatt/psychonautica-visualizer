@@ -1,5 +1,5 @@
   {
-  key:'cyma',name:'CYMA',src:R_CYMA,cost:1,cont:[],description:'a temple of singing sand, crossed by travelling sound waves',kalZoom:.7,
+  key:'cyma',name:'CYMA',src:R_CYMA,cost:1,phoneCost:1.2,cont:[],description:'a temple of singing sand, crossed by travelling sound waves',kalZoom:.7,
   fb:{zoom:0,rot:0,decay:.22,warp:0,echo:.04,droste:0,win:0,key:.075,live:.15},syms:[0,0,6,6,8,12,4,16,3,5],
   auto:{kal:[6,8,5,4,12],kalCycle:true,kalZoom:.7,transitions:['kaleido','vortex','melt','portal'],notes:'v14: ring k draws band 7-k as a spectrum rose (petals = the band pitch, size = its level and onsets), so the eight rings are the eight bands as shapes, with a perimeter highlight (light) pointing at whichever band is loudest, backward wavefronts rolling in across the floor from the rim as the mid bands build, and the low bands carving grooves into the floor; the reshuffled material roles put liquid metal into every visit; folded, the field nodes and the low harmonic lines keep the mandala changing; 6/8/5/4/12 full and changing, 2/3/16 busier'},
   init:s=>{

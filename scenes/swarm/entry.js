@@ -1,5 +1,5 @@
   {
-  key:'swarm',name:'SWARM',src:R_SWARM,cost:2.6,cont:[],description:'a murmuration of light: sculptures of countless dots that orbit, weave and chase each other among ringed worlds',kalZoom:.55,
+  key:'swarm',name:'SWARM',src:R_SWARM,cost:2.6,phoneCost:9.1,cont:[],description:'a murmuration of light: sculptures of countless dots that orbit, weave and chase each other among ringed worlds',kalZoom:.55,
   fb:{zoom:0,rot:0,decay:.32,warp:0,echo:.06,droste:0,win:0,key:.12},syms:[0,0,0,6,6,8,8,5,3,4,12,16],
   auto:{kal:[0,6],kalCycle:true,kalZoom:.55,transitions:['portal','vortex','kaleido'],notes:'v12 (v12/b0_kal, 3 seeds x 2 times): unfolded is the hero view; 6/8/5/4 fold the figure into a jewel on every seed, 3 and 12 good; 16 dropped (dense figures melt into one soft disc), 2 lopsided'},
   init:s=>{

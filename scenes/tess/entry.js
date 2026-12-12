@@ -1,5 +1,5 @@
 {
-  key:'tess',name:'TESS4',src:R_TESS,cost:2.0,cont:['dW','hueN'],description:'neon four-dimensional wireframes',kalZoom:.7,
+  key:'tess',name:'TESS4',src:R_TESS,cost:2.0,phoneCost:8.6,cont:['dW','hueN'],description:'neon four-dimensional wireframes',kalZoom:.7,
   fb:{zoom:0,rot:0,decay:.08,warp:0,echo:.03,droste:0,win:0,key:.12,live:.2},syms:[0,0,0,6,6,8,8,12,16,5,4,3],
   auto:{kal:[6,8,0,12,5,4,16],kalCycle:true,kalZoom:.7,tier:2,kind:'3d',bars:32,transitions:['kaleido','vortex'],fx:{warp:.1,trails:.06,bloom:.18,chroma:0},notes:'v12 re-checked (v12/b0_kal, 3 seeds x 2 times): every fold 3-16 is a full neon mandala; 6/8/12 best, 5/4/16 good, 3 fine; 2 lopsided; unfolded shows the 4D motion best'},
   // formations: 0 NEST, 1 CORE, 2 GRID, 3 FLY (honeycomb fly-through)

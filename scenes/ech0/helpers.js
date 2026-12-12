@@ -77,8 +77,12 @@ function ech0Frame(V, F, dt) {
   c.tr += d;
   const k1 = Math.floor(c.tr);
   if (k1 > k0) {
-    const ty = c.aH >= 0.4 ? 1 : (c.aB >= 0.6 && c.aK >= 0.35) ? 2 : c.aK >= 0.3 ? 0 : 3;
     for (let k = Math.max(k0 + 1, k1 - 2); k <= k1; k++) {
+      // A snare tail can cover a whole run of kicks. After two teeth, let the
+      // low accent through. Keep the choice on the band for its entire life.
+      const teeth = c.ring[(k + 19) % ech0NR] % 4 === 1 && c.ring[(k + 18) % ech0NR] % 4 === 1;
+      const snare = c.aH >= 0.4 && !(teeth && c.aK >= 0.3);
+      const ty = snare ? 1 : (c.aB >= 0.6 && c.aK >= 0.35) ? 2 : c.aK >= 0.3 ? 0 : 3;
       c.hue = (c.hue + c.hs) % 1;
       c.ring[((k % 20) + 20) % 20] = ech0Pack(ty, Math.min(3, Math.round(c.aT * 3)), 0.35 + 0.65 * clamp(c.aL * 1.3, 0, 1), c.aHop, c.hue, c.beh, c.dir);
     }
@@ -90,7 +94,7 @@ function ech0Frame(V, F, dt) {
   // with no cue, on a bar after 40 s)
   const cue = F.onSection || (F.onImpact && imp >= 0.5) || F.onDrop;
   const barNow = !!(F.onBar || F.onSceneBar);
-  c.bT += fr;
+  c.bT += dt * spd;
   if ((cue && c.bT >= 12) || (barNow && c.bT >= 40) || c.bT >= 50) {
     c.beh = ech0Other(ech0Beh.length, c.beh); c.bT = 0;
     c.mode = ech0Other(3, c.mode);
@@ -111,7 +115,11 @@ function ech0Frame(V, F, dt) {
   c.hop = ease(c.hop, hopT, dt, hopT > c.hop ? 0.06 : 0.22);
   const armT = clamp(hit + 0.45 * kick, 0, 1);
   c.arm = ease(c.arm, armT, dt, armT > c.arm ? 0.07 : 0.3);
-  c.fl = Math.max(c.fl * Math.exp(-fr / 0.12), hat);
+  // Let short hats catch the inlay immediately in the shader, but ease
+  // the corresponding bend of the leaves, petals and ornament.
+  const flutter = clamp(1.65 * (F.hatS ?? hat), 0, 1);
+  const soft = F.smooth ?? 0.75;
+  c.fl = ease(c.fl, flutter, dt, flutter > c.fl ? 0.06 + 0.025 * soft : 0.2 + 0.08 * soft);
   if (F.onHit || (hit > 0.5 && c.hp <= 0.5)) c.spinT += 0.9 * c.dir;   // the heads twirl a step on the snare
   c.hp = hit;
   c.spin = ease(c.spin, c.spinT, dt, 0.12);

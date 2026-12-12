@@ -13,6 +13,7 @@ window.HyperVisualizer = {
   // ready: the app can show a picture. allReady: every realm is prepared (it keeps preparing in the background).
   get allReady() { return glReady && realmsSettled(); },
   get audio() { return AU; }, get ready() { return glReady; }, get renderSize() { return [RW, RH, W, H]; },
+  phoneGov: PHG, phoneStore, phoneGuard: GUARD, get phoneTest() { return PT.st; }, // PHONE GOVERNOR, CRASH GUARD and SELF-TEST (phones; 11 Dec 2026)
   get maxQ() { return { st: MXQ.st, log: MXQ.log, disp: MXQ.disp, timer: GT.on, hdNow: HD_NOW, scales: MAX_SCALES, budget: MXQ.budget, detailNow: Q.detailNow }; }, // ENGINE v26
   get tierPending() { return retierPending() || RP.linkUp || RP.curUp; },
   get exposure() {

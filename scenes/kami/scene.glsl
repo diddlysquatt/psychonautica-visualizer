@@ -1,5 +1,18 @@
 const R_KAMI = `
-const float KPL[168]=float[168](16737070.,16754015.,16774113.,16629152.,16773848.,2827368.,16398624.,1778010.,2326125.,16737568.,14170657.,16508099.,1645646.,4444073.,5755569.,1535841.,16511196.,12574158.,16773848.,2698094.,11241713.,8473566.,13283578.,13215226.,9989355.,16773860.,3022191.,16746283.,16607130.,16756681.,16774135.,16299468.,16773848.,3415636.,16134506.,2299987.,8337815.,16757028.,15559708.,16773322.,1839942.,16738473.,2080460.,1335681.,16774886.,12314088.,16773848.,2175077.,16746677.,3751595.,9938941.,10204927.,6387439.,16773622.,1776996.,16761143.,16757785.,16769131.,16777203.,16636311.,16773848.,3940445.,16732974.,540057.,2518247.,16732961.,15348506.,16771275.,533601.,16765476.,16738464.,13841274.,16774120.,16761814.,16773848.,5118306.,2806271.,637050.,9696454.,13828072.,7789999.,16777200.,609599.,16746012.,230281.,3389609.,15794168.,10018000.,16773848.,470845.,16737617.,2886978.,7415412.,16746029.,14700579.,16770492.,1771822.,3205306.,15773498.,11560977.,16775139.,16177057.,16773848.,3941662.,9525238.,13580654.,16684472.,16760792.,15492249.,16773617.,5181233.,3071446.,5487615.,12708351.,16773848.,13427711.,16773848.,2371443.,16738473.,16733819.,16751280.,16767285.,16555798.,16774865.,7474498.,6965247.,10914047.,14141183.,16774399.,14864895.,16773848.,3874955.,16756263.,3136946.,10549729.,15728632.,9824975.,16773848.,545354.,16733819.,16075807.,16748110.,16773338.,16429703.,16773848.,4068914.,16765220.,1261877.,2457174.,16750363.,15097373.,16771264.,796448.,16732974.,16367932.,13732123.,16774879.,15651740.,16773848.,5122331.,3515239.,6236021.,10969792.,14394871.,10774231.,16773076.,2886714.,16746029.);
+// Four paper families per row, seven inks per palette.
+const vec4 KPL[42]=vec4[42](
+  vec4(16737070.,2179974.,5755569.,8473566.),vec4(16754015.,2326125.,1535841.,13283578.),vec4(16774113.,16737568.,16511196.,13215226.),
+  vec4(16629152.,14170657.,12574158.,9989355.),vec4(16773848.,16508099.,16773848.,16773860.),vec4(2827368.,1645646.,2698094.,3022191.),vec4(16398624.,4444073.,11241713.,16746283.),
+  vec4(16607130.,3550072.,2080460.,3751595.),vec4(16756681.,8337815.,1335681.,9938941.),vec4(16774135.,16757028.,16774886.,10204927.),
+  vec4(16299468.,15559708.,12314088.,6387439.),vec4(16773848.,16773322.,16773848.,16773622.),vec4(3415636.,1839942.,2175077.,1776996.),vec4(16134506.,16738473.,16746677.,16761143.),
+  vec4(16757785.,1132190.,16738464.,637050.),vec4(16769131.,2518247.,13841274.,9696454.),vec4(16777203.,16732961.,16774120.,13828072.),
+  vec4(16636311.,15348506.,16761814.,7789999.),vec4(16773848.,16771275.,16773848.,16777200.),vec4(3940445.,533601.,5118306.,609599.),vec4(16732974.,16765476.,2806271.,16746012.),
+  vec4(230281.,4267101.,15773498.,13580654.),vec4(3389609.,7415412.,11560977.,16684472.),vec4(15794168.,16746029.,16775139.,16760792.),
+  vec4(10018000.,14700579.,16177057.,15492249.),vec4(16773848.,16770492.,16773848.,16773617.),vec4(470845.,1771822.,3941662.,5181233.),vec4(16737617.,3205306.,9525238.,3071446.),
+  vec4(5487615.,16733819.,10914047.,3136946.),vec4(12708351.,16751280.,14141183.,10549729.),vec4(16773848.,16767285.,16774399.,15728632.),
+  vec4(13427711.,16555798.,14864895.,9824975.),vec4(16773848.,16774865.,16773848.,16773848.),vec4(2371443.,7474498.,3874955.,545354.),vec4(16738473.,6965247.,16756263.,16733819.),
+  vec4(16075807.,1261877.,16367932.,6236021.),vec4(16748110.,2457174.,13732123.,10969792.),vec4(16773338.,16750363.,16774879.,14394871.),
+  vec4(16429703.,15097373.,15651740.,10774231.),vec4(16773848.,16771264.,16773848.,16773076.),vec4(4068914.,796448.,5122331.,2886714.),vec4(16765220.,16732974.,3515239.,16746029.));
 
 const vec4 KMS[68]=vec4[68](vec4(8424602.,9217247.,9211148.,262400.),vec4(6584880.,7080197.,8421377.,459008.),vec4(6195800.,8132770.,5932052.,131584.),vec4(5146786.,8813726.,8421376.,8.),vec4(5146786.,8813164.,8421376.,8.),vec4(9733840.,11413528.,9995545.,66048.),vec4(14004788.,2654336.,9995546.,328192.),vec4(14333660.,11400879.,9995544.,459776.),vec4(13744398.,950400.,9995546.,459776.),vec4(6327442.,9195236.,8031492.,196608.),vec4(9604174.,14977742.,8031492.,196608.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(10779824.,4988428.,10779657.,262400.),vec4(5799482.,5382668.,5799441.,262400.),vec4(3447724.,4511360.,5410326.,131072.),vec4(1746504.,3462784.,5410358.,524800.),vec4(8161224.,5801088.,8421378.,0.),vec4(10780760.,5275776.,8421378.,66048.),vec4(5667920.,3965056.,5931022.,196608.),vec4(5667888.,5512204.,5931021.,196608.),vec4(11041996.,5381132.,11041797.,196608.),vec4(11443902.,10793680.,11179032.,393478.),vec4(12362448.,10537428.,11179032.,393222.),vec4(12691148.,10864838.,11179032.,590336.),vec4(11053804.,9222264.,11179032.,327700.),vec4(12357618.,9222258.,11179064.,459276.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(11707038.,14556180.,11704857.,393472.),vec4(10385578.,5645848.,10385417.,262400.),vec4(6718616.,8421504.,8421378.,131072.),vec4(9210000.,6326400.,8421378.,0.),vec4(10912324.,4751488.,8421378.,66048.),vec4(6451242.,6435360.,6451213.,262400.),vec4(4297260.,2916480.,8421378.,524800.),vec4(10648250.,5776920.,10648069.,196608.),vec4(12622436.,4749184.,11704858.,328192.),vec4(12363442.,14949908.,11704857.,393728.),vec4(12365491.,14487049.,11704857.,590848.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(6983826.,9459936.,8425484.,262400.),vec4(6063644.,10100336.,5669908.,131328.),vec4(3835164.,9510264.,5669908.,524800.),vec4(8160184.,5800064.,8421378.,0.),vec4(10258260.,4748416.,8421378.,66560.),vec4(10390198.,10102816.,10783769.,66048.),vec4(12492608.,3440768.,10783770.,328192.),vec4(13279947.,10083740.,10783768.,459776.),vec4(6459286.,9389282.,8425476.,196608.),vec4(9867076.,14841574.,8425476.,196864.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.),vec4(0.,0.,3.,0.));
 
@@ -11,7 +24,7 @@ const vec4 KMS[68]=vec4[68](vec4(8424602.,9217247.,9211148.,262400.),vec4(658488
 // (animals inside animals); heads stay smooth cream with a face.
 // Bands: crane = highs/air (wing flaps), fox = mids (gallop), hare = kick + low-mids (hop), dove = bass (swell, beat).
 // uP1 [trav, mt, kick env, snare fold wave]      uP2 [route A, route B, wipe, palette blend]
-// uP3 [palette A, palette B, build, breakdown]   uP4 [event+progress, hero progress, hero type, drop flash]
+// uP3 [palette A, palette B, build, snare lift]  uP4 [event+progress, hero progress, hero type, burst progress]
 // uP5 band travel per type (crane, fox, hare, dove)
 // uM1 [phase crane, fox, hare | dove, env crane, env fox | env hare, env dove, fold]
 // uM2 [hop height, sparkle spin, type shift | direction, hat twinkle, confetti | flip, mandala, unfold]
@@ -30,7 +43,8 @@ vec2 kmF6(vec2 p){p=abs(p);const vec2 k=vec2(-.8660254,.5);p-=2.*min(dot(k,p),0.
 vec4 kmH(vec2 id,float s){return fract(sin(vec4(dot(id,vec2(127.1,311.7)),dot(id,vec2(269.5,183.3)),dot(id,vec2(419.2,371.9)),dot(id,vec2(113.5,271.9)))+s*7.31)*43758.545);}
 int kmPid=0;
 // palette colour; near-white paper (creams) is lifted into HDR so it reaches the screen as warm cream, not grey
-vec3 kmP(float b,float k){int v=int(KPL[kmPid*28+int(b)*7+int(k)]);vec3 c=vec3(ivec3(v>>16,v>>8,v)&255)*(.97/255.);
+vec3 kmP(float b,float k){vec4 row=KPL[kmPid*7+int(k)];
+  int v=int(dot(row,vec4(equal(vec4(b),vec4(0.,1.,2.,3.)))));vec3 c=vec3(ivec3(v>>16,v>>8,v)&255)*(.97/255.);
   return c*(1.+1.1*smoothstep(.55,.92,min(min(c.r,c.g),c.b)));}
 vec4 kmOh(float t){return vec4(equal(vec4(t),vec4(0.,1.,2.,3.)));}
 float kmA(float d,float e){return clamp(.5-d/e,0.,1.);}
@@ -67,14 +81,18 @@ void kmPut(inout vec4 r,inout vec4 tc,float d,float id,float tone,vec2 cen,vec2 
 // 2 cream, 3 dark, 4 accent).
 vec4 kmAnim(vec2 q,int ty,vec4 ga,float pw,out vec4 tc,float mx){
   vec4 r=vec4(1e3,-1.,0.,0.);tc=vec4(0.,0.,q);
-  mat2 Mx=rot(-ga.x),Mxn=rot(ga.x),My=rot(-ga.y),Myn=rot(ga.y),Mz=rot(-ga.z),Mw=rot(-ga.w);
+  // Both the cutout and its shadow use these four joints. Select a
+  // sine/cosine pair instead of branching between seven matrices per part.
+  vec4 jointC=cos(ga)-1.,jointS=sin(ga);
   float dp=1e3;int n=16+int(min(uZoom,0.))+int(min(1.,mx));
   for(int k=0;k<n;k++){
     vec4 P=KMS[ty*16+k];
     ivec3 i0=ivec3(int(P.x))>>ivec3(16,8,0)&255,i1=ivec3(int(P.y))>>ivec3(16,8,0)&255,i2=ivec3(int(P.z))>>ivec3(16,8,0)&255,i3=ivec3(int(P.w))>>ivec3(16,8,0)&255;
     int st=i2.z&3,gr=(i2.z>>2)&7;if(st==3)break;
     vec2 A=vec2(i0.xy-128)*.01,B=vec2(ivec2(i0.z,i1.x)-128)*.01,C=vec2(i1.yz-128)*.01,pv=vec2(i2.xy-128)*.01;
-    mat2 M=gr==1?Mx:(gr==2?Mxn:(gr==3?My:(gr==4?Myn:(gr==5?Mz:(gr==6?Mw:mat2(1.))))));
+    vec4 joint=step(abs(vec4(1.5,3.5,5.,6.)-float(gr)),vec4(.5));
+    float co=1.+dot(jointC,joint),si=dot(jointS,joint)*(2.*float(gr==2||gr==4)-1.);
+    mat2 M=mat2(co,si,-si,co);
     vec2 lq=pv+M*(q-pv),cen=A;float d;
     if(st==0){d=kmTri(lq,A,B,C);cen=(A+B+C)/3.;}
     else if(st==1){d=kmCap(lq,A,B,max(float(i1.y)*.0025,pw),max(float(i1.z)*.0025,pw*.85));cen=(A+B)*.5;}
@@ -165,7 +183,8 @@ vec3 kmPetal(vec2 pp,float a0,float sN,float bb,float rr,float dd){
 }
 void realm(){
   vec2 p0=scr();
-  float tr=uP1.x,mt=uP1.y,kick=uP1.z,bld=uP3.z,brk=uP3.w,dfl=uP4.w,swv=uP1.w;
+  float tr=uP1.x,mt=uP1.y,kick=uP1.z,bld=uP3.z,burst=uP4.w,swv=uP1.w;
+  float fan=smoothstep(0.,.19,burst)*(1.-smoothstep(.21,.94,burst));
   float ev=floor(uP4.x),evp=fract(uP4.x);
   float zm=uZoom*(1.+.05*bld);
   vec2 p=p0/zm;float px=1./(uRes.y*zm);
@@ -196,18 +215,24 @@ void realm(){
   float tyB=mod(tsh-b+1.,4.);
   vec4 ohB=kmOh(tyB);
   float flo=dot(ohB,vec4(.70,.45,.24,.0)),fhi=dot(ohB,vec4(1.,.70,.45,.24));
-  float uS=u*2.6,cS=floor(uS),xS=fract(uS)*2.-1.;
+  // Each strip rides its own rail. Use the same displacement on both sides of
+  // a boundary, including the part of a foreground animal above its strip.
+  float view=.13*sin(mt*.1+vs*TAU)+.095*log(zm);
+  vec4 rail=view*vec4(-.52,.72,-.85,.39);
+  float uS=(u-dot(ohB,rail))*2.6,cS=floor(uS),xS=fract(uS)*2.-1.;
   float fq=mix(flo,fhi,abs(fract(cS/24.)*2.-1.)),sq0=spec(fq);
-  float sn=step(0.,swv)*exp(-max(swv,0.)*2.6);
+  float sn=max(1.25*uP3.w,step(0.,swv)*exp(-max(swv,0.)*2.6));
   // (9 Dec) every band stands at its own height over the band behind (hF: the front band's), lifts further on the kick,
   // and the hats flutter its deckle edge
   float hF=kmH(vec2(mod(b-1.,perBand),5.3),61.).x;
-  float bmp=(.03+(.15+.08*ohB.w)*dot(ohB,envs)*(.6+.4*fract(cS*.618))+.085*sn+.08*kick+.05*kL*(.5+hF))*sqrt(max(1.-xS*xS,0.))
-    +.03*uM2[1].y*sin(u*17.+uM2[1].y*7.+b*2.3)*sqrt(max(1.-xS*xS,0.));
+  float bmp=(.03+(.15+.08*ohB.w)*dot(ohB,envs)*(.6+.4*fract(cS*.618))+.111*sn+.12*kick+.086*kL*(.5+hF)
+    +.03*uM2[1].y*sin(u*17.+uM2[1].y*7.+b*2.3))*sqrt(max(1.-xS*xS,0.));
   float rimB=0.;
   if(fv<bmp){b-=1.;fv+=1.;rimB=1.;}
   float ty=mod(tsh-b,4.);
   vec4 oh=kmOh(ty);
+  float slide=dot(oh,rail);
+  u-=slide;
   float pos=dot(oh,uP5),env=dot(oh,envs);
   float bandOn=dot(oh,ons);
   float bH=mod(b,perBand);
@@ -229,14 +254,14 @@ void realm(){
   // families never read as one colour; far away the print fades to a tint
   if(pb>.5){vec2 dq=vec2(u,fv)*5.;dq.x+=.5*mod(floor(dq.y),2.);vec2 dg=fract(dq)-.5;float k3=mod(ty,3.),cpx=pxl*5.;
     float dd=(k3<.5?length(dg)-.21:(k3<1.5?max(abs(dg.x),abs(dg.y))-.19:abs(fract(dq.x*.5+dq.y*.5)-.5)-.15))/5.;
-    vec3 own=kmP(ty,0.)*(1.1-.1*fv);float fz=smoothstep(.2,.1,cpx);
+    vec3 own=bg0*(1.1-.1*fv);float fz=smoothstep(.2,.1,cpx);
     col=mix(mix(col,own,.3*(1.-fz)),own,kmA(dd,pxl*1.2)*fz);}
   // washi detail, static in band coordinates (it never shimmers): the strip is pleated (alternate light / shade
   // panels between soft creases), and zooming in shows a faint printed kanoko pattern
   float zd=smoothstep(.013,.005,pxl);
   {float pu=u*.5+.42*fv+.3*b,pf=fract(pu),pd=min(pf,1.-pf)/.5;float side=step(.5,fract(pu*.5));
    // (9 Dec) the bass opens the pleats like a fan: each panel tilts further (light across it) and the folds deepen
-   col*=1.+(.065+.24*sn+.12*envs.w)*(side*2.-1.)*smoothstep(0.,.08,abs(pf-.5)*2.)+(1.+sn)*(.08-.17*side)*kmA(abs(pf-.5)*2.-.006,pxl*3.)
+   col*=1.+(.065+.31*sn+.12*envs.w)*(side*2.-1.)*smoothstep(0.,.08,abs(pf-.5)*2.)+(1.+sn+1.8*uHit)*(.08-.17*side)*kmA(abs(pf-.5)*2.-.009,pxl*3.)
      +.3*envs.w*(pf-.5)*(side*2.-1.);
    vec2 kq=vec2(u*7.+.5*mod(floor(fv*7.),2.),fv*7.),kg=fract(kq)-.5;
    float hbW=fract(bH*.37+ty*.21+.11);
@@ -272,7 +297,7 @@ void realm(){
 #endif
   float isCl=oh.x+oh.w;
   // sun (sky band): concentric paper rings, rays = spectrum
-  {vec4 hs=kmH(vec2(bH,7.),1.);
+  if(oh.x>.5){vec4 hs=kmH(vec2(bH,7.),1.);
    vec2 sc=vec2(hs.x*3.-1.5-pos*.04,.6);vec2 sq=vec2(u,fv)-sc;float L=length(sq);
    float ang=atan(sq.y,sq.x),af=ang/TAU*20.+.5,ai=floor(af),sv=spec(.05+.9*abs(fract(ai/20.)*2.-1.));
    float ray=L-(.33+.16*sv+.04*kick)*(1.-.55*abs(fract(af)*2.-1.));
@@ -281,15 +306,21 @@ void realm(){
    col=mix(col,dc*1.1,kmA(L-.3,pxl*1.5)*m1);
    float rg=fract(L*16.-tr*.5);col=mix(col,mix(dc,cLt,.5),kmA(L-.3,pxl*1.5)*m1*smoothstep(.45,.55,rg)*smoothstep(1.,.9,rg)*.55*dlod);}
   // bottom frieze: layered cloud scallops (crane, dove) or leafy sprigs with blossoms (fox, hare), drifting slowly
-  {float fu=u-pos*.3;
-   for(int ly=0;ly<2;ly++){float fl=float(ly),cw=mix(.3,.22,fl),fc0=floor(fu/cw);float best=1e3;
+  // Only the foot of a strip receives this cutout. The rear cloud shelf
+  // travels with the print, the forward shelf with the hanging decorations.
+  if(fv<.62+pxl){float fu=u-pos*.3-.22*view;
+   if(isCl>.5){
+   for(int ly=0;ly<2;ly++){float fl=float(ly),cw=mix(.3,.22,fl);
+     float cx=fu+(.45-.8*fl)*view,fc0=floor(cx/cw);float best=1e3;
      for(int k=-1;k<=1;k++){float ck=fc0+float(k);vec4 hk=kmH(vec2(mod(ck,perD),bH+fl*31.),3.);
-       vec2 cc=vec2((ck+.5+(hk.x-.5)*.5)*cw,mix(.1,.0,fl)+.05*hk.y);best=min(best,length(vec2(fu,fv)-cc)-mix(.085,.065,fl)-.035*hk.z-.1*envs.w);}
+       vec2 cc=vec2((ck+.5+(hk.x-.5)*.5)*cw,mix(.1,.0,fl)+.05*hk.y);best=min(best,length(vec2(cx,fv)-cc)-mix(.085,.065,fl)-.035*hk.z-.1*envs.w);}
      best=min(best,fv-mix(.08,.02,fl));
      vec3 fcl=mix(mix(bg,cLt,.2),mix(dc,cLt,.15),fl);
-     col=mix(col,fcl,kmA(best,pxl*1.5)*isCl);
-     col=mix(col,mix(fcl,bg,.45),kmA(abs(best+.022)-.005,pxl*1.5)*isCl*dlod);
-     col=mix(col,mix(fcl,bg,.45),kmA(min(abs(best+.046),abs(best+.068))-.0022,pxl)*isCl*zo*.8);}
+     col*=1.-.39*kmA(best-.018,.052+pxl);
+     col=mix(col,fcl,kmA(best,pxl*1.5));
+     col=mix(col,mix(fcl,bg,.45),kmA(abs(best+.022)-.005,pxl*1.5)*dlod);
+     col=mix(col,mix(fcl,bg,.45),kmA(min(abs(best+.046),abs(best+.068))-.0022,pxl)*zo*.8);}
+   }else{
    float pw=.3,pc0=floor(fu/pw);
    for(int k=-1;k<=1;k++){float ck=pc0+float(k);vec4 hk=kmH(vec2(mod(ck,perD),bH),4.);
      float ht=.16+.24*hk.y,bx=(ck+.5+(hk.x-.5)*.5)*pw;vec2 l=vec2(fu-bx,fv-.02);
@@ -297,13 +328,13 @@ void realm(){
      float st=max(abs(l.x)-.007,max(-l.y,l.y-ht));
      float lf=1e3;for(int j=0;j<5;j++){float fj=float(j),sg=mod(fj,2.)*2.-1.;vec2 lp=l-vec2(0.,ht*(.2+.17*fj));lp=rot(sg*(1.05-.1*fj))*lp;lp.y-=.05;lf=min(lf,kmLeaf(lp,.07,.05)*1.);}
      vec3 pcl=mix(dc,cDk,.25+.4*step(.5,hk.w));
-     col=mix(col,pcl,kmA(min(st,lf),pxl*1.4)*(1.-isCl));
-     col=mix(col,mix(pcl,cLt,.35),kmA(max(abs(l.x)-.003,abs(l.y-ht*.55)-ht*.45),pxl*1.4)*(1.-isCl)*dlod*.7);
+     col=mix(col,pcl,kmA(min(st,lf),pxl*1.4));
+     col=mix(col,mix(pcl,cLt,.35),kmA(max(abs(l.x)-.003,abs(l.y-ht*.55)-ht*.45),pxl*1.4)*dlod*.7);
      vec2 bl=l-vec2(0.,ht+.02);float rB=(.05+.05*envs.w)*(1.+.55*sn),pr=length(bl),pet=kmBloom(rot(tr*.2)*bl,rB);
-     float hb=step(.4,hk.z)*(1.-isCl);col=mix(col,cAc*(1.+.5*sn),kmA(pet,pxl*1.3)*hb);col=mix(col,cLt,kmA(pr-.013,pxl*1.3)*hb);
+     float hb=step(.4,hk.z);col=mix(col,cAc*(1.+.5*sn),kmA(pet,pxl*1.3)*hb);col=mix(col,cLt,kmA(pr-.013,pxl*1.3)*hb);
      col=mix(col,mix(cAc,cDk,.5),kmA(abs(pet+rB*.17)-.0017,pxl)*hb*zo);
      col=mix(col,cLt,kmA(length(kmF6(rot(tr*.2)*bl)-vec2(0.,rB*.46))-.0036,pxl)*hb*zo);
-     col=mix(col,mix(cAc,cDk,.3),kmA(pr-.0055,pxl)*hb*zo);}}
+     col=mix(col,mix(cAc,cDk,.3),kmA(pr-.0055,pxl)*hb*zo);}}}
   // free deco: sparkles (spin with the hats: a twirl, not a flash), leaves and blossoms in the gaps, parallax
   {float hat=uM2[1].y;vec2 dq=vec2(u-pos*.5,fv)/.4,dcl=floor(dq);vec4 hd=kmH(vec2(mod(dcl.x,perD*1.5),bH+dcl.y*17.),5.);
    vec2 l=(fract(dq)-.5-(hd.yz-.5)*.45)*.4;float k=hd.x;
@@ -341,10 +372,24 @@ void realm(){
     col=mix(col,KMINK,kmA(wd-.006,pxl*1.2));col=mix(col,wc,kmA(wd,pxl*1.2));
     col=mix(col,mix(KMINK,wc,.5),kmA(abs(wd+sz*.15)-max(sz*.03,.0013),pxl)*zo);}}
   // bunting: paper pennants strung under each band's top edge; the mids swing them and pull them long, the spectrum lights them
-  {float bw=.2,ru=u-pos*.15,ci=floor(ru/bw),lu=ru-(ci+.5)*bw;vec4 hf=kmH(vec2(mod(ci,perA*12.),bH),47.);
-   float xn=lu/(bw*.5),ys=.95-.035*(1.-xn*xn),sw=(.012+.05*envs.y)*sin(TAU*uM1[0].y*.8+ci*1.3),L=.04+.07*envs.y+.015*hf.x+.035*sn;
-   float fd=kmTri(vec2(lu,fv),vec2(-.075,ys),vec2(.075,ys),vec2(sw,ys-L));
-   vec3 fcl=mix(mix(cAc,cLt,step(.5,hf.y)),cDk,step(.8,hf.y))*(1.+.8*spec(.04+.9*fract(ci*.137))+1.1*uM2[1].y*step(.5,fract(ci*.5)));
+  if(fv>.62&&fv<1.+pxl){float bw=.2,ru=u-pos*.15-.46*view,ci=floor(ru/bw),lu=ru-(ci+.5)*bw;vec4 hf=kmH(vec2(mod(ci,perA*12.),bH),47.);
+   // The hats pull alternate pennants taut in opposite directions. The
+   // smoothed envelope moves the tips, the transient catches just one face.
+   float hs=uM2[1].y,alt=mod(ci,2.)*2.-1.;
+   float xn=lu/(bw*.5),ys=.95-(.035+.032*hs)*(1.-xn*xn);
+   float sw=(.012+.05*envs.y)*sin(TAU*uM1[0].y*.8+ci*1.3)+.029*hs*alt;
+   float L=.04+.07*envs.y+.015*hf.x+.035*sn+.097*hs;
+   // Signed distances to the string and the two straight cuts.
+   float down=ys-fv,foldX=lu*L-down*sw;
+   float fd=max(-down,(abs(foldX)-.075*(L-down))/length(vec2(L,.075-sign(foldX)*sw)));
+   float lit=step(0.,foldX*alt);
+   vec3 fcl=mix(mix(cAc,cLt,step(.5,hf.y)),cDk,step(.8,hf.y))*(1.+.8*spec(.04+.9*fract(ci*.137)));
+   fcl*=1.+hs*(lit-.58)+.6*uHat*lit;
+#if HD>=1
+   float stitch=dlod*clamp(.7*uDetail,0.,1.);
+   col*=1.-.46*kmA(fd-.013-.016*hs,.036+pxl)*stitch;
+   fcl=mix(fcl,vec3(1.4,.83,.29),kmA(abs(foldX)/L-.003,pxl)*stitch*(.35+.65*hs));
+#endif
    col=mix(col,KMINK,kmA(fd-.004,pxl*1.2)*dlod);col=mix(col,fcl,kmA(fd,pxl*1.2)*dlod);
    col=mix(col,fcl*.68,kmA(abs(fract((ys-fv)/.022+.25)-.5)*.022-.0035,pxl)*zo*step(fd,-.005)*step(.5,hf.z));
    col=mix(col,fcl*.68,kmA(abs(fd+.012)-.0017,pxl)*zo*step(hf.z,.5));
@@ -354,8 +399,8 @@ void realm(){
   // (9 Dec) hats: small cut-paper flakes spring out of the front band's deckle edge (cut from its paper) and drop back
   {float hs=uM2[1].y;
    if(hs>.03&&rimB<.5&&fv<bmp+.32){float cw=.19,ci=floor(u/cw);vec4 hq=kmH(vec2(mod(ci,perA*16.),bH*3.+1.),71.);
-    float lift=hs*(.45+.8*hq.y)*step(.3,hq.x),sz=.042*smoothstep(.04,.25,lift);
-    vec2 fc=vec2((ci+.25+.5*hq.z)*cw,bmp+.015+.2*lift);mat2 fRm=rot(hq.w*6.28+lift*(hq.z-.5)*9.);
+    float lift=hs*(.45+.8*hq.y)*step(.3,hq.x),sz=.062*smoothstep(.04,.32,lift);
+    vec2 fc=vec2((ci+.32+.36*hq.z)*cw,bmp+.015+.19*lift);mat2 fRm=rot(hq.w*6.28+lift*(hq.z-.5)*9.);
     vec2 fl=fRm*(vec2(u,fv)-fc),fl2=fRm*(vec2(u,fv-.03-.05*lift)-fc);
     // a cut triangle or a square (cheap shapes)
     float sq=step(.6,hq.y);vec2 a1=abs(fl),a2=abs(fl2);
@@ -363,20 +408,32 @@ void realm(){
     float dS=mix(max(a2.x*.866+fl2.y*.5,-fl2.y)-sz*.45,max(a2.x,a2.y)-sz*.7,sq);
     vec3 fcl=kmP(mod(ty+1.,4.),step(.5,hq.z)*6.);
     col=mix(col,col*.45,.6*kmA(dS,pxl*1.3)*dlod);
-    col=mix(col,KMINK,kmA(dF-pxl*.9,pxl)*dlod);col=mix(col,fcl*(1.1+.5*hs),kmA(dF+pxl*.4,pxl)*dlod);}}
-  // (9 Dec) the front band's hard paper shadow on the band behind: its length is the front band's height, and it grows
-  // as the kick lifts the band toward the camera
-  {float sO=(.035+.075*hF)*(1.+1.4*kL);
-   col=mix(col,col*vec3(.36,.34,.46),.6*kmA(fv-bmp-sO,pxl*1.3)*(1.-rimB));}
+    col=mix(col,KMINK,kmA(dF-pxl*.9,pxl)*dlod);col=mix(col,fcl*(.78+.56*step(0.,fl.x)+.52*uHat),kmA(dF+pxl*.4,pxl)*dlod);}}
+  // A tight contact line at the cut, then a penumbra that broadens with
+  // separation. Measure from the actual crest, even over the clouds.
+  {float gap=fv-bmp-rimB;
+   float reach=(.075+.082*hF)*(1.+.78*kL+.28*envs.w);
+   float shade=1.-smoothstep(.22*reach,1.58*reach+pxl,gap);
+   col*=mix(vec3(1.),vec3(.30,.27,.45),shade*(1.-rimB));
+#if HD>=1
+   // An inset ply of the same dyed stock shows its cut edge under the lip.
+   float ply=dlod*clamp(uDetail*.65,0.,1.)*rimB;
+   float edge=gap+.047+.012*hF;
+   col*=1.-ply*(.36*kmA(-edge,pxl)+.24*kmA(abs(edge)-.005,pxl));
+   col=mix(col,cLt,.46*ply*kmA(abs(edge+.009)-.003,pxl));
+#endif
+  }
   // the snare's turning crease: ahead of it the paper lifts and shows its cream back folding over; the flap's shadow
   // falls on the turned paper behind
-  if(flS<.3){float pxS=1./uRes.y,fw=.05;
-   col*=1.-.45*exp(min(flS,0.)/.03)*step(flS,0.);
-   col=mix(col,kmP(ty,4.)*(.8+.35*clamp(flS/fw,0.,1.)),kmA(abs(flS-fw*.5)-fw*.5,pxS));
+  if(flS<.3){float pxS=1./uRes.y,fw=.049+.032*uP3.w;
+   float turn=clamp(flS/fw,0.,1.);
+   col*=1.-.68*smoothstep(-1.4*fw,0.,flS)*step(flS,0.);
+   vec3 back=mix(dc*.48,cLt,smoothstep(.0,.75,turn))*(.72+.38*turn+.22*uHit);
+   col=mix(col,back,kmA(abs(flS-fw*.5)-fw*.5,pxS));
    col=mix(col,KMINK,kmA(min(abs(flS),abs(flS-fw))-pxS*.9,pxS));}
   // shadow of the front band's paper edge, and the front band's rim lit by its spectrum slice
-  col*=1.-(.2+.25*envs.w)*exp(-(fv-bmp)/(.05+.025*envs.w))*step(fv,1.);
-  col=mix(col,mix(cLt,vec3(1.7,1.55,1.3),.4+.4*envs.x)*(.9+.8*sq0+.6*envs.x),kmA(abs(fv-1.-bmp+.014)-.007-.004*envs.x,pxl*1.2)*rimB*min(1.,.25+.75*sq0+.6*envs.x));
+  col*=1.-(.37+.26*envs.w)*kmA(fv-bmp-.011,.04+pxl)*(1.-rimB);
+  col=mix(col,mix(cLt,vec3(1.7,1.55,1.3),.4+.4*envs.x)*(.9+.8*sq0+.6*envs.x+.42*uKick),kmA(abs(fv-1.-bmp+.014)-.007-.004*envs.x-.009*kL,pxl*1.2)*rimB*min(1.,.25+.75*sq0+.6*envs.x+.64*uKick));
   // snare fold wave: a crease of light sweeps along every band, the paper lifting ahead of it
   float uF=mix(-6.,6.,swv/1.2);
   // (the lit face of the crease leads, its shaded face trails)
@@ -405,7 +462,7 @@ void realm(){
     float kk=fi;
     float bb=b-isFr,tyC=mod(tsh-bb,4.);
     vec4 ohC=kmOh(tyC);
-    float posC=dot(ohC,uP5),envC=dot(ohC,envs);
+    float posC=dot(ohC,uP5+rail)-slide+view*(.24+.64*(isL+isFr)-.42*isSm),envC=dot(ohC,envs);
     // slot width 2.4 band widths: whole slots per spiral turn keep the spirals seamless
     float slot=mix(2.4,.8,isSm),off=.5*(fi+2.)*isSm,x=(u-posC)/slot+off,c=floor(x+.5),gi=c+step(c,x),cell=mix(c,gi,isG),per=mix(perA,perA*3.,isSm);
     vec4 h=kmH(vec2(mod(cell,per),mod(bb,perBand)),1.+3.*isG+kk);
@@ -423,7 +480,10 @@ void realm(){
 #if HD>=1
     if(fi<-2.5){vc=.13+.74*fract(-fi*.381+mod(bb,7.)*.19)+hop;sc*=.82-.05*(-fi-3.);}
 #endif
-    vec2 q=vec2(u-uc,fv+isFr-vc)/sc;
+    // The kick springs the leaders off the strip. On arrival each slot
+    // throws its paper along a different arc and catches it on the way down.
+    vec2 throwDir=vec2(.94*(h.x-.5),.18+.22*h.y);
+    vec2 q=(vec2(u-uc,fv+isFr-vc-.068*kL*(isL+isFr))/sc-throwDir*fan);
     float pq=pxb/sc,typ=tyC,pres=step(h.x,mix(mix(.95,.82,isG),.75,isSm));
 #if HD>=1
     if(fi<-2.5)pres*=step(h.y,.6-.05*(-fi-3.));
@@ -441,7 +501,8 @@ void realm(){
     if(dirS<0.&&isI<.5)q.x=-q.x;
     // snare fold wave (the animal folds shut along its vertical crease as the wave passes) and the turnaround event
     // (every animal flips over like a card); past 90 degrees the paper back shows
-    float fo=1.45*step(0.,swv)*smoothstep(3.2,0.,abs(uF+.7*bb-uc))*(1.-isH);
+    float fo=1.45*step(0.,swv)*smoothstep(3.2,0.,abs(uF+.7*bb-uc))*(1.-isH)
+      *smoothstep(0.,.09,swv)*(1.-smoothstep(1.12,1.3,swv));
     float cf=cos((PI*uM2[2].x+fo)*(1.-isI));q.x=q.x/max(abs(cf),.06)*sign(cf+1e-4);
     // tiny animals (zoomed out) fade into flat colour instead of aliasing
     float lod=smoothstep(.13,.07,pq);
@@ -460,15 +521,23 @@ void realm(){
     // staggered along the procession
     float sqA=clamp(uf*1.7-.7*fract(h.w*7.3+cm*.13),0.,1.)*(1.-isI)*(1.-isH),sqS=abs(1.-2.*sqA);
     q.x/=max(mix(1.,sqS,step(.001,sqA)),.05);
-    // (9 Dec) every animal casts a hard paper shadow on its band (one sample, every tier; it replaces the soft sampled
-    // shadow of Native and up); the shadow moves out as the kick lifts the animal toward the camera
-    // (two passes through one copy of the animal, so the shader does not compile it twice)
-    float doS=step(isI,.5)*step(sqA,.5)*step(pq,.09);vec2 so=vec2(.04,.09)*(1.+1.3*kL+.5*isH);
-    vec4 tc;vec4 a;
-    for(int ps=int(min(uZoom,0.))+1-int(doS);ps<2;ps++){
-      a=kmAnim(q-so*float(1-ps),ity,ga,pq*1.1,tc,1.);
-      if(ps==0)col=mix(col,col*vec3(.34,.32,.44),.58*kmA(a.x,max(pq*1.3,.01)));}
-    if(sqA>.5){vec2 bq=rot(.785)*(q-vec2(0.,.25));a=vec4(max(abs(bq.x),abs(bq.y))-.4,0.,0.,0.);tc=vec4(0.,.25,q);}
+    // One distance sample for the shadow. The smallest cutouts sit close to
+    // the sheet, the leaders stand proud and cast a wider, softer silhouette.
+    float lift=.77+.47*(isL+isFr)+1.18*kL+.48*isH;
+    vec2 so=vec2(.055,.087)*lift;
+    float blur=max(pq*1.3,.098*lift);
+    vec4 tc=vec4(0.),a=vec4(0.);
+    // Resolve the face first. Only a narrow strip around its silhouette
+    // can see the offset shadow. Keep one call site for both samples.
+    for(int ps=int(sqA>.5)*2;ps<2;ps++){
+      vec4 local;
+      vec4 part=kmAnim(q-so*float(ps),ity,ga,pq*1.1,local,1.);
+      if(ps==0){
+        a=part;tc=local;
+        if(isI>.5||pq>.09||a.x<-.6*pq||a.x>.13*lift+.65*blur)break;
+      }else col*=mix(vec3(1.),vec3(.24,.20,.36),kmA(part.x,blur));
+    }
+    if(sqA>.5){vec2 bq=rot(.785+fan*(h.z-.5)*3.4)*(q-vec2(0.,.25));a=vec4(max(abs(bq.x),abs(bq.y))-.4-.13*fan,0.,0.,0.);tc=vec4(0.,.25,bq);}
     if(isI>.5){inCov=kmA(a.x,pq);inIn=kmA(a.x+max(.035,pq*.9),pq);continue;}
     float cov=kmA(a.x,pq*1.2);if(cov<=0.)continue;
     float onB=dot(ohC,ons)*(1.-isH);
@@ -481,7 +550,7 @@ void realm(){
     float lo=max(.016,pq*1.1);
     fc=mix(fc,mix(fc*.62,mix(KMINK,fc*.2,.42),smoothstep(.05,.02,pq)),kmA(-a.x-lo,pq));
     col=mix(col,fc,cov);
-    if(cov>.5){tTc=tc;tT=a.y;tTone=a.w;tTy=typ;tPq=pq;tI=fi;tId=fi+mod(cell,97.)*.137;tAx=a.x;tLo=lo;tH=h;tFold=bk+ef.x;tOn=onB+.45*hat*isG;}
+    if(cov>.5){tTc=tc;tT=a.y;tTone=a.w;tTy=typ;tPq=pq;tI=fi;tId=fi+mod(cell,97.)*.137;tAx=a.x;tLo=lo;tH=h;tFold=bk+ef.x;tOn=onB+.45*hat*isG+.44*uKick*(isL+isFr)+.33*uHit;}
   }
   // ---- the top animal's paper: angular parts fold into a fan of facets around an off-centre fold point; each facet
   // is lit by its own tilt (a band onset swings the light, so the facets flash and seem to fold open), ink creases
@@ -579,7 +648,7 @@ void realm(){
       vec3 pcl=kmP(mod(fi+bkd+tsh,4.),fi<1.5?6.:4.);
       // the ring's hard shadow, then the ring (shadow and ring are the same petal shape, the shadow moved down-right)
       {vec3 dS=kmPetal(p0-vec2(.012,-.02)*(1.+.6*fi)*(1.+1.2*kL),a0,sN,bb,rr,dd);
-       col=mix(col,col*vec3(.32,.3,.42),.7*kmA(dS.x,pxS*2.5)*step(.02,op));}
+       col=mix(col,col*vec3(.24,.20,.36),.84*kmA(dS.x,pxS*1.5+.021*op*(1.+kL))*step(.02,op));}
       {vec3 dP=kmPetal(p0,a0,sN,bb,rr,dd);float d=dP.x;vec2 lq=dP.yz;
         vec3 f=pcl*mix(.78,1.12,step(0.,lq.x))*(1.+.25*kL);
         // a printed paper (linked circles, polka dots or chevrons by ring), faded out when its cells get small
@@ -594,13 +663,43 @@ void realm(){
      float hr=.055*smoothstep(.1,.35,blp)*(1.-smoothstep(.85,.97,blp)),dh=rp-hr;
      float hon=step(.002,hr);col=mix(col,KMINK,kmA(dh-pxS*1.2,pxS)*hon);col=mix(col,kmP(tsh,4.)*1.1,kmA(dh+pxS*.6,pxS)*hon);
      col=mix(col,KMINK,kmA(length(kmF6(rot(mt*.1)*p0)-vec2(0.,hr*.5))-hr*.13,pxS)*step(.002,hr));}}}
+#if HD>=1
+  // A rosette of folded paper kites flies out of the same centre as the
+  // blossom. Each sector has a different reach, fold angle and landing time.
+  // Keep each silhouette inside its sector, including the cast shadow.
+  if(burst<1.){
+    float cut=clamp(uDetail*.7,0.,1.),pxS=1./uRes.y;
+    vec2 paper=p0*vec2(.73,1.);
+    float ang=(atan(paper.y,paper.x+1e-7)+.42*burst+uSeed.y*TAU)*(18./TAU);
+    float id=mod(floor(ang),18.),j=fract(id*.618+uSeed.z);
+    float flight=clamp((burst-.045*j)*(1.+.22*j),0.,1.);
+    float open=1.-pow(1.-flight,4.),r=(.36+.32*j)*open;
+    float size=(.64+.36*cut)*smoothstep(.0,.1,flight)*(1.-smoothstep(.51,.99,flight));
+    float span=max(.001,min(.095,r*.23)*size);
+    float a=(fract(ang)-.5)*(TAU/18.);
+    vec2 q=length(paper)*vec2(cos(a),sin(a))-vec2(r,0.);
+    float roll=sin(9.*flight+id*2.);
+    q.y+=.23*roll*q.x;
+    float wing=.23+.26*abs(roll);
+    float d=abs(q.x)*wing+abs(q.y)-span*wing;
+    float shade=abs(q.x+.018*open)*wing+abs(q.y-.011*open)-span*wing;
+    vec3 dye=kmP(mod(id+tsh,4.),6.);
+    vec3 face=mix(dye*.48,mix(dye,cLt,.18),step(0.,q.y));
+    face*=1.+.17*sign(q.x);
+    face=mix(face,cLt,kmA(abs(q.y)-.0014,pxS)*cut);
+    float vis=smoothstep(pxS,5.*pxS,span)*cut;
+    col*=1.-.54*kmA(shade,.027+pxS)*vis;
+    col=mix(col,KMINK,kmA(d-.002,pxS)*vis);
+    col=mix(col,face,kmA(d,pxS)*vis);
+  }
+#endif
   // ---- the wipe: a page-turn crease with the cream back of the paper
   {float dw=(sd-fr)/max(zm,.3);float pg=step(wp,1.59);
    col=mix(col,col*.55,smoothstep(.06,0.,dw)*step(0.,dw)*pg);
    col=mix(col,vec3(1.,.95,.88),kmA(abs(dw+.012)-.012,.002)*pg);
    col=mix(col,KMINK,kmA(abs(dw)-.0015,.002)*pg);}
   col=mix(col,vec3(1.1,1.05,.95),kmA(abs(sdP-frP)-.002,.003)*step(uP2.w,.999)*step(.001,uP2.w));
-  col*=1.035+.35*dfl;
+  col*=1.035;
   // paper should glow to the corners: offset most of the composite's vignette
   col*=1./max(1.-.3*dot(p0,p0),.5);
   // global hue nudge

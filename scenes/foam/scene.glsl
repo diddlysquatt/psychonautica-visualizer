@@ -50,7 +50,7 @@ float map(vec3 p){
     if(float(i)>=gN)break;
     p=-1.+2.*fract(.5*p+.5);
     float r2=max(dot(p,p),1e-9),q=k/r2;
-    p*=q;si/=q;
+    p*=q;si*=r2*(1./k);   // accumulate inverse scale without a second dependent reciprocal
     if(si<max(1e-24,gFoot*.4))break;
   }
   return oamSh(p)*si;
@@ -129,15 +129,15 @@ void born(vec3 p,float dh){
     if(oamSh(pa)<min(dh*1.5*sa,.35)){gB=-1.;oamSurface(pa,sa,PB);oamCell(floor(.5*pa+.5)+pcv);}
   }
   for(int i=FO0;i<36;i++){
-    if(float(i)>=gN)break;
+    if(float(i)>=gN||gB>-1.5)break;   // the first matching sheet owns the surface and crease
     vec3 cl=floor(.5*p+.5);
     p-=2.*cl;
     float r2=max(dot(p,p),1e-9);
     float sh=oamSh(p);
     // the first fold works in the camera's shifted frame (uP3.xyz = its accumulated even offset); deeper ones are absolute
-    if(gB<-1.5&&sh<min(dh*1.5*s,.35)){gB=float(i);oamSurface(p,s,B);oamCell(cl-.5*uP3.xyz*step(float(i),.5));}
+    if(sh<min(dh*1.5*s,.35)){gB=float(i);oamSurface(p,s,B);oamCell(cl-.5*uP3.xyz*step(float(i),.5));break;}
     // distance to the sheets of earlier generations = the crease where this bubble cap meets its parent
-    if(gB<-1.5)gCr=min(gCr,sh/s);
+    gCr=min(gCr,sh/s);
     // Transposed inversion Jacobian: scale times a Householder reflection (analytic surface frame).
     vec3 v=p*inversesqrt(r2);
     if(dot(p,p)>1e-9)B-=2.*outerProduct(B*v,v);
@@ -161,12 +161,19 @@ float oamHm(vec2 p){
   int r=6-int(p.y),bits=r<4?(G[gi].x>>((3-r)*5))&31:(G[gi].y>>((6-r)*5))&31;
   return float((bits>>(4-cx))&1);
 }
+#if HD>=1
+float gGroove;   // recessed channel in the face of the larger engraved rims
+#endif
 float gRk;   // v26: the ink band between a disk's rim and its engraved inner hairline
 vec2 gDv;float gDp;   // v18: the resting disk's own coordinates (unit disk) and the pixel footprint in them
 float gPn,gPr,gPw;   // the enclosing (parent) disk: generation, normalized radius, fade-in of its content
 vec4 oamGasket(vec2 q,float px,float det){
   vec2 c=q-2.*floor(q*.5+.5);
   float s=1.,n=0.,res=1.,cov=0.,nest=0.,rho=1.,done=0.;
+#if HD>=1
+  gGroove=0.;
+  float engraving=smoothstep(.5,2.,det);
+#endif
   gPn=0.;gPr=.8;gPw=1.;gDv=vec2(1.,0.);gDp=1.;gRk=0.;
   if(dot(c,c)>1.){c=(c-sign(c))/.41421356;s=2.41421356;n=1.;}
   float gap=smoothstep(1.,1.08,dot(c,c));
@@ -194,6 +201,18 @@ vec4 oamGasket(vec2 q,float px,float det){
       // about 1.5 pixels wide (so nothing turns to speckle when small)
       cov=max(cov,(1.-smoothstep(.008,.008+1.6*pl,abs(rim-.072)))*smoothstep(.017,.009,pl));
       gRk=max(gRk,(1.-smoothstep(.009,.009+1.6*pl,abs(rim-.048)))*smoothstep(.022,.011,pl));
+#if HD>=1
+      // Cut the broad band itself, before descending into the smaller windows it encloses.
+      // The interrupted channel leaves little raised bridges, each lit on one shoulder.
+      if(pl<.006 && rim<.04){
+        float groove=1.-smoothstep(.0025,.0025+1.35*pl,abs(rim-.015));
+        float bridge=cos(36.*atan(gDv.y,gDv.x));
+        float notch=1.-smoothstep(.62,.98,bridge);
+        float bevel=smoothstep(.003,.027,rim)*(.18+.1*dot(gDv,vec2(.6,.8)));
+        float cut=max(bevel*(1.-smoothstep(.03,.04,rim)),.91*groove*(.15+.85*notch));
+        gGroove=max(gGroove,cut*(1.-smoothstep(.002,.006,pl))*engraving);
+      }
+#endif
       // every disk holds a whole medallion of its own, down to the pixel footprint; the blend below hides
       // the nested content smoothly where it would be unresolved
       // the content fades in over a range of footprints, so the switch to a deeper level is never a hard seam
@@ -225,11 +244,11 @@ vec4 oamGasket(vec2 q,float px,float det){
   return vec4(cov*(1.-gap),n,rho,wres*(1.-gap));
 }
 // 8 bands: sub/bass move the big structure's light smoothly, mids the rims and lace, highs and air the glints
-// v27 (10 Dec): in silence and quiet passages (low overall level) every band has a floor, so the foam is never left
-// with only its lines (the first frames of a song were near black: nearly all of its light is music-driven)
-#define oamQ (.45*(1.-smoothstep(.12,.4,uLevel)))
-#define bSub (max(uB1.x,oamQ)*1.08)
-#define bBass max(uB1.y,oamQ)
+// Quiet light belongs to the glass. Leave headroom for soft notes in the wire and sparks.
+#define oamQuiet (1.-smoothstep(.12,.4,uLevel))
+#define oamQ (.19*oamQuiet)
+#define bSub (max(uB1.x,.45*oamQuiet)*1.08)
+#define bBass max(uB1.y,.45*oamQuiet)
 #define bLM (max(uB1.z,oamQ)*1.04)
 #define bMid (max(uB1.w,oamQ)*1.04)
 #define bHM max(uB2.x,oamQ)
@@ -324,10 +343,13 @@ void realm(){
   vec3 col=mist;
   float snA=fract(uP5.y)*10.;
   // snare: a shell of light sweeps outward from the camera through the nested foam
-  float waveR=sc*(1.+26.*snA),waveW=sc*(.6+3.*snA);
-  float wave=exp(-snA*2.4)*step(snA,2.);
+  float waveR=sc*(1.+26.*snA),waveW=sc*(.85+3.3*snA);
+  float wave=exp(-snA*2.05)*step(snA,2.);
   vec3 shC=vec3(0.);   // the drop front's light, added after the gamut knee so it can blaze
   float aKx=0.;vec3 kL=vec3(0.);    // v11: the onset light (kicks and per-band onsets), also added after the knee, so the hits read
+#if HD>=1
+  float recess=1.;
+#endif
   if(hit>.5){
     vec3 pos=ro+rd*tt;
     float eps=max(sc*1e-7,pix*tt*pixelFactor);
@@ -446,8 +468,11 @@ void realm(){
      diskC=mix(diskC,mix(cxB*min(dot(diskC,vec3(.2126,.7152,.0722))/max(dot(cxB,vec3(.2126,.7152,.0722)),.05),1.),diskC,cxS),step(1.5,mdK));          // accent windows on palette sheets (on an accent sheet the windows stay palette)
      {vec3 hA=mix(gCX,gC4,cxS);float hR=dot(heartC,vec3(.2126,.7152,.0722))/max(dot(hA,vec3(.2126,.7152,.0722)),.05);heartC=mix(heartC,hA*mix(hR,max(hR,1.),clamp(3.*bHM+2.*uO2.x,0.,1.)),step(mdK,.5));}             // accent hearts in another class (palette's warm end on accent sheets)
      }
-    vec3 creaseC=nextC,filmC=irid;
-    lineC=mix(lineC,gCX,.35);   // v25: lace and bezels are the setting, a third in the world's accent metal, so the windows read as jewels in it
+    // In single-family lace, shade one generation in three. Keep the glass hue
+    // intact even when the fold packs many small creases into one pixel.
+    float laceShade=(1.-gSpF.x)*step(1.5,mod(lb,3.));
+    vec3 creaseC=nextC*(1.-.62*laceShade),filmC=irid;
+    lineC=mix(lineC,gCX,.35+.14*laceShade);   // v25: lace and bezels are the setting, a third in the world's accent metal, so the windows read as jewels in it
     // v14: a three-step value ladder on the birth generation (hue untouched): nested generations take deep, middle and
     // high values (mean 1), so the onion shells of the dive separate by value even when every palette entry is warm
     // and equally bright. The neon line colours are not laddered, so the dark shells keep bright contours.
@@ -491,7 +516,8 @@ void realm(){
     dome*=mix(1.,min(1.,(.18+.85*gPr*gPr)*1.3),hdDeep);
 #endif
     float lightK=(.04+.06*sky)*ao*ao+1.25*dif*lit+.3*viewLight*(.4+.6*ao);
-    vec3 c=alb*faceW*dome*lightK*camCol;
+    // Diffuse light in the quiet glass follows occlusion, leaving the seams dark.
+    vec3 c=alb*(faceW*dome*lightK+1.76*oamQuiet*ao)*camCol;
 #if HD>=1
     c+=alb*faceW*dome*.8*kDif*shK*lit*(.45+.55*ao)*mix(camCol,gC2,.35);
 #endif
@@ -529,7 +555,7 @@ void realm(){
     float chase=exp(-(5.+12.*evChase)*abs(fract(uBar*(1.+3.*evChase)-gen*.25+.5)-.5))*(1.+3.*evChase)*(1.+2.*evChase*uLevel);
     // v27 (10 Dec): the windows took nearly all their light from the music (spectrum, level, low and high mids), so a silent
     // start or a quiet passage showed black disks with only their lines: floors under those inputs keep them lit
-    float qLv=max(uLevel,.3);
+    float qLv=max(uLevel,.3+.15*oamQuiet);
     c+=mw*diskC*pow(grhoB,3.)*(.03+.3*gsp2+.2*chase*qLv+.25*max(bLM,.3)+.55*wave)*faceW*(.3+.7*ao)*fillK;   // v12: the snare also blooms every rose window (a 0.4 s swell)
     // and a glowing heart in every disk: the jewel lit from within, on its band (hi-mids: voices and leads)
     c+=mw*heartC*exp(-grhoB*grhoB*5.)*(.04+.5*gsp2+.35*chase*qLv+.6*dl+1.1*max(bHM,.2))*(.4+.6*ao)*(1.-.85*evBlack*(1.-uKick));
@@ -538,6 +564,11 @@ void realm(){
     // spring outward (shape on the spring only) and the snare strikes it (light only, after the knee below).
     float bzR=.3+.07*basS,bzF=max(mix(gPw>.5?gDp:.2,gDp,ga.w),1e-4);
     float bzL=(1.-smoothstep(.022,.022+1.5*bzF,abs(grhoB-bzR)))*smoothstep(.2,.07,bzF)*mw;
+#if HD>=1
+    // A narrow contact shadow seats the bezel in the glass, only where the gap resolves.
+    float seat=oamLn(abs(grhoB-bzR-.087),.017,bzF)*(1.-smoothstep(.035,.085,bzF));
+    c*=1.-.58*seat*mw*smoothstep(.5,2.5,det);
+#endif
     c=c*(1.-.55*bzL)+mix(heartC,lineC,.5)*bzL*(.3+.9*gsp2+.8*bHM+.9*bMid+1.2*bHi*smoothstep(1.5,4.,gen)+.5*chase*uLevel+1.5*bBass*big)*(.35+.65*ao)*fillK;
     {
       // v20 tiers: the bezel is set like a jeweller's: claws round it (v26: from High; was Native), a milled outer edge from Native
@@ -559,8 +590,12 @@ void realm(){
       +(1.52*uHat+1.4*bHi)*mix(.42,1.,smoothstep(1.5,4.,gen))+3.*evBlack+2.2*bBass*big+1.1*uBuild*pow(1.-fract(uBeat*2.),3.));   // v26: + the build's eighth pulse (the lantern ring's job); v25: + the bass on the big walls' lace
     lineE*=mix(.6,1.,smoothstep(18.,60.,cellPx));   // v20: the rose windows on the smaller bubbles (new this round) burn steadier: more detail, no more flashing
     float lx=ga.x*mw*mix(1.,smoothstep(.03,.3,ndv),big);lineC=mix(lineC,vec3(1.),.3*evBlack);   // v25: a big wall seen edge-on no longer packs its lace into one bright smear
-    c*=1.-.72*gRk*mw;   // v26: ink between each rim and its engraved hairline, so neighbouring glass never blends
-    c=c*(1.-.8*lx)+lineC*lx*lineE*(.35+.65*ao);
+    c*=1.-.88*gRk*mw;   // v26: ink between each rim and its engraved hairline, so neighbouring glass never blends
+    c=c*(1.-.88*lx)+lineC*lx*lineE*(.35+.65*ao);
+#if HD>=1
+    // Save the cut before the reflection can reuse the gasket coordinates.
+    recess=1.-gGroove*lx*smoothstep(.16,.44,ndv);
+#endif
     {
       // fleeting: at the turn of every sixteen-bar phrase one class of windows (a different class each phrase) wears the legend in light for
       // about a bar, where a bead is two to three and a half screen pixels. hidden: one class in twenty-seven carries it for good, etched small
@@ -669,7 +704,7 @@ void realm(){
     // glowing sphere rims: each bubble cap's rim, where it meets the sheet it sits on, is a neon ring (low mids)
     float cr=gCr/max(pix*tt,1e-9);
     // v25: the crease is a crisp neon core inside a thin band of ink (it was a nine-pixel glow: a haze round every bubble)
-    float creaseL=(1.-smoothstep(1.,3.5,cr/(1.+.22*bassB)))+.06*exp(-cr/2.5);c*=1.-.55*smoothstep(1.,3.,cr)*exp(-cr/8.);   // v14: the bass thickens the neon crease
+    float creaseL=(1.-smoothstep(1.,3.5,cr/(1.+.22*bassB)))+.06*exp(-cr/2.5);c*=1.-.7*smoothstep(1.,3.,cr)*exp(-cr/8.);   // v14: the bass thickens the neon crease
     // (tiny bubbles are all crease: their rings would flood the whole jewel with the next colour, so the band light
     // rides the rings of the larger caps only)
     float crB=smoothstep(-1.,2.5,sz);
@@ -710,7 +745,7 @@ void realm(){
     c+=mix(camCol,nextC,.35)*sp4*jw*(.8*bAir+(.6*bHi+3.*uO2.w)*step(.5,tw)+3.*uO2.z*step(tw,.5))*2.*lit;
     // snare shell sweeping through depth
     float wv=exp(-pow((tt-waveR)/waveW,2.))*wave;
-    c+=mix(nextC,vec3(1.),.2)*wv*(.12+2.2*lx+.8*creaseL)*(.4+.6*ndv)*1.1*(.5+uHit);
+    c+=mix(nextC,vec3(1.),.2)*wv*(.16+2.2*lx+1.24*creaseL)*(.4+.6*ndv)*1.1*(.5+uHit);
     // the palette front: a shell of white-hot light in the new colours, tracing every rim and lace line it crosses
     shC=mix(nextC,vec3(1.),.3)*shell*(.15+1.7*lx+1.*creaseL+1.1*fres+.4*seam)*(.3+.7*fog);
 #if HD>=1
@@ -758,29 +793,30 @@ void realm(){
     if(xr>.001){
       float xh=fract(ldL*.16-uMT*.3+gen*.07);vec3 sg=mix(oamSpec(.62*(1.-abs(2.*xh-1.))),vec3(1.),.12);   // red, magenta, violet, blue, cyan and back: never the olive side
       vec3 xg=sg*(.36+.7*fres+.2*ndv)*(1.-.85*lx)*(1.-.7*clamp(creaseL,0.,1.))+vec3(1.)*pow(fres,3.)*.6;
-      c=mix(c,xg,xr);
+      // Keep the X-ray colours, but let the original glass relief show through.
+      c=mix(c,xg*(.42+.58*ao)*(.58+.42*ndv),.95*xr);
     }
     // onset light: each hit lights its own part (kick = rims, lace and pores; bass onset = big rims and pores; low mid =
     // crease rings; mid = lace and middle pores; hi-mid = medallion hearts; high = jewels and fine pores)
-    kL=(lineC*lx*laceW*(1.1*uO1.w+.56*uKick)+creaseC*creaseL*crB*(1.1*uO1.z+.6*uKick)+irid*fr6*iridW*(.4*uKick+.7*uO1.y*big)
-       +mix(creaseC,vec3(1.),.2)*seam*(1.1*poreO+.1*uKick)+mw*heartC*exp(-grhoB*grhoB*5.)*1.1*uO2.x+nextC*jw*1.2*uO2.z*pow(ndv,5.)
+    kL=(lineC*lx*laceW*(1.4*uO1.w+.84*uKick)+creaseC*creaseL*crB*(1.1*uO1.z+.98*uKick+.76*uHit)+irid*fr6*iridW*(.72*uKick+.7*uO1.y*big)
+       +mix(creaseC,vec3(1.),.2)*seam*(1.1*poreO+.1*uKick)+mw*heartC*exp(-grhoB*grhoB*5.)*1.35*uO2.x+nextC*jw*1.2*uO2.z*pow(ndv,5.)
        +mix(body,vec3(1.),.25)*(.008*uKick+.05*uO1.y*big)*(.4+.6*ndv))
        *(.35+.65*ao)*fog*fillK*(1.-.6*xr);
     // v14: a thin white-hot lace and crease-core line layer after the gamut knee: the fine structure keeps a fixed
     // brightness over the fills, so the fractal reads even in a warm palette of one value. Mostly white (value, not
     // chroma), and the crease term uses the crisp core only: a broad halo would lift the darks and flatten the frame.
     // v26: the hats and the presence band flash a thin ring inside each small jewel's limb (the job the soap bubbles had)
-    kL+=mix(nextC,vec3(1.),.35)*jw*exp(-abs(ndv-.3)*14.)*(.5*uHat+.55*bPr*bPr)*(.35+.65*ao)*fog*fillK;
+    kL+=mix(nextC,vec3(1.),.35)*jw*exp(-abs(ndv-.3)*14.)*(.82*uHat+.55*bPr*bPr)*(.35+.65*ao)*fog*fillK;
     kL+=mix(lineC,vec3(1.),.78)*beadL*(.12+.75*beadH)*(.35+.65*ao)*fog*fillK;
-    kL+=mix(heartC,vec3(1.),.35)*bzL*(.5*min(snA*16.,1.)*exp(-snA*5.)*(.5+uHit)+.2*uO1.z+(.4*uHat+.55*bHi*bHi+.25*uO2.z)*step(fract(ga.y*.37+gSH*.29),.5))*(.35+.65*ao)*fog*fillK;   // v20: the snare strikes every bezel
+    kL+=mix(heartC,vec3(1.),.35)*bzL*(1.05*min(snA*16.,1.)*exp(-snA*4.)*(.5+uHit)+.2*uO1.z+(.56*uHat+.55*bHi*bHi+.25*uO2.z)*step(fract(ga.y*.37+gSH*.29),.5))*(.35+.65*ao)*fog*fillK;   // v20: the snare strikes every bezel
     // v20: the kick drops a ripple into every rose window: one thin ring runs from each heart out to its rim while the pulse decays
     // (its radius is the pulse itself, and it is dark at both ends, so nothing pops or strobes)
     {float kr=1.-uKick,kRing=(1.-smoothstep(.035,.035+1.5*bzF,abs(grho-.08-.86*kr)))*uKick*kr*4.*mw*smoothstep(.2,.07,bzF);
-     kL+=mix(heartC,vec3(1.),.3)*kRing*.3*(.35+.65*ao)*fog*fillK;}
+     kL+=mix(heartC,vec3(1.),.3)*kRing*.5*(.35+.65*ao)*fog*fillK;}
     // v18: hats and highs read at every distance: a pin of light in each resolved disk (half the generations on the hats, half on
     // the air onsets) and the lace lines themselves, after the knee so they are not compressed away
     float pS=max(.11,1.4*gDp),pinL=ga.w*mw*step(gDp,.5)*exp(-ga.z*ga.z/(pS*pS)),pT=fract(ga.y*.37+gSH*.29);
-    kL+=mix(lineC,vec3(1.),.75)*pinL*(.1+.95*uHat*step(.5,pT)+.6*uO2.w*step(pT,.5)+.5*bHi*bHi)*(.35+.65*ao)*fog*fillK;
+    kL+=mix(lineC,vec3(1.),.75)*pinL*(.1+1.1*uHat*step(.5,pT)+.6*uO2.w*step(pT,.5)+.5*bHi*bHi)*(.35+.65*ao)*fog*fillK;
 #if HD>=1
     kL+=mix(lineC,vec3(1.),.2)*lx*laceW*(.22*uHat+.25*bHi*bHi)*(.35+.65*ao)*fog*fillK;
 #else
@@ -831,6 +867,9 @@ void realm(){
   // v20: the screen shows the average of OAM_SS squared samples, and averaging thin bright lace with the dark glass beside it costs
   // chroma. A last per-sample chroma step by tier holds the downsampled picture at High's saturation.
   {float eL=dot(col,vec3(.2126,.7152,.0722));col=max(eL+(col-eL)*(1.+.028*OAM_SS),0.);}
+#endif
+#if HD>=1
+  col*=recess;   // keep the groove open through the gamut knee and the lace pulses
 #endif
   fragColor=vec4(col,0.);fragWin=vec4(.5,.5,0.,1.);
 }

@@ -30,9 +30,18 @@ vec4 gBa,gBb;float esBand(float i){return i<4.?dot(gBa,step(abs(i-vec4(0,1,2,3))
 vec3 esUnpack(float f){float a=floor(f/65536.),b=floor(f/256.);return vec3(a,b-256.*a,f-256.*b)/255.;}
 float esS(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
 float esB(float k){
+#ifdef PHONE
+  // Select the adjacent pair in one of the two bass history vectors. Only pair 3 straddles them.
+  float x=clamp(k,0.,1.)*6.999,i=floor(x),f=x-i;
+  vec4 a=i<4.?uP3:uP4;
+  float j=mod(i,4.);
+  vec2 v=j<2.?(j<1.?a.xy:a.yz):(j<3.?a.zw:vec2(a.w,uP4.x));
+  return mix(v.x,v.y,f);
+#else
   float x=clamp(k,0.,1.)*6.999,i=floor(x),f=x-i;vec4 m=step(abs(i-vec4(0,1,2,3)),vec4(.5)),n=step(abs(i-vec4(4,5,6,7)),vec4(.5));
   vec4 m1=step(abs(i+1.-vec4(0,1,2,3)),vec4(.5)),n1=step(abs(i+1.-vec4(4,5,6,7)),vec4(.5));
   return mix(dot(m,uP3)+dot(n,uP4),dot(m1,uP3)+dot(n1,uP4),f);
+#endif
 }
 // v20 tessellations for flat tops, in world units: st 1 tumbling blocks (three-tone rhombille), 2 twelve-point stars set in hexagons, 3 basketweave.
 // Returns the tone (0..2) and the distance to the nearest joint (world units)
@@ -60,31 +69,93 @@ float esHop(float g,float off){return step(abs(mod(floor(g)-gHg+8.,4.)),.5)*sin(
 // set once per pixel from the music in realm(), times the stretch, plus a margin for walkers and crowns). A ray above a site's ceiling jumps
 // straight down to it, or out of the site.
 vec2 eSid;float eHs,eHb,eHc,eDC,eKind,eR,ePf0,ePf1,eCeil,eCeilF,eDn;vec4 gK0,gK1,gK2,gK3,gK4;float gT,gK5,gEv,gEp;
+#ifdef PHONE
+// Extra bounds for the cell walk only. The original ceilings still determine every ray jump.
+float eBound;
+vec2 eTurn;
 void esSite(vec2 sid){
+#else
+void esSite(vec2 sid){
+#endif
   eSid=sid;eHs=h21(sid+uSeed.xy*91.);eHb=fract(eHs*17.3);eHc=fract(eHs*37.7);
   vec2 dS=abs(sid+.5-uP2.xy/48.);eDC=max(dS.x,dS.y);                            // rings out of the middle of the view are square, like the city
   eKind=floor(eHs*12.);eR=15.+eHb*6.;
   float kp=fract(eHs*38.71);
   if(kp<.25)eKind=12.+floor(fract(eHs*91.7)*4.);                               // a quarter of the sites are the four kinds of 4 Dec
   else if(fract(eHs*47.11)<.37)eKind=16.+floor(fract(eHs*53.3)*5.);            // (5 Dec) and more than a quarter the five impossible ones: twenty-one in all
+#ifdef PHONE
+  ePf0=esPf(sid,eHs,eDC,0.);
+#else
   ePf0=esPf(sid,eHs,eDC,0.);ePf1=esPf(sid,eHs,eDC,1.);
+#endif
   // the dance of the whole site: the bass wave reaches it late or early by where it stands along gWd, the kick, its quarter's hop
   float wk=abs(fract(dot(sid+.5,gWd)*.29+eHs*.11)*2.-1.);
   eDn=1.+.36*esB(wk)+.05*gKk;                                  // 9 Dec (2) the kick a small eased swell, the snare a light only
+#ifdef PHONE
+  vec4 heights=eKind<8.?(eKind<4.?gK0:gK1):(eKind<12.?gK2:(eKind<16.?gK3:gK4));
+  float hk=eKind>19.5?gK5:dot(step(abs(mod(eKind,4.)-vec4(0,1,2,3)),vec4(.5)),heights);
+#else
   float hk=dot(step(abs(eKind-vec4(0,1,2,3)),vec4(.5)),gK0)+dot(step(abs(eKind-vec4(4,5,6,7)),vec4(.5)),gK1)+dot(step(abs(eKind-vec4(8,9,10,11)),vec4(.5)),gK2)+dot(step(abs(eKind-vec4(12,13,14,15)),vec4(.5)),gK3)
     +dot(step(abs(eKind-vec4(16,17,18,19)),vec4(.5)),gK4)+step(19.5,eKind)*gK5;
+#endif
   hk+=step(eKind,.5)*(eR*1.35+1.)*gT;                                            // the ziggurat's stair is as tall as its own site is wide
   // two ceilings: the monument in the middle (inside eR+1 of the centre) and the ring of houses and streets round it
+#ifdef PHONE
   eCeil=max(min(hk*eDn,48.),gWl)*1.02+1.6;eCeilF=max(gHF*eDn,gWl)*1.02+1.6;
+  // Inside the monument g2 is constant. Bound its local bass by the loudest delay tap.
+  // The centre (r <= 2) is always tested, so the tallest central spires need no allowance here.
+  float g=.45+.55*ePf0,mb=max(max(max(uP3.x,uP3.y),max(uP3.z,uP3.w)),max(max(uP4.x,uP4.y),max(uP4.z,uP4.w)))*g;
+  float t=(1.+.6*mb)*gSt,em=uP5.y*(.25+.75*g),eh=uP5.z*g;
+  eBound=60.;eTurn=vec2(1.,0.);
+  if(eKind==4.)eBound=(1.+.6*eh)*(1.+.3*mb); // needle multiplier, completed per block
+  if(eKind==6.)eBound=26.4*t*eDn;            // at most eleven hanging terraces
+  if(eKind==13.)eBound=max(4.+2.*em,3.+4.*mb+1.6*em)*t*eDn; // rim or hedge
+  if(eKind==16.)eBound=((10.7+2.2*em)*t+2.+2.*eh)*eDn;     // lid, walls or shrine
+  if(eKind==17.){
+    float lv=2.2*g*max(max(uP5.x,uP5.y),max(uP5.z,uP5.w));
+    eBound=(19.8+1.2*em+lv)*t*eDn;
+    eTurn=vec2((eR-1.5)*.68*1.43,3.1*t*eDn); // padded outer half-diagonal and height per tier
+  }
+#else
+  eCeil=max(min(hk*eDn,48.),gWl)*1.02+1.6;eCeilF=max(gHF*eDn,gWl)*1.02+1.6;
+#endif
 }
 // the column on cell c: x height, y material, z tier, w salt. Materials: 0 water 1 paving 2 house 3 stone 4 stair
 // 5 pillar 6 gold 7 garden 8 needle
+#ifdef PHONE
+// Both the walk and the lighting taps have already selected this site.
+vec4 esCell(vec2 c,vec2 sid){
+  vec2 q=c+.5-(sid+.5)*48.,aq=abs(q);
+#else
 vec4 esCell(vec2 c){
   const float P=48.;
   vec2 cc=c+.5,sid=floor(cc/P),q=cc-(sid+.5)*P,aq=abs(q);
   if(any(notEqual(sid,eSid)))esSite(sid);
+#endif
   float hs=eHs,hb=eHb,hc=eHc,dC=eDC,kind=eKind,r=max(aq.x,aq.y),l=length(q);
   float R=eR,d=R-r,h=.25,m=1.,t=0.,s=hs;
+#ifdef PHONE
+  // Streets, canals and houses never need the monument's angle, band interpolation or dance.
+  if(r>=21.5){
+    h=-1.2;m=0.;
+    if(r>21.5&&min(aq.x,aq.y)<2.2){h=.5;m=1.;}
+  }else if(r>R+1.){
+    vec2 blk=floor(q/3.),bq=q-blk*3.;float bh=h21(blk+sid*7.+3.);
+    float sb=step(1.,min(bq.x,bq.y));
+    if(sb>.5&&bh>.2){
+      float b4=mod(bh*7.,4.),lv=b4<1.?uP5.x:b4<2.?uP5.y:b4<3.?uP5.z:uP5.w;
+      h=(1.+bh*5.)*(1.+(.45+.7*bh)*lv);m=bh>.72?7.:2.;t=floor(bh*4.);s=bh;
+    }
+  }else if(d>0.){
+    float ang0=(abs(kind-2.)<.5||abs(kind-10.)<.5)?atan(q.y,q.x)/6.2831853+.5:0.;
+    float g2=.45+.55*ePf0,sq=uP1.z*1.5707963,sqG=uP1.z*.7853982;
+    float bass=esB(l/30.)*g2,eM=uP5.y*(.25+.75*g2),eH=uP5.z*g2,tall=(1.+.6*bass)*gSt;
+    h=1.1;m=3.;
+    // Dispatch in groups of four, keeping the original column formulas.
+    if(kind<7.5){
+    if(kind<3.5){
+    if(kind<.5){ // ziggurat: telescoping terraces with a central stair on each face
+#else
   float ang0=(abs(kind-2.)<.5||abs(kind-10.)<.5)?atan(q.y,q.x)/6.2831853+.5:0.;
   float g2=.45+.55*mix(ePf0,ePf1,step(d,0.)),sq=uP1.z*1.5707963,sqG=uP1.z*.7853982;               // everyone dances; the figure's performers hardest. sq is the beat-stepped clock; sqG (9 Dec) the slower
   // one the shapes dance on: an eighth of a turn a beat, so no part rises on one beat and falls straight back on the next
@@ -103,6 +174,7 @@ vec4 esCell(vec2 c){
   if(d>0.){
     h=1.1;m=3.;
     if(kind<.5){ // ziggurat: telescoping terraces with a central stair on each face
+#endif
       float tr=floor(d/2.4);t=tr;h=(tr*2.6+2.+1.8*eM*sin(tr*1.7+sqG))*tall;m=3.+step(.5,fract(tr*.5))*3.;
       if(min(aq.x,aq.y)<1.6){h=(d*1.35+1.)*tall;m=4.;}
       if(d>R-3.6){h+=4.+7.*eH;m=6.;}
@@ -117,7 +189,12 @@ vec4 esCell(vec2 c){
     }else if(kind<3.5){ // sunken theatre with an island shrine
       float tr=floor(r/2.2);t=tr;h=(tr*1.5+1.4*eM*sin(tr*1.3-sqG))*tall+.5;m=3.+step(.5,fract(tr*.5))*4.;
       if(r<4.){h=-.6;m=0.;}if(l<2.){h=11.+8.*bass;m=6.;}
+#ifdef PHONE
+    }}else{
+    if(kind<4.5){ // needles
+#else
     }else if(kind<4.5){ // needles
+#endif
       vec2 nb=floor(q/5.),nq=q-nb*5.-2.5;float nh=h21(nb+sid*3.),rn=max(abs(nq.x),abs(nq.y)),st=floor(2.5-rn);t=st;s=nh;
       h=1.2;m=1.;if(rn<2.){float tw=(6.+nh*nh*14.)*(1.+.6*eH)*(1.+.3*bass);h=tw*(.45+st*.27)+st*1.5;m=rn<.8?8.:(rn<1.5?3.:6.);}
     }else if(kind<5.5){ // cross cathedral with corner towers
@@ -134,7 +211,12 @@ vec4 esCell(vec2 c){
       h=mix(1.2,(7.+ring*1.1)*tall,wall);m=mix(1.,3.,wall);
       if(min(aq.x,aq.y)<gw&&wall>.5){h=1.2;m=4.;}
       if(r<3.5){h=(12.+4.*bass);m=6.;}
+#ifdef PHONE
+    }}}else if(kind<15.5){if(kind<11.5){
+    if(kind<8.5){ // v20 the endless stair: four flights that all climb and still close into a ring. The last landing stands 14 cells nearer and 14 higher
+#else
     }else if(kind<8.5){ // v20 the endless stair: four flights that all climb and still close into a ring. The last landing stands 14 cells nearer and 14 higher
+#endif
       // than the first, exactly on the line of sight, so in this projection it lands on it
       vec2 a=floor(q+12.);
       vec4 mk=step(vec4(0.,20.5,13.5,13.5),a.xxxx)*step(a.xxxx,vec4(23.5,23.5,23.5,16.5))*step(vec4(0.,0.,20.5,13.5),a.yyyy)*step(a.yyyy,vec4(2.5,23.5,23.5,23.5));
@@ -158,7 +240,12 @@ vec4 esCell(vec2 c){
       vec2 b=floor((q+60.)/3.);float k3=mod(b.x-b.y+60.,3.),bh2=h21(b+sid*5.);t=k3;s=bh2;
       float lv=g2*dot(uP5,step(abs(floor(mod(bh2*7.,4.))-vec4(0.,1.,2.,3.)),vec4(.5)));
       h=(2.+k3*3.+3.*step(.7,bh2))*(1.+.5*lv*bh2)*tall;m=3.+2.*step(.5,k3)+step(1.5,k3);
+#ifdef PHONE
+    }}else{
+    if(kind<12.5){ // v25 the stupa: a stepped dome on a square terrace, banded, a gold spire on top and a small stupa at each corner;
+#else
     }else if(kind<12.5){ // v25 the stupa: a stepped dome on a square terrace, banded, a gold spire on top and a small stupa at each corner;
+#endif
       // the dome's rings ripple with the mids and the spire rises with the highs
       float Rd=R*.62,dm=sqrt(max(Rd*Rd-l*l,0.)),tr=floor(dm/1.5);t=tr;
       h=1.8+1.6*step(r,Rd+2.5);m=3.;
@@ -204,8 +291,12 @@ vec4 esCell(vec2 c){
         if(l<3.){h=3.3*lift;m=6.;}}
       float gx=q.x*sg;
       if(abs(q.y)<1.1&&gx>-1.&&gx<Rd*.72){h=(2.4+(Rd*.72-gx)*1.25*(1.+.25*bass))*tall;m=gx<.5?6.:3.;}
+#ifdef PHONE
+    }}}else{
+#else
     }
     if(kind>15.5){                                                                 // v26 the five impossible kinds, flat (one if each)
+#endif
     if(abs(kind-16.)<.5){ // v26 the folding casket: a great stone cube on a terrace. On a new section half the caskets unfold while the other half fold
       // back up: the lid sinks in, the four walls fall open outward like the net of a cube and lay out their painted inner faces, and a stepped gold
       // shrine rises inside. Closed, the walls lean out a little with the bass; open, the shrine's steps ripple with the mids, its spire with the highs
@@ -232,7 +323,14 @@ vec4 esCell(vec2 c){
       // beat they turn a step, odd tiers one way and even tiers the other, and on a new section each tier makes an eighth of a turn of its own, one
       // after another from the foot up. The tiers stretch with the bass, a lit storey climbs with the mids, the gold spire rises with the highs
       float cnt=step(r,R-1.5),s0=(R-1.5)*.68;
+#ifdef PHONE
+      for(int i=0;i<5;i++){
+        float fi=float(i);
+        if(l>s0*1.43*(1.-fi*.17))break; // outside this square at any angle, and all smaller ones
+        float sg=mod(fi,2.)*2.-1.,ev=gEv+esS(0.,1.,clamp((gEp-fi*.1)/.5,0.,1.));
+#else
       for(int i=0;i<5;i++){float fi=float(i),sg=mod(fi,2.)*2.-1.,ev=gEv+esS(0.,1.,clamp((gEp-fi*.1)/.5,0.,1.));
+#endif
         float an=sg*(uP1.z*.19635+ev*.7854)+fi*.35+hs*6.2831853,cA=cos(an),sA=sin(an);
         vec2 qr=vec2(cA*q.x+sA*q.y,cA*q.y-sA*q.x);
         cnt+=step(max(abs(qr.x),abs(qr.y)),s0*(1.-fi*.17));}
@@ -439,6 +537,13 @@ void realm(){
 #if HD>=1
     float cKind=0.,cTop=0.;vec2 cSub=vec2(0.);vec3 rfl=mix(cWa*1.25+cG2*.1,cG2*.9+cAA*.2,.65);
 #endif
+#ifdef PHONE
+    // Walk first. Keep the original remaining iteration budget for lighting the first sample.
+    int left=0;
+    for(int i=X0;i<ES_IT;i++){
+      float te=min(nx.x,nx.y),zx=cp.z+rd.z*(te-tc);
+      {
+#else
     for(int i=X0;i<ES_IT;i++){
       float te=min(nx.x,nx.y),zx=cp.z+rd.z*(te-tc),tz=0.;
       vec2 qc=cell;
@@ -449,6 +554,7 @@ void realm(){
         else if(tj<ES_NSH+4){float k=fj-float(ES_NSH);qc=hcell+(k<1.5?vec2(k<.5?1.:-1.,0.):vec2(0.,k<2.5?1.:-1.));}
         else{float d=.7+(fj-float(ES_NSH+4))*1.9;vec3 pt=hitP+vec3(Dv.xy,-Dv.z)*d;qc=floor(pt.xy);tz=pt.z;}
       }else{
+#endif
         vec2 walkSite=floor((cell+.5)/48.);
         if(any(notEqual(walkSite,eSid)))esSite(walkSite);
         // above everything this site can hold: jump to where the ray comes down to the site's ceiling, or straight out of the site
@@ -461,6 +567,31 @@ void realm(){
           if(tn>te+1e-4){tc=tn;cp.z=ro.z+rd.z*tn;cell+=floor(ro.xy-cell+rd.xy*tn);nx=(cell+.5+sgn.xy*.5-ro.xy)/rd.xy;continue;}
         }
       }
+#ifdef PHONE
+      // A miss must also clear walkers (1.33), the AA band and the previous-height test.
+      // Keep the same floating-point steps, including across skipped columns.
+      vec2 q=cell+.5-(eSid+.5)*48.,aq=abs(q);
+      float r=max(aq.x,aq.y),bound=eBound;
+      if(eKind==4.){
+        vec2 nb=floor(q/5.),nq=abs(q-nb*5.-2.5);
+        float nh=h21(nb+eSid*3.),rn=max(nq.x,nq.y),st=floor(2.5-rn);
+        bound=rn<2.?((6.+nh*nh*14.)*eBound*(.45+st*.27)+st*1.5)*eDn:1.2;
+      }
+      // Subtract only tiers whose enclosing circles cannot reach this cell.
+      if(eKind==17.)bound-=clamp(floor((length(q)/eTurn.x-1.)/.17+5.),0.,5.)*eTurn.y;
+      bool street=r>=21.5||(r>=eR&&r<=eR+1.);
+      // Inside this inset the next step stays under the same ceiling. It descends at most
+      // one unit, so a hit there necessarily clears the skipped top by more than .05.
+      bool clearTop=r>2.&&r<eR-.75&&zx<=eCeil&&zx>max(bound,gWl)+1.6;
+      if(pxW<1.&&(clearTop||(street&&zx>max(gWl,.5)+1.5))){
+        // At a street the next step can change sites or jump. Retain its exact previous height.
+        pH=street?max(gWl,r>21.5&&min(aq.x,aq.y)<2.2?.5:(r>=21.5?-1.2:.25)):-9.;
+        cp.z=zx;tc=te;
+        if(nx.x<nx.y){cell.x+=sgn.x;nx.x+=dt.x;}else{cell.y+=sgn.y;nx.y+=dt.y;}
+        continue;
+      }
+      vec4 cd=esCell(cell,eSid);
+#else
       vec4 cd=esCell(qc);
       if(ph>.5){
         float fj=float(tj);
@@ -477,6 +608,7 @@ void realm(){
         tj++;if(tj>=tN)break;
         continue;
       }
+#endif
       // the people of the city: tiny walkers on every third row and column of paving, flagstone and stair. Here the view ray only notes the last two
       // walkable tops it skims (a walker can only be seen over a top the ray leaves less than a walker's height above); they are looked at after the walk
       if(step(cd.x+1.33,zx)+step(1.9,abs(cd.y-2.5))+step(abs(cd.y-2.),.5)<.5){w2=w1;w1=vec3(cell,cd.x);}
@@ -517,7 +649,11 @@ void realm(){
         if(cp.z>cd.x){tp=tc+(cd.x-cp.z)/rd.z;nrm=vec3(0,0,1);aaf=max(aaf,step(abs(tp-tc)*.8165,.6*pxW)*step(pH,cd.x-.05));}
         else{nrm=abs(tc-(nx.x-dt.x))<abs(tc-(nx.y-dt.y))?vec3(1,0,0):vec3(0,1,0);aaf=max(aaf,step((cd.x-cp.z)*.8165,.6*pxW));}
         hitP=ro+rd*tp;hit=cd;hcell=cell;ph=1.;aaf=max(aaf,step(cd.x+.05,gz));              // an edge sample only where a top we skimmed stands over this one
+#ifdef PHONE
+        left=ES_IT-i-1;break;
+#else
         tj=0;if(ss>X0){sh=sh0;break;}                                                        // an edge sample takes the first one's shadow and no taps
+#endif
 #if HD>=1
         if(cd.y<.5&&nrm.z>.5)tN=ES_NSH+4+ES_NRF;
 #endif
@@ -526,7 +662,35 @@ void realm(){
       if(max(zx-cd.x,0.)*.8165<.6*pxW)gz=max(gz,cd.x);
       pH=cd.x;cp.z=zx;tc=te;
       if(nx.x<nx.y){cell.x+=sgn.x;nx.x+=dt.x;}else{cell.y+=sgn.y;nx.y+=dt.y;}
+#ifdef PHONE
     }
+    // Same eight sun taps and four neighbours, in order. Edge samples reuse the first shadow.
+    if(ss==X0){
+      for(int j=X0;j<ES_NSH+4;j++){
+        if(left<=0)break;
+        left--;
+        float fj=float(j),tz=0.;vec2 qc;
+        if(j<ES_NSH){
+          float d=ES_S0+fj*(ES_S1+fj*ES_S2);
+          vec3 pt=hitP+nrm*.03+sunD*d;qc=floor(pt.xy);tz=pt.z;
+        }else{
+          float k=fj-float(ES_NSH);
+          qc=hcell+(k<1.5?vec2(k<.5?1.:-1.,0.):vec2(0.,k<2.5?1.:-1.));
+        }
+        vec2 sid=floor((qc+.5)/48.);
+        if(any(notEqual(sid,eSid)))esSite(sid);
+        // Keep the material live here too. On Vulkan a height-only esCell compiles
+        // differently from the view walk and changes pixels. Water is already at least gWl.
+        vec4 tap=esCell(qc,sid);
+        float hh=tap.y==0.?max(gWl,tap.x):tap.x;
+        if(j<ES_NSH){
+          if(hh>tz){sh=fj*.55/float(ES_NSH);j=ES_NSH-1;}
+        }else nbh+=hh*step(abs(fj-float(ES_NSH)-vec4(0,1,2,3)),vec4(.5));
+      }
+    }else sh=sh0;
+#else
+    }
+#endif
     // v21 the walker the ray noted: is one standing on either of the two tops just now (the nearer top first)? It stands in the plane through its own spot
     // that faces the view. Walkers take one short step on every beat; on a drop they stop and jump with their arms up. Every second one only comes out
     // when you push in, and they all shrink away when the view is far out

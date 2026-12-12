@@ -1,5 +1,5 @@
   {
-    key: 'foam', cont: ['k'], name: 'BB1LY', src: R_FOAM, cost: 2.7, shadowRecovery: 0.6, kalZoom: 0.6,
+    key: 'foam', cont: ['k'], name: 'BB1LY', src: R_FOAM, cost: 2.7, phoneCost: 3.6, shadowRecovery: 0.6, kalZoom: 0.6,
     auto: { tier: 2, kind: '3d', kal: [6, 8, 5, 0, 12, 3, 4], kalCycle: true, kalZoom: 0.6, bars: 32, transitions: ['melt', 'vortex', 'portal'], fx: { warp: 0.35, trails: 0.5 }, notes: 'v12: calmer dive; 6/8/5 best (big rose windows), 12/3/4 good; 16 and 2 dropped (16 slices the foam into busy spokes); low warp keeps it crisp' },
     fb: { zoom: 0.002, rot: 0, decay: 0.2, warp: 0.03, echo: 0.1, droste: 0, win: 0, key: 0.15, live: 0.5 }, syms: [0, 0, 0, 6, 6, 8, 8, 5, 12, 4, 3],
     init: (s) => {
@@ -23,7 +23,7 @@
     // route every phrase (dive, cruise, rise into vast chambers, skim along a wall), the lighting style, the foam's species
     // (behind a front of light) and now and then stages a rare event.
     frame(V, F, dt) {
-      const c = V.c, cam = c.cam, dr = c.dr || Math.random;
+      const c = V.c, cam = c.cam, dr = c.dr || rand;
       oamSpc = c.sp;
       if (c.lastTrav === null) c.lastTrav = V.trav;
       const dtr = Math.max(0, V.trav - c.lastTrav); c.lastTrav = V.trav;
@@ -107,8 +107,8 @@
       c.styleNow += (c.styleT - c.styleNow) * (1 - Math.exp(-dt * 0.5));
       if (c.styleNow > 400) { c.styleNow -= 400; c.styleT -= 400; }
       // v25: the rose windows' tracery family (petals, spirals, sunbursts; each window shows one, neighbours differ) moves on
-      // one notch at every new section and drop, cross-fading over about three seconds
-      if (F.onSection || F.onDrop) c.motifT = (c.motifT || 0) + 1;
+      // one notch on a new section, drop or strong arrival. Count simultaneous cues once.
+      if (F.onSection || F.onDrop || (F.onImpact && F.impactStrength >= .45)) c.motifT = (c.motifT || 0) + 1;
       c.motifNow = Number.isFinite(c.motifNow) ? c.motifNow + ((c.motifT || 0) - c.motifNow) * (1 - Math.exp(-dt * 0.7)) : (c.motifT || 0);
       if (c.motifNow > 300) { c.motifNow -= 300; c.motifT -= 300; }
       // the snare sends a shell of light out through the foam

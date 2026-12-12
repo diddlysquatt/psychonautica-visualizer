@@ -1,5 +1,5 @@
   {
-  key:'umi',name:'UMI POP',src:R_UMI,cost:1.2,cont:[],evolves:true,description:'An enormous whirlpool of thousands of little squid and their sea friends, pouring down forever',
+  key:'umi',name:'UMI POP',src:R_UMI,cost:1.2,phoneCost:1.1,cont:[],evolves:true,description:'An enormous whirlpool of thousands of little squid and their sea friends, pouring down forever',
   fb:{zoom:0,rot:0,decay:.05,warp:0,echo:0,droste:0,win:0,key:.08,live:.05},syms:[0,0,0,12,12,8,8,6,16],kalZoom:.7,
   auto:{kal:[0,12,8,6,16],kalCycle:true,kalZoom:.7,transitions:['kaleido','portal','vortex'],notes:'v26: one enormous whirlpool of little squid (and friends) in log-polar arms, the flat pop sea and its giant fish round the rim. 12 makes a squid mandala, 8/6 star whirlpools, 16 a fine rosette'},
   init:s=>{

@@ -1,5 +1,5 @@
   {
-  key:'cathedral',continuousJourney:true,cont:['hue'],name:'Elf',src:R_CATHEDRAL,cost:2.6,kalZoom:.8,
+  key:'cathedral',continuousJourney:true,cont:['hue'],name:'Elf',src:R_CATHEDRAL,cost:2.6,phoneCost:5.1,kalZoom:.8,
   fb:{zoom:0,rot:0,decay:.24,warp:.02,echo:.06,droste:0,win:.45,key:.2,live:.6},syms:[0,0,0,0,0,6,8,12,8,6,4,5],
   // v12 Auto Show (v12/b0_kal, 3 seeds x 2 times at kalZoom .8): 6/8 are full stained-glass rose windows on every seed,
   // 12/5/4/16 good, unfolded is the journey with the elves; 2 slices the corridors, 3 is uneven

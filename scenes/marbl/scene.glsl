@@ -47,7 +47,7 @@ const ivec4 MBPAL[28]=ivec4[28](
   ivec4(1839704,4861104,12856464,16738874),ivec4(16762954,16773320,16178288,525850),
   ivec4(797776,2910384,9225456,15661311),ivec4(5216850,13625000,14870770,200732),
   ivec4(797294,2123464,14951982,16751258),ivec4(3055182,16248540,15913572,526868));
-int mbHex(int pal,int i){ivec4 q=MBPAL[min(pal,13)*2+(i>>2)];int j=i&3;return j==0?q.x:(j==1?q.y:(j==2?q.z:q.w));}
+int mbHex(int pal,int i){ivec4 q=MBPAL[min(pal,13)*2+(i>>2)];return q[i&3];}
 float mbWord(int i){   // (one exit: early returns are costly for the D3D compiler)
   // (one-hot dot products: exact, a single non-zero term)
   ivec3 g=ivec3(i>>2)-ivec3(0,1,2);float a=dot(uP3*float(g.x==0)+uP4*float(g.y==0)+uP5*float(g.z==0),vec4(equal(ivec4(i&3),ivec4(0,1,2,3))));
@@ -143,6 +143,15 @@ vec4 mbFigure(vec2 u,float fp,float sd,out float gf){
         if(r<R+.6*pu){
           float a=clamp((R-r)/pu+.5,0.,1.),rp=R/pu,fd=smoothstep(.25,1.,rp),tn=fract(h.w*7.13+fl*.31),rs=rp/MBPQ,lw=(fract(h.w*23.1+fl*.7)<.62+.38*smoothstep(2.5,9.,rs)?1.:.1+.9*min(.3*(uB2.z+uB2.w)+mbOZ+mbOW,1.))*smoothstep(.3,1.1,rs),af=a*fd;   // (line weight: every large stone carries a full rim, of the fine ones six in ten do, at full strength: the black between them is what keeps a dark ink dark; the hidden ones flash in on the hats and the air)
           v*=mix(1.,(.62+.8*tn)*(1.12-.34*q2/(R*R)),af);                    // domed: paler at the crown, deeper toward the rim
+#if HD>=1
+          // A tide mark inside the larger stones. Keep it in the ink's own coordinates
+          // so it stretches into a pair of fine curves under a comb stroke.
+          float lip=(r-R*(.68+.12*tn))/(pu*MBPQ);
+          float ring=af*smoothstep(6.,16.,rs)*smoothstep(.5,1.8,uDetail);
+          float cut=1.-smoothstep(.2,1.15,abs(lip));
+          float glint=1.-smoothstep(.1,1.2,abs(lip+1.45));
+          v*=1.+ring*(.22*glint-.48*cut);
+#endif
           if(tn>.78)acc=max(acc,af);
           if(fract(h.w*13.7+fl*.21)<.38&&rs>5.){                           // a tiger eye: a core and fine rays
             float rr=r/R,nr=7.+floor(h.x*8.),ag=atan(d.y,abs(d.x)<1e-6?1e-6:d.x)/TAU*nr+h.y*3.+(h.x-.5)*2.2*rr,arc=TAU*r/(nr*pu),sl=.5+.5*fract(sin(floor(ag)*12.9898+h.w*40.)*43758.5453);   // rays of uneven length, drawn with a slight twist
@@ -232,10 +241,10 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
     float hA=floor(uP2.x/1048576.)/15.;
     if(hA>.01){
       float g2=.17;vec2 c2=floor(p0/g2);float ph=uP2.y*.5+h21(c2+5.7),a2=fract(ph),bi=floor(ph);
-      float k2=h21(c2+bi*.37+1.3),k3=h21(c2*1.7+bi*.91+4.1),rw=.012+.02*a2;
+      float k2=h21(c2+bi*.37+1.3),k3=h21(c2*1.7+bi*.91+4.1),rw=.009+.016*a2;
       vec2 rc=(c2+.42+.16*vec2(fract(k2*7.3),k3))*g2,v2=p0-rc;float d2=length(v2),x2=(d2-g2*(.03+.35*sqrt(a2)))/rw;
-      float am=step(.45,k2)*hA*(1.-a2)*(1.-a2)*smoothstep(1.2,3.,rw/max(px,1e-6)),gx=exp(-x2*x2);
-      p+=v2/max(d2,1e-5)*.005*am*x2*gx;spC=am*gx;
+      float am=step(.34,k2)*hA*(1.-a2)*(1.-a2)*smoothstep(.68,1.85,rw/max(px,1e-6)),gx=exp(-x2*x2);
+      p+=v2/max(d2,1e-5)*.006*am*x2*gx;spC=am*gx;
     }
   }
   // ---- trace back through the bath
@@ -432,16 +441,10 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   if(sh)bestCol=C1>=0?C1:baseC;
   if(bestCol<0){bestCol=C0;bestE=1e4;}
   // ---- inks
-  // all ink lookups go through one call site (each inlined palette lookup is costly for the D3D compiler)
-  vec3 i0,i1,gold,sR,sK;
-  vec3 isib;int pal0=(C0>>3)==0?palC:palP;
-#define MBNK 6
-  int nk=MBNK+int(min(uTime,0.));
-  for(int k=0;k<MBNK;k++){
-    if(k>=nk)break;
-    vec3 v=mbInk(k==0?C0:(k==1?bestCol:(k==2?((C0&~7)|6):(k==3?spR:(k==4?spK:((C0&~7)|((C0+3)&7)))))),palC,palP);
-    if(k==0)i0=v;else if(k==1)i1=v;else if(k==2)gold=v;else if(k==3)sR=v;else if(k==4)sK=v;else isib=v;
-  }
+  // Resolve the three inks that every sample needs directly. The metal is always
+  // ink 6 of this bath, so its component in the packed palette is constant.
+  int pal0=(C0>>3)==0?palC:palP;
+  vec3 i0=mbInk(C0,palC,palP),i1=mbInk(bestCol,palC,palP),gold=mbInk(6,pal0,pal0);
   if(!gal){   // colour wells: every ink is fed by its own band (deep inks by the bass ... pale inks by the air)
     int ik=C0&7;vec4 e1=vec4(equal(ivec4(ik),ivec4(0,1,2,3))),e2=vec4(ik>=6,ik==4,0.,0.);
     float lv=dot(uB1,e1)+dot(uB2,e2)+(ik==5?.5*(uB2.z+uB2.w):0.),
@@ -451,7 +454,7 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   // ---- the ink tide: every ink is fed by its own band (deep inks by the sub and bass ... pale inks by the
   // air), so each frequency range lights and saturates its own family of inks across the whole print
   {int ik=C0&7;vec4 e1=vec4(equal(ivec4(ik),ivec4(0,1,2,3))),e2=vec4(ik>=6,ik==4,0.,0.);
-   float tl2=dot(uB1,e1)+dot(uB2,e2)+(ik>=4?.5*(uB2.z+uB2.w):0.),tn=dot(uO1,e1)+dot(uO2,e2)+(ik==5?max(mbOZ,mbOW):0.);
+   float tl2=dot(uB1,e1)+dot(uB2,e2)+(ik>=4?.68*(uB2.z+uB2.w):0.),tn=dot(uO1,e1)+dot(uO2,e2)+(ik==5?max(mbOZ,mbOW):0.);
    float tq2=clamp(tn*.45,0.,1.)*.8;i0=mix(i0,i0*i0*1.35+.03,tq2);i1=mix(i1,i1*i1*1.35+.03,tq2);
    i0*=.9+.34*tl2;i1*=.9+.34*tl2;}
   int sty=(C0>>3)==0?styC:styP;
@@ -459,7 +462,12 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   // ink body: denser toward the drop's rim, faint growth lines inside wide rings (low-mids deepen them)
   float body=.8+.32*pow(clamp(fr,0.,1.),1.6);
   float gl1=min(abs(fr-.333),abs(fr-.667))*wpx;
-  body-=(.1+.12*uB1.z)*(1.-smoothstep(.4,1.4,gl1))*smoothstep(7.,16.,wpx);
+  // On a hat the two existing growth lines take up pigment, even on prints away from the bath.
+  float treble=.5*(uB2.z+uB2.w),tap=max(mbHK,.65*max(mbOZ,mbOW));
+  // Let the pigment settle a little more slowly than the bright crest of a hat.
+  float stain=tap*(1.5-.5*tap);
+  float growth=(1.-smoothstep(.4,1.4,gl1))*smoothstep(7.,16.,wpx);
+  body-=(.1+.12*uB1.z+.12*treble+.24*stain)*growth;
   // ink texture in the drop's own coordinates (combing stretches it into veins along the flow): mottle, then
   // fine pigment granulation that gathers toward the rim, each octave fading before it would alias
   float jn=max(length(J[0]),length(J[1]));
@@ -481,7 +489,12 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   vec3 c0=i0*mix(1.,body,lodR);
   // ---- the combed frill: fine silky ridging rippling smoothly along the ink's flow with the mids & presence
   {float fw=58.+64.*(uMid*.55+uB2.y*.45),fp=fract(tq.y*fw+tl.x*fw*.55+uMT*.42);
-   float fc=.5+.5*cos(TAU*fp),amp=(.10+.18*uB1.w+.20*uB2.x+.16*uMid+.18*uO2.x)*(1.-smoothstep(.004,.012,jn));
+   float fc=.5+.5*cos(TAU*fp),amp=(.10+.18*uB1.w+.20*uB2.x+.16*uMid+.18*uO2.x+.34*treble)*(1.-smoothstep(.004,.012,jn));
+#if HD>=1
+   // Suppress the fine comb when its teeth would crowd together on a bent ribbon.
+   // Where the hat has picked out a growth line, let the line read through the comb.
+   amp*=1.-max(smoothstep(.24,.54,fw*jn),.8*growth*stain)*smoothstep(.5,1.5,uDetail);
+#endif
    float fm=amp*(fc-.5);c0*=(1.+fm);}
 
   if((C0&7)==6){                                   // metallic ink / gold leaf: sheen that is combed with the ink
@@ -507,6 +520,7 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
       // footprint: between the longest stretch and the area footprint, so ink that a comb has drawn out keeps its figure
       // as long fine streaks along the flow (the 9+ samples a pixel resolve their thin side)
       float gf;vec4 fg=mbFigure(hit?tl:p,sqrt(max(jn*sqrt(abs(determinant(J))+1e-12),1e-12)),float(C0)*.173+float(pal0)*.61,gf);
+      vec3 isib=mbInk((C0+3)&7,pal0,pal0);
       float st=wg*.72,ly=dot(i0,vec3(.3,.59,.11)),dk=1.-smoothstep(.04,.26,ly),br=1.-dk;
       float hi=uB2.z+uB2.w+mbOZ+mbOW,bl=mix(uB1.w+.4*uB1.z+.5*uB2.x+uO2.x,hi,fg.w);       // big stones ride the mids, fine ones the highs
       // tone on tone: a deep shade of the ink itself (darker and more saturated, never greyer), so a figured ink still reads
@@ -531,8 +545,12 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
   if(sty==1)col=mix(col,col*.18,vn*.8);
   else if(sty==2)col=mix(col,gold*(1.3+.8*build+uDrop+lt),vn*.9);
   else if(sty==3)col=mix(col,vec3(1.25,1.22,1.15)*(1.+.4*lt),vn*.7);
-  col+=(gold*.35)*(1.-smoothstep(0.,3.,bestE))*(.25*build+.5*uDrop+.4*lt);
-  col+=vec3(1.,.93,.8)*vn*(.32*(uB2.z+uB2.w)+.3*(mbOZ+mbOW));  // the highs run along the hairlines between inks
+  // Give the luminous vein a darker shoulder in the same ink. Keep the centre narrow and
+  // tint the reflection with the print's own metal so adjacent highlights stay distinct.
+  float shoulder=1.-smoothstep(0.,3.,bestE);
+  col*=1.-shoulder*lodR*(1.-.7*vn)*(.18*treble+.41*stain);
+  col+=(gold*.35)*shoulder*(.25*build+.5*uDrop+.4*lt);
+  col+=mix(vec3(1.,.93,.8),gold,.55)*vn*(.78*treble+.23*(mbOZ+mbOW)+.24*mbHK);
   // ---- purfling: an inlaid hairline that follows every ink edge at a fixed distance on the sheet (dark in a bright ink,
   // luminous in a dark one); it fades out before it would crowd the edge or the far side of a narrow band. Every tier.
   {float d0=.0062/max(px,1e-6),pf=(1.-smoothstep(.45,1.15,abs(bestE-d0)))*smoothstep(2.6,4.,d0)*smoothstep(d0*2.6,d0*4.,wpx)*lodR;
@@ -542,12 +560,19 @@ vec3 mbSample(vec2 p0,float px,bool gal,int sd,float build,out float res,out flo
 #if HD>=1
   // ---- the wet ink stands up from the bath: each edge is a meniscus catching the studio light from the top left
   {float bev=exp(-bestE/(1.1+.25*float(HD))),nd=dot(eDir,vec2(-.58,.81))*lodR;
-   col*=1.+(.3+.05*float(HD))*nd*bev;
+   // A narrow trough inside the wet edge separates the bright hairline from the body.
+   // Let it disappear on compressed feathers before it can merge with the next vein.
+   float relief=smoothstep(.5,1.8,uDetail)*smoothstep(5.,15.,wpx/MBPQ);
+   float trough=1.-smoothstep(.22,1.3,abs(bestE/MBPQ-1.85));
+   col*=1.+(.3+.05*float(HD))*nd*bev-relief*(.42-.13*nd)*trough;
    col+=vec3(1.,.97,.92)*(.1+.05*float(HD))*max(nd,0.)*max(nd,0.)*exp(-(bestE-.8)*(bestE-.8)/.8)*(1.+uB2.z+mbOZ);}
 #endif
   // hat spatter on top
-  col=mix(col,mix(sK,sR*(spR==6?1.6:1.3)*(1.+.7*mbHK*spF),spM),spA);
-  col+=vec3(1.,.97,.92)*.2*spC;                    // (the hat rings' crests)
+  if(spA>0.){
+    vec3 sK=mbInk(spK,palC,palC),sR=mbInk(spR,palC,palC);
+    col=mix(col,mix(sK,sR*(spR==6?1.6:1.3)*(1.+.7*mbHK*spF),spM),spA);
+  }
+  col+=mix(vec3(.9,.91,1.),gold,.5)*(.27+.19*mbHK)*spC;  // wet crests on the live sheet
   res=wpx;old=float(C0>>3);
   return col;
 }

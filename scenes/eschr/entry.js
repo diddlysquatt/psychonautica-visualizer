@@ -1,6 +1,6 @@
 
   {
-    key:'eschr',name:'ESCHR',src:R_ESCHR,cost:2,cont:[],description:'living temple city: terraces, screws and pistons that move to the music',
+    key:'eschr',name:'ESCHR',src:R_ESCHR,cost:2,phoneCost:2.4,cont:[],description:'living temple city: terraces, screws and pistons that move to the music',
     fb:{zoom:0,rot:0,decay:.05,warp:0,echo:0,droste:0,win:0,key:.05,live:.1},syms:[0,0,0,0,6,5,3,8,4,12],kalZoom:.9,
     auto:{kal:[0],kalCycle:false,kalZoom:.9,bars:40,kind:'3d',tier:1,transitions:['portal','leak'],fx:{warp:0,chroma:.06,trails:.1,bloom:.3,flashes:.2},
       notes:'v18: close up, the architecture itself moves with the music'},

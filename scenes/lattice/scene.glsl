@@ -7,8 +7,7 @@ const R_LATTICE = `
 vec3 hA,hB,hC,hF,hS,hV,hP1,hP2,hE1,hE2,hCp;float hRho,hRc,hRin;
 float sCx,sRr,sInr,sP;vec2 sN,sV;vec4 pkA,pkB;   // v24: sP = sides of the membrane tiles; pkA, pkB = peak-hold of the eight bands
 // D3D compile cost: the HLSL compiler expands every call site inline and unrolls constant-trip loops. Loops start
-// at LED0, a zero it cannot fold (uTime>=0); the membrane shading and the normal taps each use one expansion.
-// The normal keeps its original expression; only the four map values are gathered in the loop.
+// at LED0, a zero it cannot fold (uTime>=0); the membrane shading uses one expansion.
 #define LED0 min(int(uTime),0)
 
 vec3 mtr(vec3 x,vec3 a){float ax=dot(a,x),x2=dot(x,x),a2=dot(a,a);return ((1.+2.*ax+x2)*a+(1.-a2)*x)/(1.+2.*ax+a2*x2);}
@@ -79,12 +78,6 @@ vec2 foldS(vec2 z,float pxs,float pmax,out float par,out float bail){
   }
   return z;
 }
-vec3 iso(vec3 x){
-  float x2=dot(x,x),iv=1./max(1.-x2,1e-6);
-  vec3 X=2.*x*iv;float W=(1.+x2)*iv;
-  vec3 Y=uM1*X+uP4.xyz*W;float Wy=dot(uP5.xyz,X)+uP4.w*W;
-  return Y/max(1.+Wy,1e-8);
-}
 float gDe,gDv,gDf;
 float hMap(vec3 xf,float rE,float rV){
   float h=dot(xf,hC);vec3 xp=xf-h*hC;
@@ -93,9 +86,17 @@ float hMap(vec3 xf,float rE,float rV){
   gDf=length(xf-hS)-hRho;
   return min(gDe-rE,gDv-rV);
 }
-// v14: the four normal taps sit within a pixel of the hit point, inside the same cell, so the cached group
-// element is exact for them: map them with gApply instead of folding each one (four fewer inlined fold loops).
-float fullMap(vec3 x,float rE,float rV){vec3 xf=gApply(iso(x));return hMap(xf,rE,rV)*max(1.-dot(x,x),1e-7)/max(1.-dot(xf,xf),1e-7);}
+// Pull the exact tube or bulb normal back through the cached fold and camera.
+// The plane through f with normal m lifts to (m,-dot(m,f)) on the hyperboloid.
+// Projecting its gradient back to the ball keeps the thin rim stable at grazing angles.
+vec3 railNormal(vec3 x,vec3 f,float bulb){
+  vec2 r=f.xy-hCp.xy;
+  vec3 m=mix(vec3(r*(1.-hRc/max(length(r),1e-7)),f.z),f-hV,bulb);
+  float d=dot(m,f);
+  vec4 plane=vec4(m,-d)*gG;
+  vec3 n=plane.xyz+x*(plane.w+d);
+  return n*inversesqrt(max(dot(n,n),1e-20));
+}
 #if HD<1
 float gMK=1.;
 #endif
@@ -104,6 +105,7 @@ float eK1,eK2,eK3,bootF;   // v12 set pieces (1 rainbow wave, 2 blackout chase, 
 // v19 detail tiers (Native and up): more remembered membranes, a nested micro lattice in every tile, far diodes glittering in the foam. LATMF membranes are shaded per ray; each generation of micro tiling is one
 // loop pass of the same foldS expansion.
 #define LATMF (3+2*HD)
+float gFine,gPlate;   // resolved instrument and rail detail, ink laid under the current meter
 // supersampled multi-hue detail averages toward grey: the final chroma lift grows with the tier so the higher tiers stay as saturated as High
 #define LATCH (1.07+.11*float(HD))   // v20: was .14 and .04: measured on the ladder, Offline overshot High
 float gMK=1.;   // the deep membranes keep the micro lattice as a whisper: stacked generations of diodes would turn to confetti
@@ -124,14 +126,19 @@ float gDr,gGv=0.,gBig=0.;   // v24 gBig: a near bar's detail is on (its glass re
 // colour set, membrane tiling (gTA / gTB), bar ornament, ring ornament and firing pattern. rgF = the wave of light at the front.
 float gFr,gSA,gSB,gTA,gTB,gSt=0.;
 float rgW(float dh){return smoothstep(gFr-.6,gFr+.6,dh);}
-float rgF(float dh){float q=(dh-gFr)*2.2;return gFr>-1.4?exp(-q*q):0.;}
+float rgF(float dh){float q=(dh-gFr)*2.2;return exp(-q*q)*step(-1.4,gFr);}
 float shellHue(float dh){return uP3.w+dh*fract(uM2[2].z)*.25+eK1*.5*sin(dh*.9-uTime*1.3)+gDr+mix(gSA,gSB,rgW(dh))*.27;}
-// v12 reboot: lights go out from far to near and boot up from near to far (uM2[2].z integer part = 0..63)
-float bootM(float dh){return clamp((bootF-dh)*.7,0.,1.);}
+// Leave the underlying glass and rails lit while the LEDs power down, then up in depth order.
+float bootM(float dh){return .38+.62*clamp((bootF-dh)*.7,0.,1.);}
 // v12 LED programs (one per 8 bars, crossfading over a bar): the brightness of a diode at position u (0..1) along its
 // column k (strips: depth; faces: angle), id = the diode's own number. lpH returns a hue offset.
+float snare,hat;
 float lpH;vec3 wa,wb;   // program weights, set once per pixel in realm()
 void lpInit(){
+  // A little more of the decay, with a soft knee on hard hits. These envelopes
+  // already carry the viewer's flash and energy settings.
+  snare=2.1*uHit/(1.+1.3*uHit);
+  hat=2.8*uHat/(1.+1.8*uHat);
   float ek=floor(uP5.w*.5),ea=fract(uP5.w);eK1=step(abs(ek-1.),.1)*ea;eK2=step(abs(ek-2.),.1)*ea;eK3=step(abs(ek-3.),.1)*ea;bootF=floor(uM2[2].z)/63.*16.;
   float y=uM2[2].y,A=floor(y*.125),B=mod(floor(y),8.),bl=fract(y);
   wa=vec3(equal(vec3(A),vec3(0.,1.,2.)))*(1.-bl)+vec3(equal(vec3(B),vec3(0.,1.,2.)))*bl;
@@ -145,8 +152,11 @@ float ledProg(float u,float k,float id){
   float tx=.22+1.4*step(.42,h11(cc*1.37+floor(k*2.)*7.1))*step(mod(cc,5.),3.5);       // a ticker of characters
   float sk=.08+1.8*pow(.5+.5*sin(uTime*1.6+h11(id)*40.),10.)*(.6+.8*uB2.z);          // slow sparkle
   lpH=wa.y*u*.3+wb.x*fract(u*1.5+k*.15-uTime*.4);                                    // meter gradient / colour chase
-  float ev2=eK2,ev3=eK3;
-  return mix(mix(dot(wa,vec3(1.,eq,rp))+dot(wb,vec3(1.,tx,sk)),.1+1.6*pow(.5+.5*cos(u*9.-uTime*7.),8.),ev2),sk,ev3);
+  // The fractional quarter below the cell code carries a section accent.
+  // A ripple already running resolves into meter columns for the accent.
+  float program=dot(wa,vec3(1.,eq,rp))+dot(wb,vec3(1.,tx,sk));
+  program=mix(program,mix(rp,eq,wa.z),4.*fract(uP1.x));
+  return mix(mix(program,.1+1.6*pow(.5+.5*cos(u*9.-uTime*7.),8.),eK2),sk,eK3);
 }
 // per-band onset at log-spectrum position x (same axis as spec()): four band pairs (sub+bass, low-mid+mid,
 // hi-mid+presence, high+air), each minus the broadband onset (from JS in uM2), so a kick that lifts every band does
@@ -167,7 +177,7 @@ vec3 un7(float f){float c=floor((f+.5)/16384.);f-=c*16384.;float b=floor((f+.5)/
 vec3 palQ(float t){return mix(uPa+uPb*cos(TAU*(uPc*t+uPd+uHue)),uQa+uQb*cos(TAU*(uQc*t+uQd+uHue)),uPalT);}
 vec3 lgF(vec3 c){
   float mn=min(c.r,min(c.g,c.b)),ch=max(c.r,c.g)-mn;
-  float u=c.b<=min(c.r,c.g)&&ch>1e-5?clamp(.5+.5*(c.g-c.r)/ch,0.,1.):0.,bw=4.*u*(1.-u);
+  float u=step(c.b,min(c.r,c.g))*step(1e-5,ch)*clamp(.5+.5*(c.g-c.r)/max(ch,1e-5),0.,1.),bw=4.*u*(1.-u);
   c-=mn*(.4+.4*bw); // greyed glass (khaki, brown, dusty pink) loses its grey: deeper, cleaner tone
   // u*(.6+.4u): orange -> crimson, yellow -> violet, chartreuse -> azure (well clear of the lime diodes)
   float a=-TAU*u*(.6+.4*u),ca=cos(a),sa=sin(a);vec3 k=vec3(.57735);
@@ -180,27 +190,36 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
   float ru=length(u)/hRin;
   float kS=.9;
   vec2 v=u/(hRin*kS);float vd=max(1.-dot(v,v),1e-6),pv=pu/(hRin*kS);
-  float par2,bail2;
-  vec2 z2=foldS(v,pv,sInr*.5,par2,bail2);
+  // Outside the disc only the average glass and rim survive. Skip the inversions there.
+  float par2=0.,bail2=1.;
+  vec2 z2=vec2(0.);
+  if(ru<=kS)z2=foldS(v,pv,sInr*.5,par2,bail2);
   float p2l=pv*max(1.-dot(z2,z2),1e-6)/vd/sInr;
-  float lod2=(bail2>.5?0.:smoothstep(.3,.08,p2l))*step(ru,kS);
+  float lod2=(1.-bail2)*smoothstep(.3,.08,p2l);
   float dE2=(length(z2-vec2(sCx,0.))-sRr)/sInr;
   float rc2=length(z2)/sInr;
   float dV2=length(z2-sV)/sInr;
   float vr=length(v);                                   // radius inside the face: centre = bass, rim = treble
   float spr=spec(clamp(.1+vr*.85,0.,1.)),onF=ledOn(clamp(.1+vr*.85,0.,1.)); // LED matrix: centre diodes = bass onsets, rim = treble
-  float hu=shellHue(dh)+.33;
+  // Carry a small colour change along with the kick, from tile to tile.
+  float wave=min(rip,1.);
+  float hu=shellHue(dh)+.33+.078*wave;
+  vec3 lnc=pal(hu+.5+.053*uMid);
+  vec3 c=vec3(0.),avg=palQ(hu+.4)*(.06+.35*spr)*.5;
+  float a=.08;fill=avg;heart=0.;hl=vec2(0.);
+  if(lod2>0.){
   float f2=mod(par2,2.);
-  float wedge=atan(z2.y,z2.x)/(PI/sP);
-  vec3 jc=pal(hu+.1*f2+rc2*.15);
+  float wedge=atan(z2.y,max(z2.x,1e-9))/(PI/sP);
+  vec3 jc=palQ(hu+.1*f2+rc2*.15);
   // faint faceted glass
   float fac=.25+.75*pow(abs(fract(wedge*.5+.5*f2)-.5)*2.,1.5);
   // the glass itself goes out separately as 'fill' (colour-guarded once, in realm()); bw = its remaining weight
-  vec3 base=jc*jc*fac*(.09+.11*uMid+.14*uB1.w),c=vec3(0);float bw=1.;
-  float a=.04+.05*fac;
-  float ln=smoothstep(p2l*1.3*LATSS+.02,0.,dE2);
-  vec3 lnc=pal(hu+.5); // shared by the sub-tile lines and the face rim (one palette expansion)
-  c=mix(c,lnc*(.12+.6*spr+1.5*rip+.7*uB2.y+2.4*uHit)*(1.+1.5*eK2),ln*lod2*.7);bw*=1.-ln*lod2*.7;a=mix(a,.2,ln*lod2);
+  vec3 base=jc*jc*fac*(.09+.14*uB1.w);float bw=1.;
+  a=.04+.05*fac;
+  float ln=smoothstep(p2l*1.3*LATSS+.02+.012*wave,0.,dE2);
+  // Mids pick out alternate edges of the nested tiles. Keep the glass behind them dark.
+  float trace=uMid*(.35+1.85*f2)+hat*(.22+1.1*(1.-f2));
+  c=mix(c,lnc*(.16+.6*spr+1.7*rip+.85*uB2.y+5.2*snare+trace)*(1.+1.5*eK2),ln*lod2*.7);bw*=1.-ln*lod2*.7;a=mix(a,.2,ln*lod2);
   // LED matrix: a diode at every sub-vertex, a jewel at every sub-tile heart; brightness plays the spectrum
   float dr=(.06+.03*spr)*(1.+.9*eK3);
   float led=smoothstep(dr+p2l*1.2*LATSS,dr*.5,dV2)+exp(-dV2*dV2*80.)*.2;
@@ -214,21 +233,25 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
   float triad=cos(TAU*(v.x*12.+.5*floor(v.y*5.)));
   lc=mix(lc,mix(lc.gbr,lc,triad*.5+.5),.30*smoothstep(.5,3.,uDetail)*(1.-smoothstep(.015,.06,p2l)));
   c+=lnc*ln*lod2*headroom*(.10+.34*spr);
-  c+=lc*led*((.4+3.*spr*spr)*fpm+(1.5+3.*tw)*uHat+2.*rip+3.*onF)*lod2;a=max(a,led*lod2*.8);
-  float hr=.3+.06*uBass;
+  c+=lc*led*((.4+3.*spr*spr)*fpm+(1.6+3.5*tw)*hat+2.*rip+3.*onF)*lod2;a=max(a,led*lod2*.8);
+  // Bass sets the aperture, and the same kick wave reaches each ring in turn.
+  float hr=.29+.10*uBass+.05*wave;
   float hg=smoothstep(hr+p2l+.02,hr*.5,rc2);
   float hb=smoothstep(p2l*1.3+.03,0.,abs(rc2-hr));
-  vec3 hc=pal(hu+.85+lpH);
+  vec3 hc=pal(hu+.85+lpH+.06*uKick);
   float gk=abs(fract(wedge)-.5)*2.,tab=smoothstep(hr*.45,hr*.4,rc2);
   float gem=mix(.25+.75*gk*gk,1.3,tab)*(1.-.5*rc2/hr);
   {float rj=rc2/hr,pj=p2l/hr,cutF=smoothstep(.2,.07,pj)*1.,gk2=abs(fract(wedge*2.+.5)-.5)*2.;
    // (brightness-neutral: the star facets average 1, only the two thin rings darken, so the jewel answers its band as before)
    gem*=mix(1.,mix(1.,.72+.84*gk2*gk2,step(.6,rj))*(1.-.5*smoothstep(.05+pj,0.,abs(rj-.6)))*(1.-.4*smoothstep(.04+pj,0.,abs(rj-.27))),cutF);}
-  c=mix(c,hc*gem*(.5+.3*uKick+1.5*spr+rip+1.4*uB2.x)*(.5+.5*fpm)*(1.-.85*eK2-.55*eK3),hg*lod2);   // v12: the jewels play the LED program toobw*=1.-hg*lod2;
-  c+=hc*hb*(.8+2.5*uHit)*lod2;a=max(a,max(hg*.7,hb)*lod2);
+  c=mix(c,hc*gem*(.5+.67*uKick+1.5*spr+rip+1.4*uB2.x)*(.5+.5*fpm)*(1.-.85*eK2-.55*eK3),hg*lod2);
+  bw*=1.-hg*lod2;
+  // The snare catches the cuts, hats pick out opposing tips of the jewel.
+  c+=hc*(hb*(.8+3.6*snare+.84*rip)+hg*gk*gk*(1.5*snare+2.3*hat*tw))*lod2;
+  a=max(a,max(hg*.7,hb)*lod2);
   {float op=step(par2,999.5)*smoothstep(hr*.8+p2l,hr*.8-p2l,rc2);c*=1.-.9*op;a=mix(a,.04,op);   // v24: the face's centre jewel is an open ring
    c+=hc*smoothstep(p2l*1.3+.025,0.,abs(rc2-hr*.84))*step(par2,999.5)*(.6+.8*spr+.4*uKick)*lod2;}
-  c+=pal(hu+.2)*orn(z2/sInr*1.3+vec2(.25,.1),p2l*1.3,uSeed.y+f2*.3)*(.06+.5*uHigh+.6*uB2.w+.9*uHat+.4*uBuild)*lod2*smoothstep(hr,hr+.25,rc2);
+  c+=palQ(hu+.2)*orn(z2/sInr*1.3+vec2(.25,.1),p2l*1.3,uSeed.y+f2*.3)*(.06+.74*uHigh+.84*uB2.w+2.7*hat+.4*uBuild)*lod2*smoothstep(hr,hr+.25,rc2);
   // v19: the tile itself holds a smaller {Ps,Qs} lattice of diodes (Native up), and from Insane a third generation inside that:
   // the micro lines and diodes are drawn in the tile's own hyperbolic coordinates, so they travel with it and stop at the pixel
   // v20: High and below get one generation too, but only on tiles that are large on screen (a close membrane, or zoomed in),
@@ -242,14 +265,20 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
     vec2 zg=z2/sInr*.9;float pg=p2l*.9,wg=gMK*lod2*smoothstep(hr+.02,hr+.16,rc2)*smoothstep(.0,.05,dE2);
 #if HD>=1
     int gens=2+(HD>=3?1:0)+(HD>=5?1:0);
-#else
-    int gens=1;wg*=.65*smoothstep(PGM,PGM*.55,pg);
-#endif
     for(int g=LED0;g<gens;g++){
       if(pg>PGM)break;
+#else
+    // High has exactly one generation. Avoid a dynamic loop inside the pane loop.
+    const int g=0;
+    wg*=.65*smoothstep(PGM,PGM*.55,pg);
+#endif
       float par3,bail3;
       vec2 z3=foldS(zg,pg,sInr*.45,par3,bail3);
+#if HD>=1
       if(bail3>.5)break;
+#else
+    if(bail3<.5){
+#endif
       float p3l=pg*max(1.-dot(z3,z3),1e-6)/max(1.-dot(zg,zg),1e-6)/sInr;
       float d3E=(length(z3-vec2(sCx,0.))-sRr)/sInr,d3V=length(z3-sV)/sInr,rg=length(z3)/sInr;
       float lod3=smoothstep(.26,.08,p3l)*(1.-.45*float(g));
@@ -257,11 +286,13 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
       float dot3=smoothstep(.13+.7*p3l,.06,d3V);
       float cap3=smoothstep(.32+p3l,.3-p3l,rg);
       float bn3=spec(clamp(.08+.8*vr*(1.+float(g)*.2),0.,1.));
-      vec3 cm3=pal(hu+.12+float(g)*.27+.22*rc2+mod(par3,2.)*.1);
+      vec3 cm3=palQ(hu+.12+float(g)*.27+.22*rc2+mod(par3,2.)*.1);
       float cov3=clamp(wg*lod3*max(ln3*.65,dot3*.95),0.,.8);
       c=mix(c,cm3*(.3+1.3*bn3*MQA+.6*rip*MQA+.5*uB2.y*MQA)+cm3*dot3*(.4+1.2*bn3*bn3*MQA+uHat*MQA)*(1.-.45*float(g)),cov3);
       a=max(a,wg*lod3*max(ln3*.35,dot3*.7));
+#if HD>=1
       zg=z3/sInr*.86;pg=p3l*.86*max(1.-dot(z3,z3),1e-6);wg*=lod3*(.5+.5*cap3);
+#endif
     }
   }
   // v24: round every jewel a fine instrument (was a ring of a few ticks): many thin LED bars on an ink plate, engraved scale
@@ -273,7 +304,8 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
    if(iA>.001){
     float r0=hr+.05+.04*cen,r1=r0+.25+.06*cen,Nb=8.,sa=wedge*Nb,bi=min(floor(sa),7.),bf=fract(sa)-.5;
     // v25 the region's ring ornament: 0 thin bars of seven pips, 1 wide arcs of four (concentric segmented rings), 2 round LED dots, 3 tapered spikes
-    float nPp=gSt>.5&&gSt<1.5?4.:7.,wB=gSt<.5?.2:(gSt<1.5?.42:(gSt<2.5?.35:.32)),tp=step(2.5,gSt)*.8,dt2=step(1.5,gSt)*step(gSt,2.5);
+    vec4 styles=step(abs(vec4(0.,1.,2.,3.)-gSt),vec4(.5));
+    float nPp=7.-3.*styles.y,wB=dot(styles,vec4(.2,.42,.35,.32)),tp=.8*styles.w,dt2=styles.z;
     float iK=smoothstep(1.,2.2,.2*(r0+r1)*PI/sP/Nb/max(p2l,1e-6));   // the fine bars where they are at least about 1.5 px wide
     float arcU=max(rc2,.05)*PI/sP/Nb,dA=abs(bf)*arcU;
     vec4 mA=step(abs(vec4(0.,1.,2.,3.)-bi),vec4(.5)),mB=step(abs(vec4(4.,5.,6.,7.)-bi),vec4(.5));
@@ -287,6 +319,7 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
     float pkT=smoothstep(.07+pw,.03,abs(rr-pk))*step(.02,pk)*(1.-typ);
     vec3 cA=hueR(hc,2.1+.5*typ+.11*bi),cB=hueR(lnc,4.2);   // (turned from colours already made: no extra palette expansions)
     vec3 bc=mix(cA,cB,smoothstep(.45,1.,rr))*(.3+.9*lv+.6*uB2.w*step(5.5,bi));
+    bc*=1.+hat*(.22+.84*step(4.5,bi));
     float plate=smoothstep(r0-.05-p2l,r0-.03,rc2)*smoothstep(r1+.06+p2l,r1+.04,rc2);
     c*=1.-.8*plate*iA;bw*=1.-.6*plate*iA;
     // where the fine bars do not resolve: three wider bars a wedge (bands 1, 4, 6) of four pips, so a jewel further off keeps its ring of beat bars
@@ -294,7 +327,16 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
     float lvC=clamp(dot(uB1,step(abs(vec4(0.,1.,2.,3.)-ib),vec4(.5)))+dot(uB2,step(abs(vec4(4.,5.,6.,7.)-ib),vec4(.5))),0.,1.)*.9+.06;
     float barC=smoothstep(.3*arcC+p2l*.7,.3*arcC-p2l*.7,abs(fract(sc3)-.5)*arcC)*inR*(1.-iK);
     float litC=smoothstep(.5,.5-pw*4.-.03,floor(rr*4.)+.5-lvC*4.),pgC=mix(1.,smoothstep(0.,.18+pw*4.,fract(rr*4.))*smoothstep(1.,.82-pw*4.,fract(rr*4.)),smoothstep(.045,.02,p2l));
-    vec3 ic=(bc*bar*pg*(.07+1.3*lit)+mix(cB,vec3(1),.45)*bar*pkT*1.1)*iK+mix(cA,cB,.3)*barC*pgC*(.08+1.25*litC);
+    vec3 ic=(bc*bar*pg*(.07+1.5*lit)+mix(cB,vec3(1),.45)*bar*pkT*1.1)*iK+mix(cA,cB,.3)*barC*pgC*(.08+1.42*litC);
+#if HD>=1
+    // A lit lip and a recessed foot on each resolved pip. The backing masks light
+    // from the next pane even in the gaps between unlit bars.
+    float fine=gFine*iK*(1.-smoothstep(.07,.24,pw*nPp));
+    float lip=smoothstep(.54,.86,pf)*(1.-smoothstep(.86,1.,pf));
+    ic*=1.+fine*(.62*lip-.33*(1.-smoothstep(.12,.43,pf)));
+    gPlate=plate*iA*iK*gFine;
+    bw*=1.-.75*gPlate;
+#endif
     // engraved scale: a rim line outside, slot ticks on it (a longer one every four), a fine line at the foot
     float rO=r1+.03,bnd=bi+step(0.,bf),maj=step(mod(bnd+.5,4.),1.),rT=rO+.018+.022*maj;
     float tkR=smoothstep(arcU*.05+p2l,0.,(.5-abs(bf))*arcU)*smoothstep(rO-p2l,rO,rc2)*smoothstep(rT+p2l,rT-p2l,rc2);
@@ -302,15 +344,15 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
     // the beat row inside: four pips a wedge light one by one through the bar (beat 1 .. 4), the clock of the music
     float sb=wedge*4.,kb=min(floor(sb),3.),rB=r0-.04,db=length(vec2((fract(sb)-.5)*max(rc2,.05)*PI/sP/4.,rc2-rB));
     float bp=smoothstep(.016+p2l,.011,db)*(.12+1.1*step(kb,floor(uBar*4.))*(1.-.5*fract(uBar*4.)*step(kb,floor(uBar*4.)-.5)));
-    c+=(ic+(lnc*scl*(.16+.25*spr+.5*uB2.y+1.4*uHit)+mix(hc,vec3(1),.25)*bp*(1.+uHit))*iK)*iA;a=max(a,max(plate*.45,max(max(bar*.8*iK,barC*.7),scl*.5*iK))*iA);
+    c+=(ic+(lnc*scl*(.16+.25*spr+.5*uB2.y+2.6*snare+hat*maj+1.8*uMid*(1.-maj))+mix(hc,vec3(1),.25)*bp*(1.+uHit))*iK)*iA;a=max(a,max(plate*.45,max(max(bar*.8*iK,barC*.7),scl*.5*iK))*iA);
    }}
   // (v13: the recursive micro-lattice inside every tile heart, seen only at detail settings above about 1.5, is retired:
   // its compile budget (a second foldS expansion) pays for the zoomed-out orb and its sky)
   heart=smoothstep(hr+p2l+.02,hr-p2l-.02,rc2)*lod2*step(par2,.5);
   hl=z2/(sInr*hr);
-  vec3 avg=pal(hu+.4)*(.06+.35*spr)*.5;
   c*=lod2;fill=base*bw*lod2+avg*(1.-lod2);a=mix(.08,a,lod2);
-  c+=lnc*smoothstep(.015+pu/hRin,0.,abs(ru-kS))*(.2+spr+1.6*uHit+.6*uB2.z)*.4;   // v12: the face rim rings on the snare
+  }
+  c+=lnc*smoothstep(.015+pu/hRin,0.,abs(ru-kS))*(.2+spr+2.2*snare+.75*uB2.z)*.4;   // v12: the face rim rings on the snare
   return vec4(c,a);
 }
 float glassLayer(float depth){return mix(.38,1.,smoothstep(.10,.50,depth));}
@@ -342,7 +384,10 @@ void realm(){
   // v13 wheel zoom-out: the camera backs straight out of the Poincare ball (Euclidean distance cb behind its centre,
   // uM2[1].z) and the honeycomb is cut at radius rC: the infinite universe of LED cells becomes a crystal orb, cells
   // shrinking toward its rim. At cb = 0 (zoom 1 and in) every expression below is the original one.
-  float cb=wide*0.;vec3 ro=vec3(0.,0.,-cb);gG=mat4(1.);   // v20b: the camera backs toward the rim but never leaves the ball (uM2[1].z now carries neuron pulses)
+  const float cb=0.;vec3 ro=vec3(0.,0.,-cb);
+  // Start the fold cache at the camera isometry. One transform per step and the
+  // same matrix maps a rail normal back to view space at the hit.
+  gG=mat4(vec4(uM1[0],uP5.x),vec4(uM1[1],uP5.y),vec4(uM1[2],uP5.z),uP4);
   vec3 acc=vec3(0.);float T=1.,t=.004,glow=0.,glowT=0.,gV=0.;
   float skipF=0.,nF=0.;
   vec4 fA0=vec4(0),fB0=vec4(0),fA1=vec4(0),fB1=vec4(0),fA2=vec4(0),fB2=vec4(0);
@@ -351,6 +396,9 @@ void realm(){
 #endif
   float hitK=0.,hitT=0.,hitDh=0.,hitV=0.,hitTr=0.,hitPx=0.;vec3 hitX=vec3(0);
   float det=clamp(uDetail,.5,16.);
+#if HD>=1
+  gFine=smoothstep(.5,2.5,det);
+#endif
   float maxS=48.+56.*det;
   float farEdge=1.-max(2e-7,5e-4/(det*det));
   float orb=0.,rC=mix(farEdge,.8,orb),fT=-1.,fTr=0.;   // v20b: the honeycomb is never cut into an orb
@@ -382,17 +430,17 @@ void realm(){
   // inside the ball near the camera (while it backs out) the cells around the lens are cut away, like a near plane
   t=max(t,.75*cb*(1.-orb)*step(cq,0.));
   if(skyO<.5&&cb>0.)t=max(t,.55*smoothstep(0.,.5,cb)/max(rd.z,.2));
+  // The kick travels at its original speed. A longer tail on the circuitry
+  // lets it reach the next row of emitters before the current row goes dark.
   float ripD=uP2.x,faB=.07*uP2.z;
   float bl=rE*1.8*clamp(sqrt(det),.7,4.); // LOD: cells melt into the foam once edges drop below this (v24: at the old tube radius, rE*1.5)
   float orbL=0.;bl*=1.+7.*orbL+24.*skyO;   // v13: seen from outside the orb, tubes stay as fine pixel lines
   for(int i=LED0;i<944;i++){
     if(float(i)>=maxS||T<.03||t>tEnd)break;
     vec3 x=ro+rd*t;
-    vec3 w=iso(x);
     float bail;
     float xd=max(1.-(t*(t+k1)+k2),1e-7);
-    float pxs=pix*t*max(1.-dot(w,w),1e-7)/xd;
-    vec3 xf=hFold(w,pxs,bl,bail);
+    vec3 xf=hFold(x,pix*t,bl,bail);
     float sc=xd/max(1.-dot(xf,xf),1e-7);
     float pxf=pix*t/sc;
     if(bail>.5||pxf>bl){
@@ -412,7 +460,7 @@ void realm(){
     if(skipF>.5&&dfc>eps*5.)skipF=0.;
     float st=dc;if(skipF<.5)st=min(st,max(dfc,eps*.5));
     bool faceCrossing=skipF<.5&&dfc<eps;
-    float segment=faceCrossing?eps*2.:max(st*.85,eps*.3);
+    float segment=mix(max(st*.85,eps*.3),eps*2.,float(faceCrossing));
     if(!faceCrossing&&dc<eps)segment=0.;
     segment=max(0.,min(segment,tEnd-t));
     // Integrate halo density along the travelled ray, in local tube-radius units.
@@ -460,7 +508,7 @@ void realm(){
   }
   if(hitK>.5)hitDh=2.*atanh(min(length(ro+rd*hitT),.99999));
   // so far acc holds only broad light (foam, far membranes): it joins the fill that is colour-guarded at the end
-  vec3 accF=acc*bootM(9.);acc=vec3(0.);
+  vec3 accF=acc*clamp((bootF-9.)*.7,0.,1.);acc=vec3(0.);
   float win=0.,heart;vec2 wl=vec2(0),hl;vec3 fFill;
   // the (up to) three remembered membranes, nearest first, share one faceCol() expansion
 #if HD>=1
@@ -472,17 +520,20 @@ void realm(){
 #else
   for(int k=LED0;k<3;k++){
     if(!(nF>float(k)+.5)||(k==2&&!(uDetail>.75)))break;
-    vec4 fa=k==0?fA0:(k==1?fA1:fA2),fb=k==0?fB0:(k==1?fB1:fB2);
-    gMK=k==0?1.:(k==1?.55:.3);
+    vec3 layer=vec3(equal(ivec3(k),ivec3(0,1,2)));
+    vec4 fa=fA0*layer.x+fA1*layer.y+fA2*layer.z,fb=fB0*layer.x+fB1*layer.y+fB2*layer.z;
+    gMK=dot(layer,vec3(1.,.55,.3));
 #endif
-    fb.x=2.*atanh(min(length(ro+rd*fb.w),.99999));fb.z=uDose/(1.+sq((fb.x-ripD)*2.2));
-    {float rw=step(.5,rgW(fb.x)),tl=mix(gTA,gTB,rw);sP=floor(tl/16.);tcon(sP,mod(tl,16.));gSt=mix(gSA,gSB,rw);}   // v25: this pane's region
+    fb.x=2.*atanh(min(length(ro+rd*fb.w),.99999));fb.z=uDose/(1.+sq((fb.x-ripD)*1.58));
+    {float rw=step(gFr,fb.x),tl=mix(gTA,gTB,rw);sP=floor(tl/16.);tcon(sP,mod(tl,16.));gSt=mix(gSA,gSB,rw);}   // v25: this pane's region
 #if HD>=1
     // a nearer pane's ink covers the panes behind it (occ), so stacked membranes never sum toward white; the first panes take the mirror and
     // shadow results of the pass above
-    vec3 fcC=vec3(0.);
-    fcC=faceCol(fa,fb,heart,hl,fFill);
-    fcC*=1.+1.6*rgF(fb.x);acc+=fcC*occ;accF+=fFill*occ;occ*=1.-clamp(dot(fcC,vec3(.3333))*2.6,0.,.9);
+    gPlate=0.;
+    vec3 fcC=faceCol(fa,fb,heart,hl,fFill);
+    fcC*=1.+1.6*rgF(fb.x);acc+=fcC*occ;accF+=fFill*occ;
+    float backing=max(.85*gPlate,.19*gFine)*smoothstep(.06,.34,fb.w)*bootM(fb.x);
+    occ*=1.-clamp(max(dot(fcC,vec3(.3333))*2.6,backing),0.,.94);
 #else
     acc+=faceCol(fa,fb,heart,hl,fFill)*(1.+1.6*rgF(fb.x));accF+=fFill;
 #endif
@@ -490,16 +541,15 @@ void realm(){
   }
   if(hitK>.5){
     // LED tube or bulb: neon core, glassy sheath
-    vec3 x=ro+rd*hitT;float dh=hitDh,eps=pix*hitT*.6;
-    vec2 nE=vec2(1,-1)*eps;vec4 nTap=vec4(0.);
-    for(int j=LED0;j<4;j++){vec3 ek=j==0?nE.xyy:(j==1?nE.yyx:(j==2?nE.yxy:nE.xxx));float f=fullMap(x+ek,rE,rV);if(j==0)nTap.x=f;else if(j==1)nTap.y=f;else if(j==2)nTap.z=f;else nTap.w=f;}
-    vec3 n=normalize(nE.xyy*nTap.x+nE.yyx*nTap.y+nE.yxy*nTap.z+nE.xxx*nTap.w);
+    float dh=hitDh;
+    vec3 n=railNormal(ro+rd*hitT,hitX,hitV);
     float fr=clamp(dot(n,-rd),0.,1.),f2=fr*fr,f4=f2*f2; // powers by squaring: cheaper to compile than pow()
-    float sp=spec(clamp(dh/8.,0.,1.)),rd2=(dh-ripD)*2.2,rip=uDose/(1.+rd2*rd2),onT=ledOn(clamp(dh/8.,0.,1.)); // strips: near = bass onsets, far = treble
-    vec3 c,pv=pal(shellHue(dh)+.5);
+    float sp=spec(clamp(dh/8.,0.,1.)),rd2=(dh-ripD)*1.58,rip=uDose/(1.+rd2*rd2),onT=ledOn(clamp(dh/8.,0.,1.)); // strips: near = bass onsets, far = treble
+    float railHue=shellHue(dh)+.072*min(rip,1.),nPk=mod(floor(dh*1.7),4.);
+    vec3 c,pv=pal(railHue+.5),pulseCol=pal(railHue+.5+.17*nPk);
     // v20b neurons: the age of this shell's pulse (JS, in half-edges of travel), a little later with depth; it fades over a few hops
     vec4 nAg=vec4(mod(uM2[1].z,1024.),floor(uM2[1].z/1024.),mod(uM2[2].x,1024.),floor(uM2[2].x/1024.))/128.;
-    float nT=dot(nAg,vec4(equal(vec4(mod(floor(dh*1.7),4.)),vec4(0.,1.,2.,3.))))-.07*dh,nAm=step(0.,nT)*exp(-.5*max(nT,0.))*step(nT,7.4)*uDose;
+    float nT=dot(nAg,vec4(equal(vec4(nPk),vec4(0.,1.,2.,3.))))-.07*dh,nAm=step(0.,nT)*exp(-.5*max(nT,0.))*step(nT,7.4)*uDose;
     if(hitV>.5){
       c=mix(pv,vec3(1.),.08+.18*uHit)*(1.+2.*uHit+1.5*rip)*(.16+.84*f4*fr);
       {vec3 dv=normalize(hitX-hV);float vpx=hitPx/max(rV,1e-6);
@@ -509,10 +559,20 @@ void realm(){
        c*=(1.-.6*1.*max(l1,l2))*(1.+.3*1.*(fct-.5))*(1.+.14*1.*smoothstep(.3,.1,w1));
        // the pulse fires the node as it leaves and as it lands: its rings light outward from the tube
        float nF=nAm*exp(-sq(min(mod(nT,2.),2.-mod(nT,2.))*3.2-.25*floor(a1)));
-       c+=mix(pal(shellHue(dh)+.5+.17*mod(floor(dh*1.7),4.)),vec3(1),.2)*nF*(.5+1.6*f4)*(1.-.5*max(l1,l2))*1.5*1.;}
+       c+=mix(pulseCol,vec3(1),.2)*nF*(.5+1.6*f4)*(1.-.5*max(l1,l2))*1.5*1.;}
     }else{
       // LED strip: diodes along the edge, a pulse chasing from the edge midpoints to the vertices every beat
       vec3 xf=hitX;float h=dot(xf,hC);vec3 vv=normalize(xf-h*hC-hCp);
+#if HD>=1
+      // View the rail in cross-section. Along a receding bar the view-normal dot
+      // alone collapses both inlays into one edge. Project out the axial component.
+      float railFine=gFine*(1.-smoothstep(.08,.32,hitPx/rE));
+      vec3 eye=gG[3].xyz*(1.-dot(xf,xf))-2.*xf*(gG[3].w-dot(gG[3].xyz,xf));
+      vec2 viewR=vec2(dot(eye,vv),eye.z),normR=vec2(length(xf.xy-hCp.xy)-hRc,h);
+      float faceR=dot(viewR,normR)*inversesqrt(max(dot(viewR,viewR)*dot(normR,normR),1e-16));
+      fr=mix(fr,clamp(faceR,0.,1.),railFine);
+      f2=fr*fr;f4=f2*f2;
+#endif
       vec3 v1=normalize(hP1-hCp),v0=normalize(hV-hCp);
       float a01=acos(clamp(dot(v0,v1),-1.,1.)),s=acos(clamp(dot(vv,v1),-1.,1.))/max(a01,1e-4);
       float N=5.+floor(2.*sqrt(det)),arc=a01*hRc,dl=smoothstep(.6,.15,hitPx*N/max(arc,1e-4));
@@ -520,8 +580,8 @@ void realm(){
       float diode=mix(1.,.12+2.1*smoothstep(.28,.065,g),dl);
       // v25 the region's bar ornament: 0 beads, 1 a level meter of dashes from each node (lit as far as the shell's band reaches),
       // 2 beads in two alternating colours, 3 a twisted stripe
-      float tS=mix(gSA,gSB,step(.5,rgW(dh)));
-      if(tS>.5&&tS<1.5)diode=mix(1.,.08+(.25+2.3*step(1.-s,.12+.88*sp))*smoothstep(.72,.52,g),dl);
+      float tS=mix(gSA,gSB,step(gFr,dh));
+      if(tS==1.)diode=mix(1.,.08+(.25+2.3*step(1.-s,.12+.88*sp))*smoothstep(.72,.52,g),dl);
       else if(tS>2.5){float lx=length(xf-h*hC-hCp)-hRc;diode=mix(1.,.1+2.*smoothstep(.3,.12,abs(fract(s*N*.5+atan(h,lx)/TAU)-.5)),dl);}
       // v20: the strip is a made thing when seen close: a pair of contact rings at every joint between diodes and fine ribs on the dark
       // glass between them. Both appear only where they are wider than a pixel, so the thin tubes of the normal view are unchanged.
@@ -529,37 +589,38 @@ void realm(){
       float rbx=s*N*9.,rb=smoothstep(.25+gpx*4.5,.12,abs(fract(rbx)-.5))*smoothstep(.16,.055,gpx)*smoothstep(.36,.5,g)*(1.-jr)*tbW;
       float cd=(s-uP2.y)*5.,ch=exp(-cd*cd)*(.6+.3*uKick);
       float spm=ledProg(1.-s,dh,floor(s*N)+17.*floor(dh*3.));
-      vec3 ec=pal(shellHue(dh)+.08*floor(s*N)+lpH+.5*mod(floor(s*N),2.)*step(1.5,tS)*step(tS,2.5));
+      vec3 ec=pal(railHue+.08*floor(s*N)+lpH+.5*mod(floor(s*N),2.)*step(1.5,tS)*step(tS,2.5));
       float f8=f4*f4,core=f8*f8,rf=1.-fr;rf*=rf;
-      float coreD=mix(core,f2*.6,smoothstep(.16,.55,hitPx/max(rE,1e-6)));   // v25: a thin bar (home zoom) shows its diode pattern over its whole width
+      float coreD=mix(f8,f2*.67,smoothstep(.16,.55,hitPx/max(rE,1e-6)));   // v25: a thin bar (home zoom) shows its diode pattern over its whole width
       // A thin emissive filament sits inside a dark glass sheath. Segment gaps expose its depth.
       accF+=hitTr*exp(-dh*.18)*(ec*(.018+.035*sp)+pv*rf*rf*.22*(1.+1.6*uHit)); // the dark glass sheath (v12: it glows up on the snare)
       float catchLight=core*core*f8*f2*(.08+.15*uHigh);
-      float filament=core*(.065+.09*sp+.06*rip);
+      // Keep the centre wire continuous between diodes, including on oblique bars.
+      float filament=f8*(.26+.22*sp+.16*rip);
       // The kick is a comet: it leaves the starburst (s=1) and runs out along the diodes to the strip's middle,
       // so the hit travels through the tubes instead of flashing the whole frame
       // ripD counts the ring's travel since the kick (about one unit per beat); far strips launch a little later
       float q=ripD-.03*dh,dq=s-(1.-2.4*q);
       float comet=mod(uP3.z,2.)*uDose*step(0.,q)*exp(-1.5*q)*(exp(-dq*dq*260.)+step(0.,dq)*exp(-dq*5.)*.35);
       // v20b neurons: the pulse of this shell's band. nt counts half-edges travelled (s runs 1 at the node to 0 at the middle of the tube, so the point is at |1 - nt mod 2|)
-      float nPk=mod(floor(dh*1.7),4.),nM=mod(nT,2.),nS=abs(1.-nM),nD=(s-nS)*(nM<1.?1.:-1.);
+      float nM=mod(nT,2.),nS=abs(1.-nM),nD=(s-nS)*(1.-2.*step(1.,nM));
       float nPu=nAm*(exp(-nD*nD*240.)+step(0.,nD)*exp(-nD*7.)*.3);
       // v25 the region's firing: 0 one pulse with a tail, 1 a train of three, 2 a long comet, 3 a twin pulse
-      if(tS>.5&&tS<1.5)nPu+=nAm*(exp(-sq(nD-.11)*240.)*.8+exp(-sq(nD-.22)*240.)*.6);
-      else if(tS>1.5&&tS<2.5)nPu=nAm*(exp(-nD*nD*40.)*1.1+step(0.,nD)*exp(-nD*3.)*.45);
+      if(tS==1.)nPu+=nAm*(exp(-sq(nD-.11)*240.)*.8+exp(-sq(nD-.22)*240.)*.6);
+      else if(tS==2.)nPu=nAm*(exp(-nD*nD*40.)*1.1+step(0.,nD)*exp(-nD*3.)*.45);
       else if(tS>2.5)nPu+=nAm*exp(-sq(nD-.07)*500.)*1.2;
-      c=ec*(filament+coreD*((.35+1.25*sp)*spm+.9*rip+ch+2.*uHit*dl*mod(floor(s*N),2.)+1.8*uHat*dl*step(.55,h11(floor(s*N)*3.7+floor(dh*3.)))+1.6*onT)*diode+catchLight // snare: every other diode
+      c=ec*(filament+coreD*((.35+1.25*sp)*spm+.9*rip+ch+2.5*snare*dl*mod(floor(s*N),2.)+2.4*hat*dl*step(.55,h11(floor(s*N)*3.7+floor(dh*3.)))+1.6*onT)*diode+catchLight // snare: every other diode
            +(jr*(.1+.5*sp+1.6*onT+.5*rip)+rb*(.16+.35*sp+.6*ch+.5*onT))*(.2+.8*f2))   // v20: rings flash on the onsets of their own band, the beat pulse runs through the ribs
         +mix(pv,vec3(1),.3)*comet*(core*16.+4.*f2*fr)*mix(1.,diode,.6)
-        +mix(pal(shellHue(dh)+.5+.17*nPk),vec3(1),.1)*nPu*(core*15.+4.*f2*fr+1.2)*mix(1.,diode,.5)*1.;   // v25: +1.2, the pulse lights the whole width of a thin bar
+        +mix(pulseCol,vec3(1),.1)*nPu*(core*15.+4.*f2*fr+1.2)*mix(1.,diode,.5)*1.;   // v25: +1.2, the pulse lights the whole width of a thin bar
       // v23: the dark body of the bar is a machined rail, not a flat black stroke. Across it (xr: 0 at the centre line, 1 at the silhouette):
       // a recessed centre channel round the filament, a flat face, a bevel with a thin dim highlight along each side; along it, ribs at a
       // fixed pitch (a finer pitch fades in as the bar grows on screen, so wide bars always carry a pattern). Tone on tone in one colour per
       // bar (the hue of the face rims it borders). In the channel a chase of three solid segments travels with the beat (uP2.y, the same
       // phase as the existing chase) and lights with this shell's band and onsets; indicator LEDs at the diode joints fill like a meter.
+      vec3 bc=pal(railHue+.83);
       {float tpx=hitPx/max(rE,1e-6),xr=sqrt(max(1.-fr*fr,0.)),gP=smoothstep(1.,.45,tpx)*smoothstep(.97,.9,xr);
        if(gP>.001){
-         vec3 bc=pal(shellHue(dh)+.83);
          float ch2=smoothstep(.33+tpx,.29,xr);                                    // the channel
          float q=fract(s*3.-uP2.y),aq=tpx*3./max(a01*hRc/max(rE,1e-6),1e-3);
          float seg=smoothstep(0.,.02+aq,q)*smoothstep(.22+aq,.2,q);                // three evenly spaced solid segments
@@ -577,16 +638,16 @@ void realm(){
            o+=mix(vec3(dot(bc,vec3(.3333))),bc,.55)*tone*(.6+.4*fr)*gS*.55;   // v24: a darker body, so the lit work reads
            // v24: inlaid light channels along both flanks (a third hue family), carrying the node-to-node firing (nPu), a data
            // stream that runs with the level and the beat chase; segment collars at the joints (bright rims, dark band); studs
-           float gK=smoothstep(.15,.07,tpx)*gS,arcR=a01*hRc/max(rE,1e-6),slot=arcR/N;
+           float gK=smoothstep(.23,.09,tpx)*gS,arcR=a01*hRc/max(rE,1e-6),slot=arcR/N;
            if(gK>.001){
              vec3 cC=hueR(pv,-2.1);
              float chl=smoothstep(.07+tpx,.035,abs(xr-.56));
              float dsh=smoothstep(.5,.35,abs(fract(sL*.21-uTime*(.5+1.2*uLevel)+.37*floor(dh*1.7))-.5))*(.2+.9*sp);
-             o+=cC*chl*(.25+dsh*1.1+3.5*nPu+1.6*onT+1.*seg)*gK;gBig=gK;
+             o+=cC*chl*(.45+dsh*1.35+3.5*nPu+1.8*onT+1.15*seg)*gK;gBig=gK;
              float cg=abs(g-.9),col=smoothstep(.09+gpx,.07,cg),rim=smoothstep(.016+gpx,0.,abs(cg-.08));
              o=o*(1.-.6*col*gK)+mix(bc,vec3(1),.35)*rim*(.25+.5*sp+.8*onT)*gK;
              float st=length(vec2((g-.45)*slot*.5,xr-.7));
-             o+=mix(cC,vec3(1),.5)*smoothstep(.055+tpx,.035,st)*(.12+.5*uHat+.4*uB2.z)*gK;
+             o+=mix(cC,vec3(1),.5)*smoothstep(.055+tpx,.035,st)*(.12+.86*hat+.5*uB2.z)*gK;
            }
          }
          c+=o;
@@ -596,24 +657,51 @@ void realm(){
       // and its filament. They breathe with the shell's band, flare with the neuron pulse as it passes and on the snare; on the hats a
       // scatter of diode slots sparkles along the edges.
       {float xr2=sqrt(max(1.-fr*fr,0.)),tp2=hitPx/max(rE,1e-6),wE=smoothstep(.7,.3,tp2);
-       float ed=smoothstep(.5,.86,xr2)*smoothstep(1.,.92,xr2)*wE,bd=(.3+.7*f2)*(1.-.4*wE);
+       // At grazing incidence the whole profile can sit on the last few percent of the rim.
+       float ed=smoothstep(.62,.84,xr2)*(1.-.58*smoothstep(.92,1.,xr2))*wE,bd=(.38+.62*f2)*(1.-.52*wE);
        float sk=step(.6,h11(floor(s*N*2.)*5.1+floor(dh*3.)*1.7))*smoothstep(.4,.1,abs(fract(s*N*2.)-.5));
-       vec3 eb=mix(pal(shellHue(dh)+.08),pal(shellHue(dh)+.83),.3);   // the hue the old mirror gave the bars (the near lattice's own)
-       c+=eb*(ed*1.6+bd*(.22+.5*wE))*(.45+.6*sp+.5*onT+1.3*uHit+2.4*nPu+.6*rgF(dh))+mix(eb,vec3(1),.5)*ed*sk*1.6*uHat;}
+       vec3 eb=mix(pal(railHue+.08),bc,.26);   // the hue the old mirror gave the bars (the near lattice's own)
+#if HD>=1
+       // Inset dark seams just inside the twin ridges, with a fine lit shoulder
+       // at each socket. Fade both before they shrink below a pixel.
+       float bevel=railFine*(1.-smoothstep(.08,.21,tp2));
+       float seam=1.-smoothstep(.018,.056+tp2*.64,abs(xr2-.69));
+       float socket=(1.-smoothstep(.012,.035+gpx,abs(g-.71)))*(1.-smoothstep(.04,.13,gpx));
+       c*=1.-.74*seam*bevel;
+       c=mix(c,bc*(.65+.6*sp+.7*onT),socket*bevel*(.35+.6*f2));
+       ed*=1.+bevel*(.34-.85*seam);
+#endif
+       c+=eb*(ed*1.68+bd*(.19+.28*wE))*(.64+.86*sp+.8*onT+1.8*snare+2.4*nPu+.6*rgF(dh))+mix(eb,vec3(1),.25)*ed*sk*2.8*hat;}
     }
     // v25: clean glass on the bars instead of the marched reflection: one sharp highlight line from a fixed light, a soft rim in another hue
     {vec3 Lg=normalize(vec3(.46,.72,-.52));float hs=max(dot(reflect(rd,n),Lg),0.),h2=hs*hs,h4=h2*h2,h8=h4*h4,h16=h8*h8,rm=1.-fr;rm*=rm;rm*=rm;
-     c+=(mix(pv,vec3(1),.55)*h16*h16*.55+pal(shellHue(dh)+.3)*rm*rm*.1)*(hitV>.5?.4:1.)*(1.-.6*gBig);}
+     c+=(mix(pv,vec3(1),.55)*h16*h16*.55+palQ(railHue+.3)*rm*rm*.1)*(1.-.6*hitV)*(1.-.6*gBig);}
     c+=mix(pv,vec3(1),.35)*rgF(dh)*(.4+1.6*f4);   // v25: the wave of a new region lights the bars it passes
     acc+=hitTr*c*exp(-dh*.18)*bootM(dh);
   }
+  // Open halls thin the projected lattice. Keep its dim lines and recessed
+  // diodes legible through lulls and reboots, before any glass or halos.
+  float sparse=max(smoothstep(0.,.34,eK3),1.-smoothstep(.47,.93,uP2.z));
+  // Let the rainbow chase and the bass carry the light themselves.
+  float reserve=(2.25+2.*(1.-smoothstep(.24,.51,uLevel)))*(1.-smoothstep(.13,.72,uSwell))*sparse;
+  reserve*=1.-.78*max(eK1,uBass*uBass);
+  reserve=max(reserve,2.2*(1.-smoothstep(1.,4.,bootF)));
+  acc*=1.+reserve/(1.+14.*dot(acc,vec3(.2126,.7152,.0722)));
   float gt=glowT/max(glow,1e-6),gdh=2.*atanh(min(length(ro+rd*gt),.99999)),gdr=(gdh-ripD)*2.2;
   accF+=pal(shellHue(gdh)+.1)*glow*.035*(.8+.6*spec(clamp(gdh/8.,0.,1.))+.5*uDose/(1.+gdr*gdr)+.7*uB1.x)*bootM(gdh)*(1.-.7*eK2);
-  acc+=mix(pal(uP3.w+.6),vec3(1),.4)*gV*.07*(1.+1.5*uHit+1.2*uHat)*bootM(1.);
-  float cellA=dot(accF+acc,vec3(.2126,.7152,.0722));accF+=pal(shellHue(2.4)+.06+.12*rd.y+.1*uB1.w)*(.17+.18*uB1.x+.08*uB1.y)*bootM(3.)*(1.-.7*eK2)/(1.+12.*cellA)*(1.-.85*wide);   // v20b: pulled back, the fill wash steps down
-  accF*=1.-.5*eK3;
-  accF*=1.-.6*gGv;   // v23: the rail's rib grooves also cut the broad glow over the bar body, so they read as recesses
-  acc+=lgF(accF); // all broad light (glass, sheaths, halos, foam) is colour-guarded once
+  acc+=mix(pal(uP3.w+.6),vec3(1),.4)*gV*.07*(1.+1.65*snare+1.5*hat)*bootM(1.);
+  float cellA=dot(accF+acc,vec3(.2126,.7152,.0722));
+  accF+=pal(shellHue(2.4)+.06+.12*rd.y+.1*uB1.w)*(.132+.214*uB1.x+.09*uB1.y)*bootM(3.)*(1.-.58*eK2)/(1.+14.*cellA)*(1.-.85*wide);
+  accF*=1.-.38*eK3;
+  accF*=1.-.6*gGv;
+#if HD>=1
+  // The extra panes can colour the gaps through several layers at once.
+  // Attenuate the glass as they stack, keeping the actual diodes separate.
+  float stack=gFine*smoothstep(1.,4.,nF);
+  accF*=1.-.64*stack;
+  acc*=1.-.24*stack/(1.+8.*cellA);
+#endif
+  acc+=lgF(accF)*(.91+.09*uB1.x);
   // v13: seen from outside: a glass rim and an aura on the orb (and on every small orb of the sky), and far diodes
   // twinkling with the hats and the air band between them
   if(orbL>.001){
@@ -648,5 +736,10 @@ void realm(){
 #endif
   fragColor=vec4(acc,win*.7);
   fragWin=vec4(clamp(wl*.5+.5,0.,1.),0.,1.);
+  // Briefly carry the previous lattice through the darkest part of the cell swap.
+  if(bootF<2.){
+    fragColor.a=1.-smoothstep(.25,2.,bootF);
+    fragWin=vec4(scr(),2.,.98);
+  }
 }
 `;

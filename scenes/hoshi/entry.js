@@ -1,5 +1,5 @@
   {
-  key:'hoshi',name:'HOSHI 88',src:R_HOSHI,cost:1.5,cont:[],description:'superflat smiling cosmos',
+  key:'hoshi',name:'HOSHI 88',src:R_HOSHI,cost:1.5,phoneCost:2.5,cont:[],description:'superflat smiling cosmos',
   fb:{zoom:0,rot:0,decay:.1,warp:0,echo:0,droste:0,win:0,key:.08,live:.05},syms:[0,0,0,8,8,12,12,6,16,5],kalZoom:.7,
   auto:{kal:[0,8,12,6,16,5],kalCycle:true,kalZoom:.7,transitions:['portal','kaleido','vortex'],kind:'flat',notes:'v12: all folds re-rendered on 3 seeds; orrery and galaxy fold into full ring mandalas at every listed fold, the parade folds into rainbow spokes (good, less rich). unfolded is the hero view (depth-sorted orrery / galaxy / parade, giant ringed planets made of characters when zoomed out); 8 and 12 make orbit-ring mandalas, 6 and 16 fine star rosettes, 5 a flower; 2/3/4 crop the sun and look lopsided'},
   init:s=>{

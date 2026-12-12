@@ -1,5 +1,5 @@
   {
-    key: 'gate', cont: ['tw', 'rot', 'hue', 'fh', 'fa', 'fb'], name: 'MUMM3', src: R_GATE, cost: 1.4,
+    key: 'gate', cont: ['tw', 'rot', 'hue', 'fh', 'fa', 'fb'], name: 'MUMM3', src: R_GATE, cost: 1.4, phoneCost: 2.6,
     fb: { zoom: 0.002, rot: 0, decay: 0.22, warp: 0.1, echo: 0.08, droste: 0, win: 0.85, key: 0.2, live: 0.5 },   // (10 Dec) short trails and little echo: crisp petals, black gaps
     // Auto folds a quarter of visits into a jewelled mandala (6, 8, 5 were the best folds; the mirror doubles the core)
     syms: [0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 8, 5], kalZoom: 0.7,
@@ -126,7 +126,10 @@
       c.eS = c.eS === undefined ? E : c.eS + (E - c.eS) * (1 - Math.exp(-dts / 0.8));
       const lvIn = Number.isFinite(F.level) ? F.level : 0;
       c.lv = c.lv === undefined ? lvIn : c.lv + (lvIn - c.lv) * (1 - Math.exp(-dts / 0.35));
-      const G = Math.min(1.35, Math.max(0.5, Math.pow(c.eS / Math.max(E, 0.05), GATE_SQUASH)));
+      // A silent arrival has neither spectrum light nor settled auto-exposure.
+      // Ease the petal light back to its usual gain as the exposure meter catches up.
+      c.arrival = gateSmooth(c.arrival ?? clamp((0.55 - E) * 4, 0, 1), 0, dts, 0.24, 0.24);
+      const G = Math.min(1.35, Math.max(0.5, Math.pow(c.eS / Math.max(E, 0.05), GATE_SQUASH))) * (1 + 1.25 * c.arrival);
       if (c.fT) { // the drop's family change lands within about a beat
         const k = 1 - Math.exp(-dts / 0.45);
         c.fh += (c.fT.fh - c.fh) * k; c.fa += (c.fT.fa - c.fa) * k; c.fb += (c.fT.fb - c.fb) * k;
