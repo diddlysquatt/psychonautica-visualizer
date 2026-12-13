@@ -1,9 +1,9 @@
 # ECH0
 
-What it is: three little flower figures dance side by side in front of a great rose-window flower, and their image
-echoes outward. Every beat the silhouette of the flower and the dancers, in the pose they struck on that beat, is
-born as a thick enamel band that grows out from them, so the whole frame is the last twenty beats of the dance rippling
-away in many-coloured bands with deep black between: the scene's name.
+Three little flower figures dance side by side in front of a great rose window. Their silhouettes ripple outward
+as enamel bands with deep ink between them. On desktop, smiling little flowers ride the broader scallops of the
+bands. A five-petal bell, a notched pink, a star and a sunburst lean in from the four corners. They take turns
+reaching farther along the diagonals as the routine changes. Phones keep the original trio and echo ornaments.
 
 Rebuilt on 10 Dec 2026. The owner remembered the MilkDrop-style version of 2 Dec (commits 35f6e3e, f2795bb) for "three
 little flower things dancing back and forth in the center" inside wild many-coloured echoes, and found the tunnel of
@@ -33,7 +33,8 @@ heart, through the petal rings, and on out along the echoes.**
 
 ## The echoes
 
-- One echo per beat (the engine's beat clock; a slow clock from the mids in music without drums, so they never stop).
+- The echoes follow the beat with a slow clock from the mids for music without drums. At normal speed the clock
+  eases into a ceiling of 2.35 echoes per second and skips the double-time boost on drops.
   Echo n is the silhouette of the flower and the dancers in the pose of its beat, scaled up by its age: the newest
   hugs the dancers, the oldest have left past the corners. Each keeps its own hue (the palette marches a step per
   echo), so five or more hue families stand in separate bands.
@@ -53,11 +54,15 @@ heart, through the petal rings, and on out along the echoes.**
 | SWING | each is pushed aside by the dance of its beat: a snake of echoes swinging back and forth |
 | TRIAD | folded three ways and turning the other way, one arm per dancer |
 
-- The field breathes with the bass, turns slowly (faster with the highs), and the snare kicks it round.
+- The field breathes with the bass and turns with the highs. Snare rolls steer a continuous turn. Each new band
+  inherits the current angle. Sustained notes and drum accents tint the enamel over several beats.
+- On desktop, pairs of riders alternate between the skirt and the rose. A chain of diamond-set links runs
+  along selected echoes. The four corner stems withdraw as the camera comes in for a close-up.
 
 ## Zoom
 
-- Far (0.15): the dancers small in the middle of one great bloom of echoes to the corners.
+- Below home the view opens out progressively. At 0.15 the field spans the old 0.096 view, with 56% more
+  across the screen and the dancers in the middle of one great bloom of echoes.
 - Home (0.55): the dancers and the flower with the nearest echoes round them.
 - Close (2.2 in the show, 2.5 on the wheel): the camera drifts very slowly between the flower's heart and the
   dancers' heads; enamel lips, midribs and veins on the petals, the seed lattice, engraving in the echoes.

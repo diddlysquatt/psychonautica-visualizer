@@ -4,22 +4,23 @@ What it is: a cartoon cat town at night, cut open side-on like a doll's house, t
 forever. The town comes in districts, and a new one arrives on each new section of the song, in a different
 order each lap and with different buildings:
 - houses: three floors of rooms (nine kinds, furniture shuffled, no two neighbours alike) with wallpaper
-  motifs, a crown moulding, plug sockets, paw prints on the floor and a cat on the windowsill, a loft and a
+  motifs, a crown moulding, plug sockets, paw prints on the floor and cats on the windowsill and bookcase, a loft and a
   front door with a cat flap; the camera climbs to the top floor and back down;
 - garden and street: brick fronts three storeys tall right behind the pavement with shop windows, awnings,
-  bunting and two rows of lit upstairs windows (cats looking out of some), a ledge where cats lounge and walk, posters, shuttered windows that swing open on kittens,
+  bunting and two rows of lit upstairs windows (cats looking out of some), a lantern-lit bridge above the awnings where cats lounge and walk,
+  posters, shuttered windows that swing open on kittens,
   kittens in the shop windows, a post box, a bin, a storm drain and parked cars with kittens in the boot or
   the sunroof; on the pavement a cat strolls, one sits washing by the lamp and one bats at a moth;
 - shops (two floors of flats over each): a fish shop, a yarn shop, a record shop, a milk bar, a box shop (a cat in every box) and a
   launderette (cats in the machine doors), each with a neon sign; the signs flash in turn;
 - the club, framed on the dance floor: a light-up floor that follows the spectrum, a back wall that lights up
-  like an equaliser, a speaker wall with kittens popping out of the cones, a DJ cat scratching, a conga line
-  and a row of cats doing the same step, mirror balls throwing soft coloured spots on the walls and floor,
+  like an equaliser, a speaker wall with kittens popping out of the cones, a DJ cat scratching, dancers with room to trot, pause and hop,
+  a back row passing a step along the floor, mirror balls throwing soft coloured spots on the walls and floor,
   coloured spot cones, fairy lights and bunting;
 - rooftops, with the camera on the roof line: tiled roof slopes (some with a lit dormer), chimneys with a kitten
   in each pot, a water tower whose lid tips open, aerials with a satellite dish a cat sits on, skylights that
-  swing up, a neon sign that flips open, loose roof tiles lifting on three kittens, three cats walking the
-  washing line in step, a cat on a ridge watching the big moon, and now and then a cat's silhouette walking
+  swing up, a neon sign that flips open, loose roof tiles lifting on three kittens, three cats taking turns to trot
+  and rest along the washing line, a cat on a ridge watching the big moon, and now and then a cat's silhouette walking
   across the moon.
 
 There is no underground any more (10 Dec, the owner's note): under the pavement is only a sliver of dark stone

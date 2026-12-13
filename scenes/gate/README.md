@@ -2,6 +2,8 @@
 
 An endless funnel of neon chrysanthemum crowns, the heart of one colossal flower. Each crown is a ring of petals; crowns are stacked down the throat with parallax and depth fog, and every petal holds a rosette of smaller petals round its eye. Pull back and the flower's corolla keeps going outward.
 
+On desktop the funnel opens into three more arrangements. Seven smaller flowers turn around the heart, each with an amber seed and a ring of turquoise beads. Five curling fronds carry pairs of leaves along fine veins. A drop opens the largest crown, ten long jewelled petals around the little iris. The bass spreads them, the mids curl the leaves and the hats catch the seeds. Each new section folds the current arrangement away and opens the next. Long passages also change on a phrase or after 34 seconds. Phones keep the original funnel, wide bloom, orbit and dive.
+
 Fine ornament (22 Nov 2026), in the scene's own language and only where a petal is large enough to hold it, so far views stay as they were:
 - The florets (the small red and orange lens petals ringed round each petal's eye) are cut like jewels: an inset enamel line in the complementary colour, and a jewel pip at each floret's tip.
 - Each petal's eye sits in a setting: a fine wire and ten beads in the florets' own colour.

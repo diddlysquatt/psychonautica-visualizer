@@ -1251,29 +1251,28 @@ vec3 tyTrack(vec3 col,vec2 q,float px,mat4x3 paints,mat3 trim,float front,float 
   return mix(col,tr,TYA(d)*detail);
 }
 #endif
-// (9 Dec) a procession of little elves walking from right to left, stepping on the beat (a foot lands on every beat, the body bobs
-// between): each its own gait (a stroll, a march with high knees, a skip, a waddle) and many carry something: a lantern the mids
-// light, a drum the kick strikes, a horn whose bell swells on the hats, juggling pins thrown round once a bar. No eyes: a nose and a
-// grin under the hat. t: elf coordinates (x from its middle, y up from the ground, height about 1.2); pe: the same units per pixel
-vec3 tyWalk(vec3 col,vec2 q,float Hs,float yb,float spd,float sd,mat4x3 paints,mat3 trim,float fpx){
-  float W=Hs*3.1,wx=q.x+spd*uMT+sd*37.,n=floor(wx/W),h=h11(n*7.13+sd*3.1);
-  float cx=(n+.5)*W+(fract(h*5.3)-.5)*W*.2;
-  vec2 t=vec2(wx-cx,q.y-yb)/Hs;float pe=fpx/Hs,lw=max(.026,.8*pe);
+// The front band plays a seven-place refrain, with the little runner
+// bringing up the rear. One cell per marcher, even on the double axle.
+// The slower line has a rest after each pair until a section calls a trio.
+vec3 tyWalk(vec3 col,vec2 q,float Hs,float yb,float spd,float sd,mat4x3 paints,mat3 trim,float fpx,float beat,float salute,int trios){
+  float W=mix(.244,.20,sd),wx=q.x+spd*uMT+sd*37.;
 #if HD>=1
   // A row of wind-up flowers between the marchers, on the same moving path.
   // Centre each stalk on the joint between two cells, out of reach of both pairs of boots.
+  float pe=fpx/Hs,lw=max(.026,.63*pe),tyGround=(q.y-yb)/Hs;
   float detail=smoothstep(.45,1.6,uDetail)*(1.-smoothstep(.012,.028,pe));
   float joint=floor(wx/W+.5),x=(wx-joint*W)/Hs;
   float seed=h11(joint*3.91+sd*11.);
-  if(max(max(sd,abs(x)-.62),max(t.y-1.12,.19-seed))<=0.){
+  float carriage=step(abs(mod(joint,7.)-5.5),.5);
+  if(max(max(sd+carriage,abs(x)-.48),max(tyGround-1.12,.19-seed))<=0.){
     float spin=TYSW+TYSPIN+seed*TAU;
     float hgt=.31+.29*fract(seed*4.7)+.14*uP3.y;
-    vec2 b=vec2(x,t.y)-vec2(.09*uP3.x,hgt);
+    vec2 b=vec2(x,tyGround)-vec2(.09*uP3.x,hgt);
     float r=length(b),a=atan(b.y,b.x+1e-7)+spin*(1.-2.*step(.58,seed));
     float petal=cos((5.+floor(seed*3.))*a);
     float edge=r-.185-.055*uP3.y-.061*petal;
-    float stem=max(abs(x-.09*uP3.x*t.y/hgt)-.022,max(-t.y,b.y));
-    float leaf=length(vec2(abs(x)-.138,(t.y-.17-.49*abs(x))*2.))-.134;
+    float stem=max(abs(x-.09*uP3.x*tyGround/hgt)-.022,max(-tyGround,b.y));
+    float leaf=length(vec2(abs(x)-.138,(tyGround-.17-.49*abs(x))*2.))-.134;
     float d=min(min(stem,leaf),edge);
     vec3 ink=trim[0],brass=trim[2],c=tyEnamel(paints,seed*4.);
     vec3 enamel=mix(brass,paints[1],step(leaf,0.));
@@ -1284,52 +1283,211 @@ vec3 tyWalk(vec3 col,vec2 q,float Hs,float yb,float spd,float sd,mat4x3 paints,m
     col=mix(col,ink,clamp(.5-(d-lw)/pe,0.,1.)*detail);
     col=mix(col,enamel,clamp(.5-(lw-mark)/pe,0.,1.)*step(d,0.)*detail);
   }
-  // Contact shadows under the walking feet, including the far line.
-  float foot=length(vec2(t.x+.04,t.y*6.))-.29;
-  col=mix(col,trim[0],.83*step(.28,fract(h*13.7))*detail*clamp(.5-foot/(4.*pe),0.,1.));
 #endif
-  if(fract(h*13.7)>.28&&abs(t.x)<.62&&t.y>-.05&&t.y<1.66){
-    int g=int(fract(h*3.1)*3.99),pr=int(fract(h*7.7)*4.99);
-    float hue=fract(h*2.3)*3.99;
+  float n=floor(wx/W),h=h11(n*7.13+sd*3.1);
+  float trio=floor(n/3.),called=sd*float((trios>>int(mod(trio,7.)))&1);
+  float seat=mod(n,3.),place=mod(n,7.);
+  float present=1.-sd*step(1.5,seat)*(1.-called);
+  // Captain, side drum, horn, wheel, lamp or juggler, float and runner.
+  float role=place+step(.5,place)+step(abs(place-3.),.1);
+  role=mix(role,mix(1.,4.,step(.5,h)),step(abs(place-4.),.1));
+  role=mix(role,mix(1.+mod(floor(4.*h),4.),seat+step(.5,seat),called),sd);
+  int pr=int(floor(role));
+  float run=step(6.5,role),cart=step(abs(role-6.),.1),rider=step(abs(role-5.),.1);
+  float flyer=cart+rider;
+  float size=mix(.87+.16*fract(h*6.1),.59,run+cart);
+  size=mix(size,.80,rider);
+  size=mix(size,.97,called);
+  float hop=salute*(.22+.11*run)*(1.-.72*flyer);
+  float rush=.5+.5*cos(2.2*uTime);
+  float dx=(fract(wx/W)-.5)*W;
+  // Leave room by the float. The straggler falls back, then scampers up to it.
+  float stride=dx+Hs*(run*(.97*rush-.42)+.22*step(.5,place)*step(place,2.5)*(1.-sd));
+  float offset=mix((.5-fract(h*5.3))*.032,.012*seat,called);
+  vec2 t=vec2(stride+offset*(1.-cart-run),q.y-yb)/Hs;
+#if HD==0
+  float pe=fpx/Hs,lw=max(.026,.63*pe);
+#else
+  // Contact shadows stay on the rail during the hop.
+  float foot=length(vec2(t.x*.78,t.y*6.))-.29;
+  col=mix(col,trim[0],.83*present*detail*clamp(.5-foot/(4.*pe),0.,1.));
+#endif
+  // A narrow pool of ink under each pair of boots, with the print
+  // showing between. Avoid putting a fixed strip across the whole cloth.
+  vec2 shade=vec2(t.x*(1.94-cart),t.y-.62);
+  float pool=dot(shade,shade);
+  col*=1.-.46*present*(1.-smoothstep(.10,.90,pool));
+  float spread=.55+.42*cart+.59*step(role,.5)+.35*step(abs(role-3.),.1);
+#if HD>=1
+  spread+=.24*run;
+#endif
+  if(present>.5&&abs(t.x)<spread+pe&&t.y>-.06&&t.y<2.1){
+    float hue=mix(fract(h*2.3)*3.99,mod(trio,4.),called);
     vec3 ik=trim[0],cA=tyEnamel(paints,hue),cB=tyEnamel(paints,mod(hue+1.+floor(fract(h*4.9)*3.),4.)),sk=trim[1],br=trim[2];
-    float S=g==1?.07:(g==3?.06:(g==2?.14:.12)),L=g==1?.17:(g==3?.035:.075),Bo=g==2?.09:(g==3?.015:.03),Kt=g==3?.15:0.;
-    float ph=TAU*2.*uBar+(fract(h*9.7)<.5?0.:PI),sp=sin(ph),cp=cos(ph),bo=Bo*abs(sp);
-    vec2 v=rot(Kt*sp)*t-vec2(0.,bo);
-#define TYWF(dd,cc) {float d_=(dd);col=mix(col,cc,clamp(.5-d_/pe,0.,1.));col=mix(col,ik,clamp(.5-(abs(d_)-lw)/pe,0.,1.));}
-    // legs in striped stockings, boots with curled toes (the far leg first)
+    // Keep the ink outside the small parts, so a hand, a stick or the curl
+    // of a boot still has colour in its centre on the small render targets.
+#define TYWF(dd,cc) {float d_=(dd);col=mix(col,ik,clamp(.5-(d_-lw)/pe,0.,1.));col=mix(col,cc,clamp(.5-d_/pe,0.,1.));}
+    t.y-=hop;
+    vec2 pedal=vec2(0.);
+    if(flyer>.5){
+      // A mushroom carriage and a unicycle share the turning brass wheels.
+      float radius=.246-.099*cart;
+      vec2 axle=vec2(t.x-sign(t.x)*cart*.56,t.y-radius);
+      vec2 hub=axle/radius;
+      float wheel=length(hub);
+      float angle=spd*uMT/(Hs*radius);
+      mat2 turn=rot(-angle);
+      vec2 wh=turn*hub;
+      // The crank and both boots share the angle of the same spoke.
+      pedal=vec2(turn[0].x,turn[1].x)*.128;
+      float spoke=min(abs(wh.x),abs(wh.y));
+      vec3 rim=mix(ik,cB,step(spoke,.12));
+      rim=mix(rim,br,step(.79,wheel)+step(wheel,.27));
+#if HD>=1
+      float fine=smoothstep(.8,1.75,uDetail)*(1.-smoothstep(.018,.039,pe));
+      float bolt=abs(wheel-.886)-.031;
+      rim=mix(rim,sk,clamp(.5-bolt*radius/pe,0.,1.)*fine);
+#endif
+      TYWF((wheel-1.)*radius,rim)
+      if(rider>.5){
+        float post=max(abs(t.x)-.029,abs(t.y-.418)-.171);
+        float seatD=max(abs(t.x)-.142,abs(t.y-.573)-.038);
+        TYWF(min(post,seatD),br)
+      }
+      if(cart>.5){
+        vec2 m=t-vec2(0.,.39);
+        float base=max(abs(m.x)-.86,abs(m.y+.105)-.077);
+        vec3 rail=br;
+#if HD>=1
+        // Alternating studs and lozenges repeat the paving on the carriage.
+        float u=abs(fract(m.x/.25)-.5)*.25;
+        float inlay=u+abs(m.y+.105)-.063;
+        rail=mix(rail,mix(cB,ik,step(-.023,inlay)),clamp(.5-inlay/pe,0.,1.)*fine);
+        rail=mix(rail,sk,clamp(.5-(length(vec2(.125-u,m.y+.105))-.021)/pe,0.,1.)*fine);
+#endif
+        TYWF(base,rail)
+        float cap=max(length(m*vec2(1.,2.8))-.82,-m.y)*.5;
+        float spot=length(vec2(mod(m.x+.125,.25)-.125,m.y-.108));
+        TYWF(cap,mix(cA,sk,step(spot,.062)))
+      }
+      t.y-=mix(.384,.677,cart);
+    }
+    t/=size;pe/=size;lw/=size;
+    float ph=PI*beat*(1.+run)+PI*mod(n,2.);
+    float sp=sin(ph),cp=cos(ph),g=floor(fract(h*3.1)*4.);
+    float skip=step(abs(g-2.),.1),waddle=step(2.5,g)*(1.-flyer);
+    float S=.13-.075*waddle+.13*run,L=.092+.096*step(abs(g-1.),.1)+.11*run;
+    float bo=((.037+.054*skip+.08*run)*abs(sp)+.032*uP3.y)*(1.-.86*flyer);
+    float tilt=(.105*waddle+.03)*sp*step(.5,role)-.13*run;
+    vec2 v=rot(tilt)*(t-vec2(0.,bo));
+    // Lift the outside foot, then let the other boot take the weight.
     vec2 fA=vec2(S*cp,L*max(0.,sp)),fB=vec2(-S*cp,L*max(0.,-sp));
+    fA=mix(fA,vec2(.101,-.008),cart);
+    fB=mix(fB,vec2(-.101,-.008),cart);
+    fA=mix(fA,vec2(.03,-.22)+pedal,rider);
+    fB=mix(fB,vec2(.03,-.22)-pedal,rider);
     vec3 stk=mix(cB,sk,step(.5,fract(t.y*13.)));
     TYWF(tySeg(t,vec2(.05,.3+bo),fB+vec2(0.,.07))-.052,stk)
     TYWF(min((length((t-fB-vec2(-.03,.05))/vec2(.1,.055))-1.)*.055,length(t-fB-vec2(-.115,.08))-.026),br)
     TYWF(tySeg(t,vec2(-.05,.3+bo),fA+vec2(0.,.07))-.052,stk)
     TYWF(min((length((t-fA-vec2(-.03,.05))/vec2(.1,.055))-1.)*.055,length(t-fA-vec2(-.115,.08))-.026),br)
-    // the back arm swings against the legs
-    TYWF(tySeg(v,vec2(.08,.56),vec2(.12+.09*cp,.36))-.036,cA*.8)
-    // tunic with a zigzag hem and a brass belt
-    {float ty=clamp((v.y-.26)/.36,0.,1.),dt=max(abs(v.x)-mix(.25,.15,ty),max(.26+.025*abs(fract(v.x*9.)-.5)-v.y,v.y-.62));
-     TYWF(dt,cA) float db=max(abs(v.y-.37)-.024,dt+.005);col=mix(col,br,clamp(.5-db/pe,0.,1.));}
-    // what it carries
-    vec2 hd=vec2(-.2,.62+.1*sin(uTime*7.+h*40.));
-    if(pr==1){hd=vec2(-.2,.5);TYWF(tySeg(v,hd,vec2(-.3,.98))-.016,br)
-      TYWF(max((length((v-vec2(-.31,.84))/vec2(.06,.08))-1.)*.06,abs(v.y-.84)-.065),mix(br,vec3(1.,.95,.62),.35+.65*clamp(uMid*1.6,0.,1.)))}
-    else if(pr==2){hd=vec2(-.15,.54+.1*(1.-clamp(uKick,0.,1.)));
-      TYWF(max(abs(v.x+.12)-.1,abs(v.y-.42)-.075),cB) col=mix(col,ik,clamp(.5-(abs(abs(fract((v.x+.12)*11.+abs(v.y-.42)*5.5)-.5)-.25)*.09-.006)/pe,0.,1.)*step(abs(v.x+.12),.1)*step(abs(v.y-.42),.05));
-      TYWF(tySeg(v,hd,hd+vec2(.05,-.07))-.014,sk)}
-    else if(pr==3){hd=vec2(-.24,.73);TYWF(min(tySeg(v,vec2(-.12,.69),vec2(-.36,.8))-.022,length(v-vec2(-.4,.82))-.06*(1.+.5*clamp(uHat,0.,1.))),br)}
-    else if(pr==4){hd=vec2(-.17,.66+.05*sin(TAU*uBar*4.));
-      for(int i=TY0;i<3;i++){float a=TAU*(uBar+float(i)/3.);vec2 pp=v-vec2(.21*cos(a),1.43+.13*sin(a));pp=rot(a*2.)*pp;
-        TYWF((length(pp/vec2(.03,.06))-1.)*.03,i==0?cA:(i==1?cB:sk))}}
-    // the front arm, to whatever it holds (or waving)
+#if HD>=1
+    // Two gold stitches in a flapping scarf identify the little straggler.
+    if(run>.5){
+      vec2 r=v-vec2(.08,.584);
+      r.y-=r.x*(.17+.16*sp)+.064*sin(r.x*10.-ph);
+      float edge=max(max(-r.x,r.x-.937+.92*abs(r.y)),abs(r.y)-.076);
+      float stitch=abs(abs(r.x-.74)-.056)-.022;
+      TYWF(edge,mix(cB,br,step(stitch,0.)*detail))
+    }
+#endif
+    // The back arm and zigzag tunic.
+    TYWF(tySeg(v,vec2(.08,.56),vec2(.16+.12*cp,.36+.34*salute))-.039,cA*.8)
+    float ty=clamp((v.y-.26)/.36,0.,1.),dt=max(abs(v.x)-mix(.25,.15,ty),max(.26+.048*abs(fract(v.x*9.)-.5)-v.y,v.y-.62));
+    TYWF(dt,cA)
+    float db=max(abs(v.y-.37)-.024,dt+.005);col=mix(col,br,clamp(.5-db/pe,0.,1.));
+    // A forked standard with a diamond picked out in the same cream as the faces.
+    vec2 hd=vec2(-.26,.6+.13*cp+.24*salute);
+    if(pr==0){
+      hd=vec2(-.33,.56);
+      vec2 flag=v-hd;flag.x+=flag.y*(.085+.036*sp);
+      TYWF(max(abs(flag.x)-.02,abs(flag.y-.23)-.63),br)
+      TYWF(length(flag-vec2(0.,.88))-.054,sk)
+      flag.y-=.56+.06*sin(7.*flag.x+ph*2.)-.055*flag.x;
+      float banner=max(max(flag.x+.015,-flag.x-.43-.63*abs(flag.y)),abs(flag.y)-.20);
+      vec2 gem=abs(flag+vec2(.237,0.));
+      float star=dot(gem,vec2(1.,.84))-.11;
+#if HD>=1
+      star+=detail*(.84*min(gem.x,gem.y)-.02);
+#endif
+      TYWF(banner,mix(mix(cB,br,step(-.037,banner)),sk,step(star,0.)))
+    }
+    if(pr==1){
+      hd=vec2(-.27,.55);
+      TYWF(tySeg(v,hd,vec2(-.35,1.02))-.018,br)
+      TYWF(max(abs(v.x+.35)-.075,abs(v.y-.87)-.102),mix(br,sk,clamp(uMid*1.6,0.,1.)))
+    }
+    if(pr==2){
+      hd=vec2(-.16,.60+.13*abs(sp));
+      vec2 dr=v-vec2(-.24,.404);
+      float shell=max(abs(dr.x)-.195,abs(dr.y)-.112);
+      float lace=abs(abs(fract(8.*dr.x)-.5)-.25-2.15*dr.y);
+      vec3 drum=mix(cB,sk,step(lace,.077));
+      TYWF(shell,mix(drum,br,step(.078,abs(dr.y))))
+      vec2 mallet=hd+vec2(-.205,-.046-.039*min(uP2.w,1.));
+      TYWF(tySeg(v,hd,mallet)-.015,br)
+#if HD>=1
+      TYWF(length(v-mallet)-.035,sk)
+#endif
+    }
+    if(pr==3){
+      hd=vec2(-.32,.727);
+      vec2 horn=v-vec2(-.17,.69);
+      horn.y+=horn.x*(.28+.12*sp+.42*salute);
+      float bell=max(abs(horn.x+.226)-.226,abs(horn.y)-.027-.59*max(-horn.x-.257,0.));
+      TYWF(bell,br)
+      TYWF(max(abs(horn.x+.45)-.022,abs(horn.y)-.145-.039*min(uHat,1.)),sk)
+    }
+    if(pr==4){
+      hd=vec2(-.24,.66+.08*sp);
+#if HD>=1
+      // At Native resolution the three ellipses have disjoint footprints.
+      // Undo their orbit to select the nearest third before painting a pin.
+      vec2 orb=rot(-PI*beat)*((v-vec2(0.,1.425))/vec2(.236,.127));
+      {
+        float i=step(1.732051*orb.x,abs(orb.y))*(1.+step(orb.y,0.));
+#else
+      for(int i=TY0;i<3;i++){
+#endif
+        float a=PI*beat+float(i)*TAU/3.;
+        vec2 pp=rot(a*2.)*(v-vec2(.236*cos(a),1.425+.127*sin(a)));
+        TYWF((length(pp/vec2(.044,.08))-1.)*.044,mix(mix(cA,cB,step(.5,float(i))),sk,step(1.5,float(i))))
+      }
+    }
+    // Mitten, nose and grin.
     TYWF(tySeg(v,vec2(-.08,.56),hd)-.036,cA*.8)
-    TYWF(length(v-hd)-.045,sk)
-    // head: a nose and a grin, no eyes
-    TYWF(length(v-vec2(-.02,.75))-.15,sk)
-    TYWF(length(v-vec2(-.17,.73))-.045,sk)
-    col=mix(col,ik,clamp(.5-(max(abs(length(v-vec2(-.06,.78))-.085)-.016,v.y-.745))/pe,0.,1.));
-    // the hat flops back as it walks: stripes, a brass band, a bobble that swells on the hats
-    {float u2=clamp((v.y-.84)/.4,0.,1.),hx=(.17+.04*sp)*u2*u2,dhh=max(abs(v.x-hx)-.19*(1.-u2),max(.84-v.y,v.y-1.24));
-     TYWF(dhh,mix(cB,br,step(.5,fract(u2*3.5)))) TYWF(max(abs(v.x)-.2,abs(v.y-.86)-.035),br)
-     TYWF(length(v-vec2(.17+.04*sp,1.24))-.055*(1.+.45*clamp(uHat,0.,1.)),sk)}
+    TYWF(length(v-hd)-.052,sk)
+    TYWF(length(v-vec2(-.02,.75))-.16,sk)
+    TYWF(length(v-vec2(-.178,.73))-.05,sk)
+    col=mix(col,ik,clamp(.5-(max(abs(length(v-vec2(-.06,.78))-.092)-.019,v.y-.745))/pe,0.,1.));
+    // Floppy stocking cap, spotted mushroom, tall drum major's shako.
+    float shako=step(abs(role-2.),.1),mush=step(abs(role-3.),.1)+rider;
+    float u2=clamp((v.y-.84)/.40,0.,1.),bend=(.17+.064*sp)*(1.-shako);
+    float width=.19*(1.-u2)+.175*u2*shako;
+    float dhh=max(abs(v.x-bend*u2*u2)-width,max(.84-v.y,v.y-1.24));
+    float dome=max(length(vec2(v.x,(v.y-.87)*1.38))-.298,.84-v.y);
+    float spots=length(vec2(abs(v.x)-.13,v.y-.97));
+    vec3 cloth=mix(cB,br,step(.53,fract(u2*3.5)));
+    TYWF(mix(dhh,dome,mush),mix(cloth,mix(cB,sk,step(spots,.052)),mush))
+    TYWF(max(abs(v.x)-.21-.07*mush,abs(v.y-.86)-.03),br)
+#if HD>=1
+    if(shako>.5){
+      vec2 pin=abs(v-vec2(-.035,1.064));
+      float medal=pin.x+pin.y-.09;
+      TYWF(medal,mix(sk,br,step(-.039,medal)))
+    }
+#endif
+    TYWF(length(v-vec2(bend*(1.-mush),1.24-.19*mush))-.056*(1.+.45*min(uHat,1.)),sk)
 #undef TYWF
   }
   return col;
@@ -1341,8 +1499,8 @@ void realm(){
   float la=float(lcode&63),lb=float((lcode>>6)&63),shB=float((lcode>>14)&3),wp=uP5.w;
   float asp=uRes.x/uRes.y,pxs=1.5/uRes.y;
   // sub-pixel samples of the whole picture at the detail tiers: Native 3, Cinema 4, Insane 6, Extreme 8, Offline 14
-#ifdef PHONE
-  // Exactly one centred sample on phones (HD 0).
+#if defined(PHONE) || HD==0
+  // Exactly one centred sample at the base tier, including phones.
   vec3 acc=vec3(0.);
   {
     vec2 p=p0;
@@ -1395,7 +1553,7 @@ void realm(){
     }
     acc+=col;
   }
-#ifdef PHONE
+#if defined(PHONE) || HD==0
   vec3 col=acc;
 #else
   vec3 col=acc/float(nSS);
@@ -1404,47 +1562,17 @@ void realm(){
   // averaging fine line work inside a pixel greys it a little: give the chroma back so the detail tiers stay as saturated as High
   {float lm=dot(col,vec3(.2126,.7152,.0722));col=max(lm+(col-lm)*(HD>=2?1.1:1.06),0.);}
 #endif
-  // THE NEAR PLANE, in front of the rows: garlands of bunting across the top of the frame with bulbs the hi-hats chase along them
-  // (8 Dec); (9 Dec) it no longer grows as the camera comes in (past home it holds its size, small and to the edges, never through
-  // the middle of the picture), a second, smaller and slower garland hangs further back, and along the bottom two processions of
-  // little elves walk from right to left on the beat, the far one small and slow behind small toadstool houses, the near one in front
-  {int fq=int(uP5.x+.5),fpl=(fq&15)%TY_NPAL;float fhK=float((fq>>11)&7);vec3 fk=TYQ[fpl*8];
+  // The near plane stays at the foot of the picture. The bunting on
+  // the big hats belongs to the pattern itself, even at the top edge.
+  float fz=min(sqrt(max(uZoom,.05)/.6),1.);
+  vec2 q=p0/fz;float fpx=1./(uRes.y*fz),yb=-.5/fz;
+  if(q.y<yb+.23+2.*fpx){
+   int fpl=(pc&15)%TY_NPAL;
+   vec3 fk=TYQ[fpl*8];
    mat4x3 paints=mat4x3(TYQ[fpl*8+1],TYQ[fpl*8+2],TYQ[fpl*8+3],TYQ[fpl*8+4]);
    mat3 trim=mat3(fk,TYQ[fpl*8+5],TYQ[fpl*8+6]);
-   float fz=min(sqrt(max(uZoom,.05)/.6),1.);
-   vec2 q=p0/fz;float fpx=1./(uRes.y*fz);
-#define TYB(d) clamp(.5-(d)/gpx,0.,1.)
-   float hat=clamp(uHat*1.4,0.,1.),hi=clamp(max(uB2.z,uB2.w)*1.2,0.,1.);
-   // the garlands: spans between unseen posts, some hung, some not; each sags a little more with the bass (far one first)
-   // (10 Dec, his note: "make the streamers up top smaller") both garlands drawn at about two thirds of their old size
-   if(q.y>.5/fz-.19-2.*fpx)
-   for(int j=TY0;j<2;j++){float gs=j==0?.4:.65,fj=float(j);vec2 gq=q/gs;float gpx=fpx/gs,lo=max(.0021/gs,.85*gpx);
-    float gx=gq.x+(j==0?.03:.05)*uMT+uSeed.x*40.+fj*17.,Wd=1.15,gn=floor(gx/Wd),gu=gx/Wd-gn;
-#ifdef PHONE
-    float on=step(h11(gn*3.7+floor(uSeed.y*50.)+fj*9.),j==0?.5:.62);
-    if(on==0.)continue;
-#else
-    float on=step(h11(gn*3.7+floor(uSeed.y*50.)+fj*9.),j==0?.5:.62);
-#endif
-    float sag=.07+.035*min(uBass,1.),yt=(.5/fz-.012-(j==0?.1:0.))/gs,ys=yt-sag*4.*gu*(1.-gu),sl=sag*4.*(1.-2.*gu)/Wd;
-    float np=7.,s=gu*np,k=floor(s),f=(fract(s)-.5)*Wd/np,uc=(k+.5)/np,yk=yt-sag*4.*uc*(1.-uc);
-    float Hp=.082,Wp=.052,dy=yk-gq.y;f+=dy*(.35*uP3.x+.6*uP3.z+.12*sin(uTime*1.7+k+gn));
-    float e1=(abs(f)*Hp+Wp*dy-Wp*Hp)/length(vec2(Hp,Wp)),dpn=max(e1,-dy);
-    vec3 pcl=tyEnamel(paints,mod(k+gn*3.+fj,4.));
-    float dS=abs(gq.y-ys)/sqrt(1.+sl*sl)-lo*.8;
-    col=mix(col,fk,TYB(dS)*on);
-    float mp=TYB(dpn)*on;col=mix(col,pcl,mp);
-    col=mix(col,trim[1],TYB(length(vec2(f,dy-Hp*.36))-.011)*mp);
-    col=mix(col,fk,TYB(abs(dpn)-lo)*on);
-    float bx=(fract(s+.5)-.5)*Wd/np,db=length(vec2(bx,gq.y-ys+.004))-.0125;
-    float lit=step(mod(floor(s+.5)+gn*7.+fhK,3.),.5),lg=clamp(lit*(.4+.6*hat)+.45*hi,0.,1.);
-    float mb=TYB(db)*on;col=mix(col,mix(trim[2]*.5,vec3(1.,.96,.66),lg),mb);
-    col=mix(col,vec3(1.),TYB(length(vec2(bx+.004,gq.y-ys))-.0045)*mb*lg);
-    col=mix(col,fk,TYB(abs(db)-lo*.8)*on);}
-#undef TYB
 #define TYB(d) clamp(.5-(d)/fpx,0.,1.)
-   float yb=-.5/fz,lo=max(.0021,.85*fpx);
-   if(q.y<yb+.23+2.*fpx){
+   float lo=max(.0021,.85*fpx);
 #if HD>=1
    float detail=smoothstep(.45,1.6,uDetail)*(1.-smoothstep(.002,.004,fpx));
    float frontY=yb+.008+.029*detail;
@@ -1453,44 +1581,42 @@ void realm(){
 #endif
    // small toadstool houses along the bottom; caps squash on the kick, the windows light with the mids
    {float tx=q.x+.05*uMT+uSeed.z*40.,Wt=1.9,tn=floor(tx/Wt),th1=h11(tn*5.1+3.);
-#ifdef PHONE
-    float on=step(th1,.5);
-    if(on>0.){
-#else
-    float on=step(th1,.5);
-#endif
     float cx=(tn+.5)*Wt+(h11(tn*2.3)-.5)*.7,lx=tx-cx;
+    // Skip the unoccupied spans and the empty sky over the cap.
+    if(th1<=.5&&abs(lx)<.125+2.*fpx&&q.y<yb+.175+2.*fpx){
     float tR=.075+.035*h11(tn*9.3),stH=.065+.03*h11(tn*4.7),stW=.028+.01*h11(tn*6.1),ky=1.-.1*clamp(uKick,0.,1.);
     float cy=yb+stH*ky;
     float dst=max(abs(lx)-stW*(1.+.25*(cy-q.y)/stH),q.y-cy);
-    vec3 cs=trim[1];col=mix(col,cs,TYB(dst)*on);
+    vec3 cs=trim[1];col=mix(col,cs,TYB(dst));
     float ddr=max(abs(lx)-stW*.42,q.y-yb-stH*.45);ddr=min(ddr,length(vec2(lx,q.y-yb-stH*.45))-stW*.42);
-    col=mix(col,TYQ[fpl*8+7],TYB(ddr)*on);
-    col=mix(col,mix(trim[2],vec3(1.,.95,.6),.4+.6*clamp(max(uB1.z,uB1.w),0.,1.)),TYB(length(vec2(lx,q.y-yb-stH*.45))-stW*.16)*on);
-    col=mix(col,fk,max(TYB(abs(dst)-lo),TYB(abs(ddr)-lo*.8))*on);
+    col=mix(col,TYQ[fpl*8+7],TYB(ddr));
+    col=mix(col,mix(trim[2],vec3(1.,.95,.6),.4+.6*clamp(max(uB1.z,uB1.w),0.,1.)),TYB(length(vec2(lx,q.y-yb-stH*.45))-stW*.16));
+    col=mix(col,fk,max(TYB(abs(dst)-lo),TYB(abs(ddr)-lo*.8)));
     vec2 cv=vec2(lx/(1.+.06*clamp(uKick,0.,1.)),(q.y-cy)/ky);
     float dc=max((length(cv/vec2(tR,tR*.66))-1.)*tR*.66,-cv.y-.008);
     float dg=max((length(cv/vec2(tR*.9,.02))-1.)*.02,cv.y);
-    col=mix(col,cs*.92,TYB(dg)*on);
-    vec3 ccl=tyEnamel(paints,mod(tn,4.));float mc=TYB(dc)*on;col=mix(col,ccl,mc);
+    col=mix(col,cs*.92,TYB(dg));
+    vec3 ccl=tyEnamel(paints,mod(tn,4.));float mc=TYB(dc);col=mix(col,ccl,mc);
     vec2 sq=cv*(3.4/tR);float rw=floor(sq.y);vec2 sl=vec2(fract(sq.x+.5*rw),fract(sq.y))-.5;float sh=h21(vec2(floor(sq.x+.5*rw),rw)+tn);
     vec2 so=(vec2(sh,fract(sh*7.3))-.5)*.3;float ds=(length(sl-so)-.15-.15*fract(sh*3.7))*tR/3.4,sp=step(.3,fract(sh*5.9))*mc;
     col=mix(col,vec3(1.,.95,.84),TYB(ds)*sp);col=mix(col,fk,TYB(abs(ds)-lo*.85)*sp);
-#ifdef PHONE
-    col=mix(col,fk,max(TYB(abs(dc)-lo*1.2),TYB(abs(dg)-lo*.8))*on);}
-    }
-#else
-    col=mix(col,fk,max(TYB(abs(dc)-lo*1.2),TYB(abs(dg)-lo*.8))*on);}
-#endif
+    col=mix(col,fk,max(TYB(abs(dc)-lo*1.2),TYB(abs(dg)-lo*.8)));
+    }}
+   int saluteBits=int(uP5.z+.5),hiStep=int(uP5.x+.5)>>21;
+   float beat=float((hiStep<<5)|(saluteBits>>18))/64.;
+   float cue=float((saluteBits>>6)&63)/63.;
+   // A salute ripples from the lead side to the tail, without shaking the board.
+   float delay=.4*(.5+p0.x/asp);
+   float salute=smoothstep(0.,.22,cue-delay)*(1.-smoothstep(.22,.58,cue-delay))*min(1.,uDose);
    // two processions in front of them: the far one small and slow on a line higher up, the near one along the bottom edge
    for(int j=TY0;j<2;j++){
 #if HD>=1
      // Both rows use the same track routine. Composite each rail just
      // before its walkers so the near row can pass in front of the arches.
-     col=tyTrack(col,vec2(q.x,q.y-mix(yb+.11,frontY,float(j))),fpx,paints,trim,float(j),detail);
+     float railY=q.y-mix(yb+.128,frontY,float(j));
+     if(railY<.109&&detail>0.)col=tyTrack(col,vec2(q.x,railY),fpx,paints,trim,float(j),detail);
 #endif
-     col=tyWalk(col,q,j==0?.064:.105,j==0?yb+.11:frontY,j==0?.055:.095,float(1-j),paints,trim,fpx);
-   }
+     col=tyWalk(col,q,j==0?.050:.094,j==0?yb+.128:frontY,j==0?.055:.095,float(1-j),paints,trim,fpx,beat,salute,lcode>>16);
    }
 #undef TYB
   }

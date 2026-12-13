@@ -413,6 +413,9 @@ float tcDE(vec3 P){
   // theirs, less a slip), the open length of an avenue or cross street, the height above the tallest tower
   float bound=min(TCPER.x*.5-abs(lc.x),TCPER.y*.5-abs(lc.y))+1.4-.6*sl;
   float av=max(step(mod(id.x,4.),.5),step(abs(id.x+1.),.5))*(TCPER.x*.5+1.4-abs(lc.x)),cs=step(mod(id.y,5.),.5)*(TCPER.y*.5+1.4-abs(lc.y));
+  // The two halves of the main avenue share a single clear width.
+  // Keep the existing rail and walker bounds through the median.
+  av=max(av,TCPER.x+1.4-.6*sl-abs(q.x));
   float maxH=min(700.,.92*min(1./max(uP1.z,1e-4),1./max(uP1.y,1e-4)))+6.;
   float dd=max(max(min(bx,bound),max(av,cs)),q.y-maxH);
   dd=min(dd,q.y);
@@ -607,8 +610,8 @@ float tcGlyphR(vec2 lp,float code,vec2 a){
 // every letter upright up the street. xq: metres from the half road's left edge as the camera sees it, raM: the half
 // road's width, W: a letter's width (m), ry: along the street in dots (9 to a line), bD: a dot's length along the street
 // (m), fp: the pixel's size on the road (across, along; m), sd: a seed per half street. Returns the letters' coverage,
-// the filtered lane bars, a hash per character, per word.
-vec4 tcRoadW(float xq,float raM,float W,float ry,float bD,vec2 fp,float sd){
+// then a hash per character and per word.
+vec3 tcRoadW(float xq,float raM,float W,float ry,float bD,vec2 fp,float sd){
   float nC=floor((raM-.4)/W),cx=(xq-.5*(raM-nC*W))/W,col=floor(cx),li=floor(ry/9.);
   vec2 lp=vec2((cx-col)*7.,ry-9.*li);
   float lh=h21(vec2(li,sd*91.));
@@ -633,33 +636,58 @@ vec4 tcRoadW(float xq,float raM,float W,float ry,float bD,vec2 fp,float sd){
   {float mf=col<3.5?3732755.:col<7.5?262405.:336.;code=mix(code,tcUnpack(mf,mod(col,4.)),step(.5,fract(uM1[2][2]))*step(lh,.3)*step(0.,col)*step(col,11.5));}
   vec2 aP=vec2(fp.x*7./W,fp.y/bD);   // the pixel's size in dots (across, along)
   float inR=step(0.,cx)*step(cx,nC);
-  float aC=max(fp.x/W,1e-3);
-#ifdef PHONE
-  float dash=clamp((s0+wL-.15-cx)/aC+.5,0.,1.)*clamp((cx-s0)/aC+.5,0.,1.)*wOk;
-  dash=mix(dash,.42,smoothstep(1.,3.,aC));
-#else
-  // Keep a dark bed just past the first and last strokes. Fill the spaces
-  // between words with the lane colour, then close up the bed as rows merge.
-  float dash=clamp((s0+wL+.06-cx)/aC+.5,0.,1.)*clamp((cx-s0+.06)/aC+.5,0.,1.)*wOk;
-  dash=mix(dash,.42,smoothstep(1.,3.,aC));
-  float footprint=max(aP.x,aP.y);
-#if HD>=1
-  // Keep spaces between distant painted characters while they are still
-  // distinct along the row, even when the perspective flattens their height.
-  float spaces=tcStripe(lp.x,7.,5.65,aP.x);
-  dash*=1.+smoothstep(.9,1.4,footprint)*tcDetail()*(spaces-.81)*(1.-smoothstep(1.6,4.,aP.x));
-#endif
-  float backing=mix(.36-.344*dash,.135+.225*dash,smoothstep(1.,1.52,footprint));
-#endif
-  // A resolved word keeps its dark margin as the letters merge. Once a
-  // row itself is subpixel the same filter settles to its mean brightness.
-  float gR=0.;
-  if(max(aP.x,aP.y)<1.5 && code>.5)gR=tcGlyphR(lp,code,aP);
-#ifdef PHONE
-  return vec4(gR*inR,tcStripe(ry-1.4,9.,6.2,aP.y)*(.045+.22*dash)*inR,hc,ws);
-#else
-  return vec4(gR*inR,tcStripe(ry-.7,9.,7.6,aP.y)*backing*inR,hc,ws);
-#endif
+  return vec3(tcGlyphR(lp,code,aP)*inR,hc,ws);
+}
+
+// Read two adjacent dots with a single row lookup. Each row has an
+// implicit blank column on both sides for the box filter.
+vec2 tcSignPair(vec2 ab,float x,float r){
+  int row=(int(mix(ab.x,ab.y,step(4.,r))) >> int(mod(r,4.)*5.)) & 31;
+  int pair=(row<<1)>>int(x+1.);
+  return vec2(pair&1,(pair>>1)&1)*step(0.,r)*step(r,6.);
+}
+float tcSmall(float id,vec2 p,vec2 a){
+  vec2 ab=tcFont(id);
+  a=clamp(a,vec2(.03),vec2(1.));
+  vec2 lo=p-.5*a,c=floor(lo),w=min((c+1.-lo)/a,1.);
+  vec2 rows=mix(tcSignPair(ab,c.x,5.-c.y),tcSignPair(ab,c.x,6.-c.y),w.y);
+  return mix(rows.y,rows.x,w.x);
+}
+
+// Fit whole columns across the surface. Each axis doubles independently:
+// a receding road needs longer letters, a receding wall needs wider ones.
+// Interpolate within a triangle of the two log scales. Away from a change
+// of size there's just one sample, in a transition two (at a corner three).
+vec3 tcSigns(vec2 uv,vec2 fp,vec2 span,float seed){
+  vec2 level=min(log2(max(fp*vec2(9.8,12.6)/span,vec2(.00390625))),vec2(0.));
+  vec2 rate=exp2(-floor(level))/span;
+  vec2 blend=smoothstep(vec2(.0),vec2(.26),fract(level));
+  float hi=max(blend.x,blend.y),lo=min(blend.x,blend.y);
+  vec2 mid=mix(vec2(1.,.5),vec2(.5,1.),step(blend.y,blend.x));
+  vec3 ink=vec3(0.);
+  for(int i=0;i<3;i++){
+    float w=1.-hi;
+    vec2 grid=rate;
+    if(i==1){w=hi-lo;grid*=mid;}
+    if(i==2){w=lo;grid*=.5;}
+    if(w>.001){
+      vec2 coord=uv*grid,cell=floor(coord);
+      float h=h21(cell+vec2(seed*97.,seed*39.));
+      float row=h21(vec2(cell.y,seed*71.));
+      // A few digits in each line tick over on the same hat clock as the tickers.
+      float tick=step(.58,h)*floor(uP5.y*1.5+row)*.31;
+      float flip=step(h,uP3.y*.68);
+      float glyph=1.+floor(fract(h*7.3+tick+flip*floor(uTime*14.)*.37)*35.99);
+      float bit=tcSmall(glyph,fract(coord)*vec2(6.,9.)-vec2(.5,1.),fp*grid*vec2(6.,9.));
+      float gap=step(4.5,mod(cell.x+floor(row*4.),6.))*step(5.,grid.x*span.x);
+      ink+=w*vec3(bit*(1.-gap),h,row);
+    }
+    if(hi<.001)break;
+  }
+  float fade=smoothstep(.12,.23,max(fp.x/span.x,fp.y/span.y));
+  ink.x=mix(ink.x,.024+.018*fract(uv.y/span.y+seed),fade);
+  ink.yz=mix(ink.yz,vec2(seed),fade);
+  return ink;
 }
 // (4 Dec) the ground's own frame at a physical point, from the bend alone (no marching): its up, the direction across
 // the city's avenues (flat x) and along them (flat z). The road's pixel footprint is worked out from these and the
@@ -676,12 +704,47 @@ vec2 tcGroundFrame(vec3 P,out vec3 nU,out vec3 eX,out vec3 eZ){
   else if(dy>0.)uyz=vec2(-1.,0.);
   nU=uyz.x*rad+uyz.y*vec3(0.,0.,1.);
   eZ=-uyz.y*rad+uyz.x*vec3(0.,0.,1.);
-#if HD>=1 && !defined(PHONE)
   return vec2(rT/r,rR/rz);
-#else
-  return vec2(1.);
-#endif
 }
+#if HD>=1 && !defined(PHONE)
+// Express lift on the broad lower facade. The car, guides and landing
+// lamps use the same local metres as the windows. No extra march steps.
+vec3 tcLift(vec3 wall,vec2 p,vec2 fp,float top,float seed,vec3 tint,vec3 acc){
+  float amt=smoothstep(.5,1.5,uDetail)*(1.-smoothstep(.11,.245,max(fp.x,fp.y)));
+  float x=abs(p.x);
+  float phase=fract(uP5.z*.06+seed);
+  float trip=cos(phase*TAU);
+  float f=smoothstep(-.98,.98,-trip);
+  float deck=mix(4.,min(top-4.,84.),f),y=p.y-deck;
+  float door=smoothstep(.94,.997,abs(trip));
+  float dir=1.-2.*step(.5,phase);
+  vec3 rail=mix(tint,acc,.35),lamp=mix(acc,vec3(.12,.78,1.),.25);
+  float guide=1.-smoothstep(.045,.045+fp.x,abs(x-1.81));
+  float landing=tcStripe(p.y+.11,4.,.22,fp.y);
+  float pulse=1.-smoothstep(.04,.22,abs(fract(uP5.y*.21+seed-p.y/32.)-.5));
+  vec3 shaft=.15*wall+rail*(.07+.84*guide);
+  shaft+=lamp*landing*step(1.28,x)*(.57+pulse*(1.7+uHat));
+  // Clipped corners, a bright leading edge, sliding twin doors and a
+  // two-digit floor readout. Lamp pairs answer the approaching car.
+  float e=max(max(x-1.64,abs(y)-3.1),x+abs(y)-4.32);
+  float aa=max(fp.x,fp.y);
+  float rim=1.-smoothstep(.07,.07+aa,abs(e+.16));
+  vec3 car=tint*.035+mix(tint,acc,smoothstep(-2.,2.,y*dir))*rim*(1.25+.83*uKick);
+  vec2 doorBox=abs(vec2(x-.57-.53*door,y+1.21))-vec2(.49,1.04);
+  float doors=1.-smoothstep(-aa,aa,max(doorBox.x,doorBox.y));
+  car+=rail*doors*step(x,1.11)*(.39+.34*step(-1.2,y));
+  float floorNo=floor(deck*.25+.5);
+  float digit=mix(floor(floorNo*.1),mod(floorNo,10.),step(0.,p.x));
+  vec2 dotPos=vec2((p.x+.62-sign(p.x)*.62)*4.84-.5,(y-.35)*4.4);
+  float lit=tcSmall(27.+digit,clamp(dotPos,vec2(-.5),vec2(5.5,7.5)),fp*vec2(4.84,4.4));
+  lit*=step(x,1.24)*step(.35,y)*step(y,1.94);
+  float arrow=step(x,.59)*(1.-smoothstep(.08,.08+aa,abs(y-2.28+dir*(x-.28)*.66)));
+  car+=lamp*(lit*(1.7+.62*uHigh)+arrow*(1.3+.67*uHat));
+  shaft=mix(shaft,car,1.-smoothstep(-aa,aa,e));
+  return mix(wall,shaft,amt*(1.-smoothstep(1.93,1.93+fp.x,x)));
+}
+#endif
+
 void realm(){
   vec2 sp=scr();
   float z=uZoom,px=1./uRes.y;
@@ -705,9 +768,11 @@ void realm(){
   maxI+=50.;
 #endif
 #endif
-  // Keep the final surface sample for the banded distance fallback in this loop.
-  // tcDE <= .8 * height above the road, so the old > .85 * height shortcut
-  // could never land. A single call site also avoids duplicating the city in fxc.
+  // On the straight approach the bend and flare correction in tcDE
+  // already bounds the step. Use 92% of that clearance in the open
+  // street, easing back to 80% before the roll or any significant twist.
+  // The hit tolerance, number of steps and tests for thin objects stay put.
+  float openStreet=.15*(1.-smoothstep(.0,.06,abs(uP2.x)/max(uP1.y,.0001)+uP1.y*60.));
 #ifdef PHONE
   for(int i=0;i<=TC_PN;i++){
     float d=tcDE(ro+rd*t);
@@ -721,7 +786,7 @@ void realm(){
 #endif
     dl=d/eh;
     if(dl<1.)break;
-    t+=d;
+    t+=d*(1.+openStreet*clamp((uP1.w-ro.z-rd.z*t)/60.,0.,1.));
     if(t>tmax)break;
   }
   float hit=step(t,tmax);      // a ray that ran out of steps shows what it reached (far city), never a hole
@@ -738,13 +803,15 @@ void realm(){
   float cosI=max(abs(dot(rd,nF)),.1);
   vec3 nU,eX,eZ;
   vec2 curve=tcGroundFrame(ro+rd*t,nU,eX,eZ);
+  // Gradients of the three unbent city coordinates. Subtracting the
+  // ray-normal component below differentiates the plane intersection,
+  // even on grazing faces where adjacent rays hit other buildings.
+  float y=max(q.y,0.),k=uP2.y,f=k*y*y,w=1.+f/1.5,g=1.+f/w;
+  vec3 gx=(eX*curve.x+vec3(0.,0.,uP2.x/max(uP1.y,1e-4))-q.x*2.*k*y*nU/(w*w))/g;
+  vec3 gz=eZ*curve.y;
+  vec3 v=vec3(dot(rd,gx),dot(rd,nU),dot(rd,gz));
 #if HD>=1 && !defined(PHONE)
-  // A hit can stop a few screen pixels short at high resolution. Project
-  // just the writing coordinates onto the face we already hit. The tangent
-  // follows tube, twist, roll and flare. Leave grazing rays and silhouettes alone.
-  {float y=max(q.y,0.),k=uP2.y,f=k*y*y,w=1.+f/1.5,g=1.+f/w;
-  float dy=dot(rd,nU),dx=dot(rd,eX)*curve.x+rd.z*uP2.x/max(uP1.y,1e-4);
-  vec3 v=vec3((dx-q.x*2.*k*y*dy/(w*w))/g,dy,dot(rd,eZ)*curve.y);
+  {
   float into=-dot(nF,v);
   float gap=-(fx*isX+fz*isZ+fy*isRoof)+q.y*isG;
   float weight=tcDetail()*conv*smoothstep(.05,.18,into)*(1.-smoothstep(1.5,3.,abs(gap)/eh));
@@ -790,15 +857,13 @@ void realm(){
   float laneBand=0.,side2=isG*gCell,laneGap=0.,ra=0.,lane=0.,g2d=0.;
   vec2 fq=fwidth(q.xz);
   float avn=max(step(mod(id.x,4.),.5),step(abs(id.x+1.),.5));
-  vec2 fg=avn>.5?fq:fq.yx;
-  // (4 Dec) the road's pixel footprint from the ground's own frame (screen derivatives of a hit point the march left
-  // noisy at a low angle gave blocks of flat colour)
-  {
-   // The projected pixel grows with depth along the lens, not radial distance.
-   // Flare vanishes at street level. No 20% step when the towers open.
-   float cG=max(abs(dot(rd,nU)),.012),pf=t*dot(rd,fw)*px/focal;
-   vec2 fa=pf*sqrt(1.+vec2(dot(rd,eX),dot(rd,eZ))*vec2(dot(rd,eX),dot(rd,eZ))/(cG*cG));
-   fg=mix(fg,avn>.5?fa:fa.yx,isG);}
+  float pf=t*dot(rd,fw)*px/focal;
+  vec3 normal=mix(mix(gz,gx,isX),nU,isG);
+  float incidence=dot(rd,normal);
+  vec3 dn=normal*((2.*step(0.,incidence)-1.)/max(.012,abs(incidence)));
+  vec3 across=mix(gx,gz,isX),along=mix(nU,gz,isG);
+  vec2 foot=max(vec2(.0001),pf*vec2(length(across-dn*dot(rd,across)),length(along-dn*dot(rd,along))));
+  vec2 fg=mix(foot.yx,foot,avn);
   // (pass 1 Dec, owner: black sidewalks either side of the street and a black line down the middle; on the right half
   // about two thirds of the writing runs away ahead, on the left half about two thirds comes back toward the camera)
   float mainAv=step(abs(id.x+.5),1.);
@@ -808,13 +873,8 @@ void realm(){
   float mOff=avn>.5?mix(.3,1.3,mainAv):.3;   // half the median (the main avenue's is 2.6 m wide)
   float rSty=0.,rScr=0.;   // (4 Dec) each group of lanes its own kind of writing: words, figures or a script
   if(isG>.5){
-    // (8 Dec, owner: "the words on the street below are way too big a lot of the times... it goes big and small, big,
-    // small as you're going in and out"; "it kind of reminds me of a broken mirror kind of view... Have it be going
-    // across in straight lines") THE STREET: one steady size everywhere, no steps of size, no stretching, no giant
-    // letters. From the middle line outward the road is laid out in traffic lanes 3.2 m wide: three rows of small
-    // flowing letters (0.62 m tall, in rows 0.8 m apart) and a dashed lane line, so the lanes run straight to the
-    // vanishing point. Far off, where the letters get too small to read, each row melts into a thin even strip of its
-    // own light (the same brightness as its letters, so there is no seam), between lane lines that stay sharp
+    // Four strips per 3.2 m lane. Lane markings and spectrum bands
+    // stay fixed while the lettering changes scale independently.
     vec2 g2=avn>.5?q.xz:q.zx;g2d=g2.y;
     float sgn=wl<0.?-1.:1.;
     ra=abs(wl)-mOff;
@@ -873,10 +933,7 @@ void realm(){
   // (8 Dec, owner: "too gritty"): a tower only a pixel or two wide on screen (far down the twist) would show its
   // writing and outlines only as dot noise: there the wall shows its even light instead
   float grit=smoothstep(3.,1.2,faceW/max(max(aw.x,aw.y),1e-4))*(1.-isG);
-  // (8 Dec, owner: "the buildings don't look well enough defined... it just kind of becomes one giant glitch"): the
-  // 6 Dec letters that doubled up to 64 times and stretched up to 8 times on far and edge-on walls (letters floors tall,
-  // smeared into streaks) are gone. Every tower's writing keeps one size; where it gets too small to read it becomes
-  // clean lit rows (see the glyph call)
+
   float cw=tx*6./9.;
   // (big letters on a pane tower run over the panes: the slabs and mullions give way to them)
   float bigL=smoothstep(.28,.55,tx/FH)*isW;
@@ -920,10 +977,10 @@ void realm(){
   float wkL=mix(step(.9,wk),step(wk,.5),isTV);
   vec2 wf=vec2(266305.);
   float needsWord=wkL*(1.-isG);
-#ifdef PHONE
-  float gLp=max(max(smoothstep(.2,.32,awT.y/tx),smoothstep(.24,.38,awT.x/cw)),grit);
-  needsWord*=1.-step(.999,gLp);
-#endif
+  vec2 awd=awT/vec2(cw,tx)*vec2(6.,9.);
+  vec2 dots=mix(foot,foot.yx,isV)*9./tx;
+  float coarse=isF*smoothstep(.68,1.04,max(dots.x,dots.y));
+  needsWord*=1.-step(.999,coarse);
   if(needsWord>.5)wf=tcWord(floor(wseed*128.));
   float lexc=tcUnpack(pos<3.5?wf.x:wf.y,mod(pos,4.))*step(pos,7.5);
   float rnd=1.+floor(h21(vec2(ci,li)+fseed*5.+hf)*62.99);
@@ -1026,70 +1083,46 @@ void realm(){
   tcol*=1.+.08*isZ-.11*isX;
 #endif
   // ---- one glyph call
-  vec2 awd=awT/vec2(cw,tx)*vec2(6.,9.);
-  float gL=max(max(smoothstep(.2,.32,awT.y/tx),smoothstep(.24,.38,awT.x/cw)),grit);   // (6 Dec: letters fade before they would smear, on the road and the towers alike)
-  // Fully filtered rows and the separately drawn road need no wall glyph.
   vec3 cov=vec3(0.);
-  if(max(gL,isG)<1.)cov=tcGlyph(lp,code,awd,0.);
-  // (8 Dec, owner: "it all blends together in this weird way, and the buildings don't look well enough defined";
-  // "it goes to static", lead: far writing turned to dot noise) Writing too small to read (letters under about five
-  // pixels) is drawn as what a line of text is from afar: a thin lit row, broken where the words break while a word is
-  // still a few pixels long, then one even row; rows under a pixel become the wall's even glow. Every step is box
-  // filtered over the pixel, so nothing aliases into speckle. Rain columns become thin lit columns the same way. On the
-  // road each row of letters melts into an even strip of its own light, between lane lines that stay sharp.
-  {float awL=awT.y/tx,awC=awT.x/cw;
-   float pp=cuv.x-indent-slot*9.,wl0=mix(3.+floor(h11(wseed*7.)*5.99),8.,wkL);
-   float dash=clamp((wl0-pp)/max(awC,1e-3)+.5,0.,1.)*clamp(pp/max(awC,1e-3)+.5,0.,1.)*okL;
-   dash=mix(dash,.55,smoothstep(1.2,3.,awC));
-   float rowC=tcStripe(lineV-.32,1.,.36,awL)*mix(1.-blank,.93,smoothstep(.4,.9,awL))*mix(1.,.35,smoothstep(.7,2.5,awL));
-   float colC=tcStripe(cuv.x-.2,1.,.6,awC)*mix(rHead,.6,smoothstep(.3,.8,awL));
-   float far=mix(rowC*dash*.75,colC*.45,isR);
-   far*=1.+2.2*uHat*step(.62,h11(wseed*13.1+li*.71+floor(uP5.y*3.)))+.6*uP3.y;   // far off, words twinkle on the hats
-   far*=1.-isG;
-   cov=mix(cov,vec3(far),gL);}
-  // (9 Dec, owner: "the street in the center... it's just straight color bars for the most part"; 10 Dec: "I'm still not
-  // seeing a lot of the letters or numbers on the main street. It still shows up weird there. I didn't want you to change
-  // it around") THE STREET'S WRITING. Its rows of small letters ran along the lanes, lying on their sides: seen down the
-  // street the road squeezes them along its length, so a few metres off they were thin strips of light (the colour bars),
-  // and the 9 Dec patch of bigger words, stretched columns and headings cross-faded by distance came out as big chunky
-  // blocks. Now the road is written the way a road is painted: lines of words and figures across each half of the road,
-  // read left to right from the ride, every letter upright up the street and drawn 2.4 times as long as it is wide, so
-  // the driver's perspective squares it up: letters 1.4 m wide on the avenues (1.1 m on the cross streets), lines 4.3 m
-  // apart, the same word logic as the walls (the lexicon, some figures), bold, box filtered (tcRoadW, tcGlyphR). The
-  // lane lines, the road's colours and its glow are as they were.
-  float rdC=0.,rdH=0.,rdS=0.,rdF=0.,sgR=wl<0.?-1.:1.;
-#ifndef PHONE
-  float rdBar=0.;
-#endif
-  if(isG*hit>.5){
+  if(max(max(lodW,coarse),isG)<1.)cov=tcGlyph(lp,code,awd,0.);
+  // Keep the original filtering on the roofs, tanks and rolling stock.
+  if(isRoof+isTk+isTr>.5){
+    float awL=awT.y/tx,awC=awT.x/cw;
+    float pp=cuv.x-indent-slot*9.,wl0=mix(3.+floor(h11(wseed*7.)*5.99),8.,wkL);
+    float dash=clamp((wl0-pp)/max(awC,1e-3)+.5,0.,1.)*clamp(pp/max(awC,1e-3)+.5,0.,1.)*okL;
+    dash=mix(dash,.55,smoothstep(1.2,3.,awC));
+    float rowC=tcStripe(lineV-.32,1.,.36,awL)*mix(1.-blank,.93,smoothstep(.4,.9,awL))*mix(1.,.35,smoothstep(.7,2.5,awL));
+    float far=rowC*dash*.75;
+    far*=1.+2.2*uHat*step(.62,h11(wseed*13.1+li*.71+floor(uP5.y*3.)))+.6*uP3.y;
+    cov=mix(cov,vec3(far),lodW);
+  }
+
+  // Keep the original lexicon at arm's length. Farther down the avenue
+  // the same lane motion carries progressively shorter terminal codes.
+  float rdC=0.,rdH=0.,rdS=0.,sgR=wl<0.?-1.:1.;
+  vec2 signUV=vec2(uv.x,q.y),signFP=foot,span=vec2(faceW,24.);
+  float signSeed=fseed;
+  vec3 road=vec3(0.);
+  if(isG>.5){
     float raM=max(hwS-swS-mOff,2.),sX=q.x<0.?-1.:1.;
-    float al=avn>.5?q.z:sX*q.x,ac=avn>.5?wl:-sX*wl;   // along (the letters' up: on the avenues up the street the ride travels; on a cross street away from the avenue) and across (reading)
-    float W=avn>.5?1.4:1.1,aD=W/7.,bD=aD*2.4,hR=step(0.,ac);
-    float xq=ac+mix(mOff+raM,-mOff,hR);   // metres from the half road's left edge as the camera sees it
-    float sd=h11(floor(avn>.5?q.x/TCPER.x:q.z/TCPER.y)*3.7+hR*1.3+avn*.7);   // (each half of each street its own text)
-    // mids: the right half's lines flow away up the street, the left half's come toward the camera
-    float ry=(al-uP4.y*(.5+.6*sd)*(2.*hR-1.))/bD;
-    // Only pay for both sizes in the overlap.
-    float m1=max(fg.x/aD,fg.y/bD),m2=max(fg.x/(1.5*aD),fg.y/(3.*bD)),f1=smoothstep(.75,1.05,m1);
-    // One copy of the filtered word lookup in the compiled shader.
-    // Both sizes are sampled only during the existing crossfade.
-    vec4 r1=vec4(0.),r2=vec4(0.);
-    for(int i=int(step(.999,f1));i<2;i++){
-      float farRow=float(i),stretch=1.+2.*farRow;
-      r2=tcRoadW(xq,raM,W*(1.+.5*farRow),ry/stretch,bD*stretch,fg,mix(sd,fract(sd+.5),farRow));
-      if(i==0)r1=r2;
-      if(f1<=.001)break;
-    }
-#ifdef PHONE
-    rdC=mix(r1.x,mix(r2.x,r2.y,smoothstep(.85,1.5,m2)),f1);
-#else
-    // Bring the bars in at the original radial distance, independently of
-    // the finer projected footprint that keeps the letter strokes readable.
-    float ink=r2.x*(1.-smoothstep(.85,1.5,m2));
-    rdC=mix(r1.x,ink,f1);
-    rdBar=r2.y*f1*smoothstep(.55,.84,m2/max(.1,dot(rd,fw)))*(1.-ink);
-#endif
-    rdH=mix(r1.z,r2.z,step(.5,f1));rdS=mix(r1.w,r2.w,step(.5,f1));rdF=smoothstep(.85,1.9,m2);
+    float al=avn>.5?q.z:sX*q.x,ac=avn>.5?wl:-sX*wl;
+    float W=avn>.5?1.4:1.1,bD=W*2.4/7.,hR=step(0.,ac);
+    float xq=ac+mix(mOff+raM,-mOff,hR);
+    float sd=h11(floor(avn>.5?q.x/TCPER.x:q.z/TCPER.y)*3.7+hR*1.3+avn*.7);
+    float flow=al-uP4.y*(.5+.6*sd)*(2.*hR-1.);
+    coarse=smoothstep(.73,1.05,max(fg.x*7./W,fg.y/bD));
+    if(coarse<.999)road=tcRoadW(xq,raM,W,flow/bD,bD,fg,sd);
+    signUV=vec2(xq,flow);signFP=fg;span=vec2(raM,138.24);signSeed=sd;
+  }
+  // A whole tower keeps one address grid through its changes of script.
+  signUV.y+=isF*uP2.w*(step(.52,tsd)-.5)*2.;
+  vec3 marks=vec3(0.);
+  if(coarse>.001)marks=tcSigns(signUV,signFP,span,signSeed);
+  if(isG>.5){
+    rdS=road.z;
+    road=mix(road,marks,coarse);
+    rdC=road.x*step(0.,ra)*step(0.,swE);
+    rdH=road.y;
   }
   // ---- light: bright neon letters over black
   // (a dissolving tower burns brighter, and flashes on the kick)
@@ -1106,7 +1139,21 @@ void realm(){
   txt*=(1.-slab)*(1.-mull)*(1.-fin);
   txt=mix(txt,acc*(.12+1.7*min(cov.g,.6))*br*sgl,sdot);        // the rune spine over everything
   txt+=spark*tcol*2.*cov.g*(1.-slab)*(1.-smoothstep(.5,1.2,max(awd.y/9.,awd.x/6.)));
-  // (6 Dec, owner: "it's still too dark in the foreground"): the tower bodies carry a little of their colour, more near the
+  // Paint the coarse characters over pane joints so the strokes stay
+  // whole. Coloured ribs, crown lights and the rune spine stay in front.
+  float glint=smoothstep(.17,.82,fract(marks.y+floor(uP5.y*3.)*.37));
+  vec3 signage=mix(tint,home,.18*smoothstep(140.,650.,t));
+  signage=mix(signage,acc,.34*smoothstep(.68,.91,marks.z));
+  signage=mix(signage,vec3(.055,.21,1.),isR);
+  signage=mix(signage,acc,.54*min(uHat,1.)*glint);
+  signage*=1.-.28*clamp((signage.r-signage.b)*1.4,0.,1.);
+  float strength=(.81+uHat*(2.1*glint-.45)+.42*uHigh+.64*uP3.y+.42*uHit);
+  // Bass picks out the glass behind each row. The snare changes the
+  // letters and flashes only a few of their house-colour accents.
+  float panel=.009+(.5+.5*marks.z)*(.035*uSub+.026*uBass+.064*uKick+.079*uHit);
+  vec3 farInk=signage*(br*marks.x*strength+min(br,3.8)*panel);
+  txt=mix(txt,farInk,coarse*isF*(1.-sdot));
+  // The tower bodies carry a little of their colour, more near the
   // camera, so the front of the picture is never black
   // (8 Dec: each tower its own body value, from deep ink to a clear glow, so towers stand apart from their neighbours)
   float bodyV=mix(1.,mix(.27,1.15,h11(tsd*3.91+.2)),onB);
@@ -1140,7 +1187,16 @@ void realm(){
   float crown=colo*isF*smoothstep(bb.y*.84,bb.y*.88,q.y)*tcStripe(q.y+uP4.x*.5,8.,1.6,max(aw.y,1e-3));
   col+=mix(acc,vec3(1.),.3)*crown*(.6+1.6*uBass+1.*uKick+.5*uHat);
   col+=acc*finE*(.35+1.2*uB2.x+.84*uKick)+mix(tint,vec3(1.),.4)*lampS*(.25+(.6+2.4*uHat)*lampH);
-  // streets: lane brightness is that lane's band of the spectrum; sidewalks are dark tiles
+#if HD>=1 && !defined(PHONE)
+  // One bank per selected tower, set into the broadest tier only.
+  float liftX=uv.x-.5*faceW+(2.*step(.5,tsd)-1.)*faceW*.235;
+  float inset=h21(id+1.3);
+  float bank=(1.-smoothstep(.02,.4,10.6-2.*inset*inset-bb.x))
+             *smoothstep(22.,32.,bb.y)*(1.-smoothstep(0.,.15,gDs));
+  if(isF*bank>.001 && abs(liftX)<2.25 && max(foot.x,foot.y)<.245 && fseed<.5){
+    col=mix(col,tcLift(col,vec2(liftX,q.y),foot,bb.y,fseed,tint,acc),bank);
+  }
+#endif
   if(isG>.5){
     // pass 28 Nov (owner: "black sidewalks with a thin dim kerb"): the sidewalk is black, with a thin dim line along
     // its edge where it meets a street
@@ -1148,64 +1204,45 @@ void realm(){
     vec2 nid=id+(ke.x<ke.y?vec2(sign(lc0.x),0.):vec2(0.,sign(lc0.y)));
     float kd=min(ke.x,ke.y),kf=max(max(fq.x,fq.y),1e-3);
     float kerb=clamp((.3-kd)/kf+.5,0.,1.)*clamp((kd-.05)/kf+.5,0.,1.)*tcStreet(nid);
-    // (5 Dec, owner: "the black ground is too much, looks clipped") the road is not black between its letters. (6 Dec,
-    // owner: "the broken street part where it's all broken-glass look": that glow was each word's own colour, so the road
-    // between the letters was a patchwork of coloured tiles. Now it is one even dim light of the district's colour.)
-    // (8 Dec, owner: "the street in the center at the bottom, you can't even tell it's a street anymore because it's too
-    // dark") the road itself is lit now: an even surface of the district's colour, clearly brighter than the walks
-    vec3 asph=mix(mix(tint,home,.5),vec3(.62,.66,.82),.35)*(.07+.03*uBass+.03*uKick);   // (8 Dec: lit, in the cool home light)
-    // (9 Dec) a darker road body under writing that glows: the bass breathes a blue light in it
-    asph=asph*.7+mix(tint,home,.6)*.022*(1.+1.4*uBass+.5*uB1.w);
-    // the writing: each word in its own colour of the scheme (leaning to the home blue), far off the lane's colour; lit by
-    // its lane's band of the spectrum; hats flicker single characters; on each kick a bright line of characters runs up
-    // the street from the camera
+
+    vec3 asph=mix(home,tint,.2)*(.009+.006*uBass+.005*uKick);
+    // Near words use the original district colours. The kick travels
+    // through the writing and hats pick out individual characters.
     float roleR=mod(floor(ra/3.2)+rot+step(sgR,0.),3.),roleW=mod(step(.62,fract(rdS*3.7))+step(.88,fract(rdS*3.7))+rot,3.);
     vec3 lcR=mix(tcScheme(schA,roleR,tsd),tcScheme(schB,roleR,tsd),schT);
-    vec3 lcW=mix(lcR,mix(tcScheme(schA,roleW,rdS+tsd),tcScheme(schB,roleW,rdS+tsd),schT),1.-rdF);
+    vec3 lcW=mix(tcScheme(schA,roleW,rdS+tsd),tcScheme(schB,roleW,rdS+tsd),schT);
     lcW=mix(lcW,home,.3);lcW*=1.-.3*clamp((lcW.r-lcW.b)*1.4,0.,1.);
-    // Separate a dim word from the bar beside it. Blue ink leans towards
-    // cyan, with the strongest lift where lane and ink already match.
-    // Keep the pigment saturated and leave bright lettering alone.
+    // Retain the cyan lift on close blue lettering.
     vec3 inkDelta=lcW-lcR;
     float sameHue=1.-smoothstep(.04,.55,dot(inkDelta,inkDelta));
     float contrast=max(0.,.98*lcW.b-.67*lcW.r-lcW.g);
-    float amount=mix(.78,1.,sameHue)*(1.-rdF);
+    float amount=mix(.78,1.,sameHue);
     lcW.g+=contrast*amount;
     lcW.r*=1.-min(1.,1.5*contrast)*amount;
     // Looking down on the phosphor streets, put the extra light in
     // the strokes. Keep the pink ink distinct from the cyan letters.
-    float overhead=phosphor*(1.-rdF)*smoothstep(.38,.78,abs(dot(fw,nU)));
+    float overhead=phosphor*smoothstep(.38,.78,abs(dot(fw,nU)));
     lcW.rg+=vec2(.54,.24)*(lcW.r*overhead);
+    // Keep one colour through a whole far glyph, even where it straddles
+    // a painted lane line. Blend the two house inks with the row weights.
+    vec3 address=mix(vec3(.08,.73,1.),vec3(1.,.09,.65),smoothstep(.33,.68,marks.z));
+    lcW=mix(lcW,address,coarse);
     float sparkR=1.8*uHat*step(.69,h11(rdH*91.7+floor(uP5.y*3.)));
 #ifndef PHONE
     // Share the accent across a word, but never stack it with the
     // individual letter spark. Preserve the pigment on hard hat hits.
     float answer=smoothstep(.1,.4,abs(fract(rdS+uP5.y*.5)-.5));
-    sparkR=min(1.1,max(sparkR,hat*(1.-rdF)*.72*answer));
+    sparkR=min(1.1,max(sparkR,hat*.72*answer));
     lcW*=1.-.5*sparkR*(1.-lcW);
 #endif
-    // Keep the words above the backing as the lane responds to the music.
-    float rdW=rdC*(1.+.36*overhead)*(1.+sparkR+(1.-rdF)*(.04*uMid+.1*uHigh));
-#ifndef PHONE
-    // Share the lane's music envelope. Ease back the hottest yellow bars
-    // so the letters hold their contrast even on the kick.
-    vec3 barColor=mix(lcR,home,.135);
-    barColor*=1.-.54*max(barColor.g+barColor.r-1.,0.);
-    vec3 barLight=barColor*rdBar*(1.+sparkR);
-    rdC+=rdBar;
-#endif
+    // Hats and kicks light the strokes, leaving the lane in ink.
+    float rdW=rdC*(1.+.36*overhead)*(1.+sparkR+.04*uMid+.1*uHigh);
     float kA=uM1[2][1],kD=(t-(8.+kA*230.))/(6.+.06*t);
     float kL=exp(-kD*kD)*(1.-smoothstep(.45,1.2,kA));
-#ifdef PHONE
     vec3 rdL=lcW*rdW*br*(.42+1.22*tcBand(laneBand))*(.82+.4*uBass+.77*uKick+.015*uMid);
-#else
-    vec3 rdL=(lcW*rdW+barLight)*br*(.42+1.22*tcBand(laneBand))*(.82+.4*uBass+.77*uKick+.015*uMid);
-#endif
-    // Only the writing and existing bars get phosphor gain. Add the
-    // original faint lane light afterwards so the gaps stay near black.
     rdL+=mix(lcW,vec3(1.),.22)*rdC*kL*(2.4+1.6*uKick);
     rdL*=1.+.19*phosphor;
-    rdL+=mix(lcR,home,.45)*.012*br*(.45+1.36*tcBand(laneBand))*(1.+.9*uBass);
+    rdL+=home*.0015*br*(.45+1.36*tcBand(laneBand))*(1.+.9*uBass);
     col=mix(asph+rdL,tint*(.05+.25*kerb),side2);
     // (pass 1 Dec) the road's own sidewalks and the centre line: black, a thin dim kerb where the road meets the walk
     float kf2=max(max(fq.x,fq.y),1e-3);

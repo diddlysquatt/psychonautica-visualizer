@@ -1,4 +1,7 @@
 const R_OPTIK = `
+// Desktop print relief. Keep the far black grid and the same plates, clocks and three inks.
+// At home the bass lifts a crown or sinks a well. Camera travel separates it from its
+// rim. Up close the hat-lit beads above the plate cast their own shadows to lower right.
 // OPTIK (v4.1 — 25 Nov 2026). Living liquid-neon op-art on deep obsidian velvet: an asymmetric, seam-free, ever-breathing
 // optical canvas where sculpted 3D cylindrical glass ribbons, caustic interference pools, and glowing crystal monoliths
 // dance naturally to every layer of the music, morphing along seven travelling fronts on musical arrivals.
@@ -153,13 +156,9 @@ void oMotif(vec2 q,float code){
   oF=0.;oG=0.;oX=0.;oC=0.;oS=1.;oS2=-1.;oL=.3;oDt=0.;oSp=0.;oRm=0.;
   // oJ: what oF would add with its whole-turn jump line moved elsewhere (see the footprint in realm)
   oJ=0.;
-#ifdef PHONE
   // Each pixel selects just one motif, including during a travelling wipe.
   if(m<4.){
   if(m<.5){
-#else
-  if(m<.5){
-#endif
     // 0 CURRENT: silky Riley liquid-neon waves — C1-continuous across every row seam (zero horizontal cut lines!)
     vec2 r=mix(q,vec2(q.y,-q.x),b0);
     float crossWave=.11*sin(r.x*.85+dr*.52)+.06*cos(r.x*1.55-dr*.38);
@@ -256,12 +255,8 @@ void oMotif(vec2 q,float code){
     oSp=(.38*max(hill,0.)+.72*fold)*(.58+.52*L);
     oRm=.40*fold+.24*max(hill,0.);oL=L;
   }
-#ifdef PHONE
   }else if(m<7.){
   if(abs(m-4.)<.5){
-#else
-  if(abs(m-4.)<.5){
-#endif
     // 4 NEST: breathing 3D neon glass pyramids, diamonds & cones — smooth valley bevels across cell borders
     vec2 cid=floor(q+.5),l=q-cid;float par=mod(cid.x+cid.y,2.);
     float n=max(abs(l.x),abs(l.y))*2.,inC=smoothstep(1.,.72,n);
@@ -362,12 +357,8 @@ void oMotif(vec2 q,float code){
     oSp=pow(max(abs(fn),0.),2.1)*(1.05+.55*oL);
     oRm=pow(max(fn,0.),2.5)*.76+.24*fn*fn;   // (9 Dec: rim light shapes follow the bands, not a second field)
   }
-#ifdef PHONE
   }else if(m<10.){
   if(abs(m-7.)<.5){
-#else
-  if(abs(m-7.)<.5){
-#endif
     // 7 HYPER: C-infinity periodic hyperbolic saddle lattice — mathematically zero tile seams at every scale!
     float L=oBand(q.x+2.3*q.y);
     float K=mix(2.6,3.8,b1)*(1.+.26*W*(.5+L))*(1.-.42*lod);
@@ -458,12 +449,8 @@ void oMotif(vec2 q,float code){
     oRm=min(focus,1.3)*.54*(.64+.52*L);   // (9 Dec: no round light in every pool)
     oL=L;
   }
-#ifdef PHONE
   }else if(m<14.){
   if(abs(m-10.)<.5){
-#else
-  if(abs(m-10.)<.5){
-#endif
     // 10 ZEBRA: flowing multi-octave liquid-marble topographic silk contours with glossy swells & drifting raised eyes
     vec2 r=q*mix(.8,.55,b3),cid=floor(q+.5),l0=q-cid;
     float cPh=cid.x*1.8-cid.y*1.4;
@@ -559,12 +546,8 @@ void oMotif(vec2 q,float code){
     oC=mix(.54+.08*(q.x+q.y)+.05*sin(bgWave*3.),.56*r+.095*ch*l.y/max(r,1e-4)+.24*par,inD);
     oL=mix(Lg,Lc,inD);
   }
-#ifdef PHONE
   }else if(m<18.){
   if(abs(m-14.)<.5){
-#else
-  if(abs(m-14.)<.5){
-#endif
     // 14 CHEVRON: 3D folded accordion-silk waves & BLAZE sunburst medallions — zero horizontal row cut lines!
     vec2 r=mix(q,vec2(q.y,-q.x),b0);
     r.y+=.08*sin(r.x*1.2+dr*.48)*(.5+.5*W);
@@ -647,12 +630,8 @@ void oMotif(vec2 q,float code){
     oSp=pow(sin(PI*ry),8.)*.25*(.6+.5*oL);
     oC=.16*r.y+.05*r.x+.04*sin(row*1.3);
   }
-#ifdef PHONE
   }else{
   if(abs(m-18.)<.5){
-#else
-  if(abs(m-18.)<.5){
-#endif
     // 18 SNAKES: rings of shaded segments, each dark at one end and bright at the other, the shading running one way
     // round a ring and the other way round the next, so the rings seem to creep; the highs deepen the shading and
     // light the bright ends
@@ -693,12 +672,8 @@ void oMotif(vec2 q,float code){
     oRm=exp(-abs(r-mR)*30.)*(.6+.4*Lc);
     oC=mix(.54+.08*(q.x+q.y),.03*ri+.3*(par*.5+.5)+.05*sin(cPh),inD);
     oL=mix(Lg,Lc,inD);
-#ifdef PHONE
   }
   }
-#else
-  }
-#endif
   oS2=mix(oS2,oS,step(oS2,-.5));
 }
 // LIVING ASYMMETRIC COMPOSITIONAL PORTALS: floating crystalline optical windows of varied sizes & organic off-center
@@ -710,13 +685,9 @@ vec2 oWt(vec2 l,vec4 mm,float sc,float ph,float dir){
   return mm.x*(rot(a1)*l)+(mm.y+mm.z)*l*sc+mm.w*(rot(uM2[1].x*dir+ph)*l)+(1.-mm.x-mm.y-mm.z-mm.w)*l;
 }
 vec2 oWin(vec2 q,float w){
-#ifdef PHONE
   // Window code zero leaves the wall unchanged.
   if(w==0.){oWe=9.;oWb=0.;oWi=0.;oWs=1.;oWn=0.;oWc=0.;return q;}
   float md=mod(w,6.),sh=mod(floor(w/6.),6.),pd=mod(floor(w/36.),3.),P=1.+pd,on=step(.5,md);
-#else
-  float md=mod(w,6.),sh=mod(floor(w/6.),6.),pd=mod(floor(w/36.),3.),P=1.+pd,on=step(.5,md);
-#endif
   vec2 qCell=q/P+.5*step(pd,.5);
   vec2 cid=floor(qCell);
   vec2 l0=(fract(qCell)-.5)*P;
@@ -743,17 +714,12 @@ vec2 oWin(vec2 q,float w){
   vec4 mm=max(1.-abs(md-vec4(1.,3.,4.,5.)),0.);
   float sc=mm.y*mix(.44,.62,hB)+mm.z*mix(1.85,2.45,hB)+(1.-mm.y-mm.z)*mix(.82,1.28,hB);
   float ph=hB*TAU,dir=step(.5,hB)*2.-1.;
-#ifdef PHONE
   // The inverted window offsets the inks but its local transform is the identity.
   vec2 lt=l;
   if(md!=2.){
     lt=oWt(l,mm,sc,ph,dir);
     lt=mix(lt,oWt(lt,mm,sc,ph+1.57,-dir),in2);
   }
-#else
-  vec2 lt=oWt(l,mm,sc,ph,dir);
-  lt=mix(lt,oWt(lt,mm,sc,ph+1.57,-dir),in2);
-#endif
   oWs=mix(1.,sc,inn)*mix(1.,sc,in2);
   oWn=.5*(inn+in2)*max(1.-abs(md-2.),0.)+.32*inn*(hA-.5);
   // bold complementary chord shift inside every crystalline portal so portals glow in contrasting neon registers
@@ -771,17 +737,19 @@ const float oMs=1.8;
 vec3 oRn;
 float oRin,oRid,oRrim,oRsh,oRdp,oRcell,oRK,oRR,oRbw,oRpy,oRst,oRdg,oRwv,oRnI,oRho,oRbk,oRout,oRbz;
 vec2 oRlr;
+#ifndef PHONE
+float oContact, oReliefLight, oLead;
+#if HD>=1
+vec4 oCollar;
+#endif
+#endif
 // mood weights a = (DOMES, WELLS, PYRAMIDS, RIPPLES), b = (WHIRLS, SWELLS, TORI, GEMS), c = (PLEATS, SPIKES, WEAVE,
 // TERRACES). Mood 12 is MORPH: every form has a mood of its own and morphs slowly through the ten form moods (held a
 // while, then turning into the next), so neighbours differ. The morph clock is the drift clock: 20 x 10 forms per wrap.
 void oMW(float m,float hs,out vec4 a,out vec4 b,out vec4 c){
-#ifdef PHONE
   // Only MORPH needs the per-cell cycle through the ten shapes.
   a=max(1.-abs(m-vec4(0.,1.,2.,3.)),0.);b=max(1.-abs(m-vec4(4.,5.,6.,7.)),0.);c=max(1.-abs(m-vec4(8.,9.,10.,11.)),0.);
   if(m<11.5)return;
-#else
-  a=max(1.-abs(m-vec4(0.,1.,2.,3.)),0.);b=max(1.-abs(m-vec4(4.,5.,6.,7.)),0.);c=max(1.-abs(m-vec4(8.,9.,10.,11.)),0.);
-#endif
   float x=hs*10.+uM2[1].z*.31830989;
   x=mod(floor(x)+smoothstep(.55,1.,fract(x)),10.);
   vec4 da=abs(x-vec4(0.,1.,2.,3.)),db=abs(x-vec4(4.,5.,6.,7.));vec2 dc=abs(x-vec2(8.,9.));
@@ -792,7 +760,6 @@ void oMW(float m,float hs,out vec4 a,out vec4 b,out vec4 c){
 // (8 Dec) the cheap part of a mood for the three candidate forms: its outline weights (square pyramid, cut stone) and
 // how much its forms stand up (for their shadows); the full weights are looked up once, for the form a pixel is in
 vec3 oMO(float m,float hs){
-#ifdef PHONE
   vec4 lo=max(1.-abs(m-vec4(0.,1.,3.,4.)),0.);
   float up=1.-lo.x*step(hs,.3)-lo.y-lo.z-.4*lo.w-max(1.-abs(m-5.),0.)-max(1.-abs(m-10.),0.);
   vec2 shape=max(1.-abs(m-vec2(2.,7.)),0.);
@@ -800,22 +767,20 @@ vec3 oMO(float m,float hs){
   float x=hs*10.+uM2[1].z*.31830989;x=mod(floor(x)+smoothstep(.55,1.,fract(x)),10.);
   vec2 dx=abs(x-vec2(2.,6.));dx=max(1.-min(dx,10.-dx),0.);
   return vec3(dx,.7);
-#else
-  float x=hs*10.+uM2[1].z*.31830989;x=mod(floor(x)+smoothstep(.55,1.,fract(x)),10.);
-  vec2 dx=abs(x-vec2(2.,6.));dx=max(1.-min(dx,10.-dx),0.);
-  float mm=step(11.5,m);
-  vec4 lo=max(1.-abs(m-vec4(0.,1.,3.,4.)),0.);
-  float up=1.-lo.x*step(hs,.3)-lo.y-lo.z-.4*lo.w-max(1.-abs(m-5.),0.)-max(1.-abs(m-10.),0.);
-  return vec3(mix(max(1.-abs(m-vec2(2.,7.)),0.),dx,mm),mix(up,.7,mm));
-#endif
 }
 // the outline of a form: round, square (pyramids) or a six / eight sided cut stone (gems), 1 on the rim
 float oFm(vec2 l,float pyr,float gem,float n){
-#ifdef PHONE
   if(gem==0.)return mix(length(l),max(abs(l.x),abs(l.y)),pyr);
+#ifdef PHONE
   float sec=TAU/n,a=oAtan(l),r=length(l),pg=r*cos(a-(floor(a/sec)+.5)*sec)/cos(.5*sec);
 #else
-  float sec=TAU/n,a=oAtan(l),r=length(l),pg=r*cos(a-(floor(a/sec)+.5)*sec)/cos(.5*sec);
+  // Same polygon support planes for 6, 8 or 12 facets, without three extra
+  // polar conversions per pixel in the cut-stone worlds.
+  vec2 v=abs(l);
+  float r=length(l),hi=max(v.x,v.y),lo=min(v.x,v.y);
+  float hex=max(v.x+.57735027*v.y,1.15470054*v.y);
+  float pg=mix(hex,hi+.41421356*lo,step(7.,n));
+  pg=mix(pg,max(hi+.26794919*lo,.73205081*(hi+lo)),step(10.,n));
 #endif
   return mix(mix(r,max(abs(l.x),abs(l.y)),pyr),pg,gem);
 }
@@ -836,7 +801,6 @@ vec2 oRelief(vec2 q,float mA,float mB,float rt,float A,vec2 Lw){
   float szB=mix(1.,mix(.58,1.12,smoothstep(1.2,2.9,dmB)),onM),szC=mix(1.,mix(.7,1.25,smoothstep(1.2,2.9,dmC)),onM);
   // (8 Dec) WORLD CHANGES: a front runs out from the view centre; ahead of it every form sinks and shrinks into the
   // wall, at the front it turns into the new mood, behind it it rises again (the whole-wall moods change pixel by pixel)
-#ifdef PHONE
   // At rest Rf is -.2, so all four front tests clamp to -1 and all heights are one.
   float hfB=1.,hfC=1.,hfH=1.,hfP=1.,xB=-1.,xC=-1.,xH=-1.,xP=-1.;
   if(rt>0.){
@@ -845,12 +809,6 @@ vec2 oRelief(vec2 q,float mA,float mB,float rt,float A,vec2 Lw){
     xH=clamp((Rf-length(cM-uP2.xy)*zs)/.15,-1.,1.);xP=clamp((Rf-length(q-uP2.xy)*zs)/.15,-1.,1.);
     hfB=smoothstep(0.,1.,abs(xB));hfC=smoothstep(0.,1.,abs(xC));hfH=smoothstep(0.,1.,abs(xH));hfP=smoothstep(0.,1.,abs(xP));
   }
-#else
-  float Rf=rt*1.6-.2;
-  float xB=clamp((Rf-length(id*oMs+jB-uP2.xy)*zs)/.15,-1.,1.),xC=clamp((Rf-length(id*oMs+sg*.5*oMs-uP2.xy)*zs)/.15,-1.,1.);
-  float xH=clamp((Rf-length(cM-uP2.xy)*zs)/.15,-1.,1.),xP=clamp((Rf-length(q-uP2.xy)*zs)/.15,-1.,1.);
-  float hfB=smoothstep(0.,1.,abs(xB)),hfC=smoothstep(0.,1.,abs(xC)),hfH=smoothstep(0.,1.,abs(xH)),hfP=smoothstep(0.,1.,abs(xP));
-#endif
   float wwA=max(1.-min(abs(mA-5.),abs(mA-10.)),0.),wwB=max(1.-min(abs(mB-5.),abs(mB-10.)),0.),sh0=.4-.4*max(wwA,wwB);
   float mFB=mix(mA,mB,step(0.,xB)),mFC=mix(mA,mB,step(0.,xC)),mFH=mix(mA,mB,step(0.,xH));
   vec3 oB=oMO(mFB,hA),oC=oMO(mFC,hC),oH=oMO(mFH,hM);
@@ -874,6 +832,15 @@ vec2 oRelief(vec2 q,float mA,float mB,float rt,float A,vec2 Lw){
   float wvP=smoothstep(0.,.5,floor(uM1[2].z)*.018-length(q-lv-uP2.xy)*zs),wv=sin(wvP*PI);
   // each form breathes with its own band of the music
   float Af=min(A*(.72+.5*oBand(hs*8.+fid.x*3.+fid.y*5.)),1.25)*(1.+.5*wv)*hfF;
+#ifndef PHONE
+  // Finite perspective from the moving camera to this particular centre. The
+  // original rim stays put. Depth is signed and vanishes there, even on facets.
+  vec2 foot=lv,view=q-lv-uP2.xy;
+  float hollow=w1.y+w1.x*step(hs,.3);
+  float rise=(1.-2.*hollow-.65*w1.w-.78*w2.z)*inF;
+  float height=(.62+.38*min(uP3.x,1.))*hfF;
+  lv-=view*(.19*R*height*rise*max(1.-u*u,0.)*inversesqrt(.8+dot(view,view)));
+#endif
   float r=length(lv)/R,uu=min(r,1.),uq=min(max(abs(lv.x),abs(lv.y))/R,1.),iu=1./max(uu,1e-4);
   float dim=step(hs,.3),dirS=step(.5,fract(hs*7.))*2.-1.;
   float ru=sqrt(max(1.-uu*uu,.03)),ga=oAtan(lv);
@@ -1014,6 +981,33 @@ vec2 oRelief(vec2 q,float mA,float mB,float rt,float A,vec2 Lw){
   float sHh=mix(length(lh+so*RH),max(abs(lh.x+so.x*RH),abs(lh.y+so.y*RH)),oH.x)/RH;
   oRsh=max(max(smoothstep(1.08,.86,sB)*rB,smoothstep(1.1,.84,sC)*rC)*(1.-inB)*(1.-step(dC,1.))*(1.-inH),smoothstep(1.06,.9,sHh)*rH*(1.-inH));
   oRsh=max(oRsh*min(A,1.)*cell,wW*shW*.85);
+#ifndef PHONE
+  dq+=lv-foot;
+  // The raised inset occludes the print. Its edge casts a close black cut and
+  // a longer shadow behind it. In a well the mouth blocks light on the near wall.
+  float face=dot(rd,Lw);
+  float flank=clamp(.52-face,0.,1.);
+  float inset=nOn*(1.-inN)*(1.-smoothstep(0.,.026+.135*flank*height,dn-rn));
+  float throat=hollow*inF*(1.-inN)*height;
+  float lip=smoothstep(.69,1.,uu)*clamp(.4+face,0.,1.);
+  oContact=max(inset*(.69+.25*flank),throat*(.78*lip+.86*(1.-uu)));
+  oContact=max(oContact,.7*oRsh);
+  oReliefLight=clamp(dot(oRn.xy,Lw)*1.34,-1.,1.)*oRin;
+  // Light the whole plate as a unit. Anchoring to its centre rather than
+  // shading the screen keeps its face coherent through a fold or camera move.
+  float focus=1.-smoothstep(.18,1.55,dot(view,view)/(.092/(zs*zs)+R*R));
+  oLead=inF*hfF*focus*(.54+.46*isB)*(1.-.66*throat);
+  oLead+=wW*onR*mix(.25,.88,shH*step(zV,zH)+topV*step(zH,zV));
+#if HD>=1
+  // Cut inward from the bezel. A whole number of flutes meets on the angle seam.
+  // The smaller setting turns against the outer one. Use the actual footprint on
+  // each ring so a small inset loses the fine cuts before its parent does.
+  float count=(32.+8.*floor(4.*hs))*(1.-.5*inN);
+  float teeth=ga*(count/TAU)+dirS*(1.-2.*inN)*fl*.25;
+  float pitch=TAU*length(lv)/count;
+  oCollar=vec4(teeth,pitch,face*(1.-2.*hollow*(1.-inN)),inF*hfF);
+#endif
+#endif
   return q+dq;
 }
 // (9 Dec 2026, Claude) THE GREAT DESIGN: every world lays one large op-art structure over the whole wall, in which
@@ -1123,7 +1117,6 @@ void realm(){
   // laser prism seam. (5 Dec, Claude) every pixel draws ONE motif, the old or the new one, so the shader holds one copy
   // of the twenty motifs instead of two: half the compile, and a lighter frame while a change runs
   // (8 Dec: the front's angle comes from a hash of the new code; the fourth slot carries the snare count now)
-#ifdef PHONE
   float b=0.,dsf=0.,fp=uP1.z*1.35-.12,sl=length(sp);
   vec4 s1=max(1.-abs(st-vec4(0.,1.,2.,3.)),0.);vec3 s2=max(1.-abs(st-vec3(4.,5.,6.)),0.);
   float smf=s1.z+s1.w+s2.z;
@@ -1138,20 +1131,6 @@ void realm(){
     float fw=mix(mix(.1,.3,s1.x),.008,smf);   // (9 Dec: figure by figure, slower)
     b=mix(smoothstep(fp+fw,fp-fw,dsf),step(h11(floor(dot(sp,fn)*34.)+fa)*.9+.05,uP1.z),s2.x);
   }
-#else
-  float b=0.,fp=uP1.z*1.35-.12,fa=h11(mod(uP1.y,4096.)*.0137+.3)*TAU;
-  vec2 fd=vec2(cos(fa),sin(fa)),fn=vec2(-fd.y,fd.x);
-  vec2 tc=rot(-uP2.z)*(floor(q)+.5-uP2.xy)*uZoom/uP2.w;
-  vec4 s1=max(1.-abs(st-vec4(0.,1.,2.,3.)),0.);vec3 s2=max(1.-abs(st-vec3(4.,5.,6.)),0.);
-  float an=oAtan(sp)/TAU,sl=length(sp);
-  float dsf=s1.x*length(tc)*1.1+s1.y*(dot(tc,fd)*.55+.6)+s1.z*(sl*1.05+.025*sin(an*TAU*12.+fa))
-           +s1.w*(dot(sp,fd)*.5+.48+.22*h11(floor(dot(sp,fn)*7.)+fa))+s2.y*h21(floor(q)+fa)*1.15
-           +s2.z*(fract(an+fa/TAU)*.6+sl*.55);
-  float smf=s1.z+s1.w+s2.z,fw=mix(mix(.1,.3,s1.x),.008,smf);   // (9 Dec: figure by figure, slower)
-  if(uP1.z>=0.){
-    b=mix(smoothstep(fp+fw,fp-fw,dsf),step(h11(floor(dot(sp,fn)*34.)+fa)*.9+.05,uP1.z),s2.x);
-  }
-#endif
   float bs=step(.5,b)*step(0.,uP1.z),code=mix(uP1.x,uP1.y,bs);
   vec2 qa=oWin(q,floor(code/8192.));
   float we=oWe,wb=oWb,wi=oWi,wn=oWn,wc=oWc;
@@ -1189,15 +1168,10 @@ void realm(){
   vec2 oct=clamp(log2(max(vec2(wf,wg),1e-5)/.2)+merge*(.95-.35*polM),0.,3.);
   float minInk=min(1.6*wf*exp2(-oct.x*merge),.5);
   d=clamp(d,minInk,1.-minInk);
-#ifdef PHONE
   // Only crossing inks need the second stripe and its engraving. Keep both phase derivatives above.
   float a=mix(oStripe(ph,d,wf,oct.x),oPulse(ph,d,wf),dt),c=0.;
   if(xr>0.)c=oStripe(ps,d,wg,oct.y);
   float iA=a*(1.-c*xr),iB=c*xr*(1.-a),iX=a*c*xr;
-#else
-  float a=mix(oStripe(ph,d,wf,oct.x),oPulse(ph,d,wf),dt),c=oStripe(ps,d,wg,oct.y);
-  float iA=a*(1.-c*xr),iB=c*xr*(1.-a),iX=a*c*xr;
-#endif
   // The front already chose a single motif code for this pixel, including its inks.
   mat3 PM=oPal(mod(floor(code/512.),16.));
   float hat=uM1[2].x,hi=uM1[2].y,irid=uM2[2].x,eng=uM2[2].y,spk=uM2[2].z;
@@ -1240,13 +1214,10 @@ void realm(){
   vec4 dA=oDet(ph,d,wf,hk,dt);
 #if HD>=1
   vec2 etchA=oEtch;
+  oEtch=vec2(0.);
 #endif
-#ifdef PHONE
   vec4 dB=vec4(0.);
   if(xr>0.)dB=oDet(ps,d,wg,hk,0.);
-#else
-  vec4 dB=oDet(ps,d,wg,hk,0.);
-#endif
   float fl=hat*(.4+.85*swp)+spk*.14*swp+sn*.18;   // (10 Dec: the hats' edge flash a notch softer, no strobing)
   float gl=smoothstep(.82,1.08,sh)*(hat*1.10+hi*.55+snSwp*.85);
   // 3rd-accent prism filament cores & iridescent satin-silk veins (flows cyan/gold/turquoise right along warm ribbons!)
@@ -1264,15 +1235,10 @@ void realm(){
   col+=kH*(iA*(snSwp*1.35*(dA.w+.42*dA.z)+hat*swp*1.10*dA.w)+iB*(snSwp*1.35*(dB.w+.42*dB.z)+hat*swp*1.10*dB.w));
   col+=kB*rg*(iA*dA.w+iB*dB.w)*.55;
   // translucent sculpted caustic-crystal overlaps (curved liquid interference ridges only)
-#ifdef PHONE
   if(xr>0.){
     float xCore=.24+.52*dA.z*dB.z+.36*sp3;
     col+=iX*mix(kH,oMix(kA,kB,.5),.42)*xCore*lift*(.55+.45*sh);
   }
-#else
-  float xCore=.24+.52*dA.z*dB.z+.36*sp3;
-  col+=iX*mix(kH,oMix(kA,kB,.5),.42)*xCore*lift*(.55+.45*sh);
-#endif
   float dark=clamp(1.-iA-iB-iX,0.,1.);
   // 3D glossy glass specular glints & iridescent Fresnel rim / bevel glow in pure saturated accent prism hues!
   vec3 specCol=mix(kH,kB,.35+.25*sin(irid*1.7+sp.x*2.5));
@@ -1301,12 +1267,8 @@ void realm(){
   // (26 Nov, Claude: plain pulses; the fringe only shows where stripes are 5+ px wide, where oStripe is this pulse)
   // (9 Dec: in the base tier too, a crisp misregistered second print in the next ink, now that the gaps have no glow)
   float fA=oPulse(ph-1.7*wf,d,wf)*(1.-a)*smoothstep(5.,10.,(1.-d)/max(wf,1e-4));
-#ifdef PHONE
   float fB=0.;
   if(xr>0.)fB=oPulse(ps-1.7*wg,d,wg)*(1.-c)*smoothstep(5.,10.,(1.-d)/max(wg,1e-4))*xr;
-#else
-  float fB=oPulse(ps-1.7*wg,d,wg)*(1.-c)*smoothstep(5.,10.,(1.-d)/max(wg,1e-4))*xr;
-#endif
   col+=dark*(kB*fA+kA*fB)*(.40+.55*hat+.45*hi+.15*W+.2*rg)*sh;
   // (5 Dec 2026, Claude) the relief light: forms lit from the top left, a glossy highlight that the hats, highs and
   // snare glint on, wells darkening toward their depth, drop shadows on the wall, and a neon bezel round every form
@@ -1321,6 +1283,10 @@ void realm(){
   // the flat wall between the forms lies back in shade (with a contact moat round every form), so the forms stand out;
   // (8 Dec) far out it falls deeper still, so from far away the forms stand as separate shapes on dark paper
   float outF=oRout;
+#ifndef PHONE
+  // Keep the four printed steps, with a directional falloff across each one.
+  shd*=1.08+.46*oReliefLight;
+#endif
   col*=shd*(1.-.5*oRsh)*max(1.-outF*max(.5-.14*W-.22*sn-.16*snSwp,.14)-outF*.3*smoothstep(.05*oMs,.0,oRrim)
        -outF*.12*smoothstep(.42,.17,uZoom),.03);   // (10 Dec: .32 -> .12, the far view was too dark)
   // (8 Dec) the hole of a torus and the gaps of the weave look down to the wall far below
@@ -1339,105 +1305,149 @@ void realm(){
   vec2 etch=detailInk*(iA*etchA+iB*oEtch);
   col=mix(col,paper,.86*etch.x);
   col=mix(col,kH*shd*(.86+.35*hi+.32*hat),.82*etch.y);
+#ifndef PHONE
+  // Close inside broad ribbons, the centre line opens into linked lozenges.
+  // The mids feed the links along the silk. The highs open the dark setting.
+  float link=ps*.5+.125*flow+.35*dot(qa,vec2(1.,.7));
+  float span=d/max(wf,1e-4),linkPx=max(fwidth(link),1e-4);
+  float facet=abs(fract(link)-.5);
+  float tip=abs(fract(ph)/d-.5)*4.5+facet;
+  float tipPx=linkPx+4.5/span;
+  float openCut=.5+.5*cos(dr*.48+uSeed.x*TAU);
+  float inlay=iA*detailInk*(1.-dt)*smoothstep(21.,44.,span)*(1.-smoothstep(.03,.08,linkPx));
+  float bezel=oBar(tip,.29+.13*hi,tipPx);
+  float enamelCut=oBar(tip,.10+.14*openCut,tipPx);
+  col=mix(col,mix(paper,kH*shd*(1.+.64*hat),enamelCut),bezel*inlay*(.74+.26*openCut));
+#endif
+#endif
+#ifndef PHONE
+  col*=1.-oContact;
+  // The small forms stay legible but leave a quiet interval around the lead.
+  // Let the inset and the top strip of a crossing catch the moving light.
+  float front=clamp(oLead+.33*oRnI,0.,1.);
+  // Keep the wall responsive at home. Only pull back the smaller marks when
+  // there are enough plates in view to compete with the great design.
+  col*=1.+front*(.29+.12*eng+.17*snSwp)-zf*(.18*oRcell+.16*oRout);
 #endif
   float bzD=oBar(oRrim,max(.009*oMs,pxR*.85),pxR)*oRbz,bzL=oBar(oRrim,max(.0022*oMs,pxR*.8),pxR)*oRbz;
   float bzO=oBar(oRrim-.016*oMs,max(.001*oMs,pxR*.8),pxR)*oRcell*outF;
   col=mix(col,paper,bzD*.94);
   // (8 Dec) black candy bands round the tori
   col=mix(col,paper,oRbk*.66);   // (10 Dec: a deep shade band, the pattern still showing through, not an empty black blade)
-#ifdef PHONE
+#if HD>=1 && !defined(PHONE)
+  // A milled inner lip. Section changes bring another cut, from oblique
+  // notches to a folded chevron. The snare travels across its polished edge.
+  float width=.014+.005*min(W,1.)+.006*oLead;
+  float edge=(oRrim-.014)/width,edgePx=pxR/width;
+  float reliefCut=oCollar.w*smoothstep(.55,1.6,uDetail)*smoothstep(3.,10.,width/pxR);
+  float cutPhase=mix(cos(1.6*mA),cos(1.6*mB),smoothstep(.12,.88,mt));
+  float chase=smoothstep(-.6,.6,sin(dr*.46+cutPhase+oRid*TAU));
+  float tooth=oCollar.x+.58*mix(edge,abs(edge-.5),chase);
+  float toothPx=pxR/max(oCollar.y,1e-4)+.58*edgePx;
+  float facets=oBar(fract(tooth)-.5,.055+.045*hi,toothPx)*(1.-smoothstep(.14,.31,toothPx));
+  float trim=oBar(edge-.92,.08,edgePx),cove=oBar(edge-.5,.5,edgePx);
+  float polish=.76+.61*oCollar.z+.24*snSwp+.3*hat;
+  vec3 metal=mix(PM[1],PM[0],step(.5,oRid));
+  // A short bright bevel on the light side, a narrow return on the dark side.
+  // Leave both edges intact across the grooves so the silhouette reads first.
+  float bevel=oBar(edge-.18-.13*oCollar.z,.07,edgePx);
+  vec3 rail=metal*polish*(.21+.48*edge+.18*oLead)*(1.-.86*facets);
+  rail=mix(rail,metal*(.8+polish),bevel);
+  rail=mix(rail,PM[2]*(.48+polish),trim);
+  col=mix(col,rail,cove*reliefCut*.98);
+  klI*=1.-cove*reliefCut;
+#endif
   if(oRpy>0.){
     float pyL=max(oBar(oRst,max(.0016*oMs,pxR*.8),pxR)*step(.03*oMs,oRrim),oBar(oRdg,max(.0022*oMs,pxR*.8),pxR))*oRpy;
-#else
-  float pyL=max(oBar(oRst,max(.0016*oMs,pxR*.8),pxR)*step(.03*oMs,oRrim),oBar(oRdg,max(.0022*oMs,pxR*.8),pxR))*oRpy;
-#endif
-  col=mix(col,paper,oBar(oRst,.0055*oMs,pxR)*step(.03*oMs,oRrim)*oRpy*.85);
-#ifdef PHONE
+    col=mix(col,paper,oBar(oRst,.0055*oMs,pxR)*step(.03*oMs,oRrim)*oRpy*.85);
     col+=pyL*mix(kH,kB,step(.5,fract(oRid*5.)))*(.9+1.9*hat+.6*rg+.4*hi);
   }
-#else
-  col+=pyL*mix(kH,kB,step(.5,fract(oRid*5.)))*(.9+1.9*hat+.6*rg+.4*hi);
-#endif
   // a ring of ringed beads round every form: a light chases round it with the mids' flow, the hats twinkle them
-#ifdef PHONE
+#ifndef PHONE
+  float beadCover=0.;
+#endif
   // A bead radius of one pixel or less fades to zero.
   if(oRbw>0. && pxR<.0105*oMs){
     float bAn=oAtan(oRlr)/TAU,bN=floor(TAU*(oRR+.028*oMs)/(.055*oMs)),bI=floor(bAn*bN+.5);
-#else
-  float bAn=oAtan(oRlr)/TAU,bN=floor(TAU*(oRR+.028*oMs)/(.055*oMs)),bI=floor(bAn*bN+.5);
-#endif
-  float bAa=bI/bN*TAU,bRo=oRR+.028*oMs;
-  float bDs=length(oRlr-bRo*vec2(cos(bAa),sin(bAa))),bRr=.0105*oMs;
-  float bDot=oBar(bDs,bRr*.55,pxR),bRing=oBar(bDs-bRr*.92,max(bRr*.14,pxR*.8),pxR);
-  float bDk=oBar(bDs,bRr*1.25,pxR);
-  float bCh=exp(-fract(bI/bN*2.-flow*.16-oRid)*5.),bTw=h11(bI*1.7+oRid*31.+floor(uTime*3.));
-  bCh=step(.45,bCh);   // (9 Dec) a chase of lit and unlit beads, not a smeared glow
-  oRbw*=smoothstep(1.,2.2,bRr/pxR);   // (9 Dec) far out the beads fade instead of sparkling into static
-  float bLit=.45+.9*bCh+.9*hat*step(.55,bTw)+.25*hi+1.6*oRwv;
-  col=mix(col,paper,bDk*oRbw*.9);
-  col+=oRbw*(bDot*mix(kA,kH,step(.5,fract(bI*.5)))*bLit*1.2+bRing*kB*(.5+.5*hat));
-#if HD>=1
-  float bN2=bN*2.,bI2=floor(bAn*bN2+.5),bA2=bI2/bN2*TAU,bR2=oRR+.052*oMs;
-  float bD2=length(oRlr-bR2*vec2(cos(bA2),sin(bA2)));
-  col+=oRbw*oBar(bD2,bRr*.3,pxR)*kH*(.4+.8*hat*step(.5,h11(bI2+oRid*13.+floor(uTime*4.)))+.5*bCh);
-#endif
+    float bAa=bI/bN*TAU,bRo=oRR+.028*oMs;
 #ifdef PHONE
+    float bDs=length(oRlr-bRo*vec2(cos(bAa),sin(bAa))),bRr=.0105*oMs;
+    float bDot=oBar(bDs,bRr*.55,pxR),bRing=oBar(bDs-bRr*.92,max(bRr*.14,pxR*.8),pxR);
+    float bDk=oBar(bDs,bRr*1.25,pxR);
+#else
+    vec2 bead=oRlr-bRo*vec2(cos(bAa),sin(bAa));
+    float bRr=.0105*oMs;
+#endif
+    float bCh=exp(-fract(bI/bN*2.-flow*.16-oRid)*5.),bTw=h11(bI*1.7+oRid*31.+floor(uTime*3.));
+    bCh=step(.45,bCh);   // (9 Dec) a chase of lit and unlit beads, not a smeared glow
+    oRbw*=smoothstep(1.,2.2,bRr/pxR);   // (9 Dec) far out the beads fade instead of sparkling into static
+    float bLit=.45+.9*bCh+.9*hat*step(.55,bTw)+.25*hi+1.6*oRwv;
+#ifdef PHONE
+    col=mix(col,paper,bDk*oRbw*.9);
+    col+=oRbw*(bDot*mix(kA,kH,step(.5,fract(bI*.5)))*bLit*1.2+bRing*kB*(.5+.5*hat));
+#else
+    // Beads have their own continuous body and a contrasting wire setting.
+    // Use the same light as the relief, rotated into wall space with the camera.
+    vec2 bp=bead/bRr;
+    float br=length(bp),aa=pxR/bRr;
+    float bz=sqrt(max(1.-br*br,0.));
+    float lam=max(dot(bp,Lw)+bz*Lv.z,0.);
+    float pin=oBar(length(bp-.55*Lw),.22,aa);
+    float ring=oBar(br-1.06,max(.085,.65*aa),aa);
+    float beadShadow=1.-smoothstep(.86,1.48,length(bp+.61*Lw));
+    vec3 enamel=mix(PM[0],PM[1],step(.5,fract(bI*.5)));
+    vec3 pearl=enamel*(.15+1.65*lam*lam)*(.72+.62*bLit);
+    pearl=mix(pearl,PM[2]*(1.65+.8*hat),pin);
+    col=mix(col,paper,oRbw*max(.86*beadShadow,oBar(br,1.26,aa)));
+    col=mix(col,pearl,oRbw*oBar(br,.83,aa));
+    col+=PM[2]*ring*oRbw*(.35+.5*hat+.46*max(-dot(bp,Lw),0.));
+    beadCover=oRbw*oBar(br,1.26,aa);
+#endif
+#if HD>=1
+    float bN2=bN*2.,bI2=floor(bAn*bN2+.5),bA2=bI2/bN2*TAU,bR2=oRR+.052*oMs;
+    float bD2=length(oRlr-bR2*vec2(cos(bA2),sin(bA2)));
+    col+=oRbw*oBar(bD2,bRr*.3,pxR)*kH*(.4+.8*hat*step(.5,h11(bI2+oRid*13.+floor(uTime*4.)))+.5*bCh);
+#endif
   }
   col+=bzL*mix(kB,kH,.5)*(1.1+1.9*hat+.8*rg+.6*snSwp+.3*hi+2.2*oRwv)+bzO*kH*(.5+.9*hat+.4*hi);
-#else
-  col+=bzL*mix(kB,kH,.5)*(1.1+1.9*hat+.8*rg+.6*snSwp+.3*hi+2.2*oRwv)+bzO*kH*(.5+.9*hat+.4*hi);
-#endif
   // luminous optical lens glass sheen inside asymmetric portals
-#ifdef PHONE
   if(wb>0.){
     float wSafe=max(wb,1e-4);
-#else
-  float wSafe=max(wb,1e-4);
-#endif
-  // jewel-like glowing beveled optical portal frames with floating 3D drop shadow and chromatic dispersion halo
-  float ae=abs(we),frm=clamp((wb-ae)/px0+.5,0.,1.)*step(.001,wb);
-  float wShad=(1.-smoothstep(wSafe,wSafe*2.4,ae))*step(.001,wb)*step(0.,we);
-  col*=1.-.44*wShad;
-  float hw=max(px0*.55,wb*.13);
-  float fl1=oBar(we,hw,px0),fl2=oBar(ae-wb*.62,hw*.6,px0)*smoothstep(3.,7.,wb/px0);
-  float dOff=wb*(.28+.18*spk+.14*sn);
-  float dAf=oBar(we-dOff,hw*.7,px0),dBf=oBar(we+dOff,hw*.7,px0);
-  col=mix(col,paper*.7,frm);
-  col+=frm*(mix(kH,kB,.25)*fl1*(1.28+1.35*rg+.88*hat+1.05*snSwp+.50*sn)+kB*fl2*.96);
-  col+=frm*(kH*dAf+kB*dBf)*(.38+.78*hat+.68*spk+.72*sn)*smoothstep(2.5,7.,wb/px0);
+    // jewel-like glowing beveled optical portal frames with floating 3D drop shadow and chromatic dispersion halo
+    float ae=abs(we),frm=clamp((wb-ae)/px0+.5,0.,1.)*step(.001,wb);
+    float wShad=(1.-smoothstep(wSafe,wSafe*2.4,ae))*step(.001,wb)*step(0.,we);
+    col*=1.-.44*wShad;
+    float hw=max(px0*.55,wb*.13);
+    float fl1=oBar(we,hw,px0),fl2=oBar(ae-wb*.62,hw*.6,px0)*smoothstep(3.,7.,wb/px0);
+    float dOff=wb*(.28+.18*spk+.14*sn);
+    float dAf=oBar(we-dOff,hw*.7,px0),dBf=oBar(we+dOff,hw*.7,px0);
+    col=mix(col,paper*.7,frm);
+    col+=frm*(mix(kH,kB,.25)*fl1*(1.28+1.35*rg+.88*hat+1.05*snSwp+.50*sn)+kB*fl2*.96);
+    col+=frm*(kH*dAf+kB*dBf)*(.38+.78*hat+.68*spk+.72*sn)*smoothstep(2.5,7.,wb/px0);
 #if HD>=1
-  // close up, a portal bezel gains extra refractive moulding hairlines and luminous jewel beads
-  float fl3=oBar(ae-wb*.36,hw*.45,px0)*smoothstep(8.,14.,wb/px0);
-  vec2 wq2=fract(q*7.)-.5;
-  float bd=smoothstep(.2,.12,length(wq2))*oBar(ae-wb*.82,wb*.1,px0)*smoothstep(10.,16.,wb/px0);
-  col+=frm*(kB*fl3*.78+kH*bd*(.60+1.20*hat+.50*hi+.42*spk));
+    // close up, a portal bezel gains extra refractive moulding hairlines and luminous jewel beads
+    float fl3=oBar(ae-wb*.36,hw*.45,px0)*smoothstep(8.,14.,wb/px0);
+    vec2 wq2=fract(q*7.)-.5;
+    float bd=smoothstep(.2,.12,length(wq2))*oBar(ae-wb*.82,wb*.1,px0)*smoothstep(10.,16.,wb/px0);
+    col+=frm*(kB*fl3*.78+kH*bd*(.60+1.20*hat+.50*hi+.42*spk));
 #endif
-  // smooth fronts cut old from new with a glowing laser prism seam and soft luminous aura
-#ifdef PHONE
   }
+  // smooth fronts cut old from new with a glowing laser prism seam and soft luminous aura
   if(uP1.z>=0. && smf>0.){
     float gs=s1.z*1.05+s1.w*.5+s2.z*length(vec2(.6/(TAU*max(sl,.02)),.55));
     float eR=abs(dsf-fp)*uRes.y/max(gs,1e-3),rim=smf*step(0.,uP1.z)*step(uP1.z,.97);
     col=mix(col,paper*.6,rim*smoothstep(5.5,2.4,eR));
     col+=rim*mix(kH,kB,.25)*1.62*smoothstep(1.8,.45,eR);
   }
-#else
-  float gs=s1.z*1.05+s1.w*.5+s2.z*length(vec2(.6/(TAU*max(sl,.02)),.55));
-  float eR=abs(dsf-fp)*uRes.y/max(gs,1e-3),rim=smf*step(0.,uP1.z)*step(uP1.z,.97);
-  col=mix(col,paper*.6,rim*smoothstep(5.5,2.4,eR));
-  col+=rim*mix(kH,kB,.25)*1.62*smoothstep(1.8,.45,eR);
-#endif
   // (9 Dec 2026, Claude) paper grain in the inks close up (fixed to the wall, faded out before it could shimmer), the
   // black keylines between flat ink fields and round every band and cell of the great design, and from far out the
   // ground of the design falls back so its figure reads as one composition
-#ifdef PHONE
   if(.00385/px0>2.2){
     float gr=vnoise(q*260.);
     col*=1.-.16*smoothstep(2.2,4.,.00385/px0)*gr*(1.-dark);
   }
-#else
-  float gr=vnoise(q*260.);
-  col*=1.-.16*smoothstep(2.2,4.,.00385/px0)*gr*(1.-dark);
+#ifndef PHONE
+  klI*=1.-beadCover;
 #endif
   col=mix(col,paper,max(klI*(1.-dark)*.85,klM*.92));
   col*=1.-.36*zf*(1.-polM);   // (10 Dec: the ground keeps about two thirds, not a quarter: no big black bands far out)

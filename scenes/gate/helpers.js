@@ -75,3 +75,25 @@ function gateEpShape(ep) {
   const f = (x) => x - Math.floor(x), a = f(Math.sin(ep * 12.9898 + 4.1) * 43758.5453), b = f(Math.sin(ep * 78.233 + 1.7) * 24634.6345);
   return { Dm: 0.8 + 0.5 * a, twO: (b - 0.5) * 0.36 };
 }
+// One foreground crown shares the funnel's petal painter. Fold the old crown
+// back into the throat before changing its layout, even if another cue arrives
+// halfway through. A drop can interrupt any passage. Keep the opening funnel
+// through the detector's initial section reset at the start of a visit.
+function gatePart(c, F, dt, drop, smooth) {
+  if (c.front === undefined) { c.front = 0; c.open = 0; c.nextPart = 1; }
+  // Let a long drop release on a bar. Resume the sequence where the music
+  // interrupted it, so repeated drops do not starve the fronds of a turn.
+  const release = c.sub === 3 && c.subT > 14 && (F.onBar || F.onSceneBar || c.subT > 18);
+  if (c.subForce !== undefined) c.sub = c.subForce % 4;
+  else if (drop || (F.onSection && c.tourT > 2.5) || release || c.subT > 34 || (c.subT > 24 && F.onPhrase)) {
+    c.sub = drop ? 3 : c.nextPart;
+    if (!drop) c.nextPart = (c.sub + 1) % 3;
+    c.subT = 0;
+  }
+  const step = dt / (.78 + .35 * smooth);
+  if (c.front !== c.sub) {
+    c.open = Math.max(0, c.open - step / (c.sub === 3 ? .46 : .94));
+    if (c.open === 0) c.front = c.sub;
+  }
+  if (c.front && c.front === c.sub) c.open = Math.min(1, c.open + step / (c.sub === 3 ? .94 : 1.65));
+}

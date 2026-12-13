@@ -9,7 +9,9 @@ Since 23 Nov every visit is a different room of the sanctum: its braziers burn a
 ## What is in the room
 - Tablets: the ring plates read as carved stone tablets when they are small (far views, under about 56 px across): a dark, weathered stone face with a chipped edge, the plate's own mode cut into its outer band as a coarse cymatic figure inside a carved circle (hairline cuts with a one-pixel edge, only where the lines are pixels apart), the magic glowing only inside the cuts. The astrolabe symbol at the centre stays exactly as crisp as before; mid-sized and large plates are unchanged.
 - Braziers: an iron and bronze bowl of coals stands in each pool of torchlight between the rings, with three tongues of flame licking up the view. The fire flickers, swells with the bass and jumps on the kick, and the torchlight on the stone jumps with it.
-- Colonnades (Native and up): fluted stone pillars ring the sanctum between the rings of plates, each with a band of glyph light round its shaft and a square capital holding a crystal; glyph-inscribed arches spring from pillar to pillar, rising to a crown over each brazier, and each brazier hangs on two chains from its arch.
+- Faceted crystals hover over round bronze plinths between the fires. On phones and at High and below, a four-point star in each plinth catches the light of both sets of crystals.
+- At Native and up, fluted stone pillars support the arches between rings of plates. A band of glyph light wraps each shaft. The bronze sockets carry a six- or eight-petal rosette that changes with the floor figure. Each brazier hangs by two chains from the crown of a glyph-inscribed arch.
+- Small wizards in violet and green robes tend a few braziers at Native and up. When an impact or a new section kindles the room, they lift their staffs. Starting near each staff, pairs of smaller crystals open and close in turn around the ring.
 - Magic motes (Native and up): a few sparks adrift in the air, rising and swirling.
 - Slabs: mottled, worn stone with soot and moss in the carved channels; many are cracked, with the magic leaking through the cracks.
 - Rims: heavy bronze or gold bezels with verdigris and tarnish, a sunk band of carved insignia, pearl collars of old gold.
@@ -22,7 +24,7 @@ Since 23 Nov every visit is a different room of the sanctum: its braziers burn a
 ## How it moves with the music
 - Kick: a front of fire runs out through every plate's sand figure, heart to rim; the braziers' flames jump; the runes ignite (rim insignia, floor runes and cracks as the kick's wave runs over them, the portal circles flare). The cracks in the slabs burn, the plates jump, a pair of bands re-forms its sand figures, and the imps hop.
 - Sub and bass: packets of energy run out along the spoke grooves; the braziers swell a little; the vessels take a breath of light.
-- Mids: the crystals in the pillar capitals and the runs of light along the arches' inscriptions; the energy flows faster through the channels, the floor inlay and the rosette rows (the flow clock runs with the mids), the crown round the sanctum opens, and the familiars fly faster.
+- Mids lift and light one set of crystals and highs answer on the other. Melodic notes catch the cut edges. The mids also light the arches' inscriptions, speed the flow through the channels, floor inlay and rosette rows, open the crown round the sanctum and quicken the familiars' flight.
 - Highs and hats: the magic motes brighten; embers rise off the slabs and sparks off the basins (Native and up), star glints come off the tiles, rim insignia light in turn, and fairy wings beat faster.
 - Snare: glints shatter off the sand lines, arcs jump between plates, every rim rings, and half the stone floor slabs
   flash pale (a fresh half on every snare, since 5 Dec round 5); the bronze inlay of two slabs in five lights up as
@@ -58,7 +60,7 @@ Compile cost (23 Nov): the new work was paid for by making old parts cheaper, no
 ## Known weak points
 - The rune carving on the floor tiles and the dais only shows once a tile is about 11 px or larger (home framing at 1080p and closer).
 - Zoomed far out in loud passages the frame is still very colourful (the floor mosaic and the ring channels); the whole is busier than a dark sanctum should be.
-- The pillars read as stone bollards with a square capital rather than tall columns: the view is nearly top-down, so a shaft only shows at the steeper tilts.
+- In the nearly top-down views the shafts are foreshortened and the crystals and bronze sockets are easier to see than the fluting. The smallest wizards fade out as the camera pulls back.
 - In the contact sheet's close rung, soft orange ghosts sit between the sand lines of the great bass plate. They are not from the sand spray (tested). They look like feedback trails carried over from the sheet's instant zoom jump, but this is unconfirmed in live playback.
 - Compile and first draw on Direct3D is near its limits and the shared machine's load moves it by seconds. Measured back to back with the evening's build: 7.8 s against 9.1 s at HD 0 and 14.0 s against 14.7 s at HD 1 (960x540); the final checks read 9.1 s and 14.5 s under load. Anything added later must again be paid for by making something cheaper.
 - The new inlays add to compile time: in software 2.96 s before, 3.32 s after at HD 0 (about 12%); on Direct3D, already near its limit, this has not been measured.

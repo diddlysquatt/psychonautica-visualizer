@@ -4,7 +4,7 @@
   auto:{kal:[0,6,8,12,16,4,5],kalCycle:true,kalZoom:.6,transitions:['kaleido','portal','shatter'],notes:'v12: zoomed out (and in tours) each 3x3 block of notes carries a giant two-family guilloche rosette whose lobes bloom with the band of their sector, lit by the air band, kick ring riding out through it; kick lights every note frame, air/hats glitter the bead chains and line glints. v11: unfolded is the hero (5 layouts incl. the spirograph garden, a floating 3D sun, globe and star in the hubs, four wipe styles, grand-tour events); 6/8/12 turn the notes into rosette clusters, 16 a fine doily; 2/3 crop the notes'},
   init:s=>{
     const lay=[0,1,2,3,5,2][Math.floor(s[0]*6)%6],pal=Math.floor(s[1]*15)%15,sd=s[2],sub=Math.floor(s[3]*7)%3;
-    return {lay,pal,sd,sub,tsc:1,tsT:1,old:{sd,lay,pal,sub},wp:1,wd:1,pa:s[3]*6.283,pb:s[1]*6.283,spd:.7+s[3]*.6,kr:5,ka:0,jv:0,js:0,sn:0,br:0,hp:0,fl:s[1],sc:0,df:0,bars:0,ts:0,lt:null,pd:0,dropReq:0,
+    return {lay,pal,sd,sub,tsc:1,tsT:1,old:{sd,lay,pal,sub},wp:1,wd:1,pa:s[3]*6.283,pb:s[1]*6.283,spd:.7+s[3]*.6,kr:5,ka:0,jv:0,js:0,sn:0,hatInk:0,hp:0,fl:s[1],sc:0,df:0,bars:0,ts:0,lt:null,pd:0,dropReq:0,
       kp:0,bn:0,bv:0,kw:0,hc:0,hp2:0,la:0,cz:.96,czR:.7,s0:s[0]*6.283,tour:0,bt:0,wt:0,loupe:0,lpS:0,bu:0,buT:0,ph:0,phT:0,phV:0,ec:0,snA:s[2]*6.283};
   },
   frame(V,F,dt){
@@ -28,7 +28,9 @@
     const spin=c.spd*(.45+1.8*F.build+.35*c.b[3])*(1-.5*bk);
     c.pa=(c.pa+dt*(spin+3.2*c.js)*S.speed)%TAU;
     c.pb=(c.pb+dt*(spin*.8+3.2*c.js)*S.speed)%TAU;
-    c.br+=((.65*c.b[1]+.35*c.b[0])-c.br)*ex(5);
+    // A short colour afterglint on the printing. Leave the actual light pulses to uHat.
+    const hat=Math.min(1,(F.hat||0)*S.dose);
+    c.hatInk=Math.max(hat,c.hatInk*Math.exp(-dt/(.11+.11*(F.smooth??.75))));
     c.hp=(c.hp+dt*(2.5+9*F.high)*S.speed)%(TAU*40);
     c.fl=(c.fl+dt*(.03+.07*F.level)*S.speed)%1;
     c.sc=(c.sc+dtr*.25*(1+F.build)+dt*.02*S.speed)%6;
@@ -68,8 +70,11 @@
     V.p2=[spiroPack(c.kr/9,c.ka/1.2),spiroPack(c.fo,c.ec),c.s0,Math.max(c.sn,.75*bp)];   // .x: kick ring radius and strength; .y: fold amount and the sun's transit, packed
     c.tsc+=((c.tsT||1)*(1-.14*c.bt)-c.tsc)*ex(.5+2*c.bt);   // tiles tighten as a build rises
     V.p3=[wr+16*(c.wt||0),c.fl+Math.round(c.snA/TAU*4095),c.hp,c.sc];   // (v22) .y: colour phase (fraction) + the snare angle (integer part, 12 bits)
-    V.p4=[c.old.sd,c.sd,(c.old.lay*4+(c.old.sub||0))*16+c.old.pal,(c.lay*4+(c.sub||0))*16+c.pal];
-    const hue=(typeof D!=='undefined'?D.hue:0)+((F.cent||.45)-.45)*.35,pn=spiroPal(c.pal,hue),po=spiroPal(c.old.pal,hue);
+    // The fractional part of the new layout code carries the reflection common to both plates.
+    // The integer part still selects the layout. Keep the fraction clear of the next code.
+    const tint=.13*(c.b[1]-c.b[6])+.11*c.b[3]-.19*V.p2[3]+.125*c.hatInk;
+    V.p4=[c.old.sd,c.sd,(c.old.lay*4+(c.old.sub||0))*16+c.old.pal,(c.lay*4+(c.sub||0))*16+c.pal+clamp(.5+tint,.01,.99)];
+    const hue=(typeof D!=='undefined'?D.hue:0)+((F.cent||.45)-.45)*.35,pn=spiroPal(c.pal,hue),po=c.old.pal===c.pal?pn:spiroPal(c.old.pal,hue);
     const lv=(typeof REALM_LIVE!=='undefined'&&REALM_LIVE.spiro!=null)?REALM_LIVE.spiro:1,spn=(typeof D!=='undefined'&&D.spin)||0;
     V.p5=[Math.min(c.df,.999)+2*(Math.round(Math.max(0,Math.min(1,c.kw))*63)+64*c.hc),spiroPack(c.bu,c.ph),spn*(.25+.75*lv),po[4]];   // .y: the emblems' burst and phase, packed
     V.m1=new Float32Array([c.b[0],c.b[1],c.b[2],c.b[3],c.b[4],c.b[5],c.b[6],c.b[7],c.la]);

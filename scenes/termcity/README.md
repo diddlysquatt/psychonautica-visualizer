@@ -8,6 +8,16 @@ Arabic, Devanagari and Hangul, or katakana and kanji; some is scrambled letters 
 a lexicon of 128 invented words, hex and code punctuation. Nothing on screen reads as a sentence, and there are
 no captions or overlays.
 
+Since 12 Dec 2026, the writing changes size with perspective. Close up, the road carries the original words
+and figures. Farther along it, shorter pink and cyan codes run over black lanes. On the towers, fewer letters
+fit across each face as it turns away. Both surfaces use the same 5×7 terminal font at distance. The rows and
+columns change scale independently, blending as they go. When even one character no longer fits, its light
+falls away to a faint texture. Hats advance individual characters and mids scroll the rows.
+
+At HD 1 and above on desktop, look beside the trains for express lifts on the lower tower faces. The digits
+count floors, the chevron points the way and the doors part at each end of the run. Landing lights follow
+the hi-hats.
+
 ## Pass of 10 Dec 2026: the street's writing reads
 His note ("I'm still not seeing a lot of the letters or numbers on the main street. It still shows up weird there. I
 didn't want you to change it around"). Only the writing on the road changed; the lanes, lane lines, road light, glow,

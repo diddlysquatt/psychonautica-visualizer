@@ -157,8 +157,7 @@ bool bxDoorAisle(vec2 center,float footprint){
   // Leave a shoulder wider than the maximum relief, normal offset and roof trim.
   return center.x+footprint>-.035&&center.x-footprint<.156&&center.y-footprint<.144;
 }
-#ifdef PHONE
-// One cache per ray. The same lot is often sampled on several march steps,
+// Share the phone lot cache across all qualities. The same lot is often sampled on several march steps,
 // then again for the normal, ambient occlusion and shadow. Include the style
 // so a doorway can never reuse the parent world's layout at the same indices.
 vec3 bxLastCell=vec3(1e6),bxCellH,bxCellOrigin,bxCellAve;
@@ -194,19 +193,6 @@ float bxLot(vec3 p,float st,float k,float sd,float cs,out float m,out vec3 lq,ou
   // Group the 22 worlds to keep the branch chain short on each sample.
   if(k<5.5){
   if(k<.5){
-#else
-float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh,out vec3 hc,out float fv){
-  vec2 id=floor(p.xz/cs),cc=(id+.5)*cs;
-  hc=vec3(h21(id+sd),h21(id.yx*1.37+sd+3.1),h21(id*2.31+sd+7.7));
-  m=1.;lq=vec3(0.);lh=vec3(1.);fv=0.;bxL=1e3;
-  vec3 av=bxAve(cc);
-  float emp=max(max(step(abs(av.x),.03+.14*av.z+cs*.5)*step(-.5,av.y)*step(av.y,1.4),step(length(cc-BXC.xz),BXB*1.9+cs*.5)),max(step(1.-cs*.5,max(abs(cc.x),abs(cc.y))),step(hc.z,.12)));
-  if(emp>.5||(k>17.5&&bxDoorAisle(cc,.64*cs)))return 1e3;
-  float bpo=bxBand(av),lf=1.+bxDA*sin(dot(vec3(length(cc-BXC.xz),cc),bxDW)+bxDP+sd),g=(.56+.72*BXBASS)*(1.+.3*bpo)*lf,par=mod(id.x+id.y,2.),hx=hc.x*hc.x,d=1e3,a;
-  vec3 q=p-vec3(cc.x,BXG+bxLift(cc,sd,par)+BXEXP*((k>1.5&&k<2.5)||(k>9.5&&k<14.5)?.085:.03)*hc.y+BXBLD*BXBLD*.18*hc.y,cc.y),e;
-  hc.z=bpo;
-  if(k<.5){
-#endif
     // the village outside the walls: thatched cottages and round trees
     vec2 cp=bxToC(vec3(cc.x,0.,cc.y)).xz;if(max(abs(cp.x),abs(cp.y))<.62)return 1e3;
     if(hc.y<.4){
@@ -306,13 +292,9 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
       float crook=max(length(vec2(length(bend)-r,q.z))-.010,-bend.y);
       d=min(d,crook);m=7.1;lq=q;lh=vec3(.012);fv=q.y;
     }
-#ifdef PHONE
   }
   }else if(k<11.5){
   if(k<6.5){
-#else
-  }else if(k<6.5){
-#endif
     // moon base: domes, ringed tanks, thin antenna masts
     float R=.06+.05*hx;
     if(hc.y<.6){
@@ -395,13 +377,9 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     float rim=max(abs(q.x)*.866+abs(q.z)*.5,abs(q.z));
     float lip=.006*smoothstep(h-.024,h-.009,q.y);
     d=max(rim-r-lip,q.y-h);m=12.;lq=q;lh=vec3(r,h,r);fv=q.y;
-#ifdef PHONE
   }
   }else if(k<16.5){
   if(k<12.5){
-#else
-  }else if(k<12.5){
-#endif
     // the reef: brain-coral boulders, clusters of tube sponges, branching fans, and a pair of fish circling each lot
     float tp=fract(hc.x*5.);
     if(tp<.38){
@@ -509,13 +487,9 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     e0=max((rad-pet)*.64,abs(f.y-.16*rad)-s*.29)-.0012;
     if(e0<d){d=e0;m=6.6;lq=f;lh=vec3(s);}
     d*=min(sq,1.);
-#ifdef PHONE
   }
   }else{
   if(k<17.5){
-#else
-  }else if(k<17.5){
-#endif
     // v25 the jack-in-the-box yard: toy boxes on a harlequin floor; on its kick every box flings its lid open and a head on
     // a coiled spring shoots out, wobbles and sinks back in (checkerboard rows on alternate kicks, a wave from the box)
     float dl=length(cc-BXC.xz),ja=(par>.5?uP4.z:BXRB)-.08*dl-.05*hc.x,E=ja>0.?(1.-exp(-ja*26.))*exp(-ja*1.9)*(1.+.35*sin(ja*24.)*exp(-ja*5.)):0.;
@@ -579,12 +553,8 @@ float bxLot(vec3 p,float k,float sd,float cs,out float m,out vec3 lq,out vec3 lh
     if(d2<d){d=d2;m=14.1;lq=boat;lh=vec3(r);fv=q.y;}
     vec3 rig=vec3(abs(t.x)-r*.31,t.y+r*1.10,abs(t.z)-r*.43);
     d2=bxBox(rig,vec3(.0018,r*.40,.0018));if(d2<d){d=d2;m=4.2;lq=rig;lh=vec3(r);}
-#ifdef PHONE
   }
   }
-#else
-  }
-#endif
   return d;
 }
 #if HD>=1
@@ -809,6 +779,77 @@ float bxWin(float fu,float fv,float cw,float ch,float fx,float fy,float fpg,out 
   float cov=bxPulse(g.x,fx,w.x)*bxPulse(g.y,fy,w.y);
   return mix(cov,fx*fy,smoothstep(.12,.42,max(w.x,w.y)));
 }
+#ifndef PHONE
+// Two wings of lacquer boxes telescope out of the closed case. The seven keys
+// on each pivot follow the smoothed bands from the bottom up. Intersect the
+// little boxes directly, once per ray, outside the walk through the worlds.
+vec3 bxWings(vec3 base,vec3 eye,vec3 ray,float nearest,float px,BxP P,float open,float hat){
+  vec3 o=bxToC(eye)/BXB,v=bxRot(ray);
+  float plane=(-.68-o.z)/max(v.z,.001);
+  vec2 xy=o.xy+plane*v.xy;
+  // Only one hinge can lie on this ray. Fold the ray into its half of the case.
+  float hand=sign(xy.x);
+  o.x*=hand;v.x*=hand;
+  o.xy-=vec2(.86,.18);
+  float best=nearest/BXB,which=-1.,lit=0.;
+  vec3 local=vec3(0.),halfSize=vec3(1.),face=vec3(0.);
+  if(abs(xy.x)<3.6&&xy.y> -1.2&&xy.y<3.6){
+    for(int i=BX0;i<7;i++){
+      float j=float(i),f=j/6.,band=bxSpec(f)*min(uDose,1.35);
+      float turn=mix(1.49,-.26+f*1.58,open)+.075*BXKK*uDose;
+      vec2 axis=vec2(cos(turn),sin(turn));
+      mat2 basis=mat2(axis.x,-axis.y,axis.y,axis.x);
+      float span=open*(.91+.67*f+.26*band+.16*BXBASS);
+      vec3 ext=vec3(.5*span,.119,.14);
+      vec3 a=vec3(basis*o.xy,o.z+.51+j*.057)-vec3(ext.x,0.,0.);
+      vec3 b=vec3(basis*v.xy,v.z);
+      vec3 inv=(step(0.,b)*2.-1.)/max(abs(b),vec3(1e-6));
+      vec3 mid=-a*inv,w=ext*abs(inv),near=mid-w,far=mid+w;
+      float t=bxM3(near);
+      if(t<best&&t< -bxM3(-far)&&t>0.){
+        best=t;which=j;lit=band;
+        local=a+b*t;halfSize=ext;face=-sign(b)*step(vec3(t),near);
+      }
+    }
+  }
+  if(which>=0.){
+    // A recessed enamel key, a brass collar and a diamond in each square cap.
+    vec3 edge=halfSize-abs(local);
+    float d=edge.x+edge.y+edge.z-bxM3(edge)+bxM3(-edge);
+    float across=mix(local.y,local.z,abs(face.y));
+    float tip=halfSize.x-local.x,aa=.003+best*px;
+    float rim=smoothstep(.004,.016+aa,d)*(1.-smoothstep(.022,.027+aa,d));
+    float collar=1.-smoothstep(.014,.02+aa,abs(tip-.24));
+    float cut=1.-smoothstep(.002,.009+aa,abs(abs(tip-.24)-.031));
+    float jewel=abs(across)+abs(tip-.12);
+    float stud=1.-smoothstep(.04,.054+aa,jewel);
+    float bezel=1.-smoothstep(.006,.012+aa,abs(jewel-.068));
+    float key=mod(which,2.);
+    vec3 enamel=mix(P.a1,P.a2,key),gem=mix(P.a2,P.a1,key);
+    vec3 brass=vec3(1.,.63,.16);
+    float chase=step(mod(which+hat,4.),.5)*BXHF*uDose;
+    vec3 c=enamel*(.22+.42*lit+.32*smoothstep(.03,.11,d));
+    c=mix(c,gem*(.58+.9*lit+.56*chase),stud);
+#if HD>=1
+    // A long cut lozenge in the lacquer. Shade the two slopes in the
+    // original pigment and seat the gilt thread down inside the cut.
+    float span=max(halfSize.x*2.-.34,.05);
+    float bevel=abs(across)+.13*abs((tip-.31)/span-.5);
+    float show=smoothstep(.12,.42,span)*(1.-smoothstep(.009,.031,aa))*smoothstep(.55,1.8,uDetail);
+    float inlay=show*(1.-smoothstep(.052,.064+aa,bevel));
+    float line=show*(1.-smoothstep(.002,.006+aa,abs(bevel-.048)));
+    c*=1.-inlay*(.33+.28*sign(across));
+    c=mix(c,brass*(.52+.54*lit+.36*chase),line);
+    c*=1.-.82*show*(1.-smoothstep(.002,.007+aa,abs(bevel-.062)));
+#endif
+    c=mix(c,brass*(.82+.46*BXKK*uDose+.28*chase),max(rim,max(collar,bezel)));
+    c*=.67+.32*face.y-.31*face.z+.12*face.x;
+    c=mix(vec3(.009,.006,.021),c,smoothstep(.002,.012+aa,d)*(1.-.88*cut));
+    base=mix(base,c,smoothstep(.004,.022,open));
+  }
+  return base;
+}
+#endif
 #if HD>=2
 vec3 bxRender(vec2 sc){
 #else
@@ -817,19 +858,19 @@ void realm(){
 #endif
   float tf=uP1.w,pxa=2.*tf/uRes.y;
   vec3 ro=uP1.xyz,rd=normalize(uM1*vec3(sc*2.*tf,1.));
+#ifndef PHONE
+  vec3 firstRay=rd;
+#endif
   float st=uP3.x,k=0.,cs=.15,sd=0.;
   float lev=0.,tc=0.,seg=0.,T=1.,hit=0.,m=0.,t0=1e3,ry=0.;vec3 acc=vec3(0.);
   vec3 p=ro,lq=vec3(0.),lh=vec3(1.),hc=vec3(0.);
   float dPrev=1e9,fpPrev=1.,edge=0.,eSt=0.,eT=0.,eW=1.;
   float ySc=(.56+.72*BXBASS)*1.3*1.4*(1.+BXEXP*.6);
   float ph=0.,kk=0.,ao=1.,sh=1.,ts=.003,hn=1e-5;vec3 hp=p,n=vec3(0.),Ls=vec3(0.,1.,0.);
-#ifdef PHONE
+  // Recompute cell spacing and ceiling only on entry to a world.
   int nMax=BXN+32;
   k=mod(floor(st),BXWORLDS);sd=fract(st)*97.;cs=bxCs(k);
   float yTop=BXG+bxTop(k)*ySc;
-#else
-  int nMax=BXN+32;
-#endif
   bxDW=mix(bxFm(mod(uP2.z,8.)),bxFm(mod(floor(uP2.z*.125),8.)),floor(uP2.z/64.)*.01);
   // On loud phrases the wave already reaches its safe height. Let the two
   // smoothed mid bands move the crest a little between the drum steps too.
@@ -858,12 +899,8 @@ void realm(){
         float fa=1.-exp(-(tc-seg)*.045);
         acc+=T*fa*bxHz(mod(floor(st),BXWORLDS))*.4;T*=1.-fa;
         p=q*BXK;rd=bxRot(rd);tc*=BXK;seg=tc;lev+=1.;
-#ifdef PHONE
         st=uP3.x+(uP3.y-uP3.x)*step(.5,lev)+(uP3.z-uP3.y)*step(1.5,lev)+(uP3.w-uP3.z)*step(2.5,lev)+(uP4.x-uP3.w)*step(3.5,lev);dPrev=1e9;
         k=mod(floor(st),BXWORLDS);sd=fract(st)*97.;cs=bxCs(k);yTop=BXG+bxTop(k)*ySc;
-#else
-        st=uP3.x+(uP3.y-uP3.x)*step(.5,lev)+(uP3.z-uP3.y)*step(1.5,lev)+(uP3.w-uP3.z)*step(2.5,lev)+(uP4.x-uP3.w)*step(3.5,lev);dPrev=1e9;
-#endif
         if(p.y<BXG){vec3 ap=abs(p);hit=1.;m=10.;hp=p;n=mix(vec3(0.,0.,sign(p.z)),vec3(sign(p.x),0.,0.),step(ap.z,ap.x));ph=9.;break;}
       }
       if(step(1.001,bxM3(abs(p)))>.5)break;
@@ -876,18 +913,9 @@ void realm(){
     else if(ph<2.5) x=hp+n*mix(.045,.012,step(kk,.5));
     else{x=hp+Ls*ts;if(max(step(1.,bxM3(abs(x))),step(.9,ts))>.5)break;}
 #endif
-#ifdef PHONE
-    // k, sd and cs only change when entering a new world.
-#else
-    k=mod(floor(st),BXWORLDS);sd=fract(st)*97.;cs=bxCs(k);
-#endif
     float dm,rr;vec3 a1,a2,a3;
     float d=x.y-BXG;dm=0.;a1=vec3(0.);a2=vec3(1.);a3=vec3(0.);rr=0.;
-#ifdef PHONE
     {float mL,fv2;vec3 lq2,lh2,hc2;float db=bxLot(x,st,k,sd,cs,mL,lq2,lh2,hc2,fv2);if(db<d){d=db;dm=mL;a1=lq2;a2=lh2;a3=hc2;rr=fv2;}
-#else
-    {float mL,fv2;vec3 lq2,lh2,hc2;float db=bxLot(x,k,sd,cs,mL,lq2,lh2,hc2,fv2);if(db<d){d=db;dm=mL;a1=lq2;a2=lh2;a3=hc2;rr=fv2;}
-#endif
      if(k<.5||abs(k-18.)<.5){float mC;float dc=bxCastle(x,ySc/1.3,step(17.5,k),mC,lq2,lh2,fv2);if(dc<d){d=dc;dm=mC;a1=lq2;a2=lh2;a3=vec3(.4,.5,.3);rr=fv2;}}
 
 #if HD>=1
@@ -922,11 +950,7 @@ void realm(){
       else{
         if(step(dPrev,d)*step(dPrev,1.3*fpPrev)*step(edge,0.)>.5){edge=1.-smoothstep(.4,1.3,dPrev/fpPrev);eSt=st;eT=tc-seg;eW=T;}
         dPrev=d;fpPrev=fp;
-#ifdef PHONE
         float s=d;
-#else
-        float s=d,yTop=BXG+bxTop(k)*ySc;
-#endif
         if(p.y<yTop&&bxM3(abs(p))<1.){
           vec2 rs=(step(0.,rd.xz)*2.-1.)*max(abs(rd.xz),vec2(1e-5));
           vec2 cb=(floor(p.xz/cs)+step(0.,rd.xz))*cs,tx=(cb-p.xz)/rs;
@@ -940,15 +964,10 @@ void realm(){
 #endif
             s=min(s,(p.y-yTop)/max(-rd.y,1e-4)+max(fp*.3,1e-5));
         }
-#ifdef PHONE
         // A unit ray moves at most s on any axis. Only test the portal
         // and outer wall when reachable, with slack for rounding.
         if(lev<BXLMAX-.5&&bxM3(abs(shell))<BXB+s+.0001){
           vec3 cq=shell,cr=bxRot(rd);
-#else
-        if(lev<BXLMAX-.5){
-          vec3 cq=bxToC(p),cr=bxRot(rd);
-#endif
           vec3 inv=sign(cr+vec3(1e-12))/max(abs(cr),vec3(1e-8));
           vec3 ta=(-vec3(BXB)-cq)*inv,tb=(vec3(BXB)-cq)*inv;
           vec3 tn=min(ta,tb),tx2=max(ta,tb);
@@ -957,24 +976,18 @@ void realm(){
         }
         // Stop exactly at this world's outer wall. Starting the fallback from a
         // point beyond the floor makes distant ground project backward over the sky.
-#ifdef PHONE
         if(bxM3(abs(p))+s>1.001){
           vec3 toWall=(sign(rd+vec3(1.e-10))*1.0015-p)/(sign(rd+vec3(1.e-10))*max(abs(rd),vec3(1.e-8)));
           s=min(s,max(.00001,min(toWall.x,min(toWall.y,toWall.z))+.000002));
         }
-#else
-        vec3 toWall=(sign(rd+vec3(1.e-10))*1.0015-p)/(sign(rd+vec3(1.e-10))*max(abs(rd),vec3(1.e-8)));
-        s=min(s,max(.00001,min(toWall.x,min(toWall.y,toWall.z))+.000002));
-#endif
         p+=rd*s;tc+=s;
       }
     } else if(ph<1.5){n+=e4*d;kk+=1.;if(kk>3.5){n=normalize(n);ph=2.;kk=0.;
     }}
 #if HD>=1
-    else if(ph<2.5){float h=.006*pow(1.3,kk),nA=float(7+3*HD);ao*=mix(1.,clamp(.35+.65*d/h,0.,1.),2./nA);kk+=1.;if(kk>=nA)ph=3.;}
+    else if(ph<2.5){float h=.006*pow(1.3,kk),nA=float(7+3*HD);ao*=mix(1.,clamp(.35+.65*d/h,0.,1.),2./nA);kk+=1.;if(kk>=nA){if(dot(n,Ls)<=0.)break;ph=3.;}}
     else{sh=min(sh,14.*d/ts);if(sh<.02)break;ts+=clamp(d*.7,.0009,.03);}
 #else
-#ifdef PHONE
     else if(ph<2.5){
       float h=mix(.045,.012,step(kk,.5));
       ao*=clamp(.35+.65*d/h,0.,1.);kk+=1.;
@@ -983,9 +996,6 @@ void realm(){
         ph=3.;
       }
     }
-#else
-    else if(ph<2.5){float h=mix(.045,.012,step(kk,.5));ao*=clamp(.35+.65*d/h,0.,1.);kk+=1.;if(kk>1.5)ph=3.;}
-#endif
     else{sh=min(sh,10.*d/ts);if(sh<.02)break;ts+=clamp(d,.004,.08);}
 #endif
 #ifdef PHONE
@@ -1468,6 +1478,25 @@ void realm(){
       vec3 sc6=clamp(abs(fract(mix(k6,k6f,fsf)/6.+vec3(0.,.67,.33))*6.-3.)-1.,0.,1.)*.95+.05;
       alb=mix(vec3(.02),sc6*(1.+.25*(.5-max(abs(cf.x),abs(cf.y)))),cov);
       em+=sc6*cov*(.08+.9*blv*uDose);
+#ifndef PHONE
+      // Stamp a smaller box into the coloured tile. The same three planes
+      // shade the light below the enamel, so loud notes keep the relief.
+      vec2 ac=abs(cf);
+      float hex=max(ac.x,.5*ac.x+.8660254*ac.y);
+      float roof=cf.y-.57735*ac.x;
+      float press=(1.-isP)*(1.-smoothstep(.021,.062,fw2));
+      float stamp=press*(1.-smoothstep(.178-fw2,.18+fw2,hex));
+      float plane=mix(.56+.31*smoothstep(-fw2,fw2,cf.x),1.15,smoothstep(-fw2,fw2,roof));
+      float reliefTone=1.+stamp*(plane-1.);
+#if HD>=1
+      float joint=min(abs(roof),ac.x+max(roof,0.));
+      float seam=min(joint,abs(hex-.167));
+      float score=carving*stamp*(1.-smoothstep(.006,.012+fw2,seam));
+      float lip=carving*press*(1.-smoothstep(.003,.01+fw2,abs(hex-.199)));
+      reliefTone*=1.-.74*score+.36*lip;
+#endif
+      alb*=reliefTone;em*=reliefTone;
+#endif
 #if HD>=1
       // Pressed sticker edges. The corners turn into the black joint and
       // the upper bevel catches the colour of the sticker itself.
@@ -1841,6 +1870,15 @@ void realm(){
   acc+=T*col;
   // silhouette ink of the nearer surface the ray grazed
   acc*=1.-edge*.75*eW*smoothstep(1.6,.6,eT)*exp(-eT*.16);
+#ifndef PHONE
+  // Retract before the threshold, including on a phrase pullback. The library
+  // and the existing unfolding-lid choreography keep their own silhouettes.
+  float approach=length(ro.xz-BXF.xz);
+  float wings=smoothstep(.198,.33,approach)*(1.-smoothstep(.46,.75,approach));
+  wings*=1.-smoothstep(0.,.12,BXUNF);
+  if(wings>0.&&lev<.5&&k!=13.&&fract(st)<.8)
+    acc=bxWings(acc,ro,firstRay,t0,pxa,P,wings,hN);
+#endif
   // more chroma, and a soft shoulder so highlights roll off instead of washing out
   acc=max(mix(vec3(dot(acc,vec3(.3,.59,.11))),acc,1.25),0.)*1.32;
   acc=acc/(1.+.22*max(acc,vec3(1.))-.22);

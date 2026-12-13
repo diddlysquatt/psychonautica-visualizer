@@ -544,6 +544,144 @@ vec4 cySprite(vec2 s,float imp,float flap,vec3 cF,vec3 cH,float ppx){
   }
   return vec4(c,al);
 }
+// Analytic coverage for the little cut edges. All distances in each
+// cluster share a pixel footprint. Keep the slow envelopes eased.
+float cyCover(float distanceToEdge,float scale){
+  return clamp(.5-distanceToEdge*scale,0.,1.);
+}
+
+// The crystal is suspended over a bronze seat. q is in capital radii, with
+// up along the pillar. Use the pillar index on BOTH sides of the arch joint.
+vec3 cyCrystal(vec3 col,vec2 q,float px,float id,float lag,float inner,vec3 stone){
+  float alt=mod(id,2.);
+  vec3 light=mix(cyS1,cyS3,alt);
+  vec3 gem=light*light;
+  float voice=min(1.,mix(.45*cyLA.z+.8*cyLA.w,.6*cyLB.x+.7*cyLB.z,alt)*uDose);
+  float gleam=1.08+voice*1.55+.42*cyHat+.48*uNote;
+  float aa=.64/px;
+  vec2 seat=q*vec2(1.,1.13);
+  float r=length(seat),side=dot(seat,vec2(-.65,.76));
+#if HD>=1 && !defined(PHONE)
+  float lip=cyCover(abs(r-.84)-.047-.5*px,2.*aa);
+  float wire=cyCover(abs(r-.59)-.022-.5*px,2.*aa);
+  vec3 bronze=vec3(1.,.57,.19)*(.27+1.53*max(0.,side)+.55*max(0.,-side));
+  vec3 cup=stone*(.33+.66*smoothstep(.71,.9,r))+bronze*lip;
+  cup+=gem*gleam*(.31*max(0.,1.-r)+wire*.68);
+  // A miniature of the floor's changing modes. Fade the petals out
+  // while they are still distinct at the lower resolution settings.
+  float fine=smoothstep(9.,18.,min(uDetail,1.)/(px*CYSS));
+  // cos(6a), cos(8a) from one axis of the rotated seat.
+  float axis=(rot(.12*cyGB+.31*id)*seat).x/max(r,.001);
+  float c2=2.*axis*axis-1.,c4=2.*c2*c2-1.;
+  float petal=mix(c2*(2.*c4-1.),2.*c4*c4-1.,clamp(.5*cyGA-.75,0.,1.));
+  float line=cyCover(abs(r-.34-.145*petal)-.024-.7*px,1.4*aa);
+  cup+=light*line*fine*(.48+.68*voice);
+  // The innermost sockets carry a second band of the dais's old gold.
+  // Catch the crystal color in the metal, leaving a dark cut between rims.
+  float collar=inner*cyCover(abs(r-1.18)-.101-.5*px,2.*aa);
+  vec3 gilding=vec3(1.58,.95,.19)*(.69+.58*voice+.53*side)+light*.50;
+  col=mix(col,gilding,collar);
+  col=mix(col,cup,cyCover(r-.98,aa));
+#else
+  // A single bronze rim. A four-point cut catches the reflection of
+  // both voices, even when this stone is the one resting between notes.
+  float rim=.84+.29*inner;
+  float lip=cyCover(abs(r-rim)-.064-.5*px,2.*aa);
+  float cutR=r+.9*min(abs(seat.x),abs(seat.y));
+  float line=cyCover(abs(cutR-.54)-.035-.52*px,1.6*aa);
+  float ring=min(1.,(cyLA.w+cyLB.y)*uDose);
+  vec3 cup=stone*lip*(.48+.72*abs(side)-.36*side);
+  cup+=light*(line+.36*max(0.,1.-r))*(.18+.9*ring+.52*cyHat+.65*uP2.y);
+  col=mix(col,cup,cyCover(r-rim-.15,aa));
+#endif
+
+  // Four principal faces and a narrow cut round the girdle. The facet
+  // boundary moves across the stone as the high and mid voices lift it.
+  float turn=sin(.72*uTime+id*2.4);
+  vec2 g=q-vec2(0.,.68+.34*voice+.085*turn);
+  float belly=g.y-.10,edge=abs(g.x)+abs(belly)*mix(.59,.79,step(0.,belly))-.55;
+  float split=g.x-.18*turn*(1.-abs(belly));
+  float top=cyCover(-belly-.17*split,aa);
+  float left=cyCover(split,aa);
+  float cut=mix(.22+.5*(1.-left),.45+.68*left,top);
+  float bevel=cyCover(-.097-edge,aa);
+  vec3 facet=gem*(cut*gleam+.58*bevel);
+  facet+=light*(.25+.62*left)*bevel*(.55+top);
+
+#if HD>=1 && !defined(PHONE)
+  // Follow the staff lift around the walk. Each crystal unfolds into a
+  // small cluster and closes again before the kindling envelope expires.
+  float t=fract(cyFar*16.)-.48*lag;
+  float spread=smoothstep(.01,.11,t)*(1.-smoothstep(.21,.48,t));
+  vec2 bud=vec2(abs(g.x)-.34-.44*spread,g.y+.17);
+  bud.x-=.26*bud.y;
+  float shard=abs(bud.x)+.46*abs(bud.y)-.175*spread;
+  float open=clamp(2.*spread,0.,1.);
+  vec3 glint=light*(.62+.86*cyCover(-bud.x,aa))+.3*gem*voice;
+  float outline=max(open*cyCover(shard-.05,aa),cyCover(edge-.045,aa));
+  col=mix(col,vec3(.012,.008,.018),outline);
+  col=mix(col,glint,open*cyCover(shard,aa));
+#else
+  col*=1.-cyCover(edge-.055,aa);
+#endif
+  return mix(col,facet,cyCover(edge,aa));
+}
+
+#if HD>=1 && !defined(PHONE)
+// A keeper beside a brazier. The end of the sleeve follows the staff hand.
+// A lift starts with the room's kindling cue, then settles over two seconds.
+vec3 cyKeeper(vec3 col,vec2 q,float px,float ring,vec3 light){
+  float cue=fract(cyFar*16.);
+  float raise=smoothstep(.01,.066,cue)*(1.-smoothstep(.16,.52,cue));
+  float arm=.52*raise+.13*min(1.,cyMo);
+  float aa=.64/px;
+  float x=q.x,y=q.y;
+  vec3 ink=vec3(.018,.009,.03),gold=vec3(1.35,.71,.19);
+  vec3 cloth=mix(vec3(.58,.23,.98),vec3(.07,.68,.61),mod(ring,2.));
+  vec3 trim=mix(gold,cyFire,.26);
+  float shadow=length(q*vec2(1.,2.65));
+  col*=.26+.74*smoothstep(.32,.81,shadow);
+
+  // Flared robe with deep pleats, piping at the hem and a bell sleeve.
+  float hem=y-.13*x*x-.04*cos(17.*x);
+  float robe=max(max(abs(x+.05)-.51+.225*y,-hem),y-1.23);
+  float sleeve=max(abs(y-1.1-(arm-.18)*(x-.13)/.42)-.16,abs(x-.35)-.28);
+  float body=min(robe,sleeve);
+  float folds=.77+.38*sin(19.*x/(1.36-.51*clamp(y,0.,1.3)))+.31*x;
+  vec3 silk=cloth*folds+cyFire*.44*clamp(3.6*x-.65,0.,1.);
+  silk+=trim*.42*clamp(11.*body+1.1,0.,1.);
+  silk=mix(silk,trim,.8*cyCover(abs(hem-.105)-.022-.5*px,2.*aa));
+  col=mix(col,ink,cyCover(body-.052,aa));
+  col=mix(col,silk,cyCover(body,aa));
+
+  // A shadowed face, beard and bent, broad-brimmed hat.
+  vec2 f=q-vec2(.045,1.34+.05*raise);
+  float beard=max(abs(f.x+.13*f.y)-.21-.34*f.y,f.y+.046);
+  float hatY=f.y-.17-.09*f.x;
+  float brim=length(vec2(f.x+.06,hatY*4.6))*.217-.124;
+  float bend=max(0.,hatY-.39);
+  float crown=max(abs(f.x+.065+.12*hatY+1.39*bend*bend)-.37+.41*hatY,-hatY);
+  float hat=min(brim,crown);
+  float hood=min(length(f)-.254,beard);
+  col=mix(col,ink,cyCover(min(hood,hat)-.04,aa));
+  vec3 silver=mix(vec3(.4,.31,.43),vec3(1.18,1.,.76),clamp(3.7*f.x+.58,0.,1.));
+  col=mix(col,silver,cyCover(beard,aa));
+  col=mix(col,trim*1.35,cyCover(length(vec2(abs(f.x)-.09,f.y-.025))-.029-.5*px,2.*aa));
+  vec3 felt=cloth*(.66+1.2*clamp(2.6*(f.x+.15*hatY)+.65,0.,1.));
+  float band=min(abs(hatY-.175),abs(hat+.018));
+  felt=mix(felt,trim,cyCover(band-.014-.5*px,2.*aa));
+  col=mix(col,felt,cyCover(hat,aa));
+
+  vec2 h=q-vec2(.64,.94+arm);
+  float rod=min(max(abs(h.x-.09*h.y)-.042,abs(h.y)-.98),length(h)-.098);
+  vec2 top=h-vec2(.1,1.);
+  float tip=abs(top.x)+.7*abs(top.y)-.136;
+  col=mix(col,ink,cyCover(min(rod,tip)-.04,aa));
+  col=mix(col,trim*(.45+.58*step(0.,h.x-.09*h.y)),cyCover(rod,aa));
+  return mix(col,light*(1.6+raise+cyHat),cyCover(tip,aa));
+}
+#endif
+
 void realm(){
   cyLoad();
   vec2 s0=scr();
@@ -634,6 +772,11 @@ void realm(){
    for(int i=kP;i<10;i++){
      if(float(i)>=nP)break;
      float fi=float(i),hs=cyHash(fi,1.7),Tp=7.+4.*hs,tc=uTime+hs*Tp*3.,cyc=floor(tc/Tp),t=tc-cyc*Tp;
+#if HD==0
+     // Only the rune lookup. A closed portal has zero opacity, so skip
+     // its projection on the light tier. The familiar still flies below.
+     if(t>=2.3)continue;
+#endif
      float Rs=cyZR(mod(fi+cyc,4.))*(.93+.14*cyHash(fi+cyc*3.,5.1)),a0=cyHash(fi+cyc*7.,2.3)*TAU;vec2 P0=Rs*vec2(cos(a0),sin(a0));
      float op=smoothstep(0.,.7,t)*smoothstep(2.3,1.4,t),dP=length(p-P0),pR=(.035+.04*Rs)*2.2*(.4+.6*op);
      if(op>.001&&abs(dP-pR*.78)<pR*.15){
@@ -1428,8 +1571,8 @@ void realm(){
   if(kT>-1.){
     vec2 up=cR*vec2(0,1),upR=vec2(up.y,-up.x);   // screen up and screen right, in floor units
     float aB=aI*aT-kT*.7,bR=.042*RT,bH=.05*RT;vec2 Bc=RT*vec2(cos(aB),sin(aB));
+#if HD>=1 && !defined(PHONE)
     vec3 pM=mod(aI,2.)<.5?eF:aF;
-#if HD>=1
     float aIp=floor((th+kT*.7)/aT),aPl=(aIp+.5)*aT-kT*.7,pr=.028*RT,Hp=RT*(kT<0.?.06:.15);
     if(pr>1.2*px){
       vec3 stC=vec3(.32,.3,.27)*cyStT*(tL+mix(cyFire,vec3(1.,.8,.6),.5)*(.35+.3*kb));   // lit by the braziers beside them
@@ -1446,18 +1589,17 @@ void realm(){
       // the pillar: a fluted shaft from the floor to its capital, a band of glyph light round it
       vec2 Pb=RT*vec2(cos(aPl),sin(aPl)),ba=lift*Hp;
       float hh=clamp(dot(p-Pb,ba)/max(dot(ba,ba),1e-8),0.,1.);vec2 dv=p-Pb-ba*hh;
-      float u=clamp(dot(dv,upR)/pr,-1.,1.),cyl=sqrt(max(1.-u*u,0.));
-      vec3 shC=stC*(.3+.95*cyl*(.6-.4*u))*(.8+.2*cos(asin(u)*12.));
-      shC+=pM*smoothstep(.045,.02,abs(hh-.62))*cyl*(.06+.15*cyQ+1.3*kb+.9*cySm(clamp(6.5-kT,0.,7.))+1.5*kd);
-      col=mix(col,shC,smoothstep(px,-px,length(dv)-pr));
-      // the capital: a square abacus squared to the ring, bevelled, a carved border, a crystal boss that lights with the mids
-      vec2 rdP=Pb/max(length(Pb),1e-4),tgP=vec2(-rdP.y,rdP.x),cq=vec2(dot(p-Pb-ba,rdP),dot(p-Pb-ba,tgP))/(pr*1.45);
-      float sq=max(abs(cq.x),abs(cq.y)),cl=length(cq),cpp=px/(pr*1.45);
-      vec2 nE=abs(cq.x)>abs(cq.y)?rdP*sign(cq.x):tgP*sign(cq.y);
-      vec3 cpC=stC*(1.05+.5*smoothstep(.72,.9,sq)*dot(nE,up*.8-upR*.6))*(1.-.6*smoothstep(1.3*cpp,0.,abs(sq-.7)))*(1.-.5*smoothstep(1.3*cpp,0.,abs(sq-.97)));
-      cpC+=mix(vec3(1.,.85,.62),cyFire,.4)*.3*smoothstep(.8,.96,sq)*max(dot(nE,up*.8-upR*.6),0.)*(1.+kb);   // the edge facing the light catches it
-      cpC=mix(cpC,pM*(.12+.15*cyQ+1.1*cyLA.w+.9*uO1.w+.8*kb)+stC*.3,smoothstep(.3+cpp,.3-cpp,cl));      // the crystal: the mids
-      col=mix(col,cpC,smoothstep(cpp,-cpp,sq-1.));
+      if(dot(dv,dv)<13.*pr*pr){
+        float u=clamp(dot(dv,upR)/pr,-1.,1.),cyl=sqrt(max(1.-u*u,0.));
+        vec3 shC=stC*(.3+.95*cyl*(.6-.4*u))*(.8+.2*cos(asin(u)*12.));
+        shC+=pM*smoothstep(.045,.02,abs(hh-.62))*cyl*(.06+.15*cyQ+1.3*kb+.9*cySm(clamp(6.5-kT,0.,7.))+1.5*kd);
+        col=mix(col,shC,smoothstep(px,-px,length(dv)-pr));
+        vec2 cap=p-Pb-ba;
+        float id=mod(aIp,nT)+2.*kT;
+        float lag=fract((aIp+.5-(3.*(kT+.5)+1.))/nT);
+        vec2 cq=vec2(dot(cap,upR),dot(cap,up))/(pr*1.38);
+        col=cyCrystal(col,cq,px/(pr*1.38),id,lag,step(kT,0.),stC);
+      }
       // two chains from the arch crown down to the brazier's rim, either side of its flame
       vec2 Cr=Bc+lift*Hp*1.5,A=Bc+lift*bH+upR*bR*.9*(dot(p-Bc,upR)<0.?-1.:1.),ab=Cr-A;
       float h2=clamp(dot(p-A,ab)/max(dot(ab,ab),1e-8),0.,1.),chD=length(p-A-ab*h2),chT=h2*length(ab);
@@ -1465,8 +1607,27 @@ void realm(){
       float lnk=mod(li,2.)<.5?abs(length(vec2(lf/.6,chD/.75))-cw*2.)-cw*.5:max(abs(lf)-lk*.5,chD-cw*.8);   // alternate rings and edge-on links
       col=mix(col,vec3(.05,.045,.04)+cyFire*.25*(1.+kb)*smoothstep(.5,0.,chT/max(length(Cr-Bc),1e-5)),smoothstep(px,-px,lnk)*step(1.,cw/px+.4));
     }
-#endif
     if(bR>1.5*px){
+#else
+    // High and phone have no colonnade. Only project a capital close to
+    // the half-step between fires, with room for the camera's full tilt.
+    if(abs(aDf)>.5*aT-.22 && bR>1.8*px){
+      float slot=aI-step(aDf,0.),angle=(slot+.5)*aT-kT*.7;
+      float inner=step(kT,0.),size=.03864*RT; // .028 * 1.38
+      vec2 cap=p-RT*(vec2(cos(angle),sin(angle))+lift*(.15-.09*inner));
+      vec2 q=vec2(dot(cap,upR),dot(cap,up))/size;
+      if(all(lessThan(abs(q-vec2(0.,.4)),vec2(1.8,2.1)))){
+        float id=mod(slot,nT)+2.*kT;
+        vec3 bronze=vec3(1.,.57,.19)*(.48+.74*cyBs+.8*kb+.6*uP2.y);
+        col=cyCrystal(col,q,px/size,id,0.,inner,bronze);
+      }
+    }
+    // Outside this strip even the fire's exponential tail is below a
+    // millionth. Leave the top open for the rising tips.
+    vec2 delta=p-Bc-lift*bH;
+    float outside=max(abs(dot(delta,upR)),-dot(delta,up));
+    if(bR>1.5*px && outside<6.*bR){
+#endif
       // the brazier: an iron bowl of coals with its flame rising up the view; it flickers, swells with the bass, jumps on the kick
       vec2 bq=p-Bc-lift*bH;float dB=length(bq);
       col*=1.-.45*exp(-dot(p-Bc,p-Bc)/(bR*bR*.9))*outs;
@@ -1492,6 +1653,19 @@ void realm(){
       col=col*(1.-.6*fA)+fC*fA*1.1+cyFire*exp(-max(dF,0.)/(.4*bR))*(.08+.2*kb)*(1.-fA);
     }
 #if HD>=1
+#ifndef PHONE
+    // One attendant by a fixed brazier on each of the three inner walks
+    // and alternate outer walks. Mirror the pose, never the placement.
+    float ring=kT+.5,slot=mod(3.*ring+1.,nT);
+    float sz=.95*bR;
+    vec2 foot=p-rot(.19)*Bc;
+    vec2 q=vec2(dot(foot,upR)*(1.-2.*mod(ring,2.)),dot(foot,up))/sz;
+    vec4 bounds=vec4(abs(mod(aI,nT)-slot),ring*mod(ring,2.),abs(q.x),abs(q.y-1.15));
+    if(all(lessThan(bounds,vec4(.5,2.5,1.26,1.79)))){
+      vec3 keeper=cyKeeper(col,q,px/sz,ring,pM);
+      col=mix(col,keeper,smoothstep(3.,8.,sz/spx));
+    }
+#endif
     // magic motes adrift in the air, rising and swirling; brighter with the highs
     {
       float mcs=zs*.12;vec2 mq=p/mcs,mid=floor(mq);

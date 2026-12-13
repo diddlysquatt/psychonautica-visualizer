@@ -119,6 +119,23 @@
     c.layT=(c.layT||0)+dt;if(bar){c.bars++;c.layBars++;if(c.bars%2===0&&c.mode!==1)c.dir=-c.dir;if(c.bars%4===0)c.mode=(c.mode+1+Math.floor(r()*3))%4;}
     const drop=F.onDrop||((F.drop||0)>.85&&c.pd<.5);c.pd=F.drop||0;
     const imp=F.onImpact?clamp(Number(F.impactStrength)||0,0,1):0,sec=!!F.onSection;
+    // Marshal the rear line in threes. Reserve the next trio beyond the right
+    // edge for the section. A bit travels with its trio until it is offstage.
+    const marchDt=dt*spd,view=typeof innerHeight==='number'&&innerHeight>0?innerWidth/innerHeight:1.78;
+    const right=.5*view/Math.min(1,Math.sqrt(zz/.6));
+    const next=Math.ceil(((V.mt||0)*.055+right+37)/.60);
+    if(next!==c.nextTrio){
+      c.nextTrio=next;
+      c.trios=(c.trios||0)&~(1<<(next%7));
+    }
+    if(sec)c.trios|=1<<(next%7);
+    // One sole down per beat. Absorb re-locks of the beat tracker gradually
+    // instead of snapping the legs to a new phase. Speed zero holds a pose.
+    const stepPhase=(c.stepPhase||0)+marchDt*bps;
+    const error=(F.beat??0)-stepPhase;
+    c.stepPhase=(stepPhase+(error-Math.round(error))*Math.min(1,marchDt*9)*Math.max(0,1-8*Math.abs(1-spd))*clamp(F.conf??0,0,1)+2)%2;
+    if((drop||imp>=.8)&&spd>0&&(c.salute??1)>=1)c.salute=0;
+    c.salute=Math.min(1,(c.salute??1)+marchDt*clamp(bps/2,.82,1.3));
     const settled=(Math.abs(c.D-c.DT)<.03||!!c.js)&&!c.wipeOn&&!c.mrun&&!c.pop;
     if(sec){for(let f=0;f<3;f++)c.deal[f]=tykesDeal(r,f,c.deal[f]);c.snr=Math.floor(r()*3);c.hystB=0;c.mode=(c.mode+1+Math.floor(r()*3))%4;}
     if(imp>0&&c.impGap>.6){c.impGap=0;c.hyst=Math.max(c.hyst,.75+.85*imp);c.kq=1;ring(1,0,0);}
@@ -292,12 +309,16 @@
     V.p2=[c.slots[0].lag+follow,c.slots[1].lag-follow,c.slots[2].lag+follow,Math.min(1,c.kq+.5*c.lol)];
     V.p3=[c.sway,Math.min(1.2,c.bn+.5*c.build+.45*c.drive),c.shk,c.sw+8*(Math.floor(c.spin/(Math.PI*2)*256)&255)];
     V.p4=[tykesWp(c.waves[0]),c.waves[0][2],tykesWp(c.waves[1]),c.waves[1][2]];
-    V.p5=[c.pal+16*c.palB+256*c.sK+2048*c.hK+16384*c.mK+131072*Math.round(clamp(c.hf,0,1)*15*Math.min(1,dose)),
+    // Parade data uses spare bits only. p5.z bits 6..11 (formerly an
+    // unread glance) hold the salute. The step spans p5.z 18..22 and
+    // p5.x 21..22. Keep both words below 2^23 for the shader's +.5.
+    const phase=Math.round(c.stepPhase*64)&127;
+    V.p5=[c.pal+16*c.palB+256*c.sK+2048*c.hK+16384*c.mK+131072*Math.round(clamp(c.hf,0,1)*15*Math.min(1,dose))+2097152*(phase>>5),
       Math.round(clamp(c.mv.ty?c.mv.u:0,0,1)*4095)+4096*(c.mv.ty&7)+32768*(c.mv.st&7)+262144*c.top+1048576*Math.round(clamp(c.calm,0,1)*15),
-      Math.round(clamp(c.chain,0,1)*63)+64*Math.round(clamp(c.look,0,1)*63)+4096*Math.round(clamp(c.hyst/1.6,0,1)*63),c.wipe];
+      Math.round(clamp(c.chain,0,1)*63)+64*Math.round(c.salute*63)+4096*Math.round(clamp(c.hyst/1.6,0,1)*63)+262144*(phase&31),c.wipe];
     const m1=new Float32Array(9),m2=new Float32Array(9);
     tykesPack(c.slots[0],m1,0,0);tykesPack(c.slots[1],m1,4,1);tykesPack(c.slots[2],m2,0,2);
-    m1[8]=c.layA+64*c.layB+4096*c.wty+16384*c.shB;m2[4]=clamp(c.amp,-1,1)+1+4*(c.mrun&&c.wflip?1:0)+8*(c.mdir>0?1:0);m2[5]=c.mpos;m2[6]=c.pour;m2[7]=c.sgC;m2[8]=c.sgA;
+    m1[8]=c.layA+64*c.layB+4096*c.wty+16384*c.shB+65536*c.trios;m2[4]=clamp(c.amp,-1,1)+1+4*(c.mrun&&c.wflip?1:0)+8*(c.mdir>0?1:0);m2[5]=c.mpos;m2[6]=c.pour;m2[7]=c.sgC;m2[8]=c.sgA;
     V.m1=m1;V.m2=m2;
   }
   },

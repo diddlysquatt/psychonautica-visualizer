@@ -227,6 +227,8 @@ vec3 kmPrint(vec3 col,vec2 q,float pq,float sd,vec3 a1,vec3 a2,float amt){
   return col;
 }
 #endif
+// Draw the centre flower at 32% of its former size, including the phone occlusion mask.
+const float kmFlowerInv=1./.32;
 // (9 Dec) one petal of a ring of N (sector angle sN) folded round the centre: vesica of half-length bb along the radius;
 // returns (distance, petal-local x across, y along)
 vec3 kmPetal(vec2 pp,float a0,float sN,float bb,float rr,float dd){
@@ -518,14 +520,15 @@ void realm(){
   bool covered=false;
   {float blp=fract(uP4.z);
    if(blp>0.){float bkd=floor(fract(uM2[0].z)*4.),R=.39*(1.+.03*kL);
-    float rp=length(p0);
+    vec2 bp=p0*kmFlowerInv;
+    float rp=length(bp);
     if(rp<R*1.05+.03){
      for(int ri=int(min(uZoom,0.));ri<3;ri++){float fi=float(ri);
       float N=bkd<.5?8.:(bkd<1.5?5.:14.-2.*fi),wq=bkd<.5?.36:(bkd<1.5?.5:.2);
       float op=smoothstep(.02+.07*fi,.3+.06*fi,blp)*(1.-smoothstep(.86-.05*fi,.98-.05*fi,blp));
       float L=R*(1.-.24*fi)*op,bb=max(L*.5,1e-3),w=bb*wq*(.55+.45*op),rr=(bb*bb/w+w)*.5,dd=(bb*bb/w-w)*.5;
       float sN=TAU/N,a0=mt*.025*(mod(fi,2.)*2.-1.)+fi*sN*.5+(1.-op)*.6;
-      if(op>=.02 && kmPetal(p0,a0,sN,bb,rr,dd).x<0.){covered=true;break;}
+      if(op>=.02 && kmPetal(bp,a0,sN,bb,rr,dd).x<0.){covered=true;break;}
      }
     }
    }
@@ -537,6 +540,12 @@ void realm(){
   vec4 kmSw=vec4(.2*envs.x,0.,0.,.38*envs.w);
   for(int i=0;i<nA;i++){
     float fi=float(i)-2.-float(nX);
+#if HD==0
+    // More paper is visible around the smaller flower. Skip empty hero
+    // slots and faces that cannot contain a miniature (same tests as pres).
+    if(fi==4. && hero<.5 && uM2[2].y<=0.)continue;
+    if(fi==5. && (tT<0. || tT==5. || tT==7. || tT==9.))break;
+#endif
     float isSm=step(fi,-.5),isG=step(-.5,fi)*step(fi,1.5),isL=step(1.5,fi)*step(fi,2.5),isFr=step(2.5,fi)*step(fi,3.5),isH=step(3.5,fi)*step(fi,4.5),isI=step(4.5,fi);
     float kk=fi;
     float bb=b-isFr,tyC=mod(tsh-bb,4.);
@@ -547,7 +556,12 @@ void realm(){
     vec4 h=kmH(vec2(mod(cell,per),mod(bb,perBand)),1.+3.*isG+kk);
     // a gap follower is mid-size (55%) or small; small ones sit a little off the gap centre
     float isF=isG*step(.55,h.z),isM=isG-isF;
+    float sc=mix(mix(.64*(1.+.1*step(.6,h.w)),mix(.29+.03*h.w,.18+.03*h.w,isF),isG),.115+.035*h.w,isSm)*(1.+dot(ohC,kmSw)+(.18*(isL+isFr)+.1*(isG+isSm))*kick);
     float uc=mix((c+(h.y-.5)*.04)*2.4,(gi-.5)*2.4+(h.y-.5)*mix(.1,.5,isF),isG)*(1.-isSm)+isSm*(c-off+(h.y-.5)*.3)*.8+posC;
+#ifdef PHONE
+    // The ordinary slots have radius sqrt(2.4) in q, plus the full horizontal throw.
+    if(fi<3.5 && (h.x>mix(mix(.95,.82,isG),.75,isSm) || abs(u-uc)>sc*(1.55+.47*fan)))continue;
+#endif
     float cm=mod(cell,per),ph=dot(ohC,vec4(uM1[0].x,uM1[0].y,uM1[0].z,uM1[1].x))-(cm*.15+kk*.3*isG)*(1.-ohC.z);
     // hares: one bound per beat, all together, as high as the kick
     // A bound begins and ends on the ground; the landing carries less
@@ -555,7 +569,6 @@ void realm(){
     float foot=fract(ph-.13*isG*h.w),arc=sin(PI*foot);
     float hop=uM2[0].x*ohC.z*arc*arc*(1.17-.34*foot)*mix(1.,.55,isG+isSm);
     float vc=mix(mix(mix(.46,.5,ohC.x),mix(.28,.73,kk)+.04*(h.w-.5),isG),mix(.2,.86,fi+2.)+.05*(h.w-.5),isSm)+hop+.04*ohC.x*sin(TAU*ph+1.6)+(.13*(isL+isFr)+.1*isG+.07*isSm)*kick*(1.-ohC.z)+dot(ohC,vec4(.1*envs.x*(1.-isG-isSm),0.,0.,.14*envs.w));
-    float sc=mix(mix(.64*(1.+.1*step(.6,h.w)),mix(.29+.03*h.w,.18+.03*h.w,isF),isG),.115+.035*h.w,isSm)*(1.+dot(ohC,kmSw)+(.18*(isL+isFr)+.1*(isG+isSm))*kick);
 #if HD>=1
     if(fi<-2.5){vc=.13+.74*fract(-fi*.381+mod(bb,7.)*.19)+hop;sc*=.82-.05*(-fi-3.);}
 #endif
@@ -616,9 +629,9 @@ void realm(){
 #endif
       vec4 local;
 #ifdef PHONE
-      // Preserve both face thresholds that decide whether to sample the
-      // shadow. The shadow itself only needs the half-blur footprint.
-      float reach=ps==1?.5*blur:(samples==1?.6*pq:.13*lift+.65*blur);
+      // Test each footprint at its own point. A face miss no longer rules
+      // out a shadow, so the face boxes only need their antialiasing margin.
+      float reach=ps==1?.5*blur:.6*pq;
       vec4 part=kmAnim(q-so*float(ps),ity,ga,pq*1.1,local,reach+.001);
 #else
       vec4 part=kmAnim(q-so*float(ps),ity,ga,pq*1.1,local,1.);
@@ -626,7 +639,7 @@ void realm(){
       if(ps==0){
         a=part;tc=local;
 #ifdef PHONE
-        if(a.x<-.6*pq||a.x>.13*lift+.65*blur)break;
+        if(a.x<-.6*pq)break;
 #else
         if(isI>.5||pq>.09||a.x<-.6*pq||a.x>.13*lift+.65*blur)break;
 #endif
@@ -728,12 +741,13 @@ void realm(){
     vec2 sp=tP-np-vec2(-.06,-.05);float sm=max(abs(length(sp)-.05)-max(.006,pq*.5),sp.y);
     col=mix(col,mix(KMINK,col,.3),kmA(sm,pq)*onH*nf);
   }
-  // ---- (9 Dec) big moment: a great paper flower opens at the centre (lotus, star or chrysanthemum: three rings of
+  // ---- (9 Dec) big moment: a paper flower opens at the centre (lotus, star or chrysanthemum: three rings of
   // folded petals, each petal creased down its middle, printed, white cut edge, ink line, a hard shadow on what lies
   // below); the outer ring opens first, the whole flower glides open over about 2 s, holds, and folds shut
   {float blp=fract(uP4.z);
-   if(blp>0.){float bkd=floor(fract(uM2[0].z)*4.),pxS=1./uRes.y,R=.39*(1.+.03*kL);
-    float rp=length(p0);
+   if(blp>0.){float bkd=floor(fract(uM2[0].z)*4.),pxS=kmFlowerInv/uRes.y,R=.39*(1.+.03*kL);
+    vec2 bp=p0*kmFlowerInv;
+    float rp=length(bp);
     if(rp<R*1.05+.03){
 #ifdef PHONE
      for(int ri=int(min(uZoom,0.));ri<3;ri++){float fi=float(ri);
@@ -746,9 +760,9 @@ void realm(){
       float sN=TAU/N,a0=mt*.025*(mod(fi,2.)*2.-1.)+fi*sN*.5+(1.-op)*.6;
       vec3 pcl=kmP(mod(fi+bkd+tsh,4.),fi<1.5?6.:4.);
       // the ring's hard shadow, then the ring (shadow and ring are the same petal shape, the shadow moved down-right)
-      {vec3 dS=kmPetal(p0-vec2(.012,-.02)*(1.+.6*fi)*(1.+1.2*kL),a0,sN,bb,rr,dd);
+      {vec3 dS=kmPetal(bp-vec2(.012,-.02)*(1.+.6*fi)*(1.+1.2*kL),a0,sN,bb,rr,dd);
        col=mix(col,col*vec3(.24,.20,.36),.84*kmA(dS.x,pxS*1.5+.021*op*(1.+kL))*step(.02,op));}
-      {vec3 dP=kmPetal(p0,a0,sN,bb,rr,dd);float d=dP.x;vec2 lq=dP.yz;
+      {vec3 dP=kmPetal(bp,a0,sN,bb,rr,dd);float d=dP.x;vec2 lq=dP.yz;
         vec3 f=pcl*mix(.78,1.12,step(0.,lq.x))*(1.+.25*kL);
         // a printed paper (linked circles, polka dots or chevrons by ring), faded out when its cells get small
         float cl=bb*.2,pk=mod(fi+bkd,3.);vec2 gq=lq/cl+fi*3.,gf=fract(gq)-.5;
@@ -761,7 +775,7 @@ void realm(){
      // the heart: a cream disc with six ink stamens
      float hr=.055*smoothstep(.1,.35,blp)*(1.-smoothstep(.85,.97,blp)),dh=rp-hr;
      float hon=step(.002,hr);col=mix(col,KMINK,kmA(dh-pxS*1.2,pxS)*hon);col=mix(col,kmP(tsh,4.)*1.1,kmA(dh+pxS*.6,pxS)*hon);
-     col=mix(col,KMINK,kmA(length(kmF6(rot(mt*.1)*p0)-vec2(0.,hr*.5))-hr*.13,pxS)*step(.002,hr));}}}
+     col=mix(col,KMINK,kmA(length(kmF6(rot(mt*.1)*bp)-vec2(0.,hr*.5))-hr*.13,pxS)*step(.002,hr));}}}
 #if HD>=1
   // A rosette of folded paper kites flies out of the same centre as the
   // blossom. Each sector has a different reach, fold angle and landing time.

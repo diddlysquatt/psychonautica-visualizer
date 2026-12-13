@@ -7,30 +7,32 @@
    turned, folded, bloomed or swung by the current BEHAVIOUR. A pixel tests the few echoes whose scale band can reach
    it (from the log of its radius); the newest one it hits is dressed as enamel (two tones, bevel, keylines, an
    ornament row by the kind of its beat, hat glitter).
-   uP1..uP5 = echo buffer: slot n mod 20 = kind + 4 hats + 16 loudness + 256 hop + 4096 hue (6 bits)
+   uP1..uP5 = echo buffer: slot n mod 20 stores beat kind, hats, loudness, hop, hue, behaviour and direction
    uM1 = (travel, flower ring phase, echo turn), (open|lean, hop|arms, flutter|highs), (kick punch|bass, mids|pulse, pulse pos)
-   uM2 = (twist, fold, fold count + 16 petal count), (petal bloom, swing, growth), (mirror|canon, dancer hue, head twirl) */
+   uM2 = (enamel hue offset, left lean, middle lean), (right lean, routine, growth), (mirror|canon, dancer hue, head twirl) */
 const R_ECH0 = `
-float eT,eR1,eER,eOpen,eA,eH,eAR,eFL,eHI,eKP,eBR,eME,eWA,eWP,eTw,eFo,eFn,ePn,ePe,eSn,eSc,eMw,eCw,eDh,eSpin;
+float eT,eR1,eER,eOpen,eA,eH,eAR,eFL,eHI,eKP,eBR,eWA,eWP,eSc,eMw,eCw,eDh,eSpin;
 vec2 e0Pk(float v){return vec2(floor(v/4096.),mod(v,4096.))/4095.;}
-vec3 e0Hue(float h){vec3 c=clamp(abs(fract(h+vec3(0.,2.,1.)/3.)*6.-3.)-1.,0.,1.);return c*c*(3.-2.*c);}
+vec3 e0Hue(float h){vec3 c=clamp(abs(fract(h+vec3(0.,2.,1.)/3.)*6.-3.)-1.,0.,1.);return c;}
 // the echo buffer: slot k mod 20 of uP1..uP5, picked with masks (no run-time array index)
 float e0Ring(float k){
   float s=mod(k,20.);
+#ifdef PHONE
+  // Select one quartet first. Only four comparisons remain for its lane.
+  vec4 v=mix(uP1,uP2,step(4.,s));
+  v=mix(v,uP3,step(8.,s)); v=mix(v,uP4,step(12.,s)); v=mix(v,uP5,step(16.,s));
+  return dot(v,step(abs(vec4(0.,1.,2.,3.)-mod(s,4.)),vec4(.5)));
+#else
   return dot(uP1,step(abs(vec4(0.,1.,2.,3.)-s),vec4(.5)))+dot(uP2,step(abs(vec4(4.,5.,6.,7.)-s),vec4(.5)))
     +dot(uP3,step(abs(vec4(8.,9.,10.,11.)-s),vec4(.5)))+dot(uP4,step(abs(vec4(12.,13.,14.,15.)-s),vec4(.5)))
     +dot(uP5,step(abs(vec4(16.,17.,18.,19.)-s),vec4(.5)));
+#endif
 }
 // ink keyline then fill: inside d < kl is ink, inside d < 0 the fill
 void e0Put(inout vec3 col,float d,vec3 f,float kl,float px){
-#if HD>=1
-  // Linear pixel coverage for both edges of the keyline.
+  // Linear pixel coverage for both edges of the keyline, at every tier.
   vec2 cover=clamp(.5+(vec2(kl,0.)-d)*(.66/px),0.,1.);
-  col=mix(mix(col,vec3(.004),cover.x),f,cover.y);
-#else
-  col=mix(col,vec3(.004),smoothstep(px,-px,d-kl));
-  col=mix(col,f,smoothstep(px,-px,d));
-#endif
+  col=col*(1.-cover.x)+f*cover.y;
 }
 // the lean of dancer i (-1, 0, 1) at dance phase ph: they hit it on the beat, back and forth. Unison; mirror (the outer
 // pair opposite, the middle one bobs); canon (a third of a beat apart)
@@ -62,7 +64,7 @@ float e0Index(float k,float count){return k-count*step(.5*count,k);}
 // Round off a midrib along its local axis at native resolution.
 float e0Rib(vec2 p,float start,float end,float w,float px){
   float d=length(vec2(p.x-clamp(p.x,start,end),p.y));
-  return 1.-smoothstep(w-px,w+px,d);
+  return clamp(.5+(w-d)*(.66/px),0.,1.);
 }
 // A small domed inset, with a dark seat and a reflection on its upper left.
 vec3 e0Jewel(vec3 c,vec2 p,float px){
@@ -77,10 +79,10 @@ vec3 e0Jewel(vec3 c,vec2 p,float px){
 // ---------------- the great flower (behind the dancers)
 void e0Flower(inout vec3 col,vec2 q,float px,float kl){
   q/=1.+.06*eKP;
-  float r=length(q),th=atan(q.y,q.x);
+  float r=length(q),th=atan(q.y,q.x+1e-7);
   float hb=eDh+.55;
   float wave=(r-(eWP+1.)*1.1)/.1,pulse=eWA*exp(-wave*wave);
-  float lit=1.+1.4*pulse+.25*eBR;
+  float lit=1.+.88*pulse+.25*eBR;
   // the window: deep jewel ground, engraved spokes
   vec3 g=e0Hue(hb+.5)*.07;
 #if HD>=1
@@ -141,7 +143,7 @@ void e0Flower(inout vec3 col,vec2 q,float px,float kl){
 #if HD>=1
   // A recessed facet on each of the sixteen teeth.
   float inset=abs(r-.239)+.035*(1.-tz);
-  float edge=1.-smoothstep(.003-px,.003+px,abs(inset-.026));
+  float edge=clamp(.5+(.003-abs(inset-.026))*(.66/px),0.,1.);
   float metal=e0Fine*clamp((.04/px-3.)/7.,0.,1.);
   ring*=mix(1.,clamp(.38-26.*d4,.38,1.)*(1.-.8*edge),metal);
   ring=mix(ring,vec3(1.),.34*metal*clamp(1.8-100.*inset,0.,1.));
@@ -191,50 +193,53 @@ void e0Dancer(inout vec3 col,vec2 q,float px,float kl){
   vec2 hc=vec2(xi+L*.28,fb.y+E0HH-.08*eKP-.06*abs(L)-bob);
   float hr=E0HR*(1.+.06*eBR);
   float hd=eDh+sel*.37;
-  // feet: two little shoes stepping in turn (both tucked on a hop)
-  float sf=q.x<xi?-1.:1.;
-  float lift=.1*max(0.,sin(PI*ph)*sf)+.04*eH;
-  vec2 fc=vec2(xi+sf*.16,fb.y-.04+lift);
-  vec2 fv=(q-fc)/vec2(.16,.08);
-  float dF=(length(fv)-1.)*.08;
-  vec3 cf=e0Hue(hd+.5)*mix(.3,.9,smoothstep(-.6,.6,fv.y));
-  cf=mix(cf,e0Hue(hd+.5)*1.5,smoothstep(.1,.0,abs(length(fv-vec2(sf*.25,.25))-.35))*.6);
-  e0Put(col,dF,cf,kl,px);
-  // the stem, bending with the lean, ringed with nodes
-  float y0=fb.y,y1=hc.y-.12;
-  float tt=clamp((q.y-y0)/(y1-y0),0.,1.);
-  float xs=xi+L*.28*tt*tt,sl=2.*L*.28*tt/(y1-y0);
-  float ws=.09-.02*tt;
-  float ac=(q.x-xs)/sqrt(1.+sl*sl);
-  float dS=max(abs(ac)-ws,max(y0-q.y,q.y-y1));
-  vec3 cs=e0Hue(.31+.04*i)*mix(1.15,.4,smoothstep(-ws,ws,ac));
-  cs=mix(cs,e0Hue(.2)*1.4,smoothstep(.012+px,.012-px,abs(ac+ws*.45))*.7);
-  cs*=1.-.6*smoothstep(.012+px,.012-px,abs(fract(tt*3.+.5)-.5)*(y1-y0)/3.);
-  e0Put(col,dS,cs,kl,px);
-  // a leaf arm on each side: they swing with the dance, fly up on the snare, flutter on the hats
-  float ya=y0+.4*(y1-y0),xa=xi+L*.28*.16;
-  float sa=q.x<xa?-1.:1.;
-  float al=.38+1.05*eAR+.34*sin(PI*ph)*sa+.12*eFL*sin(uTime*31.+sel*2.+sa);
-  vec2 dl=vec2(sa*cos(al),sin(al)),v=q-vec2(xa,ya);
-  float lu=dot(v,dl),lw=dot(v,vec2(-dl.y,dl.x))*sa;
-  float ln=.5*(1.+.1*eAR),lx=clamp(lu/ln,0.,1.);
-  float hw=.14*pow(max(0.,sin(PI*lx)),.75);
-  float dL=max(abs(lw)-hw,max(-lu,lu-ln));
-  vec3 cl=e0Hue(.27+.05*sa)*mix(1.2,.45,smoothstep(-.08,.1,lw));
-  cl=mix(cl,e0Hue(.18)*1.5,smoothstep(.009+px,.009-px,abs(lw))*step(.04,lu)*step(lu,ln*.88));
-  cl*=1.-.45*smoothstep(.006+px,.006-px,abs(fract(lu*9.-abs(lw)*6.)-.5)*.11)*step(.02,abs(lw))*smoothstep(.009,.004,px);
-  e0Put(col,dL,cl,kl,px);
+  // Neither the stem nor the upraised arms can reach above this line.
+  if(q.y<fb.y+1.22+kl+px){
+    // feet: two little shoes stepping in turn (both tucked on a hop)
+    float sf=q.x<xi?-1.:1.;
+    float lift=.1*max(0.,sin(PI*ph)*sf)+.04*eH;
+    vec2 fc=vec2(xi+sf*.16,fb.y-.04+lift);
+    vec2 fv=(q-fc)/vec2(.16,.08);
+    float dF=(length(fv)-1.)*.08;
+    vec3 cf=e0Hue(hd+.5)*mix(.3,.9,smoothstep(-.6,.6,fv.y));
+    cf=mix(cf,e0Hue(hd+.5)*1.5,smoothstep(.1,.0,abs(length(fv-vec2(sf*.25,.25))-.35))*.6);
+    e0Put(col,dF,cf,kl,px);
+    // the stem, bending with the lean, ringed with nodes
+    float y0=fb.y,y1=hc.y-.12;
+    float tt=clamp((q.y-y0)/(y1-y0),0.,1.);
+    float xs=xi+L*.28*tt*tt,sl=2.*L*.28*tt/(y1-y0);
+    float ws=.09-.02*tt;
+    float ac=(q.x-xs)/sqrt(1.+sl*sl);
+    float dS=max(abs(ac)-ws,max(y0-q.y,q.y-y1));
+    vec3 cs=e0Hue(.31+.04*i)*mix(1.15,.4,smoothstep(-ws,ws,ac));
+    cs=mix(cs,e0Hue(.2)*1.4,smoothstep(.012+px,.012-px,abs(ac+ws*.45))*.7);
+    cs*=1.-.6*smoothstep(.012+px,.012-px,abs(fract(tt*3.+.5)-.5)*(y1-y0)/3.);
+    e0Put(col,dS,cs,kl,px);
+    // a leaf arm on each side: they swing with the dance, fly up on the snare, flutter on the hats
+    float ya=y0+.4*(y1-y0),xa=xi+L*.28*.16;
+    float sa=q.x<xa?-1.:1.;
+    float al=.38+1.05*eAR+.34*sin(PI*ph)*sa+.12*eFL*sin(uTime*16.+sel*2.+sa);
+    vec2 dl=vec2(sa*cos(al),sin(al)),v=q-vec2(xa,ya);
+    float lu=dot(v,dl),lw=dot(v,vec2(-dl.y,dl.x))*sa;
+    float ln=.5*(1.+.1*eAR),lx=clamp(lu/ln,0.,1.);
+    float hw=.14*pow(max(0.,sin(PI*lx)),.75);
+    float dL=max(abs(lw)-hw,max(-lu,lu-ln));
+    vec3 cl=e0Hue(.27+.05*sa)*mix(1.2,.45,smoothstep(-.08,.1,lw));
+    cl=mix(cl,e0Hue(.18)*1.5,smoothstep(.009+px,.009-px,abs(lw))*step(.04,lu)*step(lu,ln*.88));
+    cl*=1.-.45*smoothstep(.006+px,.006-px,abs(fract(lu*9.-abs(lw)*6.)-.5)*.11)*step(.02,abs(lw))*smoothstep(.009,.004,px);
+    e0Put(col,dL,cl,kl,px);
+  }
   // the head: a flower that tilts with the lean and twirls on the snare
   float n=mix(mix(6.,8.,m1),7.,m2);
   vec2 hq=rot(-L*.45+eSpin*(.7+.3*i))*(q-hc);
   float r=length(hq);
   if(r>hr*1.3+2.*(kl+px))return;   // outside the longest fluttering petal, including its keyline
-  float th=atan(hq.y,hq.x),sa2=TAU/n;
+  float th=atan(hq.y,hq.x+1e-7),sa2=TAU/n;
   float kk=floor(th/sa2+.5),tl=th-kk*sa2;
 #if HD>=1
   kk=e0Index(kk,n);
 #endif
-  float fl=1.+.16*eFL*sin(kk*2.4+uTime*29.+sel*1.7);
+  float fl=1.+.105*eFL*sin(kk*2.4+uTime*15.+sel*1.7);
   vec2 pp=vec2(r*cos(tl),r*sin(tl));
   float pa=.44*hr*fl,pb=.27*hr;
   vec2 pe=(pp-vec2(.58*hr*fl,0.))/vec2(pa,pb);
@@ -276,6 +281,39 @@ void e0Dancer(inout vec3 col,vec2 q,float px,float kl){
   e0Put(col,r-.26*hr,cd,kl,px);
 }
 
+#ifndef PHONE
+// One stamp for the tiny dancers travelling in the inlay and the four
+// flowers rooted in the corners. Local +y points along the stem.
+void e0Sprout(inout vec3 col,vec2 p,float px,float id,float hue,float corner,float dance){
+  float side=step(1.5,id),odd=mod(id,2.);
+  float tilt=.2*dance;
+  vec2 h=p-vec2(tilt,.3+.49*corner+.11*eH-.055*eKP);
+  float arm=abs(h.x-tilt*min(h.y*.5,0.));
+  float leaf=abs(h.y+1.31-arm*(.49+.34*eAR)) + 1.26*(arm-.34)*(arm-.34)-.14;
+  float stem=max(arm-.073,max(h.y,-1.73-2.*corner-h.y));
+  float shoes=length(vec2(arm-.16,(h.y+1.69-.10*sign(h.x)*dance)*1.6))-.163+corner;
+  vec3 fill=e0Hue(hue);
+  e0Put(col,min(min(leaf,stem),shoes),mix(vec3(.16,.85,.031),fill.gbr,step(shoes,0.)),.084,px);
+  // Round bells, pinks with notched tips, a star and a sunburst.
+  float r=length(h);
+  float a=atan(h.y,h.x+1e-7)+.25*dance+.1*eSpin;
+  float lobe=.5+.5*cos(a*(5.+id+side*(2.+odd)));
+  float tip=.59+.42*lobe*(1.+(1.-1.6*side)*(1.-lobe))-.09*odd*pow(lobe,5.);
+  float d=r-tip;
+  vec3 pet=fill*(.68+.5*lobe+.18*h.y);
+  pet=mix(pet,vec3(1.),.35*clamp(1.8-21.*abs(d+.09),0.,1.));
+  float crown=r-.56+.16*lobe;
+  pet*=clamp(12.*crown,0.,1.);
+  pet=mix(pet,(1.-fill)*(1.2-.57*lobe),clamp(-19.*crown,0.,1.));
+  h.y*=1.-2.*side*corner;  // keep the smiles upright on both upper diagonals
+  float eyes=length(vec2(abs(h.x)-.105,(h.y-.045)*(.66+.22*eH)))-.038;
+  float grin=max(abs(h.y+.14-3.4*h.x*h.x)-.026,abs(h.x)-.108);
+  vec3 face=vec3(1.12,.73+h.y,.026)*clamp(.5+min(eyes,grin)/px,0.,1.);
+  pet=pet*clamp(22.*(r-.29),0.,1.)+face*clamp(22.*(.267-r),0.,1.);
+  e0Put(col,d,pet,.11,px*1.35);
+}
+#endif
+
 void realm(){
   eT=uM1[0][0];eR1=uM1[0][1];eER=uM1[0][2];
   vec2 u;
@@ -283,13 +321,21 @@ void realm(){
   u=e0Pk(uM1[1][1]);eH=u.x;eAR=u.y;
   u=e0Pk(uM1[1][2]);eFL=u.x;eHI=u.y*1.5;
   u=e0Pk(uM1[2][0]);eKP=u.x;eBR=u.y*1.5;
-  u=e0Pk(uM1[2][1]);eME=u.x*1.5;eWA=u.y*1.2;
+  u=e0Pk(uM1[2][1]);eWA=u.y*1.2;
   eWP=uM1[2][2];
-  eSc=max(uM2[1][2],.12)*(1.-.15*eBR);   // the bass breathes the whole field
+  eSc=max(uM2[1][2],.12)*(1.-.042*eBR);   // the bass breathes the whole field
   u=e0Pk(uM2[2][0]);eMw=u.x;eCw=u.y;
   eDh=uM2[2][1];eSpin=uM2[2][2];
 
-  float U=.37;
+  // The wheel bottoms out at .15. Blend in another 56% of the world
+  // below home, including the pixel footprint. At the far stop only
+  // ~18 of our twenty stored beats are needed even at 16:9.
+  float U=.37*mix(.64,1.,smoothstep(.15,.55,uZoom));
+#ifdef PHONE
+  // On a tall screen fit all three heads at home. Release to the same
+  // macro view on a pinch in. Keep the far corners inside the history.
+  U*=mix(clamp(1.1*uRes.x/uRes.y,.5,1.),1.,smoothstep(.55,1.35,uZoom));
+#endif
   // the camera looks at the middle of the group; close up it drifts slowly between the flower's heart and the dancers
   float cz=smoothstep(.9,2.4,uZoom);
   vec2 q=scr()/(uZoom*U)+mix(E0C,vec2(.55*(uVar.y-.5),mix(-.2,-1.05,uVar.x)),cz);
@@ -302,82 +348,107 @@ void realm(){
   vec3 col=vec3(.006);
 
   // ---------------- the echoes: test the few whose scale band can reach this pixel; the newest one hit is in front
-  float hit=0.,hT=0.,hK=0.,hN=0.,hD=0.,hA=0.,hW=.08,hW0=.08;
-  vec2 qc=(q-E0C)*(1.-.07*eKP);
+#ifndef PHONE
+  float chorus=uM2[1].y;
+  vec2 pos=vec2(0.);
+  float size=0.,kind=0.,hue=0.,corner=0.,dance=0.;
+#endif
+  float hit=0.,hT=0.,hK=0.,hN=0.,hD=0.,hA=0.,hR=0.,hW=.08,hW0=.08;
+  vec2 qc=(q-E0C)*(1.-.024*eKP);
   float rc=length(qc);
   // The rose window is opaque. Elsewhere walk the same candidates front to
   // back and stop at the first hit, including its black border.
   if(rc>.95&&rq>1.03-px){
     float Lq=log(rc);
-    float front=min(floor(eT),floor(eT-(Lq+.45)/eSc)+9.);
-    for(int j=0;j<10;j++){
+    // Start just outside the greatest possible silhouette instead of
+    // walking empty candidates. Rotation and radius are shared by all.
+#ifdef PHONE
+    // The outer skirt reaches 2.12. Allow for a 0.275 relative stroke
+    // and the largest petal stretch. log(2.12 / .725 / .84) < 1.25.
+    float front=min(floor(eT),floor(eT-(Lq-1.25)/eSc));
+#else
+    float front=min(floor(eT),floor(eT-(Lq-1.35)/eSc));
+#endif
+    float phase=atan(qc.y,qc.x)+PI*.5+eER;
+    for(int j=0;j<9;j++){
       float n=front-float(j),kc=eT-n;
       float lr=Lq-eSc*kc;
       if(lr<=-.45)break;
-      if(lr<1.35){
-        float D=e0Ring(n);
-        // this echo's behaviour: twist, fold (count), petal bloom (count), swing
-        float b=mod(floor(D/262144.),8.);
-        vec4 mb=step(abs(b-vec4(1.,2.,3.,4.)),vec4(.5));float m5=step(abs(b-5.),.5);
-        float fo=mb.y+m5;
-        float hop=mod(floor(D/256.),16.)/15.,ty=mod(D,4.),dr=1.-2.*floor(D/2097152.);
-        float tw=dot(mb,vec4(.3,.06,.1,0.))*dr-.16*m5*dr,fn=6.-3.*m5,pe=.16*mb.z+.07*m5,pn=8.-mb.z+m5,sn=mb.w;
-        float g1=min(kc,1.);
-        vec2 ql=rot(eER*g1+tw*kc)*qc/exp(eSc*kc);
-        ql-=sn*g1*vec2(.5*e0Lean(0.,n),.14*sin(n*1.7));
-        float pr=length(ql),pa=atan(ql.y,ql.x)+PI*.5;   // pa = 0 at the bottom, where the dancers stand
-        float sec=TAU/fn;
-        pa=mix(pa,abs(mod(pa+sec*.5,sec)-sec*.5),fo);   // the echo folds into a mandala (whole echoes only: no seam)
-        pr*=1.+pe*min(kc,2.)*.5*cos(pn*pa+kc*.8);
-        ql=pr*vec2(sin(pa),-cos(pa))+E0C;
-        // the silhouette of this echo: the scalloped flower, a skirt under the dancers, the nearest dancer's head and
-        // body in the pose of its beat, all melted together
-        float rf=length(ql);
-        float dF=rf-(1.+.045*cos(12.*atan(ql.y,ql.x)));
-        float di=clamp(floor(ql.x/E0DX+.5),-1.,1.);
-        float dj=clamp(di+(ql.x>di*E0DX?1.:-1.),-1.,1.);
-        float dH=9.,dB=9.;
-        for(int m=0;m<2;m++){
-          float dk=m==0?di:dj;
-          float Ln=e0Lean(dk,n);
-          vec2 fb=vec2(dk*E0DX,E0YF+hop*.3);
-          vec2 hc=vec2(dk*E0DX+Ln*.28,fb.y+E0HH-.06*abs(Ln));
-          vec2 hv=ql-hc;
-          float np=mix(mix(6.,8.,step(-.5,dk)),7.,step(.5,dk));
-          dH=min(dH,length(hv)-E0HR*(1.1+.14*cos(np*atan(hv.y,hv.x))));
-          vec2 ba=ql-fb,bb=hc-fb;
-          dB=min(dB,length(ba-bb*clamp(dot(ba,bb)/dot(bb,bb),0.,1.))-.2);
-        }
-        vec2 kq=ql-vec2(clamp(ql.x,-1.15,1.15),-1.95);
-        float dK=length(kq)-.42;
-        float dd=min(min(dH,dB),dK);
-        float hm=clamp(.5+.5*(dd-dF)/.35,0.,1.);
-        float dS=mix(dd,dF,hm)-.35*hm*(1.-hm);
-        float rel=dS/max(pr,.6);
-        float wb0=.085+.016*step(1.5,ty)*step(ty,2.5);
-        float wb=wb0*(1.+.4*e0Wv(kc)+.22*eBR);
-        float t=(rel-.095)/wb;
-        float on=step(abs(t),1.2)*(1.-fo*step(pr,1.1));   // a folded echo shows only its outer ring
-        if(on>.5){
-          hit=1.;hT=t;hK=kc;hN=n;hD=D;hA=pa;hW=wb;hW0=wb0;
-          break;
-        }
+      float D=e0Ring(n);
+      // this echo's behaviour: twist, fold (count), petal bloom (count), swing
+      float b=mod(floor(D/262144.),8.);
+      vec4 mb=step(abs(b-vec4(1.,2.,3.,4.)),vec4(.5));float m5=step(abs(b-5.),.5);
+      float fo=mb.y+m5;
+      float hop=mod(floor(D/256.),16.)/15.,ty=mod(D,4.),dr=1.-2.*floor(D/2097152.);
+      float tw=dot(mb,vec4(.3,.06,.1,0.))*dr-.16*m5*dr,fn=6.-3.*m5,pe=.16*mb.z+.07*m5,pn=8.-mb.z+m5,sn=mb.w;
+      float parity=1.-2.*mod(n,2.);
+      float pr=exp(lr),pa=phase+tw*kc;
+      if(sn>.5){
+        vec2 swing=pr*vec2(sin(pa),-cos(pa))-min(kc,1.)*vec2(.5*uM2[0].z*parity,.14*sin(mod(n,1200.)*1.7));
+        pr=length(swing);
+        pa=atan(swing.y,swing.x)+PI*.5;
+      }
+      float sec=TAU/fn;
+      pa=mix(pa,abs(mod(pa+sec*.5,sec)-sec*.5),fo);   // the echo folds into a mandala (whole echoes only: no seam)
+      pr*=1.+pe*min(kc,2.)*.5*cos(pn*pa+kc*.8);
+      vec2 ql=pr*vec2(sin(pa),-cos(pa))+E0C;
+      // the silhouette of this echo: the scalloped flower, a skirt under the dancers, the nearest dancer's head and
+      // body in the pose of its beat, all melted together
+      // cos(12a) by doubling cos(6a). Only the middle and the near
+      // outside dancer can contribute. Evaluate both capsules together.
+      float rr=dot(ql,ql),c2=2.*ql.x*ql.x/max(rr,1e-8)-1.;
+      float c6=c2*(4.*c2*c2-3.);
+      float dF=sqrt(rr)-(.955+.09*c6*c6);
+      float right=step(0.,ql.x);
+      vec2 lean=parity*vec2(uM2[0].z,mix(uM2[0].y,uM2[1].x,right));
+      vec2 ax=ql.x-vec2(0.,E0DX*(2.*right-1.)),ay=vec2(ql.y-E0YF-hop*.3);
+      vec2 bx=.28*lean,by=E0HH-.06*abs(lean);
+      vec2 proj=clamp((ax*bx+ay*by)/(bx*bx+by*by),0.,1.);
+      vec2 dx=ax-proj*bx,dy=ay-proj*by,body=dx*dx+dy*dy;
+      float dB=sqrt(min(body.x,body.y))-.2;
+      vec2 hx=ax-bx,hy=ay-by;
+#ifdef PHONE
+      // Same six, eight and seven lobes, without two inverse angles per
+      // candidate. cos(7a) = 2 cos(4a) cos(3a) - cos(a).
+      vec2 rrH=hx*hx+hy*hy;
+      vec2 ch=hx*inversesqrt(max(rrH,vec2(1e-8))),ch2=2.*ch*ch-1.;
+      vec2 ch4=2.*ch2*ch2-1.;
+      float ch3=ch.y*(2.*ch2.y-1.);
+      vec2 scallop=vec2(2.*ch4.x*ch4.x-1.,mix(2.*ch3*ch3-1.,2.*ch4.y*ch3-ch.y,right));
+      vec2 head=sqrt(rrH)-E0HR*(1.1+.14*scallop);
+#else
+      vec2 head=sqrt(hx*hx+hy*hy)-E0HR*(1.1+.14*cos(vec2(8.,6.+right)*atan(hy,hx+1e-7)));
+#endif
+      float dH=min(head.x,head.y);
+      vec2 kq=ql-vec2(clamp(ql.x,-1.15,1.15),-1.95);
+      float dK=length(kq)-.42;
+      float dd=min(min(dH,dB),dK);
+      float hm=clamp(.5+.5*(dd-dF)/.35,0.,1.);
+      float dS=mix(dd,dF,hm)-.35*hm*(1.-hm);
+      float rel=dS/max(pr,.6);
+      float wb0=.085+.016*step(1.5,ty)*step(ty,2.5);
+      float wb=wb0*(1.+.18*e0Wv(kc)+.19*eBR)*(.18+.82*smoothstep(0.,.44,kc));
+      float t=(rel-.095)/wb;
+      float on=step(abs(t),1.2)*(1.-fo*step(pr,1.1));   // a folded echo shows only its outer ring
+      if(on>.5){
+        hit=1.;hT=t;hK=kc;hN=n;hD=D;hA=pa;hR=pr;hW=wb;hW0=wb0;
+        break;
       }
     }
   }
   // ---------------- dress the front echo as enamel: keylines, a light lip, two tones, an inlaid ornament row
   if(hit>.5){
     float D=hD;
-    float ty=mod(D,4.),ht=mod(floor(D/4.),4.)/3.,ld=mod(floor(D/16.),16.)/15.,hu=floor(D/4096.)/63.;
+    float ty=mod(D,4.),ht=mod(floor(D/4.),4.)/3.,ld=mod(floor(D/16.),16.)/15.,hu=floor(D/4096.)/63.+uM2[0][0];
     float t=hT,pt=px/(max(rc,.5)*hW);
     float wv=e0Wv(hK);
-    vec3 c1=e0Hue(hu),c2=e0Hue(hu+.5);
-    float lit=(.9+.25*ld)*(1.+.9*wv);
+    vec3 c1=e0Hue(hu),c2=1.-c1;
+    float lit=(.9+.25*ld)*(1.+.62*wv);
     vec3 bc=c1*mix(1.15,.46,smoothstep(-.8,.9,t))*lit;
     // The light runs along the inlay. Only the inlay flexes, never the silhouette.
-    float gleam=cos(12.*hA-7.*eR1+2.*hN);
-    float spk=uHat*(.5+.5*gleam)*(.65+.35*ht);
-    bc*=1.+1.55*spk*(1.-smoothstep(-.6,.4,t));
+    float gleam=cos(12.*hA-7.*eR1+2.*mod(hN,1200.));
+    float spk=min(uHat,.65)*(.5+.5*gleam)*(.65+.35*ht);
+    bc*=1.+.85*spk*(1.-smoothstep(-.6,.4,t));
     bc=mix(bc,mix(c1,vec3(1.),.5)*(1.2+.5*eHI)*lit,smoothstep(.06+pt,.06-pt,abs(t+.84)));   // the light lip
     bc=mix(bc,vec3(.004),smoothstep(.05+pt,.05-pt,abs(t-.78)));                              // a dark pinstripe
     // the ornament row: beads (kick), teeth (snare), scallops (bass), a cord (no drums)
@@ -392,9 +463,17 @@ void realm(){
     float oS=max(abs(length(vec2(x,v+.38))-.56)-.11,-(v+.38));               // a lace of scallops
     float oC=abs(abs(v)-.34*abs(sin(uu*TAU)))-.12;                           // a twisted cord
     float dO=mix(mix(mix(oB,oT,step(.5,ty)),oS,step(1.5,ty)),oC,step(2.5,ty));
+#ifndef PHONE
+    // Marquise links on one in four echoes, each set into the
+    // same dark seat as the original cord. Choice travels with the echo.
+    float link=abs(abs(v)+2.1*cu*cu-.44)-.077;
+    float gem=abs(v)+abs(cu)*1.62-.19;
+    float motif=mod(floor(D/262144.)+hN,4.);
+    dO=mix(dO,min(link,gem),step(2.5,motif));
+#endif
     float cpx=max(rc,.5)*TAU/N/px;
     float fo=smoothstep(4.,10.,cpx);
-    vec3 oc=c2*mix(1.3,.6,smoothstep(-.4,.5,t))*(1.+2.3*spk)*lit;
+    vec3 oc=c2*mix(1.3,.6,smoothstep(-.4,.5,t))*(1.+1.35*spk)*lit;
     vec3 bo=bc;
     e0Put(bo,dO,oc,.12,pt);
     bo=mix(bo,mix(c2,vec3(1.),.6)*1.4*lit,smoothstep(.05+pt,.05-pt,abs(dO+.12))*.7*step(dO,0.));   // a bright rim in the inlay
@@ -405,16 +484,63 @@ void realm(){
     bc*=1.-.5*eg*smoothstep(14.,30.,cpx);
     // Bevel the existing inlay and cut a second, finer line along its seat.
     float fine=e0Fine*smoothstep(16.,40.,cpx);
-    float seat=1.-smoothstep(.018-pt,.018+pt,abs(dO-.204));
+    float seat=clamp(.5+(.018-abs(dO-.204))*(.66/pt),0.,1.);
     float edge=smoothstep(-.095,.0,dO)*(1.-smoothstep(.105,.17,dO));
     bc*=1.-fine*(.64*seat+.56*edge+.42*smoothstep(.85,1.,abs(t)));
 #endif
+#ifndef PHONE
+    // Seat the riders in the two broad scallops under the dancers and
+    // two more on the rose. Use the echo radius for their height, so a
+    // bend in the keyline cannot stretch a stem across half the ribbon.
+    float angle=abs(mod(hA+PI,TAU)-PI),top=step(PI*.5,angle);
+    float across=min(angle,PI-angle)-.32;
+    vec2 seatPos=vec2(across,hR*.52-.52*mix(1.954,1.862,top));
+    float width=hW*.65;
+    float fade=clamp((1./pt-6.)*.12,0.,1.)*mod(hN+top,2.);
+    if(abs(across)<1.5*width){
+      size=fade;
+      pos=seatPos/width;
+      kind=mod(ty+top+2.*step(0.,sin(hA)),4.);
+      hue=hu+.35+.065*kind;
+      dance=sin(PI*(eT-.35*hK));
+      bc*=1.-.91*fade*(1.-smoothstep(1.07,1.55,abs(pos.x)))*(1.-smoothstep(.73,.96,abs(t)));
+    }
+#endif
     float a=smoothstep(1.+pt,1.-pt,abs(t));
-    col=mix(col,bc,a);
+    col=mix(col,bc,a*smoothstep(0.,.24,hK));
   }
+#ifndef PHONE
+  // Root a different flower in each diagonal. Pairs trade the lead on
+  // section changes, and retire as the camera comes in for a close-up.
+  vec2 screen=scr(),edge=.5*uRes/uRes.y-abs(screen);
+  float radius=mix(.050,.089,smoothstep(.15,.55,uZoom))*(1.-smoothstep(.68,1.,uZoom));
+  float stampPx=px/(max(rc,.5)*hW*.65);
+  if(max(edge.x,edge.y)<3.85*radius){
+    float id=step(0.,screen.x)+2.*step(0.,screen.y);
+    float lead=sin(.5*PI*(chorus+id));
+    float beat=PI*(eT+id*.5+.32*lead);
+    float scale=radius*(.97+.08*lead);
+    vec2 st=.707107*vec2(edge.x-edge.y,edge.x+edge.y)/scale;
+    st.y-=1.85+.27*lead+.16*cos(beat);
+    if(abs(st.x)<1.5&&st.y<2.2){
+      size=smoothstep(3.,9.,scale*uRes.y);
+      pos=st;
+      kind=id;
+      hue=eDh+.245*id+.08*lead;
+      corner=1.;
+      dance=sin(beat);
+      stampPx=1./(scale*uRes.y);
+    }
+  }
+  if(size>0.){
+    vec3 art=col;
+    e0Sprout(art,pos,stampPx,kind,hue,corner,dance);
+    col=mix(col,art,size);
+  }
+#endif
   // ---------------- the flower and the dancers
   if(rq<1.16)e0Flower(col,q,px,kl);
-  if(q.y<.05&&abs(q.x)<2.3&&q.y>-2.55)e0Dancer(col,q,px,kl);
+  if(q.y<-.34+.30*eH+px&&abs(q.x)<2.1+px&&q.y>-2.49-px)e0Dancer(col,q,px,kl);
   fragColor=vec4(col,0.);
 }
 `;

@@ -40,7 +40,7 @@ function k4tInit(s) {
   return {
     camX: col * k4tCW + 1.2 + s[1] * 0.4, camY: 0.8, spd: 0.16, lt: -1, glide: 0, dAge: 0,
     ao: [9, 9.5, 10], ac: [8, 8.5, 9], kn: [Math.floor(s[2] * 50), Math.floor(s[3] * 50), 7],
-    kAge: 9, idleT: 0.6, sAge: 9, sn: Math.floor(s[1] * 60), walk: s[2] * 30, sq: 0, dropL: 0, hatLag: 0, hatLight: 0,
+    kAge: 9, idleT: 0.6, sAge: 9, sn: Math.floor(s[1] * 60), walk: s[2] * 30, pace: s[2] * 30, runTime: 0, sway: 0, leapAge: 1, sq: 0, dropL: 0, hatLag: 0, hatLight: 0,
     hc: 0, hatUp: 0, near: s[3] * 400, quiet: 0, disco: 0, zm: 1, club: 0, m1: new Float32Array(9), m2: new Float32Array(9), dbg: 0
   };
 }
@@ -174,5 +174,20 @@ function k4tFrame(V, F, dt) {
   c.m1[0] = c.hc; c.m1[1] = c.near; c.m1[2] = c.quiet; c.m1[3] = c.disco; c.m1[4] = k4tFlashes(); c.m1[5] = c.zm; c.m1[6] = folded ? 1 : 0;
   c.m1[7] = c.club;
   c.m1[8] = (c.hc + 8 - c.hatLag) % 8;
+  // Pause each travelling act at rest so a curled kitten stays put.
+  const active = Math.max(0, Math.min(1, (.5 - c.quiet) * 6));
+  const stride = Math.max(dtr, d * .9) * active;
+  c.pace = (c.pace + stride) % 4000;
+  c.runTime = (c.runTime + d * active) % 36000;
+  c.m2[0] = c.pace;
+  c.m2[1] = c.runTime;
+  const mid = Math.min(1, Math.max(0, F.midS ?? F.mid ?? 0));
+  c.sway = ease(c.sway, mid, d, mid > c.sway ? .07 + .06 * smooth : .24);
+  if (F.onKick && c.leapAge >= .36 && d > 0) c.leapAge = 0;
+  c.leapAge = Math.min(.36, c.leapAge + d);
+  const jump = c.leapAge / .36;
+  c.m2[2] = c.sway;
+  c.m2[3] = 4 * jump * (1 - jump) * active;
+  V.m2 = c.m2;
   V.m1 = c.m1;
 }

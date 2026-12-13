@@ -48,7 +48,8 @@
       c.hatE = gateSmooth(c.hatE, c.hatT, dts, 0.048, 0.24);
       const imp = F.onImpact ? (F.impactStrength || 0) : 0;
       const dropVal = F.drop || 0;
-      if (F.onDrop || dropVal > (c.pd || 0) + 0.4 || (imp >= 0.78 && c.shock > 0.85)) {
+      const drop = F.onDrop || dropVal > (c.pd || 0) + 0.4 || (imp >= 0.78 && c.shock > 0.85);
+      if (drop) {
         if (c.shock > 0.5) { gateDropFamily(V); c.cT = (c.cT || 0) + 1; c.epReq = 1; }
         c.shock = 0;
       }
@@ -86,9 +87,11 @@
       if (c.sub === undefined || c.sw.length !== 4) { c.sub = 0; c.subT = 0; c.sw = [1, 0, 0, 0]; c.sec = F.section; c.trX = c.trX || 0; c.orb = c.orb || 0; }
       c.subT += dts * spd;
       const secCh = F.section !== undefined && F.section !== c.sec; c.sec = F.section;
-      if (c.subForce !== undefined) c.sub = c.subForce % 4;
+      const phone = typeof MOBILE !== 'undefined' && MOBILE;
+      if (!phone) gatePart(c, F, dts * spd, drop, sm);
+      else if (c.subForce !== undefined) c.sub = c.subForce % 4;
       else if (c.subT > 30 || (secCh && c.subT > 15)) { c.sub = (c.sub + 1) % 4; c.subT = 0; }
-      { const kS = 1 - Math.exp(-dts / 0.8); for (let i = 0; i < 4; i++) c.sw[i] += ((i === c.sub ? 1 : 0) - c.sw[i]) * kS; }
+      { const kS = 1 - Math.exp(-dts * (phone ? 1 : spd) / 0.8); for (let i = 0; i < 4; i++) c.sw[i] += ((i === c.sub ? 1 : 0) - c.sw[i]) * kS; }
       const sw = c.sw, ez = (x) => x * x * (3 - 2 * x), wB = ez(sw[1]), wO = ez(sw[2]), wD = ez(sw[3]);
       c.orb += dts * spd * (0.1 + 0.25 * wO);
       c.trX += dts * spd * 3.6 * wD;
@@ -108,7 +111,10 @@
       // v13: the wheel also turns the flower a little (about 20 deg per halving or doubling of the zoom), so zooming
       // spirals in and out of the funnel instead of matching its own outward flow; exactly c.rot at zoom 1
       const zr = typeof PTR !== 'undefined' && PTR.zoom > 0 ? Math.log(PTR.zoom) : 0;
-      V.p1 = [c.N, tw, c.hue, zr === 0 ? c.rot : c.rot + 0.5 * zr];
+      // Integer count below 64, layout in the next two bits, half a unit of
+      // fractional space for the opening envelope. Phone keeps the plain count.
+      const count = phone ? c.N : c.N + 64 * c.front + .5 * ez(c.open);
+      V.p1 = [count, tw, c.hue, zr === 0 ? c.rot : c.rot + 0.5 * zr];
       // uP2.z: the bloom, packed as (first crown that carries it) * 64 + its number
       V.p2 = [trNow, c.D * c.Dm * (1 - 0.08 * c.bloom - 0.025 * c.bassB) * (1 + 0.12 * Math.sin(c.tourT * 0.11)), c.nS * 64 + c.ep, 10 + 5 * det];
       // (10 Dec) the kick, eased (a fast rise, a slower fall) so the petals spring open on it without a one-frame jump
@@ -159,7 +165,10 @@
         c.swx[0] = Math.min(99, c.swx[0] + adv); c.swx[1] = Math.min(99, c.swx[1] + adv); c.swg += dts;
         if (F.onKick && c.swg > 0.2) { c.swg = 0; c.swi = 1 - c.swi; c.swx[c.swi] = 0; c.swa[c.swi] = Math.round(Math.min(1.2, 0.6 + 0.6 * (F.kick || 0)) * 20); }
       }
-      const dzS = dz + (wB > 0.002 ? 1.15 * wB : 0) - 1.6 * wD;
+      // The desktop drop opens the foreground petals. Keep the existing
+      // dive's travel, without crossing the pull-back projection at speed.
+      const dzS = phone ? dz + (wB > 0.002 ? 1.15 * wB : 0) - 1.6 * wD
+        : dz + Math.min(.7, Math.max(0, dz * 1.6)) * wB;
       V.m2 = new Float32Array([G, c.lv, Math.max(0, c.fa), Math.max(0, c.fb), Math.abs(dzS) < 1e-4 ? 0 : dzS, uz < 1 ? Math.pow(uz, 0.4) : 1, c.sn || 0, c.swx[0] + 100 * c.swa[0], c.swx[1] + 100 * c.swa[1]]);
       // v21 the corolla dances: every drop throws it one place outward (c.cT counts, c.cE follows within a beat), every snare turns its rings smoothly a notch (c.sT, c.sR)
       c.cE += ((c.cT || 0) - c.cE) * (1 - Math.exp(-dts / 0.24));

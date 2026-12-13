@@ -1,4 +1,5 @@
 const R_SPIRO = `
+const float PANEL_STRIPES = 0.33; // 0 = original dark paper, 1 = full round-one stripes.
 // GUILL0 (spiro): an uncut sheet of neon banknotes. Every line family is the iso-line set of an explicit polar
 // (medallions) or linear (borders, friezes, bands) field, so hundreds of crisp lines cost a few sines per pixel.
 // Coverage is measured in pixels (analytic partials of each family times the screen derivatives of the zone
@@ -13,8 +14,11 @@ const R_SPIRO = `
 // Structure for fast D3D compiles: layouts only compute geometry; one medallion call, one zone loop, one emblem, one
 // microtext and one foil evaluation per pixel; derivatives are taken once, outside any flow control.
 vec3 spc0,spc1,spc2,spc3,spc4;
+#if HD>=1
+float spFine;
+#endif
 float spFl=0.;   // 5 Dec: the scene's slow flow clock (0..1, wraps; speed-scaled), which the sun's rays ripple on
-float spLW,spPx,spHat,spHp,spLA,spKW,spHS,spPump=1.,spPS,spDt=1.,spFM=0.,spSd=0.,spBu=0.,spPh=0.,spSn=0.,spKr=9.,spKa=0.,spFo=0.,spEc=0.;vec3 spPC;
+float spInkShift,spLW,spPx,spHat,spHp,spLA,spKW,spHS,spPump=1.,spPS,spDt=1.,spFM=0.,spSd=0.,spBu=0.,spPh=0.,spSn=0.,spKr=9.,spKa=0.,spFo=0.,spEc=0.;vec3 spPC;
 // (v19) detail range. SPK0 is a zero the compiler cannot fold, so runtime-bounded loops are not unrolled by fxc.
 #define SPK0 min(int(uTime),0)
 #if HD>=5
@@ -169,7 +173,9 @@ vec3 spZone(SpG g,vec4 J){
   float v=g.v,X=g.X,sv=sin(PI*v),cv=PI*cos(PI*v);
   float Al=.5+.45*bd,s=(v-.5)/max(.5*Al,1e-4),sc=clamp(s,-.9999,.9999),al=asin(sc),sq1=sqrt(max(1.-sc*sc,1e-4));
   float a0k=floor(g.circ/max(3.2*sp,1e-4))/TAU,Nk=max(1.,floor(N*.4)),out1=step(1.,abs(s));
-  for(int k=0;k<4;k++){
+  // An unresolved second family has zero weight for both strands.
+  for(int k=SPK0;k<4;k++){
+    if(k==2 && w2<=0.)break;
     int f=k/2,st=k-2*f;
     float ff=float(f),stf=float(st),sg=1.-2.*stf;
     int ty=f==1?t2:t1;
@@ -184,12 +190,20 @@ vec3 spZone(SpG g,vec4 J){
     float u=mix(ug,ul,lcf)+(.14+.36*min(spLA,1.))*lf;   // the shift grows as the image surfaces
     float fv=mix(Nn*(1.+A*(Ed*sa+E*ca*c)),sg*kl/max(.5*Al*sq1,1e-4),lcf);
     float fX=mix(a0+Nn*A*E*ca*n,-n*kl,lcf);
-    float t=g.toff+stf*.09+ff*.3+mix(mix(ug*.004,v*.15,kn),.12*sin(ul*TAU/M),lcf)+.09*midE;
-    float cv2=spLine(u,length(fv*J.xy+fX*J.zw));
-    float gg=smoothstep(.45,1.,cos(3.*X-spHp+floor(u+.5)*2.39996));
+    float t=g.toff+sg*spInkShift+stf*.09+ff*.3+mix(mix(ug*.004,v*.15,kn),.12*sin(ul*TAU/M),lcf)+.11*midE;
+    float pitch=length(fv*J.xy+fX*J.zw);
+    float cv2=spLine(u,pitch);
+#if HD>=1
+    // The zone already has subpixel samples. Keep a crisp cut through each broad stroke
+    // and let crowded strands settle to darker ink as they approach the pixel limit.
+    float across=(fract(u+.5)-.5)/max(pitch,1e-5);
+    float shoulder=smoothstep(-.48,.48,sg*across/max(spLW,1.));
+    cv2*=mix(1.,mix(1.18,.38,shoulder)*(1.-.52*smoothstep(.27,.61,pitch)),spFine);
+#endif
+    float gg=smoothstep(.56,1.,cos(3.*X-spHp+floor(u+.5)*2.39996));
     float la=lf*spLA;
     cs+=cv2*min(I,1.);cv2*=I*(1.+.9*la);
-    o+=cv2*mix(spCol(t+g.cy*sin(X+uP3.y*TAU)),spc4*1.2+.08,.6*min(la,1.))*(1.+spHat*4.*gg);
+    o+=cv2*mix(spCol(t+g.cy*sin(X+uP3.y*TAU)),spc4*1.2+.08,.6*min(la,1.))*(1.+spHat*4.85*gg);
   }
   o/=max(1.,.4+.6*cs);   // crossings stay saturated instead of adding up to white
   o*=1.+.5*bd+.42*uP2.w+.8*spHat+.24*midE+.38*uB1.x;   // (v19) each zone's light follows its own band; the snare, hats and vocal range light every zone
@@ -226,9 +240,16 @@ vec2 spPen(float rho,float th,float a,float A,float n,float ph,float px,float wp
 // Ll = light direction in the separator's (along, across) frame: the beads are lit little spheres
 float spSep(float dy,float f,float pitch,float o,vec2 Ll){
   float l=spCov(abs(abs(dy)-o)/spPx);
-  float br=max(.0019,.85*spPx)*(1.+.9*spBand(6.));
+  float br=max(.0019,.79*spPx)*(1.+.86*spBand(6.));
   vec2 bo=vec2((fract(f+.5)-.5)*pitch,dy)/br;float b=length(bo);
   float sh=.4+.9*max(dot(vec3(bo,sqrt(max(1.-b*b,0.))),vec3(Ll*.75,.66)),0.);
+#if HD>=1
+  // A recessed groove around each pearl only where its diameter spans several pixels.
+  float resolved=spFine*smoothstep(2.2,4.4,br/(spPx*SPSS));
+  float groove=1.-smoothstep(.12,.96,abs(b-.71)*br/(spPx*SPSS));
+  float glint=1.-smoothstep(.08,.43,length(bo-Ll*.47));
+  sh=mix(sh,sh*(1.-.86*groove)+1.24*glint,resolved);
+#endif
   return l+(1.-smoothstep(1.-spPx*.8/br,1.+spPx*.8/br,b))*1.2*sh;
 }
 // zone boundary j of a medallion: wavy circle
@@ -265,12 +286,12 @@ vec3 spMedGeo(vec2 q,float th,float R,float sd,float dir,float halo,float hubK,o
   // ring separator: the nearer boundary (distance in screen units from the radial distance)
   float up=float(zi<0||(zi<Z&&cu-rho<rho-cl)),c=mix(cl,cu,up),base=mix(bl,bu,up);int j=zi+int(up);
   float isZ=float(j==Z),dy=(rho-c)*R,Nb=floor(TAU*base*R0/max(.0105,4.5*spPx*SPQ));
-  rs=vec4(dy,(th*Nb-psA)/TAU,TAU*base*R/max(Nb,1.),max(mix(.0027,.0042,isZ),1.4*spPx));
+  rs=vec4(dy,(th*Nb-psA)/TAU,TAU*base*R/max(Nb,1.),max(mix(.0027,.0042,isZ),1.38*spPx));
   float l=isZ*spCov(abs(abs(dy)-max(.0085,3.*spPx))/spPx)*.8;
   float ci=mod(float(j)+floor(spH(sd,9.7)*5.),5.);   // each ring takes one palette colour
   vec4 cw=vec4(equal(vec4(ci),vec4(0,1,2,3)));
-  rc=mix(spc0*cw.x+spc1*cw.y+spc2*cw.z+spc3*cw.w+spc4*float(ci>3.5),vec3(1.),.3);
-  rc=mix(rc,mix(vec3(1.,.64,.14),vec3(1.,.12,.32),.35*sin(th*4.+uP1.x)),.3*uP2.w)*1.45*(1.+2.8*uP2.w+.6*spHat);   // (v21) the snare: a gold-ruby flare
+  rc=mix(spc0*cw.x+spc1*cw.y+spc2*cw.z+spc3*cw.w+spc4*float(ci>3.5),vec3(1.),.29);
+  rc=mix(rc,mix(vec3(1.,.64,.14),vec3(1.,.12,.32),.35*sin(th*4.+uP1.x)),.42*uP2.w)*1.43*(1.+2.8*uP2.w+.6*spHat);   // (v21) the snare: a gold-ruby flare
   vec3 o=rc*l;
   // (v21) the kick: a gold crest riding out across the rings
   {float kd2=(rho0-spKr)/.036;o+=spKa*exp(-kd2*kd2)*(1.-isR)*(1.-isH)*mix(vec3(1.,.66,.14),spCol(th/TAU+uP3.y),.42)*(.75+.55*smoothstep(.2,.8,kb));}
@@ -336,13 +357,24 @@ vec3 spBoss(vec2 e,float th,float pu,float sd,float fl){
   float ri=spFL(r,th,20.,Rn*2.,.016+.02*hs,-uP1.y,0.,Jr);
   vec3 o=(ra*mix(spc3,spc4,.3)*.2+ri*mix(spc2,spc1,.5)*.2);
 #if HD>=1
+  // Two fine rules inside the existing bezel with short engine cuts.
+  // The tooth spacing is tied to the boss, so a zoom never changes the tooth count.
+  float rim=smoothstep(.827,.838,r)*(1.-smoothstep(.864,.875,r));
+  float cuts=spHair(Nr*th/TAU+6.*r,Nr*pu/(TAU*max(r,.2)));
+  float rules=spCov(abs(abs(r-.851)-.017)/pu);
+  vec3 bezel=spFine*smoothstep(52.,125.,1./(pu*SPSS))*
+      (mix(spc3,spc1,.5+.5*sin(3.*th+uP1.x))*cuts*rim*.7+spc4*rules*.58);
   for(int k=SPK0;k<SPNF+2;k++){
     float fk=float(k),hk=spH(sd+fk,fk+1.3);
     float rk=spFL(r,th,20.*(2.+fk*1.1),Rn*(fk+2.),.0035/(1.+.5*fk),(mod(fk,2.)*2.-1.)*uP1.x*(.4+fk*.2)+hk*TAU,0.,Jr);
     o+=rk*spCol(hk+fk*.17)*.11;
   }
 #endif
-  return o*max(smoothstep(.885,.915,r),fl)*(1.+3.*fl*(1.-smoothstep(.885,.915,r)))*(1.+.9*uO1.x+.8*uB1.x+.9*uB2.z+.8*uO2.w);   // only the band outside the disc: the disc stays black
+  return
+#if HD>=1
+      bezel+
+#endif
+      o*max(smoothstep(.885,.915,r),fl)*(1.+3.*fl*(1.-smoothstep(.885,.915,r)))*(1.+.9*uO1.x+.8*uB1.x+.9*uB2.z+.8*uO2.w);   // only the band outside the disc: the disc stays black
   // (v22) except under a fold (fl): there the disc is engraved too, so mirrored hubs never pair up as dark pupils
 }
 // (v22) THE HUB EMBLEMS are three engraved 3D models: a sun, a globe and a star. Each returns premultiplied ink and
@@ -1060,7 +1092,7 @@ vec3 spFoil(vec2 f,float fw){
 }
 float gl0(float b){return .6+.9*b;}
 // (v19) islands of finer printing in the paper; everywhere else it stays black
-float spPrint(vec2 p){float s=sin(p.x*9.+spSd*9.)+sin(p.y*13.+spSd*5.)+.5*sin((p.x+p.y)*17.+spSd*13.);return smoothstep(HD>=1?.45:.95,HD>=1?.75:1.25,s);}
+float spPrint(vec2 p){float s=sin(p.x*9.+spSd*9.)+sin(p.y*13.+spSd*5.)+.5*sin((p.x+p.y)*17.+spSd*13.);return smoothstep(HD>=1?.45:.69,HD>=1?.75:1.02,s);}
 #if HD>=1
 // (v19) an under-plate: a lattice of small rosettes printed under everything on the paper, one layer per tier, each finer and
 // turned against the last (the same zone engine as the top print, one zone per pixel). Analytic Jacobian (loop-safe).
@@ -1082,17 +1114,24 @@ vec4 spUnder(vec2 p,float P,float sd,float ks){
   return vec4(spPick(floor(hc*5.+ks)),max(a,max(sep*.8*step(rho,1.),spHair((rho-1.)*R/spPx,1.)*step(rho,1.02))));
 }
 #endif
-vec3 spBg(vec2 p){
-  vec3 base=mix(spc3,spc0,.5+.5*sin(p.x*.9+p.y*.4))*.012*(1.+1.3*spBand(1.));   // faint iris printing
+vec3 spBg(vec2 p,float panel){
+  vec3 base=mix(spc3,spc0,.5+.5*sin(p.x*.9+p.y*.4))*.017*(1.+1.1*spBand(1.));   // faint iris printing
   float bgb=spBand(1.),k=TAU/.21,a=.026*(1.+2.5*bgb),sp=max(HD>=2?.0175:.0125,5.*spPx*SPQ);
   float l=spLine((p.y+a*sin(p.x*k+uP1.x))/sp,spPx*length(vec2(a*k*cos(p.x*k+uP1.x),1.))/sp);
   vec3 pc=mix(spc2,spc4,.5+.5*sin(p.x*1.1+p.y*.6+uP3.y*TAU));
-  vec3 c=base+l*(.26+.34*bgb)*smoothstep(.0034,.0018,spPx)*pc;
+  // Keep the paper's first engraved wave legible in the quiet gaps between notes.
+  float wave=(1.15+.42*bgb-.89*uLevel)*smoothstep(.0048,.0024,spPx);
+  // Interpolate the ink in linear light, leaving line pitch and phase alone.
+  float dim=panel*(1.-PANEL_STRIPES*PANEL_STRIPES);
+  if(PANEL_STRIPES<1.)wave=mix(wave,(.26+.34*bgb)*smoothstep(.0034,.0018,spPx),dim);
+  vec3 c=base+l*wave*pc;
   // (v19) paper: a second, widely spaced wave family crossing the first. The paper stays black between the lines; finer ground
   // printing is confined to islands (spPrint), so large areas of deep black always remain, at every tier.
   float k2=TAU/.35,a2=.02*(1.+1.8*spBand(3.)),l2=spHair((p.x+a2*sin(p.y*k2-uP1.y))/.0135,spPx*length(vec2(a2*k2*cos(p.y*k2-uP1.y),1.))/.0135);
   float pm=spPrint(p);
-  c=mix(c,spc3*(1.+1.1*uB1.x),l2*.3*pm);
+  vec3 crossInk=mix(spc3,spc0,.28)*(1.35+1.1*uB1.x);
+  if(PANEL_STRIPES<1.)crossInk=mix(crossInk,spc3*(1.+1.1*uB1.x)*(.3/.38),dim);
+  c=mix(c,crossInk,l2*.38*pm);
   float k3=TAU/.17,a3=.008,l3=spHair((p.x+p.y*.6+a3*sin((p.y-p.x)*k3+uP1.x))/.0052,spPx*1.17/.0052);
   c=mix(c,pc*(1.+1.5*spBand(6.)+2.*spHat),l3*.3*pm);
 #if HD>=1
@@ -1119,6 +1158,11 @@ void realm(){
   vec2 kpk=spUnpack(uP2.x);spKr=9.*kpk.x;spKa=1.2*kpk.y;vec2 foe=spUnpack(uP2.y);spFo=foe.x;spEc=foe.y;   // (v22) .x: the kick ring (radius, strength); .y: the fold amount and the sun transit (both packed)
   // (v21) the engraving breathes: lines swell with the kick and the bass
   spDt=clamp(uDetail,1.,16.);spPx=max(1./(uRes.y*Zm),1e-5);spLW=(1.2+(.9*spKW+.3*clamp(uM1[0][1],0.,1.))*smoothstep(.2,.45,Zm))*pow(SPSS,.5);   spHat=max(uHat,uO2.w);spHp=uP3.z;spFl=fract(uP3.y);spLA=clamp(uM1[2][2]+.5*uO2.x*uM1[2][2]+.25*uO2.x,0.,1.2);
+#if HD>=1
+  spFine=smoothstep(.5,2.35,uDetail);
+#endif
+  // Reflections run in opposite colours on the two strands of a cut and along the note frame.
+  spInkShift=fract(uP4.w)-.5+.075*spHat;
   // the wipe that sweeps a new design in: radial, a left-to-right press, or venetian blinds
   float wt=floor(uP3.x/16.),wr=uP3.x-16.*wt;
   dw=mix(dw,mix((sc0.x+ax)/(2.*ax),fract((sc0.x+sc0.y)*2.2)*.45+(sc0.x+ax)/(2.*ax)*.55,step(1.5,wt)),step(.5,wt));   // radial, press, blinds
@@ -1133,7 +1177,7 @@ void realm(){
   lay=mix(floor(ch*5.999),lay,isC);sub=mix(floor(fract(ch*13.1)*2.999),sub,isC);
   float nsd=mix(fract(sd+ch*.618),sd,isC),side=step(.5,fract(ch*5.3+sd*3.1))*2.-1.;
   // (v21) the paper lies on a farther plane: it slides under the notes as the camera moves
-  spSd=sd;vec3 col=spBg(p*.86+vec2(.31,-.17));float so=0.,soT=0.,sDy=1.,sF=0.,sP=1.,sO=0.,sI=0.;vec2 sL=vec2(0.,1.);
+  spSd=sd;float so=0.,soT=0.,sDy=1.,sF=0.,sP=1.,sO=0.,sI=0.;vec2 sL=vec2(0.,1.);
   float br=.84+.26*pzt.x;
   vec2 aq=abs(q),sq=step(0.,q)*2.-1.,ab=abs(xs)-1.5*NP;
   bool mOn=false;vec2 mq=q;float mR=.1,msd=nsd,mdir=1.,mh=1.,mhub=0.,mP=1.;
@@ -1175,7 +1219,7 @@ void realm(){
     }else if(lay>3.5){
       // SPIROGRAPH GARDEN: a row of five nested-petal rosettes, each blooming open with its own band (bass at the left ..
       // air at the right), turning in alternate directions, over a ground of wave rings around the note's centre
-      col*=.2;upM=0.;
+      upM=0.;
       float pitch=clamp((W-fi-.024)/2.63,.08,.33);
       float fsp=max(.0105,4.4*spPx*SPQ),fk=clamp(floor(q.x/pitch+.5),-2.,2.),bnd=spBand(fk+3.);
       vec2 ctr=vec2(fk*pitch,min(.046,pitch*.16)*(mod(fk,2.)*2.-1.)*(1.+.75*bnd));
@@ -1289,26 +1333,35 @@ void realm(){
   // derivatives in uniform control flow: zone coordinates (angle wrapped) and the emblem
   vec2 dX=vec2(dFdx(g.X),dFdy(g.X));dX-=TAU*floor(dX/TAU+.5);
   float hub=step(float(gm.zi),-.5)*float(mOn);   // the hub is the emblem's dark boss: no strip shows through
+  vec4 Jg=vec4(dFdx(g.v),dFdy(g.v),dX);
+  // Derivatives must be taken above, even on bare paper. Only engrave visible zones.
+  if(g.fade>=.003 && hub<.5){
 #if HD>=1
   // (v19) the top zone is evaluated at many analytic sub-pixel taps from Native up: crossing hairlines and ornament resolve cleanly
-  vec4 Jg=vec4(dFdx(g.v),dFdy(g.v),dX);vec3 zs=vec3(0.);
-  for(int si=SPK0;si<SPNS;si++){
-    float fi=float(si)+.5;vec2 t0=vec2(fract(fi*.7548)-.5,fract(fi*.5698)-.5);SpG g2=g;g2.v+=dot(t0,Jg.xy);g2.X+=dot(t0,Jg.zw);
-    zs+=spZone(g2,Jg);
-  }
-  o+=zs/float(SPNS)*step(.003,g.fade)*(1.-hub);
+    vec3 zs=vec3(0.);
+    for(int si=SPK0;si<SPNS;si++){
+      float fi=float(si)+.5;vec2 t0=vec2(fract(fi*.7548)-.5,fract(fi*.5698)-.5);SpG g2=g;g2.v+=dot(t0,Jg.xy);g2.X+=dot(t0,Jg.zw);
+      zs+=spZone(g2,Jg);
+    }
+    // Set the bead chain into the print. Preserve a hair of black alongside each rail.
+    float seat=1.-smoothstep(rs.w+.35*spPx,rs.w+1.95*spPx,abs(rs.x));
+    o+=zs/float(SPNS)*(1.-.88*spFine*seat*ur*smoothstep(4.,11.,g.wid/spPx));
 #else
-  o+=spZone(g,vec4(dFdx(g.v),dFdy(g.v),dX))*step(.003,g.fade)*(1.-hub);
+    o+=spZone(g,Jg);
 #endif
+  }
   float ety=spH(msd,6.6);ety=mix(ety,.5,step(1.5,lay)*step(lay,3.5)*step(.5,mhub)*step(.25,ety));   // banknote/triptych heroes: mostly the sun
   // (v22) the hub: the engine-turned boss band and the bezel rule round the emblem's dark disc; the emblem itself is drawn
   // after the print (below), so the sun's corona may reach out over the first ring
   float hubR=max(mix(.19+.09*spH(msd,1.37),.54+.05*spH(msd,1.37),mhub)*mR*.97,1e-4);vec2 eh=mq/hubR;
   float hfl=.75*spFo*offH*(1.-smH);   // folded and away from the centre: larger hubs get their disc engraved too
-  o+=hub*(spBoss(eh,thq,spPx/hubR,msd,hfl)+spCov(abs(length(eh)-.88)*hubR/spPx)*mix(spc4,vec3(1.),.3)*(1.1+.6*uO1.x)*(1.-hcl));
+  if(hub>.5)o+=spBoss(eh,thq,spPx/hubR,msd,hfl)+spCov(abs(length(eh)-.88)*hubR/spPx)*mix(spc4,vec3(1.),.3)*(1.1+.6*uO1.x)*(1.-hcl);
   if(mOn&&length(eh)<1.45){jT=floor(clamp(ety*3.,0.,2.));jQ=mq;jSd=msd;jDir=mdir;jG=1.-spFo*offH*(1.-smoothstep(36.,70.,2.*hubR/spPx));jU=hubR*mix(.88,mix(1.1,.84,step(1.5,jT)),step(.5,jT));}
   o=o*(1.-spPS)+spPC;
-  col=col*(1.-.8*occ)*(1.-.6*shd)+so*(1.-occ)*mix(spCol(soT+uP3.y+.12*(uB1.z+uB1.w)),vec3(1.,.7,.24),.22*uP2.w)*(1.+2.6*uP2.w+2.*spKa+.9*spHat+.4*uB2.z)+o+nl*(1.+1.2*uP2.w);   // (v21) frames flare gold on the snare
+  // The paper under the plates, garden, foil and engraved frames keeps its full weight.
+  float panel=inN*upM*(1.-occ)*step(max(aq.x-.789,aq.y-.389),0.)*step(fw+2.*spPx,abs(q.x-fx));
+  vec3 col=spBg(p*.86+vec2(.31,-.17),panel)*mix(.2,1.,upM);
+  col=col*(1.-.8*occ)*(1.-.6*shd)+so*(1.-occ)*mix(spCol(soT+uP3.y+.12*(uB1.z+uB1.w)+spInkShift),vec3(1.,.7,.24),.22*uP2.w)*(1.+2.6*uP2.w+2.*spKa+.9*spHat+.4*uB2.z)+o+nl*(1.+1.2*uP2.w);   // (v21) frames flare gold on the snare
   // (v22) THE EMBLEM, one evaluation per pixel: a hub of a medallion or the heart of a garden flower holds a 3D sun, globe or
   // star that floats in its hub (a slow tumble driven by the rings' own turning, a drift, a breath on the bass). Their
   // live states carry the music: see the README. Colours come from the palette (the sun takes its warmest ink).
@@ -1355,13 +1408,13 @@ void realm(){
       es=em;
       if(jT<.5){
         AglPose gp=AglPose(ya+spSn,pi*.7,ro,bob*.7,bre);
-        AglLook gl=AglLook(cA*1.2,cB*1.1,cC*1.2,vec3(0.),0.,1.1);
+        AglLook gl=AglLook(cA*1.48,cB*1.32,cC*1.4,vec3(0.),0.,1.22);
         AglLive gv=AglLive(uTime,.3,clamp(.15+.7*bH,0.,1.),1.,ph2,clamp(.1*bM+.15*uBuild+spBu,0.,1.),spKW,clamp(spHat+.4*bH,0.,1.));
         em=aglGlobe(eq,ea,gp,gl,gv);em.rgb*=1.2+.3*spKW;
       }
       if(jT>1.5||fsw>.001){
         AstPose tp=AstPose(ya,pi,ro,bob*.7,bre*mix(1.,.76,isS));
-        AstLook tl=AstLook(cA*1.2,cB*1.1,cC*1.25,vec3(0.),ph2,1.1);
+        AstLook tl=AstLook(cA*1.48,cB*1.38,cC*1.42,vec3(0.),ph2,1.24);
         AstLive tv=AstLive(uTime,vec2(.3,.2),clamp(.55+.45*bB,0.,1.),clamp(.14*spKW+spBu,0.,1.),clamp(.25*bH+spHat,0.,1.),spSn/.22,clamp(spHat+.3*bH,0.,1.));
         em=astStar(eq,ea,tp,tl,tv);em.rgb*=1.2+.3*spKW;
         if(isS>.5)em=mix(es,em,fsw);

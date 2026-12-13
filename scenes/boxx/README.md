@@ -2,6 +2,8 @@
 
 An endless dive through boxes. Each box stands in the middle of its own small world, and its door opens onto the next world at one tenth the scale: a castle at sunset, a neon city, a toadstool forest, a clockwork yard, a crystal valley under an aurora, a candy land, a moon base, a pagoda village, a desert of pyramids, Rubik towers, a circuit-board city, a basalt field in lava, a coral reef, a library of giant books, sky islands, a snow forest, a cactus fiesta and a jack-in-the-box yard. Four more destinations complete the 22-world rotation. The moonlit castle rearranges the towers around observatories, glasshouses enclose a winter garden, bells swing between bronze piers, and striped airships hang over a harbour. Each entrance takes you into the next world's ground and sky. The live shuffle carries its remaining worlds into later visits.
 
+On desktop, some upright boxes spread two wings of smaller lacquered boxes before the dive. Each wing opens like a fan, with the low notes extending the bottom keys and the highs playing the tips. A kick lifts both wings and the hats pick out their brass collars. Look closely at the coloured towers for a smaller box pressed into each tile.
+
 ## How it moves with the music
 - Kick: a hop (higher since 8 Dec) and a crisp ring of light with ink either side run out over the ground and up every wall, and the height wave of the stacks steps half a turn, so rows that stood tall sink as their neighbours rise. The jewels at the box's corners and all its bulbs flash.
 - Bass: the bassline swells and lifts every structure, over a wider range since 8 Dec; builds lift the city further, breakdowns lower it. The sunburst on the box's lid glows with it.

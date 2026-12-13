@@ -136,7 +136,12 @@ float seal(vec2 p){
 #define GCS0 1.04
 #define GCS1 .95
 #define GCSH .2
+#ifdef PHONE
 float gcA,gcSig,gcFc,gcId,gcN=0.,gcRs=0.,gcRr=0.,gcW,gcStag=0.,gcFade,gcSn=0.;vec2 gcC0,gcCk,gcWx,gcWa;
+#else
+// A foreground whorl can use the corolla path even at zero pull-back.
+float gcA=0.,gcSig=0.,gcFc=0.,gcId=0.,gcN=0.,gcRs=0.,gcRr=0.,gcW=0.,gcStag=0.,gcFade=0.,gcSn=0.;vec2 gcC0=vec2(0.),gcCk=vec2(0.),gcWx=vec2(0.),gcWa=vec2(0.);
+#endif
 // ring j (0 = the newest, round the heart): log of its inner radius, identity, opacity, centre, beat swell, petal width factor
 void gRing(float j,out float a,out float n,out float al,out vec2 c,out float sw,out float hwf){
   float xi=j+gcFc;
@@ -243,7 +248,12 @@ vec3 gatePollen(float r0,float z0,float a0,float px,float flow,float hue,float h
   float coreMask=smoothstep(.045,.14,r0);
   if(coreMask<.002)return acc;
   float aTurn=a0/TAU,pRad=px/max(r0,.02);
+#ifdef PHONE
   for(int L=0;L<2;L++){
+#else
+  // Keep one copy of the two pollen layers in the desktop program.
+  for(int L=GT0;L<2;L++){
+#endif
     float fL=float(L),arms=L==0?8.:13.,twist=L==0?2.1:-3.1,spd=L==0?.24:.17,zScale=L==0?1.35:1.85;
     float u=z0*zScale+flow*spd+fL*3.7;
     float v=aTurn*arms+z0*twist-flow*(L==0?.055:-.042);
@@ -275,6 +285,82 @@ vec3 gatePollen(float r0,float z0,float a0,float px,float flow,float hue,float h
 // new bloom side by side while the new colours travel outward through it
 void gHso(float e,out vec3 so,out float sm){float eSt=floor(gEpH(e).z*5.);so=mix(mix(vec3(0.,.5,0.),vec3(0.,.333,.667),step(.5,eSt)),mix(mix(vec3(0.,.09,.5),vec3(0.,.27,0.),step(2.5,eSt)),vec3(0.,.6,.18),step(3.5,eSt)),step(1.5,eSt));sm=3.-step(eSt,.5)-step(abs(eSt-3.),.5);}
 float gHf(vec3 so,float sm,float f){float b=mod(f,max(sm,1.));return dot(so,vec3(step(b,.5),step(abs(b-1.),.5),step(1.5,b)));}
+#ifndef PHONE
+// A single foreground whorl. Return the same petal coordinates, footprint,
+// shape and seed as a regular crown so even the very large petals retain the
+// lacquer, ink, nested florets and their little feedback windows.
+void gWhorl(vec2 p,float px,float part,float opening,float rot0,float bass,float kick,float mid,float wave,
+            out vec2 g,out float aa,out float kind,out float seed,out float cover,out float width,out float family,
+            out float shade,out vec3 inlay){
+  float r=length(p)+1e-5,a=gAtan(p.y,p.x),turn=(a+rot0*.56+.024*uM1[0].y)/TAU;
+  float grow=.66+.34*opening+.035*kick+.03*bass;
+  cover=smoothstep(.0,.64,opening);
+  inlay=vec3(0.);
+  if(part<1.5){
+    // Seven daughter blooms. Each has its own advancing, counter-rotating
+    // ranks of florets. The lobes stop just short of the next flower.
+    float sector=turn*7.,id=mod(floor(sector+.5),7.),t=(fract(sector+.5)-.5)*(TAU/7.);
+    float ph=id*TAU*3./7.+uMT*.32;
+    float R=(.384+.026*sin(ph)+.014*mid*sin(wave+id))*grow;
+    vec2 local=r*vec2(cos(t),sin(t))-vec2(R,0.);
+    float d=length(local)+1e-5,cell=1.94*log(d/(R*.416)),row=floor(cell);
+    float side=1.-2.*mod(row,2.);
+    float arc=gAtan(local.y,local.x)*(8./TAU)+side*(uMT*.14+id*.37+.15*mid)+.22*cell;
+    seed=h21(vec2(row+id*13.,mod(floor(arc),8.)));
+    g=(fract(vec2(cell,arc))-.5)*vec2(1.02,1.15);
+    aa=px*1.94/d;
+    kind=mix(7.,0.,step(-1.5,row));
+    // A deep socket and an amber seed separate each head from the travelling
+    // crowns behind it. Only the inner three rows reach the seed.
+    shade=.025+.975*smoothstep(-.18,.12,cell);
+    float pearl=R*(.041+.006*kick),edge=px*.85;
+    float pip=smoothstep(pearl+edge,pearl-edge,d);
+    float wire=smoothstep(edge+.003,0.,abs(d-R*.074));
+    float granule=length(vec2(d-R*.074,(fract(arc+.5)-.5)*R*.058));
+    float grain=smoothstep(R*.014+edge,R*.014-edge,granule);
+    inlay=vec3(1.,.34,.045)*(pip*(.16+kick+.66*sq2(d/pearl))+.26*wire)
+         +vec3(1.,.72,.16)*smoothstep(.55*pearl+edge,0.,length(local+vec2(.26,-.28)*pearl))*(.9+uHat)
+         +vec3(.12,.68,.86)*grain*(.95+1.4*uHat);
+    cover*=smoothstep(-3.15,-2.88,cell)*(1.-smoothstep(-.12,.0,cell));
+    width=.32+.042*kick+.028*sin(ph+row);
+    family=.33*mod(id,3.)+.42*mod(row,2.);
+  }else if(part<2.5){
+    // Five curling fronds. A pair of leaves straddles each node, alternating
+    // down the spine. Leave a lane between the fronds to see into the throat.
+    float stem=log(r/grow),track=5.*turn-.49*stem+.033*uMT;
+    float f=fract(track+.5)-.5,x=abs(f)*2.38,side=step(0.,f);
+    float y=stem*4.35-x*(.94-.32*x+.14*mid)+.48*side-.42*uMT;
+    float id=mod(floor(track+.5),5.);
+    g=vec2(x-.49,(fract(y)-.5)*1.06);
+    aa=px*4.55/r;
+    kind=mix(4.,0.,side);
+    seed=h21(vec2(floor(y),id*2.+side));
+    width=.295+.045*kick+.035*sin(wave+stem*2.);
+    cover*=smoothstep(-2.8,-1.9,stem);
+    shade=mix(1.,.065+.935*smoothstep(.68,1.16,x),cover);
+    // A slender vein connects the pairs of leaves. Each node catches the hats.
+    float node=abs(fract(y-.48*side+.5)-.5);
+    inlay=vec3(.25,.82,.64)*smoothstep(.009+aa,.0,x)*(.4+.6*mid)*cover
+         +vec3(1.,.33,.07)*smoothstep(.045+aa*.6,.0,length(vec2(x,node*.5)))*(.7+uHat)*cover;
+    family=.5*side+.08*id;
+  }else{
+    // Drop. Broad outer petals open like a collar. Their bases sit over the
+    // throat, their pointed tips separate to reveal the fast crowns behind.
+    float sector=turn*10.-.042*uMT+.1*sq2(min(1.1,r/grow*1.85)),id=mod(floor(sector),10.),odd=mod(id,2.);
+    float reach=(.435+.087*odd+.025*sin(id*TAU*.3+wave)*mid)*grow;
+    float x=(r-.071)/reach;
+    float y=fract(sector)-.5;
+    g=vec2(x-.5,y*(1.25-.32*x));
+    aa=px*max(1./reach,1.7/r);
+    kind=mix(4.,0.,odd);
+    seed=h11(id*3.7+uSeed.w);
+    width=.285+.046*kick+.026*bass;
+    cover*=smoothstep(-.04,.07,x)*(1.-smoothstep(.94,1.03,x));
+    shade=1.-.75*smoothstep(.06,.22,r)*(1.-smoothstep(.39,.62,r/grow));
+    family=.46*odd+.08*sin(id*TAU*.3);
+  }
+}
+#endif
 void realm(){
   float uLevel=uM2[0].y;                                  // level smoothed over a beat (it otherwise pumps with every kick)
   float lift=1.-smoothstep(.18,.62,uLevel);                // 1 in a quiet passage, 0 when the music is loud
@@ -286,6 +372,10 @@ void realm(){
   vec2 p0=scr()/zSafe;
   float px=1.25/(max(uRes.y,1.)*zSafe);
   float N=uP1.x,tw=uP1.y,hue=uP1.z,rot0=uP1.w;
+#ifndef PHONE
+  float part=floor(N/64.),opening=2.*fract(N);
+  N=mod(floor(N),64.);
+#endif
   // v13 wheel zoom (JS, uM2[1].yz; both exactly 0 / 1 at zoom 1, so the default framing is untouched): dz pulls the
   // camera back out of the funnel (dz > 0: the near crowns shrink faster than the deep ones, the throat flattens and
   // the whole flower comes into view) or leans into it (dz < 0: the near crowns swell past the lens); zoomed out only
@@ -358,22 +448,44 @@ void realm(){
   float pulled=smoothstep(.6,2.4,dz);
   float bs=(1.08-.11*bassB)*(1.-.12*bloom);
   float throat=smoothstep(pr*1.55,pr*2.2,length(p0-cam));
+#ifdef PHONE
   for(int k=0;k<64;k++){
+#else
+  vec2 wg=vec2(0.);float shade=1.;vec3 inlay=vec3(0.);
+  float wa=0.,wknd=0.,wh=0.,wc=0.,ww=0.,wf=0.;
+  if(opening>.001){
+    float scale=pow(eE,.73)*pow(max(1.,zSafe),.52);
+    gWhorl((p0-.78*cam)*scale,px*scale,part,opening,rot0,bassB,kO,midE,midPh*TAU,wg,wa,wknd,wh,wc,ww,wf,shade,inlay);
+    shade=mix(1.,shade,opening);
+    col=inlay*opening;
+    wc*=smoothstep(.48,.18,wa);
+  }
+  // Negative index is exclusively the new foreground. The original ranks,
+  // their identities and the depth progression all still begin at zero.
+  for(int k=-int(wc>.003);k<64;k++){
+    T*=mix(1.,shade,k==0);
+#endif
     if(float(k)>=K+kc||T<.015)break;
     bool cor=float(k)<kc;
     float L=Ls+float(k)-kc,dl=L-ph,n=nb+L;
-#ifdef PHONE
     // Foreground and end fades have zero weight here. Corolla rings set their own dl below.
     if(throat==0.||(!cor&&dl>=deep))break;
     if(!cor&&dl<=-1.6)continue;
-#else
-    if(!cor&&dl>deep)break;
-#endif
     float sL,r,zs,zl,zv=1.,Wl=W,mgl=mg,aC=1.,swl=0.,hwf=1.,cjl=-1.,zC0=0.;vec2 pl;
+#ifndef PHONE
+    bool front=k<0;
+#endif
     if(cor){
       // v21 a ring of the corolla: its own scale, centre, identity and beat swell; from here on it is a crown like the others
       cjl=jT-float(k);float ca;vec2 cc;gRing(cjl,ca,n,aC,cc,swl,hwf);
+#ifndef PHONE
+      ca=mix(ca,0.,front);cc=mix(cc,.78*cam,bvec2(front));n=mix(n,part,front);
+      aC=mix(aC,wc,front);swl=mix(swl,0.,front);
+#endif
       dl=-.5;pl=p0-cc;r=length(pl)+1e-6;zs=log(r);zl=zs-ca-bassB*.055;zv=exp(-ca);Wl=gcW;mgl=.02;zC0=ca+.5*gcW;
+#ifndef PHONE
+      zC0=mix(zC0,zs,front);zl=mix(zl,0.,front);
+#endif
     }else if(dz==0.){
     sL=exp(-D*dl);
     float par=(1.-sL*(1.-.16*smoothstep(0.,5.,dl)))*(1.+.1*smoothstep(1.5,-1.2,dl));
@@ -384,20 +496,29 @@ void realm(){
     }else{                                                 // v13: the crown's distance with the camera pulled
       zv=max(exp(D*dl)+dzP,1e-3);sL=1./zv;pl=p0-cam*(1.-sL);r=length(pl)+1e-6;zs=log(r);zl=zv<.08?-1e9:zs+log(zv)-bassB*.055;zC0=.5*W-log(zv);
     }
-#ifdef PHONE
     if(zl<-mgl||aC<.004)continue;
     // For a displaced camera, r*zv = length((p0-cam)*zv + cam) + epsilon*zv.
     // Once that radius is growing past the last possible band it cannot return.
     if(!cor&&dz!=0.&&(phy||dz>0.)&&zl>W+mg+.01&&dot(pl,p0-cam)>0.)break;
-#else
-    if(zl<-mgl||aC<.004)continue;
-#endif
     float isCor=float(cor);
     // (8 Dec) the crown's bloom: crowns born after the last section change (they rise out of the core) carry the new one, so a
     // re-bloom flows outward crown by crown. Its kinds of petal, where the second kind sits, its print, its colour story, its arm step
     float eC=gEp-1.+mix(step(gNs,n),step(gNs-7.,(-n-uM1[0].x)*14.29),isCor);
+#ifndef PHONE
+    eC=mix(eC,part+2.,front);
+#endif
     vec4 eh=gEpH(eC);
-    int eAr=int(mod(eC,6.)+.5);vec4 eK=GARCH[eAr];                 // (10 Dec) the bloom's character (see GARCH)
+    int eAr=int(mod(eC,6.)+.5);
+#ifdef PHONE
+    vec4 eK=GARCH[eAr];float widthK=GAHW[eAr];
+#else
+    // The six bloom profiles are constant. Avoid two dynamic table reads
+    // (and their selection branches) on every pass through the crown loop.
+    vec4 low=gOneHot(float(eAr),0.);
+    vec2 high=step(abs(vec2(4.,5.)-float(eAr)),vec2(.5));
+    vec4 eK=mat4(GARCH[0],GARCH[1],GARCH[2],GARCH[3])*low+GARCH[4]*high.x+GARCH[5]*high.y;
+    float widthK=dot(low,vec4(1.,1.,1.05,1.3))+high.x+high.y;
+#endif
     float ePr=floor(fract(eh.y*6.7)*5.),eSt=floor(eh.z*5.),eBw=1.+floor(fract(eh.z*7.7)*2.),eNs=step(.5,fract(eh.w*3.7));
     vec3 so=mix(mix(vec3(0.,.5,0.),vec3(0.,.333,.667),step(.5,eSt)),mix(mix(vec3(0.,.09,.5),vec3(0.,.27,0.),step(2.5,eSt)),vec3(0.,.6,.18),step(3.5,eSt)),step(1.5,eSt));
     float sm=3.-step(eSt,.5)-step(abs(eSt-3.),.5),sb=mod(floor(n/eBw),sm),sb2=mod(sb+1.,sm);
@@ -416,7 +537,7 @@ void realm(){
     float ang=apl+fract(n*.381966)*TAU+rot0+uMT*spin*eSp*(.6+.8*h11(fract(n*.0137)*91.+.3))+cSg*mix(uM1[0].y*.05,gcSn,isCor);
     float armA=zs*2.2*sign(tw+1e-3)-armPh*TAU,crest=smoothstep(.25,1.,cos(armK*apl+armA));
     // (10 Dec) the petals open on the kick and close again between beats (kO: the kick, eased in JS so it never flickers)
-    float hw=.25*GAHW[eAr]*(1.+.4*bloom-.5*close)*(1.+.13*bassB+.15*sin(uMT*.12+n*.73))*hwf*(1.+.34*kp)*(1.+.42*flash*snS)*(1.+.34*bassB*crest)*(.9+.29*kO);
+    float hw=.25*widthK*(1.+.4*bloom-.5*close)*(1.+.13*bassB+.15*sin(uMT*.12+n*.73))*hwf*(1.+.34*kp)*(1.+.42*flash*snS)*(1.+.34*bassB*crest)*(.9+.29*kO);
     vec2 g;float d,a2,zcen,h,u,arm,armN;
     float ch=fract(n*.0731)*113.;
     if(phy&&!cor){
@@ -427,12 +548,15 @@ void realm(){
       float pinv2=1./max(sqrt(max(kf2*TAU*1.155,1e-6))*.88,1e-4);
       vec2 P=vec2(zl,ang/TAU+zl*tw*.19);
       vec2 uv=Bi2*P;vec2 i0=floor(uv+.5);
-#ifdef PHONE
       // Score all nine neighbours without branching around individual lenses.
       // Hits come first, ordered by floret index (a small integer, always below
       // 65536 in this band). Misses have nonnegative distance. Keep the first tie.
       float best=1e9,idx=0.;
+#ifdef PHONE
       for(int j=0;j<9;j++){
+#else
+      for(int j=GT0;j<9;j++){
+#endif
         vec2 cc=i0+vec2(float(j-3*(j/3))-1.,float(j/3)-1.);
         float jn=Fa2*cc.x+Fb2*cc.y;
         float jz=jn*kf2;
@@ -441,9 +565,15 @@ void realm(){
         vec2 e=vec2(df.x,df.y*TAU)*pinv2;
         float sz=mix(1.25,.92,min(jz/W0,1.))*bs;
         float dj=lensD(e*sz,hw);
+#ifdef PHONE
         float score=dj<.5*px/r*pinv2*sz?jn-65536.:dj;
         if(jz<0.||jz>W)score=1e9;
         idx=score<best?jn:idx;best=min(score,best);
+#else
+        float score=mix(dj,jn-65536.,dj<.5*px/r*pinv2*sz);
+        score=mix(1e9,score,abs(jz-.5*W)<=.5*W);
+        idx=mix(idx,jn,score<best);best=min(score,best);
+#endif
       }
       // Rebuild the winning coordinates once. Only a hit supplies the arm and seed.
       float bn=best<0.?idx:1e9;
@@ -452,28 +582,14 @@ void realm(){
       df.y-=floor(df.y+.5);
       vec2 be=vec2(df.x,df.y*TAU)*pinv2*(mix(1.25,.92,u)*bs);
       g=mix(be,vec2(9.,0.),step(1e8,best));
-#else
-      float bn=1e9,bd=1e9,bz=0.;vec2 be=vec2(0.);
-      for(int j=GT0;j<9;j++){
-        vec2 cc=i0+vec2(float(j-3*(j/3))-1.,float(j/3)-1.);
-        float jn=Fa2*cc.x+Fb2*cc.y;
-        float jz=jn*kf2;
-        if(jz<0.||jz>W)continue;
-        vec2 df=P-vec2(jz,jn*.381966011-floor(jn*.381966011));
-        df.y-=floor(df.y+.5);
-        vec2 e=vec2(df.x,df.y*TAU)*pinv2;
-        float sz=mix(1.25,.92,min(jz/W0,1.))*bs;
-        float dj=lensD(e*sz,hw);
-        if(dj<.5*px/r*pinv2*sz){ if(jn<bn){bn=jn;bd=dj;be=e*sz;bz=jz;} }
-        else if(bn>1e8&&dj<bd){bd=dj;be=e*sz;bz=jz;}
-      }
-      g=mix(be,vec2(9.,0.),step(1e8,bd));zcen=bz;u=clamp(bz/W0,0.,1.);
-#endif
       a2=px/r*pinv2*mix(1.25,.92,u)*bs;
       h=h11(fract(bn*.61803399)*97.+ch);
       arm=mod(bn,Fa2);armN=Fa2;
     }else{
       float rsl=mix(Ne/TAU*1.2,gcRs,isCor),Nl=Ne;
+#ifndef PHONE
+      rsl=max(.01,rsl);Nl=max(1.,Nl);
+#endif
       vec2 q=vec2(zl*rsl,ang/TAU*Nl);
       float row=floor(q.x);
       q.y+=q.x*tw+row*mix(stag,gcStag,isCor);
@@ -484,6 +600,12 @@ void realm(){
       arm=cid.y;armN=Nl;
       float sz=mix(mix(1.3,GCS0,isCor),GCS1,u)*bs;
       g=f*sz;a2=px/r*rsl*sz;zcen=(row+.5)/rsl;
+#ifndef PHONE
+      g=mix(g,wg,bvec2(front));a2=mix(a2,wa,front);h=mix(h,wh,front);zcen=mix(zcen,zs,front);
+      arm=mix(arm,wh*10.,front);armN=mix(armN,10.,front);u=mix(u,.15,front);
+      gFamS=mix(gFamS,wf,front);gFamR=mix(gFamR,wf+.38,front);
+      hw=mix(hw,ww*(1.+.13*kp+.14*flash*snS-.21*close),front);
+#endif
     }
     // (10 Dec) the petal's kind by where it is: the bloom's inner kind deep in the throat, its middle kind, its outer kind at the rim; a crown
     // unfolds from one into the next as it rises. Each ring of the corolla takes the next of the three, so the rings can be counted.
@@ -499,6 +621,9 @@ void realm(){
       float band=mod(n,3.);
       kA=mix(mix(eK.z,eK.y,step(.5,band)),eK.x,step(1.5,band));
       kA+=6.*step(abs(kA-1.),.5)-2.*step(abs(kA-5.),.5);   // broad petals only in the corolla
+#ifndef PHONE
+      kA=mix(kA,wknd,front);
+#endif
     }
     vec4 wA=mix(gOneHot(kA,0.),gOneHot(kB,0.),useB),wB=mix(gOneHot(kA,4.),gOneHot(kB,4.),useB);
     vec3 profile=gKind(g,hw,wA,wB,a2);
@@ -536,16 +661,14 @@ void realm(){
     const vec2 E=vec2(-.27,0.);const float ER=.085;
     vec2 Ek=vec2(kpp.x,0.);float ERk=kpp.y;
     vec2 ge=(g-Ek)*vec2(1.,1.25);float er=length(ge)+(1.-step(.001,ERk))*9.;ERk=max(ERk,1e-3);
-#ifdef PHONE
     // Black ink still occludes, and distant petals still use the mean colour.
     // Keep eye coverage for the portal, but skip lighting discarded by either mask.
     float ew=smoothstep(ERk+a2,ERk-a2,er);
     vec3 c=vec3(0.);
+#ifdef PHONE
     if(ins>0.&&far<1.){
-    float hwK=hw*kpp.z;
-#else
-    float hwK=hw*kpp.z;
 #endif
+    float hwK=hw*kpp.z;
     float s=clamp(-d/max(hwK,1e-3),0.,1.);
     vec2 gd=profile.yz/max(length(profile.yz),1e-5);
     float slope=(1.-s)/sqrt(max(s*(2.-s),.03));
@@ -562,11 +685,7 @@ void realm(){
     vec3 opalRimC=gp(h*.4+.36+fres*1.1+g.x*.2+hue+midWave);
     float snWave=exp(-sq2((zs-snPos)*1.45))*snAmp;
     vec3 snOpal=mix(opalRimC,vec3(1.,.86,.56),.48*(1.-.65*isCor));
-#ifdef PHONE
     c=mix(dpc*.09,tip,grad*grad)*en*(.45+.75*dk)*(1.-.45*big);
-#else
-    vec3 c=mix(dpc*.09,tip,grad*grad)*en*(.45+.75*dk)*(1.-.45*big);
-#endif
     // subtle translucent stained-glass venation & backlit botanical ribbing (mid-funnel & close-up, seamlessly yielding to v20b leaded cells)
     float ayB=abs(g.y),vvB=(g.x-1.3*ayB)*7.5;
     float vLod=smoothstep(.046,.014,a2)*(1.-far);
@@ -598,10 +717,10 @@ void realm(){
     // nested rosettes: the petal's eye is the heart of a smaller chrysanthemum whose petals fill this one,
     // each of those has its own eye and rosette, and so on down to the pixel
     vec3 nc=vec3(0.),nk=vec3(0.);
-#ifdef PHONE
-    if(d<0.){
-#else
+#if HD>=1
     {
+#else
+    if(d<0.){
 #endif
       vec2 ff=g;float fa=a2,wgt=1.,lvh=h;
       for(int lv=0;lv<16;lv++){
@@ -698,17 +817,9 @@ void realm(){
       }
       // (10 Dec) the corona: threads banded across in the next family, like a passion flower's filaments
       float bnd=smoothstep(-a2*1.6,a2*1.6,abs(fract(g.x*3.2+.3)-.5)-.25)*wB.y*smoothstep(.05,.02,a2)*ins;
-#ifdef PHONE
-    if(bnd>0.)c=mix(c,gpS(h*.3+.55,gFamR)*(.55+.8*en)*(.62+.55*dk)*(1.+.8*midE*midCrest),bnd*.72);
-#else
-      c=mix(c,gpS(h*.3+.55,gFamR)*(.55+.8*en)*(.62+.55*dk)*(1.+.8*midE*midCrest),bnd*.72);
-#endif
+      if(bnd>0.)c=mix(c,gpS(h*.3+.55,gFamR)*(.55+.8*en)*(.62+.55*dk)*(1.+.8*midE*midCrest),bnd*.72);
       float trim=smoothstep(lw*.9,lw*.1,abs(d+.042))*useB*smoothstep(.028,.014,a2)*ins;
-#ifdef PHONE
-    if(trim>0.)c=mix(c,gpS(h*.3+.5,gFamR)*(.45+.8*en)*(1.+1.4*flash*snS+.8*kp),trim*.88);
-#else
-      c=mix(c,gpS(h*.3+.5,gFamR)*(.45+.8*en)*(1.+1.4*flash*snS+.8*kp),trim*.88);
-#endif
+      if(trim>0.)c=mix(c,gpS(h*.3+.5,gFamR)*(.45+.8*en)*(1.+1.4*flash*snS+.8*kp),trim*.88);
       float dsel=step(.55,fract(h*5.37))*lf*smoothstep(.017,.009,a2)*inr;
       if(dsel>.003){
         vec2 b1=g-vec2(.27,.065),b2=g-vec2(.12,-.09),b3=g-vec2(.03,.1*sign(fract(h*9.1)-.5)),bv=b1;
@@ -732,31 +843,18 @@ void realm(){
         }
       }
     }
-#ifdef PHONE
     if(ew>0.){
       float eg=clamp(er/ERk,0.,1.);
-#else
-    float ew=smoothstep(ERk+a2,ERk-a2,er);
-    float eg=clamp(er/ERk,0.,1.);
-#endif
-    vec3 jc=gp(h+.55)*(.3+1.6*sp)*(1.-.8*eg*eg);                       // the eye: a cut jewel
-    jc+=gp(h+.85)*smoothstep(.62,.86,eg)*smoothstep(1.,.88,eg)*(.8+1.3*hatSig);
-    jc+=vec3(1.)*smoothstep(.32,.0,length(ge/ERk-vec2(-.3,.38)))*(.4+.6*uHigh+1.15*hatSig);   // hats glint smoothly in the eye jewels
-#ifdef PHONE
+      vec3 jc=gp(h+.55)*(.3+1.6*sp)*(1.-.8*eg*eg);                       // the eye: a cut jewel
+      jc+=gp(h+.85)*smoothstep(.62,.86,eg)*smoothstep(1.,.88,eg)*(.8+1.3*hatSig);
+      jc+=vec3(1.)*smoothstep(.32,.0,length(ge/ERk-vec2(-.3,.38)))*(.4+.6*uHigh+1.15*hatSig);   // hats glint smoothly in the eye jewels
       c=mix(c,jc,ew);
     }
-#else
-    c=mix(c,jc,ew);
-#endif
     // v22 the eye's setting: a wire and ten beads in the florets' own colour round every eye; the bass breathes them, the hats glint on them
     {
       float bzl=smoothstep(.017,.008,a2);
-#ifdef PHONE
       // The bead disc and wire cannot reach beyond this radius, including AA.
       if(bzl>.003&&length(ge)<ERk*1.3+.018+a2*1.2+.001){
-#else
-      if(bzl>.003){
-#endif
         float an=floor(gAtan(ge.y,ge.x)*(10./TAU)+.5)*(TAU/10.);
         vec2 bp=(ge-ERk*1.3*vec2(cos(an),sin(an)))/.018;float bl2=length(bp),pa=a2/.018;
         vec3 bcl=pal(h*.3+.62+hue);
@@ -778,12 +876,7 @@ void realm(){
     float armL=smoothstep(.32,1.,cos(armK*apl+armA))*(.58+.42*cos(TAU*arm/max(armN,1.)*2.));
     float arm1=smoothstep(.4,.95,cos(apl+armA/3.));
     c+=mix(tip,snOpal,.35+.45*arm1*min(1.,flash+snWave))*armL*(.05+(.42+1.05*arm1)*flash*.65+(.55+1.35*arm1)*snWave+.52*uBuild)*(.3+grad)*en*(cor?.5:1.);
-#ifdef PHONE
     c+=mix(shockC,vec3(1.),.5)*exp(-sq2((zs-shZ)*2.5))*shock*(1.-shock)*4.;
-    }
-#else
-    c+=mix(shockC,vec3(1.),.5)*exp(-sq2((zs-shZ)*2.5))*shock*(1.-shock)*4.;
-#endif
 #if HD>=1
     if(T>.04&&ins>.01&&far<.95){
       float lof=1.-far;
@@ -816,6 +909,9 @@ void realm(){
       // both are the same petal query, so the crown test is expanded once
       float shadow=1.;vec3 mirror=vec3(0.);vec2 scr0=rad*nb.x+tng*nb.y;
       for(int j=GT0;j<=2+HD;j++){
+#ifndef PHONE
+        if(front)break;
+#endif
         bool mir=j==2+HD;
         float above=mix(float(j+1),1.,float(mir)),cl=L-above,dla=cl-ph,fA=mix(smoothstep(-1.6,-.5,dla),1.,isCor);
         vec2 gc;float hc;
@@ -858,6 +954,9 @@ void realm(){
 #endif
     }
 #endif
+#ifdef PHONE
+    }
+#endif
     // distance: sub-pixel petals collapse to their average colour, deep crowns sink into the glowing haze
     c*=ins/max(insO,1e-3);
     c=mix(c,(dpc*.2+tip*.09)*(en+pulled*(.85+.4*en)),far);
@@ -866,6 +965,12 @@ void realm(){
     c*=cor?mix(1.,.55,u):mix(1.,.35,smoothstep(.1,1.,u))*(1.+.7*smoothstep(1.15,1.8,zcen/W0));   // outer rows lie in the shadow of the crown above (rows grown when zoomed out catch more light)
     c=c*fg+haze*(1.-fg);
     float wv=ew*smoothstep(.03,.012,a2)*a*T*wA.x;
+#ifndef PHONE
+    // The enamel is opaque and tints reflected light. Keep the little windows subdued.
+    a=mix(a,min(1.,a*(1./.94)),front);
+    c*=mix(vec3(1.),.46+.61*max(tip,vec3(0.)),bvec3(front));
+    wv*=mix(1.,.16,front);
+#endif
     if(wv>win){win=wv;wl=ge/ERk;}
     col+=T*a*c*sh;T*=1.-a;sh*=1.-.85*a;                     // layers seen through gaps lie in the shadow of those above
   }
