@@ -1057,7 +1057,7 @@ void v9Scene(vec2 p){
 #endif
 #ifdef PHONE
   // (phone) a shorter march: the far nave is already deep in the haze, and at phone resolution a looser hit (below) lands sooner
-  float tmax=(40.+8.*sqrt(detail))*(1.+1.2*zo),stepN=min(44.+30.*detail+50.*zo,250.);
+  float tmax=(36.+6.*sqrt(detail))*(1.+zo),stepN=min(32.+24.*detail+36.*zo,96.);
 #else
   float tmax=(55.+12.*sqrt(detail))*(1.+1.2*zo),stepN=100.+60.*detail+80.*zo;
 #endif
@@ -1072,7 +1072,7 @@ void v9Scene(vec2 p){
   for(int i=V90;i<9000;i++){
 #else
 #ifdef PHONE
-  for(int i=V90;i<260;i++){
+  for(int i=V90;i<104;i++){
 #else
   for(int i=V90;i<1200;i++){
 #endif
@@ -1105,7 +1105,7 @@ void v9Scene(vec2 p){
 #endif
     if(mode<.5){
 #ifdef PHONE
-      float tt=tTot+t,thr=max(gPx*tt*2.2/sqrt(detail),2e-5);   // (phone) a hit within about two pixels (gPx follows the render size)
+      float tt=tTot+t,thr=max(gPx*tt*2.45/sqrt(detail),2e-5);   // (phone) a hit within about two pixels (gPx follows the render size)
 #else
       float tt=tTot+t,thr=max(gPx*tt*.8/sqrt(detail),2e-5);
 #endif

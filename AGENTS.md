@@ -18,10 +18,11 @@ In the code a scene is called a "realm" (`REALMS`, `goRealm`); it is the same th
 ## Get it running (first five minutes)
 
 ```
-git clone https://github.com/diddlysquatt/psychonautica-visualizer.git && cd psychonautica-visualizer
+git clone https://github.com/diddlysquatt/psychonautica-visualizer.git
+cd psychonautica-visualizer
 node tools/build.mjs . dist/psychonautica-visualizer.html   # builds the whole visualizer (Node 18+, nothing to install)
 npm install                                                 # once: Playwright, needed only by the check tool
-node tools/check-scene.mjs _template                        # proves the tools work on this machine
+node tools/check-scene.mjs _template                        # sheet in check-out/template/ (no underscore)
 ```
 
 To show the person the result, tell them to double-click the built `.html` file (or open it in a browser).
@@ -50,8 +51,8 @@ dist/                     built output (never edit by hand)
 
 1. **A scene lives in its own folder and nowhere else.** Never edit `src/` or another scene to make yours
    work. A scene never needs an engine change. Never edit `dist/` by hand.
-2. **Follow the contract exactly** (`docs/SCENE-CONTRACT.md`): the shader defines `void realm()`, contains no
-   backtick and no `${`; all state in `V.c`; `rand()` never `Math.random()`; every top-level JavaScript name
+2. **Follow the contract exactly** (`docs/SCENE-CONTRACT.md`): the GLSL inside the `R_<KEY>` backticks defines
+   `void realm()` and contains no further backtick or `${`; all state in `V.c`; `rand()` never `Math.random()`; every top-level JavaScript name
    starts with the scene key; no NaN; divide your coordinates by `uZoom` and stay full and lit from zoom
    0.15 to 2.5; the base quality tier stays light, extras go under `#if HD>=1`; respect the viewer's
    settings (contract section 12: anything you move with your own `dt` clock is multiplied by `S.speed`).

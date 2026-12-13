@@ -11,7 +11,9 @@ npx playwright install chromium  # only if the check says no browser could be st
 ```
 
 Node 18 or newer. The check builds with Node, so Python is not needed for it. If Playwright has no browser
-of its own the tool tries an installed Chrome or Edge; `VISUALIZER_CHROME=/path/to/chrome` picks one by hand.
+of its own the tool tries an installed Chrome or Edge. To choose a browser in PowerShell, run
+`$env:VISUALIZER_CHROME = '<full path to chrome.exe>'` before the check. In a POSIX shell use
+`export VISUALIZER_CHROME=/path/to/chrome`.
 
 ## The command
 
@@ -24,7 +26,9 @@ node tools/check-scene.mjs path/to/thing.scene.js      # a scene pack file
 Options: `--gl swiftshader|hardware|vulkan`, `--seconds N`, `--size WxH`, `--quick`, `--out DIR`.
 The exit code is 0 when it passed (warnings may still be printed), 1 when it failed, 2 when it could not run.
 Results go to `check-out/<key>/`: `sheet.jpg`, `thumb.jpg`, `report.json`, and the small build
-`<key>.html` you can open yourself.
+`<key>.html` you can open yourself. The template's key is `template`, so look in `check-out/template/`.
+Use a different `--out` directory to keep earlier measurements. When testing a pack the tool loads
+it into a template build at runtime. To see it again, open that HTML and add the trusted pack yourself.
 
 By default the browser renders in software (`--gl swiftshader`). It works on any machine, including one
 with no GPU and CI runners, but it is slow and its compile time means nothing. `--gl hardware` uses your
@@ -34,7 +38,7 @@ GPU: do this at least once on Windows, where shaders compile through Direct3D an
 
 **1. files.** Mistakes visible without running anything: a backtick or `${` in the shader, no
 `void realm()`, WebGL1 names, `Math.random()`, an entry without `init` / `frame` or not ending in `},`,
-top-level names without the key prefix, a missing `scene.json` field. These fail fast.
+or a mismatched key can fail the check. A missing metadata field or a helper without its key prefix produces a warning. The backticks around the shader are required for packing.
 
 **2. load and compile.** Builds a visualizer with only your scene, opens it, prepares it. Any shader error,
 page error or console error fails the check, and the message is printed. `compile + first draw` is the time
@@ -81,7 +85,7 @@ Native (or press Quality: Max on a desktop).
   the files on the page (no music comes with the visualizer; without any it runs in silent mode on a built-in
   beat).
 - Compile time on Windows, unless you ran it there with `--gl hardware`.
-- Speed. Watch the frame rate in the real page at 1080p (the menu shows the render size; press H for the
+- Speed. Watch the frame rate in the real page at 1080p (the menu shows the render size; press G for the
   controls). If the picture goes soft a few seconds into your scene, the engine has lowered the resolution
   because the scene is slow.
 
@@ -94,11 +98,11 @@ Add these to the address of any build:
 | `?realm=<key>` | open on that scene |
 | `?cues=1` | overlay of every music cue, live (also Ctrl+Shift+Y) |
 | `?mobile=1` / `?mobile=0` | force the phone defaults on or off |
-| `?clean=1` | hide the interface |
+| `?clean=1` | hide the scene title and fade controls sooner |
 
 ## Testing the whole visualizer
 
-`python tools/build.py . dist/psychonautica-visualizer.html` builds everything; open it and let the Auto
+`node tools/build.mjs . dist/psychonautica-visualizer.html` builds everything; open it and let the Auto
 Show run. After changing anything in `src/`, run the check on a few scenes of different kinds (a flat one,
 a 3D one, the template) and watch a full cycle.
 

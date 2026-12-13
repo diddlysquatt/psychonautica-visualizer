@@ -291,17 +291,20 @@ function phoneSplit(b) { // cost budget -> [resolution scale, detail multiplier]
   return [Math.max(PHONE_RES_MIN, Math.sqrt(b / dmin)), dmin];
 }
 function phoneCostOf(R) { return R && R.phoneCost > 0 ? R.phoneCost : R && R.cost >= 2 ? 6 : 3; }
+// Even a long run of cheap frames on a fast scene cannot authorise
+// full resolution on a costly one. Keep headroom for its busier views.
+function phoneLimit(R) { return Math.min(phoneCeil() ** 2, 2.5 / phoneCostOf(R)); }
 function phoneStart(R) { // what this phone can afford (learned), for this scene's cost
   const m = phoneStore.b && phoneStore.b[R.key];
   if (m > 0) return m;
   return (phoneStore.rate > 0 ? phoneStore.rate : PHONE_RATE0) / phoneCostOf(R);
 }
-function phoneB(R) { if (!R) return PHONE_RES_SOFT * PHONE_RES_SOFT; let b = PHG.b[R.key]; if (b == null) b = PHG.b[R.key] = phoneStart(R); return clamp(b, phoneFloorBudget(), phoneCeil() ** 2); }
+function phoneB(R) { if (!R) return PHONE_RES_SOFT * PHONE_RES_SOFT; let b = PHG.b[R.key]; if (b == null) b = PHG.b[R.key] = phoneStart(R); return clamp(b, phoneFloorBudget(), phoneLimit(R)); }
 function phoneBudget() {
   if (!D.cur) return PHG.hold || phoneB(REALMS[RP.first]);
   // a crossfade or a peek renders at the lower of the two scenes' budgets: a heavy scene never comes in at a light one's size
   let b = phoneB(D.cur.R);
-  for (const V of [D.nxt, D.peek]) if (V && V.R !== D.cur.R) b = Math.min(b, phoneB(V.R));
+  for (const V of [D.nxt, D.peek]) if (V && V.R !== D.cur.R) b = Math.min(b, phoneB(V.R), 3.5 / (phoneCostOf(D.cur.R) + phoneCostOf(V.R)));
   // rounded to 1/32 of the canvas in scale, so a small change in the budget never reallocates the targets
   const sp = phoneSplit(b), q = Math.max(PHONE_RES_MIN, Math.round(sp[0] * 32) / 32);
   return (PHG.hold = q * q * sp[1]);
@@ -316,7 +319,7 @@ function phoneGovUpdate(dt) {
   if (PHG.t < 0.5 || PHG.dts.length < 8) return;
   const d = PHG.dts.slice().sort((a, b) => a - b), med = d[d.length >> 1], late = PHG.dts.filter((x) => x > 0.025).length / PHG.dts.length;
   PHG.t = 0; PHG.dts.length = 0;
-  let b = phoneB(R); const floor = phoneFloorBudget(), ceil2 = phoneCeil() ** 2;
+  let b = phoneB(R); const floor = phoneFloorBudget(), ceil2 = phoneLimit(R);
   let act = 0;
   if ((med > 0.025 || late > 0.3) && b > floor * 1.001) {
     const f = clamp((1 / 48) / Math.max(med, 1 / 48), 0.4, 0.85) * (med > 0.025 ? 1 : 0.9);

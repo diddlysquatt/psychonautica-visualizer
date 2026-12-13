@@ -4,11 +4,23 @@ function frame(now) {
   requestAnimationFrame(frame);
   let dt = (now - lastT) / 1000; lastT = now;
   if (!(dt > 0)) dt = 1 / 60;
+  if (MOBILE && glReady) {
+    // Idle callbacks can be seconds apart by design. Record actual frame
+    // gaps here, before the motion clock clamps them.
+    if (dt > .25 && !document.hidden && !OFF.on) {
+      const log = DBG.prep = DBG.prep || [];
+      log.push([Math.round(now), 'GAP ' + Math.round(dt * 1000) + ' during ' + (realmPrepState() || 'idle'), 0]);
+      if (log.length > 300) log.shift();
+    }
+    if (dt > .025) RP.slowUntil = performance.now() + (dt > .05 ? 850 : 350);
+  }
   dt = Math.min(dt, 0.1);
   if (DBG.fixedDt) dt = DBG.fixedDt;
   if (!PREPARE.requested || PREPARE.error || (studioDialogOpen && !REC.session)) return;
   if (!glReady) { if(gl && !gl.isContextLost())try { checkPrograms(); } catch (error) { preparationFailed(error); } return; }
-  if (!gl.isContextLost()) { prepareInBackground(); hdUpdate(); }
+  if (gl.isContextLost()) return;
+  if (!MOBILE || PREPARE.mode === 'full') { prepareInBackground(); hdUpdate(); }
+  else phonePrepareIdle();
   if (OFF.on) return; // an offline render drives step() itself
   if (!splashGone || (document.hidden && !REC.session)) return; // keep unopened/background tabs idle; preserve an active recording
   step(dt);
@@ -164,9 +176,11 @@ function checkPrograms() {
   }
   PREPARE.finalized = true;
   // 2. Realms: the first one (for 'full', all of them) link on the driver's threads while 3. the display passes warm.
-  for (let n = 0; n < 4 && stepRealmPrep(); n++);
+  if (!MOBILE) for (let n = 0; n < 4 && stepRealmPrep(); n++);
   if (!PREPARE.displayDone && !prepareDisplayPipelines()) return;
   if (!GPU_TEST.stage2) gpuSelfTestPipeline(); // ADRENO FIX
+  // Stage 2 also links a tiny test writer. Keep it outside the phone scene slot.
+  if (MOBILE) stepRealmPrep();
   const scenes = preparationScenes(), readyCount = scenes.filter((R) => R.ready).length;
   if (!readyCount || (PREPARE.mode === 'full' && !realmsSettled())) {
     if (realmsSettled() && !readyCount) throw new Error('No scene could be compiled on this GPU.');
@@ -179,6 +193,7 @@ function checkPrograms() {
   spStatus.textContent='Ready · choose your audio source';
   document.querySelectorAll('[data-start]').forEach(b=>b.disabled=false);
   glReady = true;
+  if (MOBILE && LOST.restoring) { LOST.restoring = false; if (splashGone) toast('Graphics restored.'); }
   if (!D.cur) {
     const initial = realmReady(RP.first) ? RP.first : REALMS.findIndex((R) => R.ready);
     D.cur = makeVisit(initial); resetRealmBag(initial); announceRealm(initial); markRealmChips(initial); D.palTo = pick([0, 1, 5]);
@@ -187,10 +202,31 @@ function checkPrograms() {
   const start = pendingStart; pendingStart = null;
   if (start) start();
 }
+// The bag is in playback order (last entry first). Start the next scene
+// as soon as the current one has settled. A tap or a due Auto Show change
+// must still make progress on a display permanently running at 30 Hz.
+function phonePrepareIdle() {
+  if (RP.idle || OFF.on || document.hidden || !splashGone) return;
+  const urgent = () => RP.want || SCN.verify.length || (E.autopilot && !D.upcoming && realmChangeDue());
+  const pause = () => !urgent() && (D.nxt || D.peek || D.timeIn < 2.5 || guardShowing() || performance.now() < RP.slowUntil);
+  if (pause() || (!realmPrepBusy() && nextRealmToPrepare() < 0)) return;
+  const epoch = PREPARE.started;
+  const work = deadline => {
+    RP.idle = false;
+    if (epoch !== PREPARE.started || !glReady || gl.isContextLost() || OFF.on || document.hidden || pause()) return;
+    if (deadline && deadline.timeRemaining() < 2 && !deadline.didTimeout) return;
+    // One stage per idle slice. programDone polls COMPLETION_STATUS_KHR
+    // before any LINK_STATUS query. Without KHR, yield between submit and check.
+    prepareInBackground();
+  };
+  RP.idle = true;
+  if (window.requestIdleCallback) window.requestIdleCallback(work, {timeout: urgent() ? 80 : 450});
+  else setTimeout(work, 0);
+}
 // Between live frames: prepare the remaining realms, one step per frame, so a frame never waits on the GPU for it.
 function prepareInBackground() {
   const now = performance.now();
-  if (RP.lastT && now - RP.lastT > 250) (DBG.prep = DBG.prep || []).push([Math.round(now), 'GAP ' + Math.round(now - RP.lastT) + ' during ' + (realmPrepState() || 'idle'), 0]);
+  if (!MOBILE && RP.lastT && now - RP.lastT > 250) (DBG.prep = DBG.prep || []).push([Math.round(now), 'GAP ' + Math.round(now - RP.lastT) + ' during ' + (realmPrepState() || 'idle'), 0]);
   RP.lastT = now;
   if (!realmPrepBusy() && realmsSettled() && !retierPending()) return; // ENGINE v26: also while a realm waits for its new tier
   try { stepRealmPrep(); } catch (error) { console.error('[HyperVisualizer] background preparation:', error); }
@@ -294,6 +330,12 @@ function initGL() {
 }
 let pendingStart = null;
 function preparationFailed(error) {
+  if (MOBILE && !studioWorker && (!gl || gl.isContextLost() || LOST.restoring)) {
+    if (gl && gl.isContextLost()) return; // the loss event owns its timer
+    PREPARE.error = String(error.message || error);
+    phoneReload(!gl ? 'WebGL 2 is unavailable.' : 'Graphics could not restart.');
+    return;
+  }
   PREPARE.error = String(error.message || error); pendingStart = null;
   spStatus.textContent = PREPARE.error + ' Reload to try again.';
   if (MOBILE && splashGone) showReload(PREPARE.error + ' Reload the page to try again.'); // MOBILE: never a silent black screen
@@ -308,42 +350,118 @@ function prepareVisualizer(mode) {
   // Paint the loading message before asking the GPU driver to do any work.
   requestAnimationFrame(() => setTimeout(() => { try { initGL(); } catch (error) { preparationFailed(error); } },0));
 }
-// MOBILE/context loss: phones drop the WebGL context under memory pressure or after a GPU fault. A realm that was
-// warming up or had just appeared when the page was visible is the likely cause: it is skipped after the restore.
-const LOST = { bad: new Set(), timer: 0 };
+// A restored context can reuse the audio graph. A reload can only carry a
+// saved track ID and playback position, never a stream or permission grant.
+const LOST = { bad: new Set(), timer: 0, restoring: false, intent: 'visual', pending: null };
+const PHONE_RECOVERY = 'hyperVisualizer.recover.v1:' + location.pathname;
+function phoneReload(reason) {
+  if (studioWorker) return;
+  const again = () => { try { sessionStorage.removeItem(PHONE_RECOVERY); } catch (e) {} location.reload(); };
+  try {
+    if (sessionStorage.getItem(PHONE_RECOVERY)) {
+      graphicsPrompt(reason + ' The automatic reload already ran. Close other graphics tabs, then try again.', 'Reload', again);
+      return;
+    }
+    const track = AU.mode === 'file' ? AU.cur : !splashGone && LOST.intent === 'enter' && AU.list[0];
+    const mode = AU.mode === 'none' ? (track ? 'file' : 'visual') : AU.mode;
+    const save = { resume: true, mode, id: track && track.id, at: AU.pl && AU.pl.currentTime || 0,
+      paused: AU.mode === 'file' && AU.pl && AU.pl.paused, auto: S.autoShow, pilot: S.autopilot };
+    sessionStorage.setItem(PHONE_RECOVERY, JSON.stringify(save));
+    if (!sessionStorage.getItem(PHONE_RECOVERY)) throw new Error('No session storage');
+    location.reload();
+  } catch (e) {
+    graphicsPrompt(reason + ' The browser cannot remember an automatic reload. Please reload to try again.', 'Reload', again);
+  }
+}
+function resumePhoneShow() {
+  if (!MOBILE || studioWorker) return;
+  let save;
+  try {
+    save = JSON.parse(sessionStorage.getItem(PHONE_RECOVERY));
+    if (!save || !save.resume) return;
+    sessionStorage.setItem(PHONE_RECOVERY, '{"resume":false}'); // keep the loop latch, consume the track ID
+  } catch (e) { return; }
+  if (PHONETEST.on) return; // its own journal continues the test
+  S.autoShow = !!save.auto; S.autopilot = !!save.pilot; markAutoShow();
+  hideSplash();
+  startWhenReady(async () => {
+    if (save.mode === 'mic' || save.mode === 'tab') {
+      AU.startVisual();
+      const source = save.mode === 'mic' ? 'microphone' : 'shared audio';
+      graphicsPrompt('Graphics restored. Reconnect your ' + source + '.', 'Tap to continue', () => AU.startCapture(save.mode));
+    } else if (save.mode === 'file') {
+      await SAVED_MUSIC.ready;
+      const index = AU.list.findIndex(t => t.id === save.id);
+      if (index < 0 || !AU.init()) {
+        AU.startVisual(); toast('The song was not saved. Choose it again with Files.', 6500); return;
+      }
+      const track = AU.list[index];
+      const tap = () => {
+        if (AU.request !== request || AU.mode !== 'file' || save.paused || !glReady) return;
+        graphicsPrompt('Graphics restored. Your browser needs a tap to play the song.', 'Tap to continue', () => {
+          if (AU.request !== request) return;
+          resumeAudio(); AU.pl.play().catch(() => toast('Use Play to restart your song.'));
+        });
+      };
+      AU.playIndex(index, false, tap);
+      const request = AU.request;
+      // The mobile unlock clip can report metadata while IndexedDB is still
+      // reading the song. Only seek the requested file, never a later selection.
+      AU.el.addEventListener('loadedmetadata', function songReady() {
+        const current = AU.request === request && AU.mode === 'file';
+        if (current && (AU.loading || AU.el.currentSrc !== track.url)) return;
+        AU.el.removeEventListener('loadedmetadata', songReady);
+        if (!current) return;
+        if (save.at > 0) AU.el.currentTime = save.at;
+        if (save.paused) AU.el.pause();
+        else setTimeout(() => { if (AU.ctx.state !== 'running' || AU.pl?.paused) tap(); }, 900);
+      });
+    } else AU.startVisual();
+  });
+}
+function graphicsPrompt(text, label, action) {
+  let o = document.getElementById('glLost');
+  if (!o) {
+    o = document.createElement('div'); o.id = 'glLost'; o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-label', 'Graphics recovery');
+    o.innerHTML = '<div><p></p><button type="button"></button></div>';
+    o.style.zIndex = '45'; document.body.appendChild(o);
+  }
+  o.querySelector('p').textContent = text; o.hidden = false;
+  const b = o.querySelector('button'); b.textContent = label;
+  b.onclick = () => { o.hidden = true; action(); }; b.focus();
+}
+function showReload(text) { graphicsPrompt(text, 'Reload', () => location.reload()); }
 canvas.addEventListener('webglcontextlost', (e) => {
-  e.preventDefault(); glReady = false; spStatus.textContent = 'Graphics context lost. Restoring...';
-  if (!document.hidden) { const sus = RP.cur >= 0 ? RP.cur : (D.cur && D.timeIn < 3 ? D.cur.ri : -1); if (sus >= 0) { LOST.bad.add(sus); guardBad(REALMS[sus].key, 'lost'); } } // PHONE CRASH GUARD: remembered on a phone
+  e.preventDefault();
+  if (MOBILE) {
+    const x = !document.hidden && guardSuspect();
+    GUARD.live.clear(); GUARD.showKey = ''; phoneStore.run = [];
+    if (x) guardBad(x.k, 'lost'); else phoneStoreSave();
+    LOST.pending = x;
+  } else if (!document.hidden) {
+    const sus = RP.cur >= 0 ? RP.cur : (D.cur && D.timeIn < 3 ? D.cur.ri : -1);
+    if (sus >= 0) LOST.bad.add(sus);
+  }
+  glReady = false; spStatus.textContent = 'Graphics context lost. Restoring...';
   if (splashGone) toast('The graphics were reset by the system. Restoring...');
   clearTimeout(LOST.timer); LOST.timer = setTimeout(lostCheck, 8000);
 });
-// MOBILE: a phone can lose the context for good (memory pressure while in the background). After 8 s of the page being
-// visible without the graphics back, a full-screen message with a Reload button replaces the black picture (desktop: the toast).
 function lostCheck() {
   if (glReady || !gl || !gl.isContextLost()) return;
   if (MOBILE && document.hidden) { LOST.timer = setTimeout(lostCheck, 8000); return; }
   if (!MOBILE) { toast('The graphics did not come back. Reload the page to continue.'); return; }
-  showReload('The phone switched the graphics off to save memory. Reload the page to carry on.');
-}
-function showReload(text) {
-  let o = document.getElementById('glLost');
-  if (!o) {
-    o = document.createElement('div'); o.id = 'glLost'; o.setAttribute('role', 'alertdialog'); o.setAttribute('aria-label', 'Graphics stopped');
-    o.innerHTML = '<div><p></p><button type="button">Reload</button></div>';
-    o.querySelector('button').addEventListener('click', () => location.reload());
-    document.body.appendChild(o);
-  }
-  o.querySelector('p').textContent = text; o.hidden = false;
+  phoneReload('The phone did not restore graphics.');
 }
 canvas.addEventListener('webglcontextrestored', () => {
   programs.length = 0; PG = {}; REALMS.forEach((R) => { R.P = null; R.ready = false; R.failed = false; }); PREPARE.error='';
   Q.failedRequest = null; Q.hiFailed = null; clearTimeout(LOST.timer);
-  { const o = document.getElementById('glLost'); if (o) o.hidden = true; } // MOBILE: the reload message, if it was showing
-  if (D.cur && LOST.bad.has(D.cur.ri)) D.cur = null; // checkPrograms opens the first realm that prepares instead
-  // only the current realm is prepared again before the picture returns; anything else in flight is dropped
+  const o = document.getElementById('glLost'); if (o) o.hidden = true;
+  if (MOBILE) { LOST.restoring = true; RP.fence = null; }
+  if (D.cur && (MOBILE ? LOST.pending?.k === D.cur.R.key : LOST.bad.has(D.cur.ri))) D.cur = null;
   Object.assign(D, { nxt: null, upcoming: null, peek: null, queue: null, mix: 0, hurry: false });
   try { initGL(); } catch (error) { preparationFailed(error); }
-  LOST.bad.forEach((ri) => { REALMS[ri].failed = true; if (MOBILE) REALMS[ri].phoneSkip = 'lost'; console.warn('[HyperVisualizer] skipping realm "' + REALMS[ri].key + '" after a context loss'); });
-  if (splashGone) toast('Graphics restored.');
+  if (!MOBILE) {
+    LOST.bad.forEach(ri => { REALMS[ri].failed = true; });
+    if (splashGone) toast('Graphics restored.');
+  }
 });
-

@@ -47,10 +47,15 @@
         if (!c.reboot && c.bars >= c.nextReboot && F.build < 0.2) { c.reboot = 1; c.bootT = 0; c.nextReboot = c.bars + 32 + Math.floor(dr() * 32); c.log.reboot++; }
         if (!c.ev && c.bars >= c.nextEv && F.build < 0.2 && !c.reboot) { c.ev = 1 + Math.floor(dr() * 3); c.evEnd = c.bars + 4; c.nextEv = c.bars + 20 + Math.floor(dr() * 28); c.log.ev++; }
         if (c.ev && c.bars >= c.evEnd) c.evEnd = -1;
-        if ((F.onSection || c.bars - c.styBar >= 24) && c.front <= -1.5 && !c.reboot) {
-          // (its own hash, not the director's stream, so the rail and the director's other choices stay as they were)
-          const hr = (Math.sin((c.log.sty + 1) * 12.9898 + c.hb * 78.233) * 43758.5453) % 1, h3 = Math.floor(Math.abs(hr) * 3) % 3;
-          c.sty = [c.sty[1], (c.sty[1] + 1 + h3) % 4]; c.front = 9.5; c.styBar = c.bars; c.log.sty++; }
+      }
+      // Keep the opening district. Remember off-bar sections, even if the
+      // previous wave is still crossing the room. Phones keep the bar cue.
+      if (!MOBILE && F.onSection && c.bars > 0) c.districtDue = true;
+      const barChange = (F.onBar || F.onSceneBar) && (F.onSection || c.bars - c.styBar >= 24);
+      if ((barChange || c.districtDue) && c.front <= -1.5 && !c.reboot) {
+        const hr = (Math.sin((c.log.sty + 1) * 12.9898 + c.hb * 78.233) * 43758.5453) % 1, h3 = Math.floor(Math.abs(hr) * 3) % 3;
+        c.sty = [c.sty[1], (c.sty[1] + 1 + h3) % 4]; c.front = 9.5; c.styBar = c.bars; c.log.sty++;
+        c.districtDue = false;
       }
       if (F.onDrop && !c.reboot && dr() < 0.5) { c.reboot = 1; c.bootT = 0; c.log.reboot++; }
       // Accents reach the strips even between bar lines. Fade the existing
@@ -92,6 +97,16 @@
       const spring = (x, v, tgt, w) => { const dd = x - tgt, tmp = (v + w * dd) * dt, e = Math.exp(-w * dt); return [tgt + (dd + tmp) * e, (v - w * tmp) * e]; };
       // zoom-in: the camera itself rides ahead along the rail (up to about 0.45 of a cell at 2.5), so it stays on the exact rail
       const zi = clamp(Math.log(Math.max(PTR.zoom || 1, 1)) / Math.log(2.5), 0, 1), Dz = 0.45 * H.dCell * zi * (2 - zi), look = 0.3 * H.dCell;
+      // A section can land between two bars. Keep every segment already
+      // under the eye or its gaze. The first unused exit is free to turn.
+      if (!MOBILE && F.onSection) {
+        latticeRoute(c, F);
+        const R = c.rail;
+        if (R && R.q.length === 2 && R.q[0].len - R.s > Dz + look * (1 + .85 * (c.sight || 0))) {
+          latticePlot(H, R.q[1], { route: c.route, prev: R.q[0], camera: L });
+          M.railTab(H, R.q[1]);
+        }
+      }
       if (!c.rail) {
         const f0 = H.faces[Math.floor(dr() * H.faces.length) % H.faces.length];
         c.rail = { q: [M.railMk(H, M.id(), f0, dr, 0)], s: 0, mode: 0 }; c.rail.s = 0.25 * c.rail.q[0].len;
@@ -101,24 +116,39 @@
         if (g0 > 1e-4) L = M.mul(L, M.rot(v3.cross([0, 0, 1], an), g0));
         c.bank = 0; c.bankV = 0; c.tw = c.twT || 0; c.twV = 0;
       }
-      M.railAdv(H, c, ds, dr);
+      if (c.route) {
+        const [here, next] = c.rail.q;
+        const target = Math.min(here.cruise ?? 1, next?.cruise ?? 1);
+        c.cruise = ease(c.cruise ?? 1, target, dsLed, .48 + .45 * msm);
+        // See down the wall while sliding sideways. A short sight line
+        // would swing the eye into the wall and back on every approach.
+        const slide = here.route?.path === 'wall' || next?.route?.path === 'wall';
+        c.sight = ease(c.sight || 0, slide ? 1 : 0, dsLed, .68);
+      }
+      M.railAdv(H, c, c.route ? (S.speed > 0 ? ds * c.cruise : 0) : ds, dr);
       moveTo(M.railAt(H, c, Dz, dr));
       c.roll += (((F.midS ?? F.mid) - 0.35) * 0.04 + PTR.x * 0.08 * PTR.inf - c.roll) * (1 - Math.exp(-dt * 0.4));
       { // the gaze turns into the path: it aims at the rail about a third of a cell ahead (the turn starts before the corner and ends
         // after it) through a short lag; it banks into the turn by the sideways lean of the rail further on (a critically damped spring)
-        const d = v3.norm(toCam(M.railAt(H, c, Dz + look, dr))), ang = Math.acos(clamp(d[2], -1, 1));
+        const sight = look * (1 + .85 * (c.sight || 0));
+        const d = v3.norm(toCam(M.railAt(H, c, Dz + sight, dr))), ang = Math.acos(clamp(d[2], -1, 1));
         const d2 = v3.norm(toCam(M.railAt(H, c, Dz + 2.4 * look, dr))), lat = d2[0] - d[0] * v3.dot(d2, d);
-        if (ang > 1e-7) L = M.mul(L, M.rot(v3.cross([0, 0, 1], d), ang * (1 - Math.exp(-dt / 0.16))));
+        const turn = c.route ? .32 * Math.tanh(ang / .32) * (1 - Math.exp(-dt / (.19 + .08 * msm))) : ang * (1 - Math.exp(-dt / .16));
+        if (ang > 1e-7 && (S.speed > 0 || !c.route)) L = M.mul(L, M.rot(v3.cross([0, 0, 1], d), turn));
         if (!Number.isFinite(c.bank)) { c.bank = 0; c.bankV = 0; c.tw = c.twT || 0; c.twV = 0; }
         const bk = spring(c.bank, c.bankV, clamp(-0.95 * lat, -0.42, 0.42), 3), tw = spring(c.tw, c.twV, c.twT || 0, 2.6);
         const dRoll = (bk[0] - c.bank) + (tw[0] - c.tw) + (c.roll * 0.5 + 0.04 * Math.sin(V.mt * 0.07)) * dt;
         c.bank = bk[0]; c.bankV = bk[1]; c.tw = tw[0]; c.twV = tw[1];
-        if (Math.abs(dRoll) > 1e-9) L = M.mul(L, M.rot([0, 0, 1], dRoll)); }
+        if (Math.abs(dRoll) > 1e-9 && (S.speed > 0 || !c.route)) L = M.mul(L, M.rot([0, 0, 1], dRoll)); }
       const G = M.renorm(H, M.toBall([L[3], L[7], L[11], L[15]]));
       if (G) { L = M.mul(G, L); for (const s of c.rail.q) s.T = M.mul(G, s.T); }
       M.railSnap(H, c);
       c.L = L = M.orth(L);
-      c.rip += dt * (2.4 + 3 * F.build) * S.speed; if (F.onKick) { c.rip = 0; c.kAmp = (0.45 + 0.3 * Math.min(1, F.kick)) * (0.3 + 0.7 * S.flashes); }
+      c.rip += dt * (2.4 + 3 * F.build) * S.speed;
+      if (F.onKick) {
+        c.rip = 0;
+        c.kAmp = (0.45 + 0.3 * Math.min(1, F.kick)) * (0.3 + 0.7 * S.flashes) * (MOBILE ? 1 : 1.12);
+      }
       // membranes thin out on a drop so the view bursts open, thicken through a build
       // v24: an open hall now and then: the membranes thin to about half for a stretch, so the far lattice shows deep and crisp
       c.openNow = (c.openNow || 0) + ((c.open || 0) - (c.openNow || 0)) * (1 - Math.exp(-dt / 2.5));
@@ -137,7 +167,9 @@
       V.p4 = [L[3], L[7], L[11], L[15]];
       V.p5 = [L[12], L[13], L[14], Math.min(c.evA, 0.999) + 2 * (c.ev || 0)];   // w: set piece (amount + 2 x kind)
       // lights only: per-band onsets above the broadband onset, in four pairs (sub+bass .. high+air) for ledOn()
-      const o = BANDS.on, om = (o[0] + o[1] + o[2] + o[3] + o[4] + o[5] + o[6]) / 7, oq = (a, b) => Math.max(0, Math.max(o[a], o[b]) - om);
+      const o = BANDS.on, om = (o[0] + o[1] + o[2] + o[3] + o[4] + o[5] + o[6]) / 7;
+      // Give the local diodes a clearer attack without lifting the glass.
+      const oq = (a, b) => clamp((Math.max(o[a], o[b]) - om) * (MOBILE ? 1 : 1.22), 0, 1);
       const pt = c.progT * c.progT * (3 - 2 * c.progT);
       // v20b neurons: a band pair's onset fires a pulse (rate-limited, so pulses stay apart); its age runs in half-edges of travel, faster when the music is loud
       if (!c.na) c.na = [9, 9, 9, 9];

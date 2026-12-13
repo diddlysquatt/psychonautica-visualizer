@@ -194,13 +194,21 @@ window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.shiftKey && !e.al
 if (qs.get('cues') === '1') { if (document.body) cueOvToggle(true); else window.addEventListener('DOMContentLoaded', () => cueOvToggle(true)); }
 
 window.addEventListener('keydown', (e) => {
-  if (studioDialogOpen || studioWorker) return;
+  if (studioDialogOpen || studioWorker || $('#musicEdit').open || e.isComposing) return;
   const tag = (e.target && e.target.tagName) || '';
   if (/INPUT|SELECT|TEXTAREA/.test(tag) && e.key !== 'Escape') return;
   if ((tag === 'BUTTON' || tag === 'SUMMARY') && (e.key === ' ' || e.key === 'Enter')) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   activity();
   const k = e.key;
+  if ($('#help').open && k === 'Escape') return; // native dialog cancellation
+  if ($library.open && k === 'Escape') return;
+  if (k === 'm' || k === 'M') { toggleLibrary(); return; }
+  if (k === '[' || k === ']') {
+    if (splashGone && AU.list.length) AU.nextTrack(k === '[' ? -1 : 1);
+    return;
+  }
+  if (!splashGone && k === 'Enter' && tag !== 'A') { e.preventDefault(); enterShow(); return; }
   const cur = D.queue ? D.queue[0] : D.nxt ? D.nxt.ri : (D.cur ? D.cur.ri : 0);
   if (k === ' ') { e.preventDefault(); if (!splashGone) enterShow(); else if(glReady)togglePlay(); }
   else if (k === 'ArrowRight' || k === 'n' || k === 'N') { if (D.cur) goRealm((cur + 1) % REALMS.length, 1.6); }
@@ -223,18 +231,18 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'x' || k === 'X') toggleRecord();
   else if (k === '0') { AUTOZ.userT = TIME; PTR.zoomT = realmHome(D.nxt||D.cur); toast('Scene framing reset'); }
   else if (k === '?' || k === '/') toggleHelp();
-  else if (k === 'Escape') { toggleHelp(false); setPanel(false); }
+  else if (k === 'Escape') setPanel(false);
 });
 ['pointerdown', 'keydown', 'wheel'].forEach((ev) => window.addEventListener(ev, activity, { passive: true }));
 // MOBILE: touch ways in to what only a key did (the buttons exist on phones and tablets only; the help says "Gestures")
 $('#dropBtn').addEventListener('click', () => { activity(); if (D.cur) triggerDrop(true); });
 $('#zoomHomeBtn').addEventListener('click', () => { activity(); AUTOZ.userT = TIME; PTR.zoomT = realmHome(D.nxt || D.cur); toast('Scene framing reset'); });
-if (MOBILE) { $('#panelHelpBtn').textContent = 'Gestures'; $('#panelHelpBtn').title = 'Touch gestures'; }
+if (MOBILE) $('#panelHelpBtn').textContent = 'help';
 document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button'); if (b && e.detail > 0) b.blur(); });
 // An AudioContext created outside a gesture (e.g. from a file drop) starts suspended; wake it on the next interaction.
 ['pointerdown', 'keydown', 'touchend'].forEach((ev) => window.addEventListener(ev, () => { if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume(); }, { passive: true }));
 
-window.addEventListener('pagehide', () => { AU.list.forEach((t) => { try { URL.revokeObjectURL(t.url); } catch (e) { /* ignore */ } }); });
+window.addEventListener('pagehide', (e) => { if (!e.persisted) AU.releaseFile(AU.cur); });
 
 /* drag and drop */
 let dragDepth = 0;

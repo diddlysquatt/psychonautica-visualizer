@@ -34,6 +34,9 @@ float bxA(float d,float e){return clamp(.5-.5*d/max(e,1e-5),0.,1.);}
 vec4 bxH(vec2 p,float L){vec4 q=fract(vec4(p.xyxy+L*vec4(.13,.71,.37,.53))*vec4(.1031,.1030,.0973,.1099));
   q+=dot(q,q.wzxy+33.33);return fract((q.xxyz+q.yzzw)*q.zywx);}
 #ifdef PHONE
+// Keep all sixteen moving cabinets and their live faces. Compiling the
+// separate fourteen-part close-up models can stall the first draw for seconds.
+#define BX_LITE 1
 // Tiny fillets on lettering and controls. Keep the large rounded frames circular.
 float bxBox(vec2 p,vec2 b,float r){
   vec2 q=abs(p)-b;

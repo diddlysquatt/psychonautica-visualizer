@@ -40,12 +40,15 @@ never edit `dist/` by hand (it is built). The full list for scenes is in
   thing. To build it yourself from the sources: `node tools/build.mjs . dist/psychonautica-visualizer.html`
   (Node 18+) or `python tools/build.py . dist/psychonautica-visualizer.html` (Python 3.8+), from the
   repository folder. Nothing to install for that.
-- Drop your own music files on the page (or use the buttons in the bottom bar), or let it listen to your
-  microphone or a browser tab. The songs you add are remembered in that browser for your next visit. With no
-  music yet it opens in a silent mode that moves to a built-in beat and invites you to add some. No music
-  comes with it.
-- The Auto Show does everything: which scene, how long, the camera, the kaleidoscope. You never have to
-  touch a control. If you want to, press **H** (or tap the top or bottom edge on a phone) for the controls.
+- Choose **my music** or drop songs or a folder anywhere. The first new song plays immediately.
+  Without music, **enter** starts a silent beat. You can also use a microphone or share computer audio where supported.
+- **Library** (**M**) lets you play all songs, one album or a playlist. Albums use the parent
+  folder, then a readable album tag, then Singles. Choose **new playlist** and select songs, or use
+  **+** beside any song. In a playlist, **×** only removes membership. In all songs or an album,
+  removing a song deletes the browser copy after confirmation. Originals on your device stay put.
+  The library and last playing choice are local to this browser. Keep your originals in case storage is cleared.
+- Use **[** and **]** for songs, **G** for controls, **H** to hide or show the interface and **?** for
+  all shortcuts. On a phone, hold the picture for controls. Auto Show chooses scenes and effects for you.
 - **Make a video:** the Studio button opens the Recording Studio: pick a song, lay out which scene plays
   when, with which transition and settings, and render the video right in the page.
  
@@ -59,7 +62,7 @@ never edit `dist/` by hand (it is built). The full list for scenes is in
 
 Open Controls > Scenes > Edit to switch scenes on and off, put them in your own order, give each its own
 length, save that as a playlist, or copy a link that opens the visualizer on your set. Add a scene someone
-else made with "+ Scene". Details: [docs/PLAYLISTS.md](docs/PLAYLISTS.md),
+else made with **add pack** and find it again under **added**. Details: [docs/PLAYLISTS.md](docs/PLAYLISTS.md),
 [docs/SCENE-PACKS.md](docs/SCENE-PACKS.md).
 
 ## Make a scene
@@ -70,7 +73,8 @@ You do not have to read the engine.
 ```
 python tools/new-scene.py aurora "AURORA"                # start from the template
 node tools/build.mjs . dist/aurora.html --scenes aurora  # a small build with only your scene: open it
-npm install && node tools/check-scene.mjs aurora         # checks, and a contact sheet to look at
+npm install
+node tools/check-scene.mjs aurora         # checks, and a contact sheet to look at
 python tools/pack.py aurora                              # one file you can share
 ```
 

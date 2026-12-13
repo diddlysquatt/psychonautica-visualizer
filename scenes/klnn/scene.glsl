@@ -326,7 +326,14 @@ void realm(){
   kIt=min(32.,kIt+float(HD)*1.5);kLod*=1.+.18*float(HD);
 #endif
   float FAR=30.+2.*max(det-2.,0.)+3.*hR,t=.09,d=1.,glow=0.,glowT=0.;bool hit=false;
+#ifdef PHONE
+  // End the march at one pixel. Keep the original family and its normal taps.
+  float nst=min(40.+32.*det,96.);
+  float tolerance=1.05;
+#else
   float nst=50.+50.*det;
+  float tolerance=.6;
+#endif
   // the sweep front (palette and district), at a steady pace in log depth from the vanishing point to the camera
   float pW=(1.3*FAR+10.)*pow(.24/(1.3*FAR+10.),uM2[0].z);
   kPW=pW;kSo=floor(uP3.z+.5)*.0001;
@@ -348,11 +355,11 @@ void realm(){
   // still use the general march. A regular hit always leaves t at its last sample.
   bool fastHome=!KFAM && kIt<=6. && !thr && dot(kSh,kSh)>=1e-12;
   if(fastHome){
-    for(int i=KN0;i<850;i++){
+    for(int i=KN0;i<96;i++){
       if(float(i)>=nst)break;
       kFoot=px*t*(1.+2.2*smoothstep(3.,20.,t));
       d=kHomeD(ro+rd*t);
-      float tol=px*t*.6/sqrt(det),stp=.85*d;
+      float tol=px*t*tolerance/sqrt(det),stp=.85*d;
       float segment=max(0.,min(stp,FAR-t));
       float g=exp(-max(d,0.)*90.)*segment/(1.+t*.35);
       glow+=g;glowT+=g*t;
@@ -361,14 +368,14 @@ void realm(){
       t+=stp;
     }
     if(hit&&t<FAR)kdeR(ro+rd*t);
-  }else for(int i=KN0;i<850;i++){
+  }else for(int i=KN0;i<96;i++){
 #else
   for(int i=KN0;i<850;i++){
 #endif
     if(float(i)>=nst)break;
     kFoot=px*t*(1.+2.2*smoothstep(3.,20.,t));
     d=kdeR(ro+rd*t);
-    float tol=px*t*.6/sqrt(det),stp=.85*d;
+    float tol=px*t*tolerance/sqrt(det),stp=.85*d;
     if(thr&&d<tol)stp=max(-d,0.)+max(1.5*tol,.004);
     else{
       thr=false;

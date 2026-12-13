@@ -16,6 +16,89 @@ const R_SWARM = `
 // uP5 xyz = camera position (zoom 1), w = universe gain; uM1[0],[1] = camera right/up, uM1[2] = (mid ripple, dust,
 // dance phase); uM2 = world->object rotation
 // v22: the sea of pearls under the figure is switched off (the owner: it blocks the background). 1 brings it back as it was in v21.
+// cyan/cobalt/pink/pearl, ultraviolet/red/orange/lemon, mint/azure/lavender/coral
+const vec3 SWP[24]=vec3[24](
+  vec3(.04,.28,1.),vec3(.8,.08,1.),vec3(1.,.12,.36),vec3(1.,.6,.05),
+  vec3(.42,1.,.06),vec3(0.,1.,.78),vec3(.08,.42,1.),vec3(.62,.12,1.),
+  vec3(1.,.06,.42),vec3(1.,.42,.04),vec3(1.,.86,.2),vec3(.9,.16,.95),
+  vec3(0.,.88,1.),vec3(.18,.26,1.),vec3(1.,.16,.72),vec3(1.,.82,.7),
+  vec3(.36,.04,1.),vec3(1.,.02,.28),vec3(1.,.5,0.),vec3(1.,.95,.18),
+  vec3(0.,1.,.5),vec3(0.,.62,1.),vec3(.72,.26,1.),vec3(1.,.36,.56));
+vec3 swStop(float id,float i){return SWP[clamp(int(id)*4+(int(i)&3),0,23)];}
+vec3 swPal(float id,float t){
+  float x=fract(t)*4.,f=fract(x);f*=f*(3.-2.*f);
+  vec3 a=swStop(id,x),b=swStop(id,x+1.),m=mix(a,b,f);
+  float lm=dot(m,vec3(.3333));
+  m=lm+(m-lm)*(1.45+1.9*f*(1.-f)*length(a-b));    // keep (and enrich) chroma through the blend: no grey midpoints
+  return max(m+cross(vec3(.57735),m)*(sin(uHue*TAU)*.3),0.);   // the global colour drift nudges the hues a little
+}
+#ifdef PHONE
+// Project the bead lattice directly onto curved, tilted tubes. One cell lookup
+// per strand even edge-on or inside a burst. No grid traversal or distance field.
+float swBead(vec2 uv,float size,float footprint,float jitter){
+  vec2 cell=floor(uv);
+  float h=h21(cell);
+  vec2 q=fract(uv)-.5+jitter*(vec2(h,fract(h*31.))-.5);
+  float r=size*(.7+.6*h), aa=clamp(footprint,.015,.45);
+  float d=length(q);
+  float core=1.-smoothstep(r-aa,r+aa,d);
+  float glow=.34*exp(-22.*d*d);
+  return mix(core+glow,.05+3.14*r*r,smoothstep(.28,.85,footprint));
+}
+void realm(){
+  float orbit=fract(uP5.w)*TAU, flow=uP2.x, burst=fract(uP3.x);
+  vec2 sky=scr()/pow(uZoom,.35)+.14*vec2(uM1[0].z,uM1[1].z);
+  float pix=1./(uRes.y*pow(uZoom,.35));
+  float fog=vnoise(sky*5.+uSeed.xy*18.)*.72+.28*vnoise(sky*13.);
+  vec2 field=rot(.73)*sky*44.+fog*1.3;
+  float stars=swBead(field,.057,pix*23.,.68)*smoothstep(.34,.89,h21(floor(field)+4.7));
+  stars+=.32*swBead(sky*112.+3.,.06,pix*56.,.75)*smoothstep(.25,.8,fog);
+  vec3 col=vec3(.012,.02,.075)+mix(vec3(.19,.015,.29),vec3(.005,.19,.32),fog)*fog*fog;
+  col+=vec3(.55,.75,1.)*stars*(.48+uHigh);
+  vec2 p=scr()/pow(uZoom,.64);
+  float px=1./(uRes.y*pow(uZoom,.64));
+  float blend=fract(uP1.z);
+  vec2 ids=mod(floor(uP1.xy),16.), lobes=2.+mod(ids,5.);
+  vec2 splits=step(vec2(1.),mod(floor(uP1.xy/16.),8.));
+  float split=mix(splits.x,splits.y,blend);
+  float scale=(.38+.045*clamp(uP1.w,.3,2.))*(1.+.14*uBass+.21*burst-.22*fract(uP3.z));
+  float roll=atan(uM1[0].y,uM1[0].x+1e-6)+.4*sin(flow);
+  float pulse=mod(uP2.w,16.)*.48;
+  float kick=floor(uP2.w/16.)/63.;
+  // A solo knot opens into twins on the original choreography clock.
+  for(int i=min(int(uTime),0);i<4;i++){
+    float f=float(i), side=mod(f,2.)*2.-1., outer=step(1.5,f);
+    float turn=orbit+f*1.57, tilt=.58+.29*sin(turn+uMT*.17);
+    vec2 centre=side*split*rot(orbit)*vec2(.15,.045);
+    vec2 q=rot(roll+f*1.19+.37*sin(turn))*(p-centre)/scale;
+    q.y/=tilt;
+    float a=atan(q.y,q.x+1e-7), r=length(q);
+    vec2 bends=sin(lobes*a+vec2(turn+flow)+ids);
+    float bend=mix(bends.x,bends.y,blend);
+    float radius=mix(.68,1.04,outer)+(.15+.08*uMid)*bend+.08*sin(2.*a+turn);
+    float width=(.22-.125*outer)*(1.+.18*cos(3.*a-flow)+.38*burst);
+    float v=(r-radius)/width;
+    float aa=px/(scale*width*tilt);
+    if(abs(v)>1.+aa)continue;
+    float z=sqrt(max(0.,1.-v*v));
+    float phase=a/TAU+.12*f+.09*flow;
+    float rows=mix(16.,6.,outer);
+    vec2 uv=vec2(phase*168.+3.*v+1.5*bend,v*rows*.5+.6*sin(4.*a+flow));
+    float bead=swBead(uv,.195+.05*uKick,max(aa*rows*.25,14.*px/(scale*max(r,.2))),.42);
+    float crest=exp(-85.*(r-pulse)*(r-pulse))*kick;
+    float pitch=.5+.45*sin(a+turn);
+    float band=spec(pitch);
+    float light=(.58+1.2*z)*(.75+.35*sin(a+turn)+.72*band+.85*crest);
+    float sparkle=uHat*step(.83,h21(floor(uv)));
+    float t=phase+.12*bend+.13*v+.15*uMid;
+    vec3 ink=mix(swPal(floor(uP4.y),t+fract(uP4.y)),swPal(floor(uP4.z),t+fract(uP4.z)),
+                 smoothstep(-.5,.5,uP4.x-q.x));
+    float fade=1.-smoothstep(1.-aa,1.+aa,abs(v));
+    col=col*(1.-.42*fade*z)+(ink+sparkle)*fade*light*(bead*1.8+.065*z);
+  }
+  fragColor=vec4(min(col,vec3(10.)),0.);
+}
+#else
 #define SW_SEA 0
 #if HD>=1
 // v19 detail tiers (HD>=1 only): denser figures, a marched light ray per dot (the sculpture shades itself), more far swarms with more dots each, extra star-dust
@@ -118,22 +201,6 @@ float swAt(float y,float x){vec2 a=abs(vec2(x,y));float t=min(a.x,a.y)/max(max(a
   r=a.y>a.x?1.5708-r:r;r=x<0.?PI-r:r;return y<0.?-r:r;}
 float swCap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.))-r;}
 // six hand-picked four-stop loops: electric blue/magenta/rose/amber, lime/cyan/azure/violet, hot pink/orange/gold/orchid,
-// cyan/cobalt/pink/pearl, ultraviolet/red/orange/lemon, mint/azure/lavender/coral
-const vec3 SWP[24]=vec3[24](
-  vec3(.04,.28,1.),vec3(.8,.08,1.),vec3(1.,.12,.36),vec3(1.,.6,.05),
-  vec3(.42,1.,.06),vec3(0.,1.,.78),vec3(.08,.42,1.),vec3(.62,.12,1.),
-  vec3(1.,.06,.42),vec3(1.,.42,.04),vec3(1.,.86,.2),vec3(.9,.16,.95),
-  vec3(0.,.88,1.),vec3(.18,.26,1.),vec3(1.,.16,.72),vec3(1.,.82,.7),
-  vec3(.36,.04,1.),vec3(1.,.02,.28),vec3(1.,.5,0.),vec3(1.,.95,.18),
-  vec3(0.,1.,.5),vec3(0.,.62,1.),vec3(.72,.26,1.),vec3(1.,.36,.56));
-vec3 swStop(float id,float i){return SWP[clamp(int(id)*4+(int(i)&3),0,23)];}
-vec3 swPal(float id,float t){
-  float x=fract(t)*4.,f=fract(x);f*=f*(3.-2.*f);
-  vec3 a=swStop(id,x),b=swStop(id,x+1.),m=mix(a,b,f);
-  float lm=dot(m,vec3(.3333));
-  m=lm+(m-lm)*(1.45+1.9*f*(1.-f)*length(a-b));    // keep (and enrich) chroma through the blend: no grey midpoints
-  return max(m+cross(vec3(.57735),m)*(sin(uHue*TAU)*.3),0.);   // the global colour drift nudges the hues a little
-}
 // figure families. returns x: distance to the particle band (Lipschitz-safe), y: density, z: spectrum coordinate 0..1, w: tag
 vec4 swFig(float id,float pr,vec3 p){
   float l=length(p),rho=length(p.xz),az=swAt(p.z,p.x),cy=clamp(p.y/max(l,1e-4),-1.,1.),th=sqrt(1.-abs(cy))*(1.5707-.2121*abs(cy));th=cy<0.?PI-th:th;
@@ -1505,5 +1572,6 @@ void realm(){
 #else
   fragColor=vec4(res,0.);
 }
+#endif
 #endif
 `;

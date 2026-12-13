@@ -3,8 +3,10 @@
 After reading this you can take an idea ("a scene that does X") from an empty folder to a tested scene, a
 scene pack other people can add, and a pull request. It takes one sitting. No engine code changes, ever.
 
-You need: Python 3.8+ or Node 18+ to build, Node 18+ and `npm install` to test. Run every command from the
-repository root.
+Run commands from the repository root. Node 18+ builds and tests the visualizer. Install the test
+tools once with `npm install`. Python 3.8+ provides the optional scene generator and the pack exporter.
+Start with `node tools/check-scene.mjs _template` and open `check-out/template/sheet.jpg`. See
+[testing](TESTING.md) if Chromium is missing. Pick a key that isn't already a folder in `scenes/`.
 
 ## 0. The five-minute version
 
@@ -16,8 +18,7 @@ node tools/check-scene.mjs aurora                             # checks + check-o
 python tools/pack.py aurora                                   # dist/scenes/aurora.scene.js, the file you share
 ```
 
-No Python? `AGENTS.md` ("Commands") says how to copy the template by hand; everything else here runs
-with Node. A build with only your scene opens straight on it; with no music it runs in silent mode on a
+For a Node-only start, [AGENTS.md](../AGENTS.md#commands) explains how to copy and rename the template by hand. Skip the two Python commands. You can share the HTML directly or write a [pack](SCENE-PACKS.md#the-format) by hand. A build with only your scene opens straight on it; with no music it runs in silent mode on a
 built-in beat.
 
 `new-scene.py` copies `scenes/_template/`: a small, complete, commented scene (an endless flower whose rings
@@ -27,7 +28,10 @@ the zoom contract, anti-aliasing by pixel size, smoothed motion, a transformatio
 
 ## 1. The smallest scene that works
 
-This is a whole scene. Three files (the fourth, `scene.json`, is metadata):
+For this example create a separate `dots` folder with `python tools/new-scene.py dots "DOTS"`
+or copy and rename the template as above. Keep its `scene.json`, including the quoted `show` and
+`auto` rows, and update the author and description. Replace the three code files below. Keep the
+JavaScript backticks around the shader and the comma at the end of the entry.
 
 `scenes/dots/scene.glsl`
 ```js
@@ -38,7 +42,7 @@ void realm(){
   float band=spec(fract(floor(p.x*6.)*.13+.5)); // each column reads one place in the spectrum
   float r=.12+.3*band+.1*uKick;             // the dot grows with its band and with the kick
   float px=6./(uRes.y*uZoom);               // one pixel, in cell units
-  float m=smoothstep(r+px,r-px,length(g)); // 1 inside the dot, anti-aliased edge
+  float m=1.-smoothstep(r-px,r+px,length(g)); // 1 inside the dot, anti-aliased edge
   fragColor=vec4(pal(p.x*.3+uP1.x)*m*(.4+1.2*band),0.);
 }`;
 ```
@@ -61,7 +65,7 @@ function dotsInit(s){ return { drift: s[0] }; }
 What the engine needs from you is exactly this: a shader with `void realm()` that writes `fragColor`, and an
 object with `key`, `name`, `src`, `fb`, `syms`, `init`, `frame`. Everything else is optional.
 It is also a poor scene: it is flat, it does nothing on a drop, and zoomed out it turns to speckle.
-The rest of this page is how to make a good one.
+Build the example with `node tools/build.mjs . dist/dots.html --scenes dots`. Run `node tools/check-scene.mjs dots` and expect warnings about weak responses. The rest of this page is how to improve it.
 
 ## 2. Design before code
 
@@ -124,8 +128,8 @@ on and watch several minutes. Try `?cues=1` to see the music cues the engine fin
 ## 5. Share it
 
 - **As a pack** (anyone can add it to their visualizer, nothing to install):
-  `python tools/pack.py aurora` writes `dist/scenes/aurora.scene.js`. Post it in the Discussions forum, or
-  attach it anywhere. See `SCENE-PACKS.md`.
+  `python tools/pack.py aurora` writes `dist/scenes/aurora.scene.js`. Check the exported file with
+  `node tools/check-scene.mjs dist/scenes/aurora.scene.js --out check-out/aurora-pack`. In the app press **G** → **scenes** → **add pack**. Choose **added** to find it again. See [scene packs](SCENE-PACKS.md).
 - **Into the collection** (reviewed, shown in the gallery, playable from a link): a pull request that adds
   ONE folder `scenes/<key>/` with `scene.glsl`, `helpers.js`, `entry.js`, `scene.json`, `README.md` and
   `thumb.jpg` (the check tool writes `check-out/<key>/thumb.jpg`: copy it). See `CONTRIBUTING.md`.

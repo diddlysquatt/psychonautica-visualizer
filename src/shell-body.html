@@ -11,7 +11,7 @@
 
 <nav id="tools" class="fade" aria-label="View">
   <button id="autoBtn" class="ibtn auto-pill" data-autoshow aria-pressed="true" title="Auto Show (S): the best show, chosen for you" aria-label="Auto Show"><i aria-hidden="true"></i>AUTO</button>
-  <button id="helpBtn" class="ibtn txt" title="Shortcuts (?)" aria-label="Show keyboard shortcuts">?</button>
+  <button aria-haspopup="dialog" id="helpBtn" class="ibtn txt" title="Shortcuts (?)" aria-label="Show keyboard shortcuts">?</button>
   <button id="minimalToggleBtn" class="ibtn" title="Hide interface (H)" aria-label="Hide interface" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 5C6.5 5 2.7 9.4 1.5 12c1.2 2.6 5 7 10.5 7s9.3-4.4 10.5-7C21.3 9.4 17.5 5 12 5zm0 11.2A4.2 4.2 0 1 1 12 7.8a4.2 4.2 0 0 1 0 8.4zm0-6.4a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"/></svg></button>
   <button id="studioBtn" class="ibtn" type="button" aria-label="Recording Studio" aria-haspopup="dialog" title="Recording Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15h18m-14 0v4m10-4v4m-7-10 5 2-5 2z"/></svg><span>Studio</span></button>
   <button id="recBtn" class="ibtn" title="Record video (X)" aria-label="Record video" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></svg></button>
@@ -20,6 +20,7 @@
 </nav>
 
 <section id="dock" class="glass fade" aria-label="Music">
+  <button id="libBtn" class="control" aria-haspopup="dialog" title="Music library (M)">library</button>
   <select id="sourcePicker" class="control" aria-label="Choose audio source"><option value="" disabled selected>Source</option><option value="file">Files…</option><option value="mic">Mic</option><option value="tab">Computer audio</option><option value="visual">Silent</option></select>
   <div class="transport">
     <button id="prevBtn" class="ibtn sm" aria-label="Previous track" disabled><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zm14 0v14L9 12z"/></svg></button>
@@ -41,12 +42,16 @@
   </div>
   <div class="p-content">
     <div id="ctlHost"></div>
-    <details class="p-group" id="grp-music" data-sec="music"><summary>Music</summary><div class="g-body">
-      <ol id="plList" class="pl-list" aria-label="Music queue"></ol>
-      <p id="plEmpty" class="pl-empty">Drop music or a folder anywhere</p>
-      <p id="plStore" class="pl-store" role="status" hidden></p>
+    <details class="p-group" id="grp-music"><summary>Music</summary><div class="g-body">
+      <button class="control" id="panelLibrary" aria-haspopup="dialog">music library</button><button id="panelAdd" class="control">+ songs</button>
     </div></details>
-    <details class="p-group" id="grp-realms" data-sec="realms"><summary>Scenes</summary><div class="g-body"><div class="realms" id="realmChips"></div></div></details>
+    <details class="p-group" id="grp-realms" data-sec="realms"><summary>Scenes</summary><div class="g-body"><div class="scene-find">
+        <input id="realmSearch" type="search" class="realm-search" aria-label="Find a scene" placeholder="find a scene" autocomplete="off">
+        <button class="scn-b" id="mineScenes" aria-pressed="false" title="Only show scenes added from packs">added</button>
+        <button class="scn-b" id="addPack" title="Choose a trusted .scene.js file">+ add pack</button>
+      </div>
+      <p id="realmEmpty" role="status" hidden></p>
+      <div class="realms" id="realmChips"></div></div></details>
   </div>
   <div class="p-foot"><button id="reseedBtn" title="New variation of this scene (R)">New variation</button><button id="panelHelpBtn" title="Shortcuts and gestures (?)">Shortcuts</button><button id="dropBtn" class="mobile-only" type="button" title="Trigger a drop now (B on a keyboard)">Drop</button><button id="zoomHomeBtn" class="mobile-only" type="button" title="Back to the scene's own framing (0 on a keyboard)">Reset zoom</button><button id="resetBtn" title="Reset every control (Auto Show chooses everything again)">Reset</button><div class="p-credit"><span class="by" data-by></span><span class="links" data-links></span></div></div>
 </aside>
@@ -150,50 +155,104 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<div id="help" class="glass" hidden role="dialog" aria-modal="false" aria-labelledby="helpTitle">
-  <h2 id="helpTitle">Steering the trip</h2>
-  <p class="desktop-only">Scroll or pinch to zoom; the zoom rests for a moment at the default framing. In Auto Show the camera keeps each scene wide and makes short visits in and out by itself.</p>
-  <p class="mobile-only">On a phone only the scene on screen and the next one are prepared; others load when you pick them.</p>
-  <div class="keys mobile-only">
-    <div><kbd>Swipe</kbd>Next or previous scene</div>
-    <div><kbd>Tap</kbd>Next kaleidoscope fold</div>
-    <div><kbd>Tap top or bottom</kbd>Bring back the interface</div>
-    <div><kbd>Pinch</kbd>Zoom in or out</div>
-    <div><kbd>Hold</kbd>Open the controls</div>
+<dialog id="library" class="sheet" aria-labelledby="libTitle">
+  <header class="sheet-head">
+    <h2 id="libTitle">music library</h2>
+    <button id="plFolder" class="desktop-only">+ folder</button>
+    <button id="plAdd" class="primary">+ songs</button>
+    <button class="dismiss" id="libClose" aria-label="Close music library" autofocus>×</button>
+  </header>
+  <div class="lib-body">
+    <div class="lib-row">
+      <div class="lib-tabs" role="group" aria-label="Browse music">
+        <button data-tab="all">all songs</button><button data-tab="albums">albums</button><button data-tab="playlists">playlists</button>
+      </div>
+      <button id="plNew">+ new playlist</button>
+    </div>
+    <div class="lib-row" id="libSets" hidden>
+      <select id="libSelect" aria-label="Choose collection"></select>
+      <button id="plRename">rename</button><button id="plDelete">delete</button>
+      <button id="plUp" aria-label="Move playlist up" title="Move playlist up">↑</button>
+      <button id="plDown" aria-label="Move playlist down" title="Move playlist down">↓</button>
+    </div>
+    <div class="lib-row" id="libActions">
+      <button class="primary" id="libPlay">play all</button>
+      <input id="libSearch" type="search" placeholder="find a song" aria-label="Find songs by name or album" autocomplete="off">
+      <button id="plShuffle" aria-pressed="false" title="Shuffle">shuffle</button>
+      <button id="plRepeat" title="Repeat">repeat</button>
+    </div>
+    <div class="lib-row lib-caption"><span id="plCount"></span><button id="plMembers">edit songs</button></div>
+    <ol id="plList" aria-label="Songs"></ol>
+    <p id="plEmpty"></p>
+    <button id="libMore">show more songs</button>
   </div>
-  <div class="keys desktop-only">
-    <div><kbd>Space</kbd>Play or pause</div>
-    <div><kbd>&larr;</kbd><kbd>&rarr;</kbd>Previous or next scene</div>
-    <div><kbd>1</kbd>&ndash;<kbd>9</kbd>Jump to a scene</div>
-    <div><kbd>S</kbd>Auto Show on or off</div>
-    <div><kbd>A</kbd>Auto Show on or off</div>
-    <div><kbd>L</kbd>Favourite this scene</div>
-    <div><kbd>B</kbd>Trigger a drop</div>
-    <div><kbd>R</kbd>New variation of this scene</div>
-    <div><kbd>K</kbd>Cycle kaleidoscope</div>
-    <div><kbd>C</kbd>Next palette</div>
-    <div><kbd>+</kbd><kbd>&minus;</kbd>Energy</div>
-    <div><kbd>T</kbd>Tap tempo</div>
-    <div><kbd>G</kbd>Controls</div>
-    <div><kbd>V</kbd>Beat monitor</div>
-    <div><kbd>H</kbd>Hide interface</div>
-    <div><kbd>F</kbd>Fullscreen</div>
-    <div><kbd>X</kbd>Record video</div>
-    <div><kbd>0</kbd>Reset zoom</div>
-    <div><kbd>Double-click</kbd>Next scene</div>
-    <div><kbd>?</kbd>This panel</div>
-  </div>
-</div>
+  <footer>
+    <div class="lib-row" id="libPlayer"><button id="libPause"></button><button id="libCurrent" title="Show playing collection"></button></div>
+    <div class="lib-row"><p id="plStore" role="status"></p><button id="plClear">clear library</button></div>
+  </footer>
+  <div id="libToast" role="status"></div>
+</dialog>
+<dialog class="sheet" id="musicEdit" aria-labelledby="editTitle">
+  <form id="editForm">
+    <h2 id="editTitle"></h2>
+    <p id="editNote"></p>
+    <select id="editList" aria-label="Add to playlist"></select>
+    <input id="editName" aria-label="Playlist name" maxlength="80" placeholder="playlist name" autocomplete="off">
+    <div class="lib-row"><button type="button" id="editCancel">cancel</button><button id="editSave" class="primary">save</button></div>
+  </form>
+</dialog>
 
-<div id="dropzone" hidden>Drop music or a folder</div>
+<dialog id="help" class="sheet" aria-labelledby="helpTitle" hidden>
+  <header class="sheet-head"><h2 id="helpTitle">shortcuts &amp; gestures</h2><button class="dismiss" id="helpClose" aria-label="Close help" autofocus>×</button></header>
+  <div class="help-content">
+    <section><h3>music</h3>
+      <div><kbd>Enter</kbd>start from the enter screen</div>
+      <div><kbd>Space</kbd>start · play / pause · stop live input or silent mode</div>
+      <div><kbd>M</kbd>music library</div>
+      <div><kbd>[</kbd><kbd>]</kbd>previous / next song</div>
+      <div><kbd>T</kbd>tap tempo</div>
+    </section>
+    <section><h3>scenes</h3>
+      <div><kbd>←</kbd>previous scene</div><div><kbd>→</kbd><kbd>N</kbd>next scene</div>
+      <div><kbd>1–9</kbd>jump to a numbered scene</div>
+      <div><kbd>S</kbd><kbd>A</kbd>toggle auto show</div>
+      <div><kbd>L</kbd>toggle favourite</div>
+      <div><kbd>↑</kbd><kbd>↓</kbd>move a scene by its sequence grip</div>
+    </section>
+    <section><h3>look &amp; motion</h3>
+      <div><kbd>K</kbd>cycle kaleidoscope</div><div><kbd>C</kbd>next palette</div>
+      <div><kbd>R</kbd>new variation</div><div><kbd>B</kbd>trigger a drop</div>
+      <div><kbd>+</kbd><kbd>=</kbd>raise energy</div><div><kbd>−</kbd><kbd>_</kbd>lower energy</div>
+      <div><kbd>0</kbd>reset zoom</div>
+    </section>
+    <section><h3>interface</h3>
+      <div><kbd>G</kbd>controls</div><div><kbd>?</kbd><kbd>/</kbd>help</div>
+      <div><kbd>Esc</kbd>close the open view</div><div><kbd>H</kbd>hide / show interface</div>
+      <div><kbd>F</kbd>fullscreen</div><div><kbd>V</kbd>beat monitor</div>
+      <div><kbd>Ctrl + Shift + Y</kbd>live music cues</div>
+    </section>
+    <section><h3>recording</h3>
+      <div><kbd>X</kbd>start / stop recording</div>
+      <p>on the studio playhead, ← / → move one frame. hold shift to move one second.</p>
+    </section>
+    <section class="gestures"><h3>on the picture</h3>
+      <p>scroll or pinch to zoom. double-click for the next scene.</p>
+      <p>swipe to change scenes, tap to change folds or hold for controls. tap an edge at the top or bottom to show the interface or open controls.</p>
+    </section>
+    <section class="make-scene"><h3>make your own scene</h3>
+      <p>start with <a id="makeGuide" target="_blank" rel="noopener noreferrer">the scene guide</a> on <a id="makeRepo" target="_blank" rel="noopener noreferrer">GitHub</a>. use controls → scenes → add pack to load a trusted .scene.js file.</p>
+    </section>
+  </div>
+</dialog>
+
+<div id="dropzone" hidden>Drop music, a folder or a scene pack</div>
 
 <div id="splash">
   <div class="sp-card">
-    <button class="sp-enter" data-start="enter">enter</button>
+    <button class="sp-enter" data-start="enter" aria-describedby="spMusic spWarning"><canvas id="stones" aria-hidden="true" width="1" height="1"></canvas><span>enter</span></button>
     <div class="sp-music" id="spMusic" role="status" aria-live="polite"></div>
     <div class="sp-alt"><button class="sp-link" data-start="file">my music</button><button class="sp-link" data-start="tab">computer audio</button><button class="sp-link" data-start="mic">mic</button><button class="sp-link mobile-only" data-start="visual">silent</button></div>
-    <div class="sp-warn">flashing lights &middot; <button class="sp-link" id="safeBtn" aria-pressed="false">reduce</button></div>
-    <p class="sp-device mobile-only" id="spMobile">by far the best on a desktop computer, but it works on phones too</p>
+    <div class="sp-warn" id="spWarning">flashing lights &middot; <button class="sp-link" id="safeBtn" aria-label="Reduce flashes" aria-pressed="false">reduce</button></div>
     <div class="sp-status" id="spStatus" role="status" aria-live="polite">Ready to load · Quality: Balanced</div>
     <div class="sp-credit"><span class="by" data-by></span><span class="links" data-links></span></div>
   </div>

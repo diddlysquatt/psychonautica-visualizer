@@ -1008,6 +1008,11 @@ void realm(){
 #else
   for(int j=min(int(uTime),0);j<9;j++){
 #endif
+#ifdef PHONE
+    // Keep the near constellation, the hero and its inner shell. The distant
+    // troupe and the colossal lattice each cost another complete edge walk.
+    if(j==0||j==2)continue;
+#endif
     float ty,S,lw,I,T,sp,vr;vec4 an;vec2 C;
 #if HD>=1
     if(xg<.5&&!tsJob(j,form,ty,an,C,S,lw,I,T,vr,sp))xg=1.;
@@ -1022,6 +1027,9 @@ void realm(){
 #endif
     if(j<3){float gk=j==0?tsGi:0.;lw*=mix(j==1?1.:.32,1.,gk)/max(tsLz,1.);I*=mix(j==1?(form>1.5&&form<2.5?.5:.8):j==2?.35:.3,1.,gk);}   // (8 Dec) a giant in the far slot keeps its own line and light   // (5 Dec) the far constellation and the colossal lattice: hairlines, dimmer
     float isH=j==3&&form>.5?1.:0.,isI=j==4&&form>.5&&form<2.5?1.:0.;vec3 a0=tsAcc;tsCvOn=isH;
+#ifdef PHONE
+    if(j==1){tsN2=-1.;tsO2=vec2(0.);tsRk=0.;}
+#endif
     tsDraw(ty,an,C,S,lw,I*(j==2?1.:exFade),T,vr>.5,sp);
     if(isH>.5){tsHeroC=tsAcc-a0;tsAcc=a0;}
     if(isI>.5){tsInC=tsAcc-a0;tsAcc=a0;}

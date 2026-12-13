@@ -8,7 +8,7 @@
   // fb: how the engine's feedback pass treats this scene's picture (trails and echo). Crisp line work wants little
   // of it: low decay, no warp, a small echo (leave echo out and you get the engine default 0.7), live low so the engine's own
   // kick zoom and prism split stay gentle. key is the brightness the auto-exposure aims for.
-  fb:{zoom:0,rot:0,decay:.1,warp:0,echo:.04,droste:0,win:0,key:.15,live:.14},
+  fb:{zoom:0,rot:0,decay:.1,warp:0,echo:.04,droste:0,win:0,key:.161,live:.14},
   // syms: kaleidoscope folds this scene looks good in (0 = unfolded; repeat a value to make it likelier).
   // kalZoom: framing while folded, as a multiple of the unfolded framing. The Auto Show's own choices come from
   // the "show" row in scene.json; these two are what a person gets when they pick Kaleidoscope: Auto by hand.

@@ -270,6 +270,41 @@ vec3 chShade(vec2 q,vec3 leaf,float px,vec4 pal,vec3 acc,float t,vec3 light,
   return mix(wax,ink,line*.94);
 }
 
+vec3 chSun(vec3 col,vec2 z,int lay){
+  { // pass 1 Dec (owner: "much more spectacular"): dappled light, as through leaves overhead, drifts slowly over the whole garden;
+    // the bass (smoothed) deepens the dapple, so the light pools and breathes with it
+    vec2 cz=z*4.2+vec2(uTime*.09,-uTime*.07);
+    float c1=sin(cz.x*1.7+sin(cz.y*2.1+uTime*.21))+sin(cz.y*1.9+sin(cz.x*1.3-uTime*.17));
+    float dap=smoothstep(.5,1.9,c1);
+    // (pass 2 Dec) real sun and shade: between the pools the garden falls into cool shade, in the pools it is sunlit and
+    // warm, so the flat carpet gets light, depth and a place for the eye to go
+    float pool=smoothstep(-1.2,1.1,c1+.6*sin(cz.x*.37-cz.y*.29+uTime*.05));
+    // the music breaks the sun through: the bass and the kick lift the shade toward full light, the mids a little
+    float lift=clamp(.95*uB1.y+1.3*uKick+1.*uB1.z+.5*uB1.x+.5*uB2.z+.4*uB2.x+.9*uHit+.5*uHat,0.,.6);
+    lift=max(lift,smoothstep(.4,.95,dot(col,vec3(.3333))));   // what glows white-hot (blooms, wax highlights) is its own light: the shade passes it by (2 Dec round 4: by mean channel, so a saturated red or green leaf no longer counts as a glow and slips the shade)
+    col*=mix(mix(vec3(.6,.66,.62),vec3(1.05),lift),vec3(1.2,1.1,.98)*(1.+1.*uKick+.25*uB1.y+.25*uB1.z+.5*uHit+.4*uHat),pool)*(1.+(.12+.45*uB1.y+.5*uKick)*dap);
+  }
+  float lum=dot(col,vec3(.2126,.7152,.0722));
+  // (pass 2 Dec) far off the plants melt into one sheet of colour: deepen the gaps between them back toward ink, more the
+  // further out the view, so the carpet keeps its clumps and its dark between them (the lit parts are untouched)
+  // The chain of whorls already has dark lanes between the drifts. Keep
+  // the lower garden visible through those lanes when the plants close.
+  float recession=(1.-smoothstep(.20,.55,uZoom))*(.70-.94*float(lay==2));
+  col*=1.-recession*(1.-smoothstep(.03,.32,lum));
+  // Bounce light off the slate in the display beds, below the lit leaf faces.
+  col*=1.+.78*float(lay==7)*(1.-smoothstep(.08,.32,lum));
+  // (Dec 8, owner: "it's all just blending together into the same blah") at every zoom the half-lit gaps between plants sink
+  // toward ink, and the bright, loud parts get their chroma back instead of lightening to pastel (no muting)
+  // the music lifts the ink a little on the beat (the kick and the low end most, the mids and highs some), so the gaps breathe
+  float gk=clamp(.9*uKick+.75*uB1.y+.55*uB1.x+.5*uB1.w+.4*uB1.z+.45*uB2.z+.45*uHat+.6*uHit,0.,1.);
+  col*=mix(1.,.45+.55*smoothstep(.05,.24,lum),.5*(1.-.65*gk));
+  lum=dot(col,vec3(.2126,.7152,.0722));
+  col=max(lum+(col-lum)*(1.04+.32*smoothstep(.3,.75,lum)),0.);
+  // (pass 2 Dec) a soft shoulder instead of a hard clamp at 1: lit sheen, dew and tips may now rise to about 1.8, so the
+  // engine's bloom makes them glow and the garden gets real highlights instead of a flat ceiling
+  float mxc=max(col.r,max(col.g,col.b));
+  return col*(mxc>1.?(1.+.8*(mxc-1.)/(1.+mxc-1.))/mxc:1.);
+}
 vec2 chWave(float delay){
   vec4 x=clamp((uP1-delay)/.23,0.,1.);
   vec4 passed=x*x*(3.-2.*x);
@@ -289,6 +324,105 @@ vec2 chRosetteOrigin(vec2 z,int lay,float al){
   return chFar(al);
 }
 
+#ifdef PHONE
+// One plant in each staggered cell, plus the mother. In each tier of a
+// rosette only the leaf facing this pixel can cover it. Keep the species'
+// silhouettes, the wave clocks, the palette and the accents on the lips.
+vec3 chPocket(vec2 p,vec4 M,out vec4 A,out vec4 B){
+  int code=int(M.x+.5),lay=code&7;
+  A=chFam((code>>12)&15); B=chFam(int(M.y/16.)&15);
+  float zoom=uZoom*(1.+.018*uP3.x+.22*uP3.w);
+  vec2 z=rot(M.z)*p/zoom;
+  float px=1./(zoom*uRes.y);
+  vec2 origin=lay<4?chRosetteOrigin(z,lay,M.w):vec2(0.);
+  float density=lay==6?2.8:3.65;
+  vec2 grid=z*density;
+  float cellPx=px*density;
+  // The argument of the log jumps by one full turn at the cut. Wind
+  // the grid by whole columns and use the same seed on either bank.
+  float winding=0.;
+  if(lay<4||lay==5){
+    vec2 deriv;float flip;
+    float turns=lay==5?12.:16.;
+    int wind=((code>>16)&3)-1;
+    winding=float(wind);
+    vec2 axis=vec2(1.,-winding)/TAU;
+    if(lay==5){
+      vec2 d=z+vec2(1e-6,0.);
+      grid=turns*chMul(axis,chLog(d));
+      deriv=turns*chMul(axis,chDiv(vec2(1.,0.),d));
+    }else grid=chMap(z+vec2(1e-7,0.),lay,M.w,turns,axis,deriv,flip);
+    grid.x-=uP2.x*.125;
+    cellPx=px*length(deriv);
+  }else if(lay==4)grid=rot(-.48*length(z))*grid;
+  if(lay!=6&&lay!=7)grid.x+=.5*mod(floor(grid.y+.5),2.);
+  vec2 site=floor(grid+.5), bed=grid-site;
+  float h=h21(vec2(site.x-winding*site.y,mod(site.y,lay==5?12.:16.))+floor(M.w*17.));
+  float dist=length(bed);
+  vec3 col=mix(vec3(.02,.008,.01),vec3(.104,.052,.048),h*.5+.45*vnoise(z*55.));
+  if(lay==6){
+    float rim=1.-smoothstep(.015,.017+cellPx,abs(dist-.45));
+    col+=chRamp(B,h*6.)*rim*(.32+.28*bed.y);
+  }
+  vec2 light=vec2(cos(uP3.z),sin(uP3.z));
+  for(int plant=CH0;plant<2;plant++){
+    bool hero=plant==1;
+    float size=hero?(lay<4?.35:.295):.355;
+    vec2 pos=(hero?z-origin:bed)/size;
+    float r=length(pos), pixel=(hero?px:cellPx)/size;
+    if(r>1.55||pixel>.45)continue;
+    float seed=hero?M.w:h*TAU;
+    int kind=hero?((code>>3)&7):int(h*10.);
+    ChSpecies sp=chSpecies(kind);
+    float blade=float(kind==3||kind==6||kind==7);
+    if(hero)sp.roundness=max(sp.roundness,.42);
+    float th=atan(pos.y,pos.x+1e-7);
+    float spin=seed+uP2.y*(hero?.43:1.);
+    float lag=hero?0.:.3*h;
+    int band=int(mod(floor(seed*4.),8.));
+    float level=uM2[band/3][band%3];
+    bool swap=(uP5.x>=0.&&length(p)*1.1<uP5.x)!=(!hero&&h>.45);
+    vec4 base=swap?B:A,partner=swap?A:B;
+    float vis=1.-smoothstep(.065,.36,pixel);
+    if(!hero)vis*=1.-smoothstep(.445,.5,dist);
+    col*=1.-.8*vis*(1.-smoothstep(1.05,1.55,r));
+    // Work inward, so young tiers cast a dark lip across the older ones.
+    for(int j=CH0;j<6;j++){
+      float age=1.-float(j)*.18;
+      vec2 wave=chWave(lag+.33*age);
+      float root=age*(.88+.083*wave.x+.06*level+.055*uP3.y-.15*uP3.w);
+      float len=(.17+.34*age)*(1.+.22*wave.x+.13*uP3.y);
+      if(abs(r-root)>1.1*len+pixel)continue;
+      float n=floor(4.+age*(5.+float(sp.count)*.086));
+      float turn=spin+float(j)*2.399963+(1.-age)*(.2+.5*uP4.z)*sin(uP2.y);
+      float a=turn+floor((th-turn)*n/TAU+.5)*TAU/n;
+      vec2 dir=vec2(cos(a),sin(a));
+      vec2 q=vec2(dot(pos,dir)-root,dot(pos,vec2(-dir.y,dir.x)));
+      vec2 scale=vec2(len*mix(1.,sp.proportion.x,.6),.10+6.8*root/n);
+      q/=scale;
+      vec3 leaf=chLeaf(q,sp,blade);
+      float aa=pixel/min(scale.x,scale.y), d=leaf.x;
+      if(d>.18+aa)continue;
+      vec4 family=age>.6&&hero?partner:base;
+      if(hero&&age<.25)family=vec4(base.w,.06,base.z,base.w);
+      float tone=.86+.23*seed+1.36*age+wave.y-2.+.46*wave.x;
+      vec3 local=vec3(.74*dot(light,dir)+.42*wave.x,.74*dot(light,vec2(-dir.y,dir.x)),.67);
+      vec2 snap=clamp((uP4.xy-.06*age)/.05,0.,1.)*exp(-max(uP4.xy-.06*age,0.)*2.3);
+      vec3 ink=chShade(q,leaf,aa,family,chAcc(family),tone,local,level,wave.x,max(snap.x,snap.y),
+                       hero?.75:mod(float(j),2.),uM2[2].z,max(uHat,uO2.w),kind,sp.cup,seed+float(j));
+      float side=clamp(q.y/leaf.z,-1.,1.);
+      ink*=(.6+.52*smoothstep(0.,.45,leaf.y))*(.83+.28*side*local.y+.34*sqrt(1.-side*side));
+      float shadow=(1.-smoothstep(.0,.14+aa,d))*vis;
+      col*=1.-.79*shadow;
+      col=mix(col,ink,vis*(1.-smoothstep(-.025-aa,-.025+aa,d)));
+    }
+    float bud=.074+.034*uKick+.046*uP5.z;
+    float jewel=1.-smoothstep(bud-pixel,bud+pixel,r);
+    col=mix(col,chFlw(base)*(.7+.28*cos(8.*th+spin)+uHat),vis*jewel);
+  }
+  return chSun(col,z,lay);
+}
+#else
 // Stalks project out of the crown along a fixed direction. The same position
 // carries a bud during the build and an open flower after the drop.
 vec4 chFlowers(vec2 p,float px,float phase,vec4 pal,float cover){
@@ -1767,44 +1901,13 @@ vec3 chWall(vec2 p,vec4 M,vec3 under,float wipe){
     float ca=oc.a*oVis;
     col=oP+oT*oc.rgb*ca*oLift+(1.-ca)*(1.-.55*osh*oVis*(1.-ca))*(col-oP);
   }
-  { // pass 1 Dec (owner: "much more spectacular"): dappled light, as through leaves overhead, drifts slowly over the whole garden;
-    // the bass (smoothed) deepens the dapple, so the light pools and breathes with it
-    vec2 cz=z*4.2+vec2(uTime*.09,-uTime*.07);
-    float c1=sin(cz.x*1.7+sin(cz.y*2.1+uTime*.21))+sin(cz.y*1.9+sin(cz.x*1.3-uTime*.17));
-    float dap=smoothstep(.5,1.9,c1);
-    // (pass 2 Dec) real sun and shade: between the pools the garden falls into cool shade, in the pools it is sunlit and
-    // warm, so the flat carpet gets light, depth and a place for the eye to go
-    float pool=smoothstep(-1.2,1.1,c1+.6*sin(cz.x*.37-cz.y*.29+uTime*.05));
-    // the music breaks the sun through: the bass and the kick lift the shade toward full light, the mids a little
-    float lift=clamp(.95*uB1.y+1.3*uKick+1.*uB1.z+.5*uB1.x+.5*uB2.z+.4*uB2.x+.9*uHit+.5*uHat,0.,.6);
-    lift=max(lift,smoothstep(.4,.95,dot(col,vec3(.3333))));   // what glows white-hot (blooms, wax highlights) is its own light: the shade passes it by (2 Dec round 4: by mean channel, so a saturated red or green leaf no longer counts as a glow and slips the shade)
-    col*=mix(mix(vec3(.6,.66,.62),vec3(1.05),lift),vec3(1.2,1.1,.98)*(1.+1.*uKick+.25*uB1.y+.25*uB1.z+.5*uHit+.4*uHat),pool)*(1.+(.12+.45*uB1.y+.5*uKick)*dap);
-  }
-  float lum=dot(col,vec3(.2126,.7152,.0722));
-  // (pass 2 Dec) far off the plants melt into one sheet of colour: deepen the gaps between them back toward ink, more the
-  // further out the view, so the carpet keeps its clumps and its dark between them (the lit parts are untouched)
-  // The chain of whorls already has dark lanes between the drifts. Keep
-  // the lower garden visible through those lanes when the plants close.
-  float recession=(1.-smoothstep(.20,.55,uZoom))*(.70-.94*float(lay==2));
-  col*=1.-recession*(1.-smoothstep(.03,.32,lum));
-  // Bounce light off the slate in the display beds, below the lit leaf faces.
-  col*=1.+.78*float(lay==7)*(1.-smoothstep(.08,.32,lum));
-  // (Dec 8, owner: "it's all just blending together into the same blah") at every zoom the half-lit gaps between plants sink
-  // toward ink, and the bright, loud parts get their chroma back instead of lightening to pastel (no muting)
-  // the music lifts the ink a little on the beat (the kick and the low end most, the mids and highs some), so the gaps breathe
-  float gk=clamp(.9*uKick+.75*uB1.y+.55*uB1.x+.5*uB1.w+.4*uB1.z+.45*uB2.z+.45*uHat+.6*uHit,0.,1.);
-  col*=mix(1.,.45+.55*smoothstep(.05,.24,lum),.5*(1.-.65*gk));
-  lum=dot(col,vec3(.2126,.7152,.0722));
-  col=max(lum+(col-lum)*(1.04+.32*smoothstep(.3,.75,lum)),0.);
-  // (pass 2 Dec) a soft shoulder instead of a hard clamp at 1: lit sheen, dew and tips may now rise to about 1.8, so the
-  // engine's bloom makes them glow and the garden gets real highlights instead of a flat ceiling
-  float mxc=max(col.r,max(col.g,col.b));
-  return col*(mxc>1.?(1.+.8*(mxc-1.)/(1.+mxc-1.))/mxc:1.);
+  return chSun(col,z,lay);
 }
 
 // Moths: pollinators flying through the garden in lanes, alternate lanes the other way. On every beat each
 // one hops up (it grows a little and its shadow slides away below it); hats beat the wings; highs light the
 // eyespots; the wings carry the garden's two palettes. One moth per lane slot, so one candidate per pixel.
+#endif
 vec3 chMothShape(vec2 q,float open){
   float yy=abs(q.y)/open;
   float rho=length(vec2(q.x,yy)),th=atan(yy,q.x);
@@ -1892,6 +1995,18 @@ vec3 chMoths(vec2 p,vec3 col,vec4 pal,vec4 palB){
   return col;
 }
 
+#ifdef PHONE
+void realm(){
+  vec2 p=scr();
+  vec4 M=vec4(uM1[0],uM1[1].x),next=vec4(uM1[1].yz,uM1[2].xy);
+  // A fine moving front selects a single bed even on a drop.
+  if(uP2.w>0.&&length(p)<uP2.w*1.4+.025*sin(14.*atan(p.y,p.x+1e-7)))M=next;
+  vec4 A,B;
+  vec3 col=chPocket(p,M,A,B);
+  col=chMoths(p,col,A,B);
+  fragColor=vec4(chHR(col,.13*sin(uHue*TAU)),0.);
+}
+#else
 // pass 1 Dec (owner: "keep making it more spectacular"): fireflies over the garden. Two layers of glowing motes drift above
 // the plants (the far layer smaller, slower and less moved by the zoom, so the garden gains depth). Each mote breathes on its own;
 // the bass and the kick swell them, the highs brighten them all, and every hat flashes a different third of them.
@@ -1974,4 +2089,5 @@ void realm(){
   float hr=.13*sin(uHue*TAU),hc=cos(hr),hs=sin(hr),h3=(1.-hc)/3.,hq=hs*.57735;
   fragColor=vec4(max(mat3(hc+h3,h3+hq,h3-hq,h3-hq,hc+h3,h3+hq,h3+hq,h3-hq,hc+h3)*col,0.),0.);
 }
+#endif
 `;

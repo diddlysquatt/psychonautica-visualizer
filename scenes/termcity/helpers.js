@@ -43,7 +43,7 @@ const termcityShots = [
   { n: 'street', h: 32, p: -.42, y: 0, f: .9, pf: .35, x: 0, zk: 1.2 },
   // (4 Dec) up at the height of the elevated rail, so a train crosses the avenue close by, just overhead
   { n: 'train', h: 40, p: .3, y: .12, f: .95, pf: 0, x: 0, zk: .35 },
-  // (4 Dec) turned to look down a cross street: the travel glides to the next crossing and holds there
+  // A travelling glance down the next cross street.
   { n: 'cross', h: 15, p: -.05, y: 1.5708, f: .95, pf: .25, x: 0, zk: .9 }
 ];
 const termcityShotNames = termcityShots.map((s) => s.n);
@@ -63,8 +63,10 @@ function termcityInit(s) {
     scr: 0, slip: 0, slipT: 0, slipSeed: 1 + Math.floor(s[2] * 90), col: 0, colT: 0, arms: 0,
     z: 1000 * s[2], lastTrav: null, flow: 40 * s[2], hatT: 50 * s[3], walk: 0, term: 30 * s[1],
     camX: x0, camXT: x0, yaw: 0, pitch: .03, lastBar: -1, bd: 0,
-    // the fold-over journey: 0 none, 1 rising, 2 over the top, 3 dropping back in
-    rise: 0, riseA: 0, riseBars: 0, riseBeat: 0, sinceRise: 12, riseP: 0,
+    // Rise through the avenue (1), cross the skyline (2), descend (4), then
+    // let the tight fold roll overhead (5) before returning to street level (3).
+    rise: 0, riseA: 0, riseP: 0,
+    flight: 0, leg: 0, crest: 0, shotAge: 0, speed: 0,
     // towers that show and dissolve upward: phase 0 whole .. 1 gone, its target, the beat it began, which towers
     dis: 0, disT: 0, disMode: 0, disBeat: 0, disSeed: 1 + Math.floor(s[1] * 60), sinceDis: 6,
     // (4 Dec) night rain: its strength, eased, and its own clock; the close train and the cross street (eased)
@@ -83,13 +85,13 @@ function termcitySetShot(c, n) {
     do { n = pick([0, 0, 5, 5, 5, 3, 3, 3, 1, 2, 4, 6, 6, 7, 7]); if (n === 1 && !open) n = 5; } while (n === c.shot);
   }
   if (n === c.shot) return;
-  c.prevShot = c.shot; c.shot = n; c.shotSide = rand() < .5 ? -1 : 1; c.shotBars = 0;
+  c.prevShot = c.shot; c.shot = n; c.shotSide = rand() < .5 ? -1 : 1; c.shotBars = 0; c.shotAge = 0;
   // the cross street: how far ahead the next crossing is (its middle, at least 40 m on)
   if (n === 7) { const qz = c.z; c.crossZ = 80 * Math.ceil((qz + 40 - 8) / 80) + 8; }
-  // the train: the travel glides to 45 m short of the next elevated rail (at least 30 m on) and nearly stops there
+  // the train: the travel glides to 45 m short of the next elevated rail (at least 30 m on) and tracks the train on approach
   if (n === 6) { const qz = c.z; c.trainZ = 160 * Math.ceil((qz + 75 - 8) / 160) + 8 - 45; }
   // looking down the road from over the middle of it: often the road ahead then rolls up and runs straight up
-  if (n === 5 && !c.rise && termcityForms[c.form].kR < 1 / 300 && rand() < .55) { c.form = pick([1, 4, 1, 5]); c.formBars = 0; }
+  if (n === 5 && !c.rise && termcityForms[c.form].kR < 1 / 300 && rand() < .78) { c.form = pick([1, 4, 3, 5, 5]); c.formBars = 0; }
 }
 function termcitySetScheme(c, neon) { let n; do { n = neon ? pick([0, 1, 2, 3, 3, 4]) : pick([0, 1, 2, 4, 0, 1, 2]); } while (n === c.schB); c.schA = c.schT >= .5 ? c.schB : c.schA; c.schB = n; c.schT = 0; }
 function termcitySetForm(c, n) {
@@ -98,10 +100,18 @@ function termcitySetForm(c, n) {
   // a tube leaves no room for the vista: look down the street instead
   if (c.shot === 1 && (termcityForms[n].kT > 0 || termcityForms[n].kR > 1 / 600)) termcitySetShot(c, 5);
 }
-function termcityStartRise(c, beat) {
-  c.rise = 1; c.riseBars = 0; c.riseBeat = beat; c.sinceRise = 0; c.riseP = 0;
-  c.riseForm = Math.floor(rand() * termcityFoldForms.length);
+function termcityStartRise(c) {
+  c.rise = 1; c.leg = 0;
+  c.clearance = 230 + 50 * rand();
+  // Keep the original single roll in rotation. Come back to the inward
+  // spiral between rolls, never two plain rolls in a row.
+  c.riseForm = c.riseForm === 0 ? pick([2, 3]) : pick([0, 1, 2, 3, 3]);
   if (c.schB !== 0 && c.schB !== 2) termcityFoldScheme(c);
+}
+function termcityLand(c) {
+  c.rise = 3; c.leg = 0;
+  termcitySetForm(c, pick([0, 6, 0])); termcitySetShot(c, pick([0, 5]));
+  c.shotAge = c.shotBars = 0;
 }
 // the fold comes in the brightest neon schemes: mostly cyber (cyan, magenta, yellow), sometimes phosphor
 function termcityFoldScheme(c) { let n; do { n = pick([2, 2, 2, 0]); } while (n === c.schB && n !== 2); c.schA = c.schT >= .5 ? c.schB : c.schA; c.schB = n; c.schT = 0; }
@@ -127,19 +137,28 @@ function termcityCamera(c, z, kT, kR, piv, fl, kick) {
   const rR = 1 / Math.max(kR, 1e-4), rT = 1 / Math.max(kT, 1e-4);
   const cap = Math.max(12, Math.min(.85 * rR, .5 * rT));
   const wantH = Math.max(S.h, 1) * Math.pow(2, -(lz < 0 ? S.zk : .8) * lz);
-  let camH = cl3(wantH, 4.5, cap);
-  // the fold-over journey lifts the camera toward the fold's ceiling, whatever the zoom
-  camH += (Math.max(camH, .42 * cap) - camH) * c.riseA;
-  const xs = cl3(Math.log2(wantH / cap), 0, 3) * (1 - c.riseA);
+  // In a tight tube the ceiling is the axis of the spiral. Keep
+  // enough space to see the roofs turn over, even on the widest lens.
+  const streetCap = Math.min(cap, (.5 - .21 * sm(.4, .9, fr)) * rT);
+  let camH = cl3(wantH, 4.5, streetCap);
+  // The skyline leg rides above most roofs, below the avenue's giants.
+  // The tighter fold that follows still takes place among the letters.
+  const fly = c.flight, fold = c.riseA * (1 - fly);
+  const top = c.clearance || 250;
+  const airH = top * Math.pow(2, -.16 * lz) * (1 + .22 * c.crest);
+  camH += (Math.max(camH, .42 * Math.min(cap, 190)) - camH) * fold;
+  camH += (airH - camH) * fly;
+  camH = Math.min(camH, cap);
+  const xs = cl3(Math.log2(wantH / streetCap), 0, 3) * (1 - c.riseA);
   const pf = cl3(Math.log2(camH / 30) / 4.3 + .12 * xs, 0, 1) * S.pf * (1 - c.riseA);
-  const pitch = cl3(c.pitch + S.p - .56 * pf, -1.42, 1.42);
-  const yaw = c.yaw + S.y;
+  const pitch = cl3((c.pitch + S.p - .56 * pf) * (1 - fly) - (.59 + .47 * c.crest) * fly, -1.42, 1.42);
+  const yaw = (c.yaw + S.y) * (1 - .92 * fly) * (1 - .25 * sm(.55, 1, fr));
   // (5 Dec, owner: "larger field of view") every lens about a fifth wider
   // (6 Dec, owner: "when it looks left or right, it has a longer field of view") turned sideways the lens widens, up to
   // about a quarter wider looking straight down a cross street
   const sideW = 1 - .25 * Math.min(1, Math.abs(Math.sin(yaw)) * 1.15);
   const focal = sideW * .8 * (1 + (.78 - 1) * fr) * (1 + .55 * cl) * Math.pow(2, -.38 * xs) * Math.max(S.f, .3) * (1 - .12 * c.riseA);
-  let x = cl3(c.camX + S.x, -17, 17), y = camH * (1 - .035 * kick), zc = -90 * xs;
+  let x = cl3(c.camX + S.x, -17, 17) * (1 - fly), y = camH - Math.min(2.2, camH * .035) * kick, zc = -90 * xs;
   const capY = cap;
   y = cl3(y, 4.5, capY);
   const sy = Math.sin(yaw), cy = Math.cos(yaw), cp = Math.cos(pitch), spp = Math.sin(pitch);
@@ -151,9 +170,11 @@ function termcityCamera(c, z, kT, kR, piv, fl, kick) {
   if (fw[2] > 1e-4) s = Math.min(s, Math.max(0, piv - 120 - zc) / fw[2]);
   s = Math.max(0, s);
   x += s * fw[0]; y += s * fw[1]; zc += s * fw[2];
+  // A changing fold ceiling must not throw the dolly into reverse.
+  if (c.railReady) zc = cl3(zc, c.zcP - .4 * c.lastStep, c.zcP + 1.5 * c.lastStep);
   // (5 Dec, owner: "the camera always flies through the trains (be a bit above or below, never through)"): near each
   // elevated rail (one every 160 m, 46 to 62 m up) the camera keeps well under it or well over it, on the side it was
-  // on when it came near; it eases out of the way over the 100 m before the rail and back after it
+  // on when it came near. Ease away on approach, then release before the halfway point.
   // (8 Dec, owner: "the trains are kind of getting cut off in parts too, and the camera still flies through the train
   // tracks all the time": it kept only 10 m under the rail, inside the 25 m round the lens where the rail and the trains
   // were cut away, so a rail passing overhead opened up round the camera. Now it keeps 18 m under or 20 m over, and the
@@ -161,18 +182,27 @@ function termcityCamera(c, z, kT, kR, piv, fl, kick) {
   {
     const fz = c.z + zc, kk = Math.floor((fz - 8) / 160 + .5), dz = fz - 8 - 160 * kk;
     const trk = ((kk % 40) + 40) % 40, yT = 46 + 16 * termcityH11(trk * 1.37 + .5);
-    const w = 1 - sm(30, 100, Math.abs(dz));
-    if (w < .01) c.railSide = y > yT + .5 ? 1 : -1;
-    let side = c.railSide;
-    if (side > 0 && yT + 20 > capY) side = -1;
-    const yA = side < 0 ? Math.min(y, yT - 18) : Math.max(y, yT + 20);
-    y += (yA - y) * w;
+    // The nearest track changes at 80 m. Release the latch *before*
+    // that midpoint so a low start cannot pin an entire visit below it.
+    const w = 1 - sm(26, 63, Math.abs(dz));
+    if (w === 0 || !c.railReady) { c.railSide = y > yT + .5 ? 1 : -1; c.railReady = true; }
+    const side = c.railSide;
+    // Follow the rail envelope once, then limit how fast the crane catches up when a train passes during
+    // the climb. Apply the safety envelope last.
+    const safeY = side < 0 ? Math.min(y, yT - 18) : Math.max(y, yT + 20);
+    y += (safeY - y) * w;
+    if (c.liftY != null) {
+      const dy = (c.cameraStep || 0) * (38 + .36 * Math.min(y, c.liftY));
+      y = cl3(y, c.liftY - dy, c.liftY + dy);
+    }
+    y = Math.min(y, cap);
+    c.liftY = y;
   }
   // the view: forward, and up turned with it
   const up = [-spp * sy, cp, -spp * cy];
   // into the bent world: the flare first (towers open outward with height), then the tube
   // (high up, the flare is held back: seen from above, towers leaning out are walls, and walls are streaks)
-  const flU = fl / (1 + (y / 240) * (y / 240));
+  const flU = fl * (1 - .99 * fly) / (1 + (y / 240) * (y / 240));
   const yy = Math.max(y, 0), f = flU * yy * yy, g = 1 + f / (1 + f / 1.5);
   const xb = x * g, r = rT - y, ph = xb / rT, sp = Math.sin(ph), cph = Math.cos(ph);
   const ro = [r * sp, rT - r * cph, zc];
@@ -200,46 +230,56 @@ function termcityFrame(V, F, dt) {
   // glyphs runs out through the city from the camera). After a rise, the impact is the drop back into the city.
   if (big) {
     c.colT = Math.max(c.colT, .5 + .5 * F.impactStrength);
-    if (c.rise === 1 && c.riseBars < 3) termcityFoldScheme(c); else termcitySetScheme(c, F.impactStrength >= .8);
+    if (c.rise && c.rise !== 3) termcityFoldScheme(c); else termcitySetScheme(c, F.impactStrength >= .8);
     c.impAge = 0; c.impS = .6 + .4 * F.impactStrength;
-    // (a drop that comes before the camera is up does not cut the journey short: it plunges on the next phrase)
-    if (c.rise === 2 || (c.rise === 1 && c.riseBars >= 3)) { c.rise = 3; c.riseBars = 0; termcitySetForm(c, pick([0, 6, 0])); termcitySetShot(c, pick([0, 5])); }
+    // A drop can end the overhead fold. Let the high run finish even
+    // when several impacts arrive in quick succession.
+    if (c.rise === 5 && c.leg >= 8) termcityLand(c);
     else if (!c.rise) { termcitySetForm(c); if (F.impactStrength >= .6) termcitySetShot(c); }
     c.camXT = (rand() * 2 - 1) * 4;
   } else if (F.onSection) {
     // (during the fold-over a new section keeps to the full-strength neon schemes)
-    if (c.rise === 1 || c.rise === 2) termcityFoldScheme(c); else termcitySetScheme(c, false);
+    if (c.rise && c.rise !== 3) termcityFoldScheme(c); else termcitySetScheme(c, false);
     if (!c.rise) { termcitySetForm(c); termcitySetShot(c); }
     c.camXT = (rand() * 2 - 1) * 4;
     // (4 Dec) night rain comes and goes with the sections, about a third of them
     c.rainT = rand() < .35 ? 1 : 0;
-    if (!c.rise && c.disMode === 0 && c.sinceDis >= 4) termcityStartDissolve(c, beat);
+    if ((!c.rise || c.rise === 2) && c.disMode === 0 && c.sinceDis >= 4) termcityStartDissolve(c, beat);
   }
   c.impAge = Math.min(c.impAge + dt, 9);
   // (9 Dec) time since the last kick: a bright line of characters runs up the street from the camera on each kick
   c.kAge = F.onKick ? 0 : Math.min((c.kAge ?? 9) + dt, 9);
   c.colT *= Math.exp(-dt / .5);
   c.col += (c.colT - c.col) * (1 - Math.exp(-dt / .1));
-  const barI = F.barIndex ?? Math.floor(trav / 4);
-  if (barI !== c.lastBar) {
-    c.lastBar = barI; c.formBars++; c.shotBars++; c.riseBars++; c.sinceRise++; c.sinceDis++;
-    // ---- the fold-over journey: up through the city (a lift on every beat), over the top where the street rolls
-    // up and back overhead, then a plunge back down into a wide-open city
-    // (pass 1 Dec, owner: the high curved view over the skyscrapers "just have that happen more often": at most once every
-    // 12 bars on a build, and on a phrase after 20 bars without a build; it was 24 and 40)
-    if (c.rise === 0 && c.sinceRise >= 12 && (tension > .3 || (F.onPhrase && c.sinceRise >= 20))) termcityStartRise(c, beat);
-    else if (c.rise === 1 && c.riseBars >= 4) { c.rise = 2; c.riseBars = 0; }
-    else if (c.rise === 2 && (c.riseBars >= 4 && (F.onPhrase || c.riseBars >= 6) && tension < .3)) { c.rise = 3; c.riseBars = 0; termcitySetForm(c, pick([0, 6, 0])); termcitySetShot(c, pick([0, 5])); }
-    else if (c.rise === 3 && c.riseBars >= 2) c.rise = 0;
-    // a look up is a short visit: after four bars the camera comes back down and looks down on the street
-    if (c.shot === 4 && c.shotBars >= 4) termcitySetShot(c, 3);
-    // shots change every 8 to 16 bars, so one view never lasts long
-    else if (!c.rise && c.shotBars >= 8 && (F.onPhrase || c.shotBars >= 16)) termcitySetShot(c);
+  const step = dt * spd, barI = F.barIndex ?? Math.floor(trav / 4);
+  const newBar = barI !== c.lastBar;
+  c.shotAge += step;
+  // Count musical time continuously. Wait for a bar near a change of
+  // shot, with a deadline for ambient music or a missing downbeat.
+  c.leg += step * Math.min(2.55, Math.max(1.65, (F.tempo || F.bpm || 120) / 60));
+  if (!c.rise && ((newBar && c.leg >= 18 && (tension > .25 || F.onPhrase || c.leg >= 24)) || c.leg >= 28)) termcityStartRise(c);
+  else if (c.rise === 1 && c.leg >= 13) {
+    c.rise = 2; c.leg = 0;
+    // From up here the stepped rebuild reads across several districts.
+    if (!c.disMode && c.sinceDis >= 9) termcityStartDissolve(c, beat);
+  }
+  else if (c.rise === 2 && ((newBar && c.leg >= 19 && (big || F.onPhrase || c.leg >= 23)) || c.leg >= 26)) { c.rise = 4; c.leg = 0; }
+  else if (c.rise === 4 && c.leg >= 12) { c.rise = 5; c.leg = 0; }
+  else if (c.rise === 5 && ((newBar && c.leg >= 12) || c.leg >= 16)) termcityLand(c);
+  else if (c.rise === 3 && c.leg >= 4) { c.rise = 0; c.leg = 0; }
+  const sweep = v => { v = Math.max(0, Math.min(1, v)); return v*v*(3-2*v); };
+  c.flight = c.rise === 1 ? sweep(c.leg / 13) : c.rise === 2 ? 1 : c.rise === 4 ? 1 - sweep(c.leg / 12) : 0;
+  c.crest = c.rise === 2 ? sweep(c.leg / 19) : c.rise === 4 ? 1 : 0;
+  if (newBar) {
+    c.lastBar = barI; c.formBars++; c.shotBars++; c.sinceDis++;
+    if (!c.rise && c.shot === 4 && c.shotBars >= 2) termcitySetShot(c, 3);
+    else if (!c.rise && c.shotBars >= 4 && (F.onPhrase || c.shotBars >= 6)) termcitySetShot(c);
     // a high-energy phrase bends the city into another formation; so does a long stay in one
     if (!c.rise && F.onPhrase && tension < .3 && (((F.energy ?? 0) > .7 && rand() < .5) || c.formBars >= 16)) termcitySetForm(c);
     // towers dissolve upward now and then on a phrase, more often in a breakdown
     if (!c.rise && c.disMode === 0 && F.onPhrase && c.sinceDis >= (c.bd > .5 ? 4 : 12)) termcityStartDissolve(c, beat);
   }
+  if (!c.rise && (c.shot === 6 || c.shot === 7 || c.shot === 2) && c.shotAge >= 4.6) termcitySetShot(c, 5);
   c.schT = Math.min(1, c.schT + dt / 1.4);
 
   // ---- the dissolve: a stepped climb on the beat (two bars), held two bars, then the towers build back (two bars)
@@ -251,15 +291,23 @@ function termcityFrame(V, F, dt) {
   c.dis += (c.disT - c.dis) * (1 - Math.exp(-dt / .12));
 
   // ---- the formation, eased; the build curls it in on itself, bass makes it breathe and opens the towers outward
-  const Fm = c.rise === 1 || c.rise === 2 ? termcityFoldForms[c.riseForm || 0] : termcityForms[c.form], k = 1 - Math.exp(-dt / (c.rise === 3 ? .8 : 1.3));
+  const flying = c.rise === 1 || c.rise === 2 || c.rise === 4;
+  // Begin closing the walls on the descent while the camera is still
+  // facing down the boulevard. The height limits below keep it clear.
+  const closing = c.rise === 5 || (c.rise === 4 && c.leg >= 5);
+  const Fm = closing ? termcityFoldForms[c.riseForm] : flying ? termcityForms[0] : termcityForms[c.form];
+  const k = 1 - Math.exp(-step / (c.rise === 3 ? .8 : closing ? 1.95 : 1.3));
   c.kT += (Fm.kT - c.kT) * k; c.kR += (Fm.kR - c.kR) * k; c.piv += (Fm.piv - c.piv) * k; c.tw += (Fm.tw - c.tw) * k; c.fl += (Fm.fl - c.fl) * k;
   const t2 = tension * tension;
   // (never tighter than a 160 m radius: the towers are built for a big city, a tight curl only crushes them)
-  const kR = Math.min(1 / 160, c.kR * (1 + .2 * bass) + t2 / 260);
+  // Never let a closing tube or roll lower the ceiling faster than
+  // the camera can descend, even with the wheel fully pulled out.
+  const headroom = (c.liftY || 0) * (1 - .32 * step) - 36 * step;
+  const kR = Math.min(1 / Math.max(160 + 375 * c.flight, headroom / .85), c.kR * (1 + .2 * bass) + t2 / 260);
   const piv = Math.max(150, c.piv + (170 - c.piv) * Math.pow(tension, 1.3) - 12 * kickS);
-  const kT = c.kT * (1 + .12 * bass);
+  const kT = Math.min(c.kT * (1 + .12 * bass), .5 / Math.max(82 + 430 * c.flight, headroom));
   // the twist turns the city round the tube's axis, so it only means anything in a tube
-  const tw = (c.tw + .002 * tension * Math.sin(trav * .25)) * Math.min(1, c.kT * 200);
+  const tw = (c.tw + .002 * tension * Math.sin(trav * .25)) * Math.min(1, kT * 200);
   const fl0 = c.fl * (1 + 1.6 * bass) + .000012 * bass + .000006 * kickS;
   c.arms += (Math.min(1, kickS * 1.4 + (F.drop ?? 0) * .5) - c.arms) * (1 - Math.exp(-dt / .07));
 
@@ -272,13 +320,17 @@ function termcityFrame(V, F, dt) {
   c.crossA += ((c.shot === 7 && !c.rise ? 1 : 0) - c.crossA) * (1 - Math.exp(-dt / 1.2));
   c.rain += (c.rainT - c.rain) * (1 - Math.exp(-dt / 2.2));
   c.rainC = (c.rainC + dt * (1 + .6 * (F.high ?? 0)) * spd) % 1000;
-  // at the cross street the travel glides to the crossing and holds; beside the train it slows to half
-  let mv = (dtr * 5.5 + dt * 9 * c.bd) * spd * (1 - c.crossA) * (1 - .85 * c.trainA);
-  // (the target is held as a place in the city, so the camera's own moves while the shot glides in do not shift it)
-  const left = (zt) => { const d = (((zt - c.z - (c.zcP || 0)) % 6400) + 6400) % 6400; return d > 3200 ? 0 : d; };
-  if (c.shot === 7 && c.crossZ != null) mv += left(c.crossZ) * (1 - Math.exp(-dt / 1.1)) * spd;
-  if (c.shot === 6 && c.trainZ != null) mv += left(c.trainZ) * (1 - Math.exp(-dt / 1.3)) * spd;
-  c.z = (c.z + mv) % 6400;
+  // The train and crossing are moving passes. Ease into a bounded
+  // approach speed instead of converging to a fixed point in the street.
+  const left = zt => { const d = (zt - c.z - c.zcP + 12800) % 6400; return d > 3200 ? 0 : d; };
+  const approach = c.shot === 7 ? c.crossA * left(c.crossZ) : c.shot === 6 ? c.trainA * left(c.trainZ) : 0;
+  const cruise = Math.max(7 * step, dtr * 5.5 + step * 9 * c.bd);
+  const pace = cruise * (1 + 1.45 * c.flight) * (1 - .32 * c.crossA - .28 * c.trainA);
+  const target = Math.min(46, Math.max(pace / Math.max(step, .0001), Math.min(31, approach * .52)));
+  c.speed += (target - c.speed) * (1 - Math.exp(-step / (.12 + .2 * (F.smooth ?? .75))));
+  c.cameraStep = step;
+  c.lastStep = Math.max(7.4, c.speed) * step;
+  c.z = (c.z + c.lastStep) % 6400;
   c.flow = (c.flow + dt * (5 + 20 * mid + 25 * kickS) * spd) % 36000;
   c.term = (c.term + dt * (1.2 + 3 * mid + 6 * kickS) * spd) % 4096;
   c.hatT = (c.hatT + dt * (.4 + 7 * hat) * spd) % 1000;
@@ -291,11 +343,8 @@ function termcityFrame(V, F, dt) {
   c.pitch += (pitchT - c.pitch) * (1 - Math.exp(-dt / .6));
   c.yaw = .06 * Math.sin(trav * .19) + .025 * Math.sin(trav * .51) * mid + .3 * c.bd * Math.sin(trav * .11);
 
-  // ---- the rise, eased: up in a lift on every beat, a plunge back in on the drop
-  if (c.rise === 1) c.riseP = Math.min(1, Math.floor(beat - c.riseBeat + 1) / 14);
-  else if (c.rise === 2) c.riseP = 1;
-  else c.riseP = 0;
-  c.riseA += (c.riseP - c.riseA) * (1 - Math.exp(-dt / (c.rise === 3 || c.rise === 0 ? .55 : .3)));
+  c.riseP = c.rise === 5 || c.rise === 4 ? 1 : c.flight;
+  c.riseA += (c.riseP - c.riseA) * (1 - Math.exp(-step / (c.rise === 3 ? .8 : .38)));
   // ---- the Easter egg: about once every minute or two, for five seconds, the near signs read STONED APE
   c.apeNext -= dt;
   if (c.apeNext <= 0) { c.apeNext = 60 + 60 * rand(); c.apeT = 5; }
@@ -303,9 +352,12 @@ function termcityFrame(V, F, dt) {
   c.ape += ((c.apeT > 0 ? 1 : 0) - c.ape) * (1 - Math.exp(-dt / .15));
   // the shot, glided: every number eases over about three seconds, so a change of shot is one long camera move;
   // over the top of the fold the camera looks up the rolling street and over it
-  const S0 = termcityShots[c.shot], ks = 1 - Math.exp(-dt / 3);
+  const S0 = termcityShots[c.shot], ks = 1 - Math.exp(-step / (c.rise ? 1.65 : c.shot === 7 ? 1.95 : 2.4));
   const tgt = { h: S0.h, p: S0.p, f: S0.f, pf: S0.pf, zk: S0.zk, y: S0.y * c.shotSide, x: S0.x * c.shotSide };
-  if (c.rise === 1 || c.rise === 2) { tgt.p = c.rise === 2 ? .55 : .16; tgt.y = 0; tgt.x = 0; tgt.f = .85; tgt.h = Math.min(tgt.h, 40); }
+  if (flying || c.rise === 5) {
+    tgt.p = c.rise === 5 ? .48 : c.rise === 4 ? .02 : -.22;
+    tgt.y = tgt.x = 0; tgt.f = .88; tgt.h = 40; tgt.zk = .8;
+  }
   for (const k2 of ['h', 'p', 'f', 'pf', 'zk', 'y', 'x']) c.sh[k2] += (tgt[k2] - c.sh[k2]) * ks;
 
   const cam = termcityCamera(c, termcityZoom(V), kT, kR, piv, fl0, kickS);

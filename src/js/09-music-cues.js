@@ -647,10 +647,10 @@ const AU = {
     el.preload = 'auto'; el.crossOrigin = 'anonymous';
     this.elSrc = ctx.createMediaElementSource(el);
     this.elSrc.connect(this.input); this.elSrc.connect(this.out);
-    el.addEventListener('ended', () => { if (this.mode === 'file') this.nextTrack(1, true); });
+    el.addEventListener('ended', () => { if (this.mode === 'file' && this.pl === el && !this.loading && el.ended) this.nextTrack(1, true); });
     el.addEventListener('play', updateTransport); el.addEventListener('pause', updateTransport);
     el.addEventListener('loadedmetadata', updateTransport);
-    el.addEventListener('error', () => { if (this.mode === 'file' && this.pl === el && el.src) this.useBuffer(this.list[this.idx]); }); // v21: per track (one odd file no longer switches the whole queue to in-memory decoding)
+    el.addEventListener('error', () => { if (this.mode === 'file' && this.pl === el && !this.loading && el.src && el.error) this.useBuffer(this.list[this.idx]); }); // v21: per track (one odd file no longer switches the whole queue to in-memory decoding)
     el.addEventListener('playing', () => { this.fails = 0; });
     this.pl = el;
     // MOBILE/iOS: the first song often starts only after the scene has compiled, long after the tap, and Safari lets an
@@ -668,7 +668,9 @@ const AU = {
     this.bp = makeBufferPlayer(ctx, [this.input, this.out], () => { if (this.mode === 'file') this.nextTrack(1, true); });
     return true;
   },
+  request: 0, loading: false,
   stopAll() {
+    this.request++; this.loading = false;
     if (this.el) { this.el.pause(); }
     if (this.bp) this.bp.stop();
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
@@ -702,48 +704,94 @@ const AU = {
     this.anaF = makeSynthAnalyser(1024, sr, t0); this.anaS = makeSynthAnalyser(4096, sr, t0);
     this.mode = 'visual'; updateTransport();
   },
-  // v21 music queue. Files are added in name order (folders keep their own order), never twice; adding while a track plays
-  // only extends the queue. Object URLs exist for the playing track only, so thousands of files cost nothing.
-  addFiles(files, opts) { // opts.keep === false: play for this visit only (the bundled song)
+  // Import in natural folder order. A fresh import always wins, even mid-song
+  // with shuffle on. Re-selecting a known file replays it without another copy.
+  addFiles(files, opts) {
     const list = Array.from(files || []).filter((f) => /^audio\//.test(f.type) || /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|webm)$/i.test(f.name))
       .map((f) => ({ f, path: f.webkitRelativePath || f._path || f.name })).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
     if (!list.length) { toast('Those files are not audio. Drop MP3, WAV, OGG, M4A or FLAC files.'); return; }
     if (!this.init()) return;
-    const have = new Set(this.list.map((t) => t.id)), fresh = [];
-    for (const { f, path } of list) { const id = path + '|' + f.size; if (!have.has(id)) { have.add(id); fresh.push({ id, name: f.name.replace(/\.[^.]+$/, ''), url: null, file: f }); } }
-    const start = this.list.length, playing = this.mode === 'file' && this.pl && !this.pl.paused;
-    this.list.push(...fresh); this.rev++; if (this.bag) this.bag.push(...fresh);
-    if (!fresh.length) { toast(list.length > 1 ? 'Those songs are already in your list' : 'That song is already in your list'); return; }
+    // A picker can omit the folder that was present on a previous drop.
+    // Match those imports by leaf name, size and modification date too.
+    const fresh = [], known = new Map();
+    for (const t of MUSIC.all) known.set(t.id.split('/').pop() + '|' + t.modified, t);
+    let first;
+    for (const { f, path } of list) {
+      const id = path + '|' + f.size, stamp = f.name + '|' + f.size + '|' + f.lastModified;
+      let t = MUSIC.byId.get(id) || known.get(stamp);
+      if (!t) {
+        t = { id, name: f.name.replace(/\.[^.]+$/, ''), size: f.size, album: MUSIC.album(path),
+          at: Date.now(), modified: f.lastModified, url: null, file: f };
+        MUSIC.byId.set(id, t); known.set(stamp, t);
+        fresh.push(t);
+        MUSIC.all.push(t);
+      } else if (t.album === 'Singles' && MUSIC.album(path) !== 'Singles') {
+        t.album = MUSIC.album(path);
+        SAVED_MUSIC.updateAlbum(t);
+      }
+      first ||= t;
+    }
+    MUSIC.sync('all', fresh[0] || first);
     if (!opts || opts.keep !== false) SAVED_MUSIC.keep(fresh);
-    if (playing) { toast(fresh.length + (fresh.length > 1 ? ' songs added' : ' song added')); updateTransport(); }
-    else this.playIndex(S.plShuffle && fresh.length > 1 ? start + Math.floor(Math.random() * fresh.length) : start, true);
   },
-  playIndex(i, announce) {
-    const n = this.list.length; if (!n) return;
+  releaseFile(item) {
+    if (!item?.url) return;
+    // Cancel a pending media fetch before invalidating its URL. A second skip
+    // can arrive while the first song is still waiting for its metadata.
+    if (this.el && this.el.src === item.url) {
+      this.el.removeAttribute('src');
+      this.el.load();
+    }
+    URL.revokeObjectURL(item.url);
+    item.url = null;
+  },
+  playIndex(i, announce, onBlocked) {
+    const n = this.list.length; if (!n || !this.init()) return;
     this.stopAll(); this.resetAnalysis();
+    const token = this.request;
     this.idx = ((i % n) + n) % n;
     this.mode = 'file';
     const item = this.list[this.idx];
-    if (this.cur && this.cur !== item && this.cur.url) { URL.revokeObjectURL(this.cur.url); this.cur.url = null; }
-    this.cur = item; if (!item.url) item.url = URL.createObjectURL(item.file);
+    if (this.cur && this.cur !== item) {
+      this.releaseFile(this.cur);
+      if (this.cur.saved) this.cur.file = null;
+    }
+    this.cur = item;
     if (this.hist[this.hist.length - 1] !== item) { this.hist.push(item); if (this.hist.length > 300) this.hist.shift(); }
     if (this.bag) this.bag = this.bag.filter((t) => t !== item);
-    if (announce) toast('♪ ' + item.name, 3200);
     this.pl = this.el;
-    this.el.src = item.url;
-    this.el.play().catch((err) => { if (err && err.name === 'NotAllowedError') toast('Press play to start the track.'); });
-    updateTransport();
+    this.loading = !item.file;
+    SAVED_MUSIC.remember();
+    const start = (file) => {
+      if (token !== this.request) return;
+      this.loading = false;
+      item.file = file;
+      if (!item.url) item.url = URL.createObjectURL(file);
+      this.el.src = item.url;
+      if (announce && !$library.open) toast('♪ ' + item.name, 3200);
+      this.el.play().catch((err) => { if (token === this.request && err && err.name === 'NotAllowedError') { if (onBlocked) onBlocked(); else toast('Press play to start the track.'); } });
+      updateTransport();
+    };
+    if (item.file) start(item.file);
+    else {
+      updateTransport();
+      SAVED_MUSIC.file(item.id).then(start).catch(() => {
+        if (token !== this.request) return;
+        this.stopAll(); updateTransport(); toast('Could not open ' + item.name + '. Try adding the file again.');
+      });
+    }
   },
   useBuffer(item) {
     // fallback path: decode the whole file with Web Audio and play it from memory
-    if (!item) return;
+    if (!item?.file) return;
+    const token = this.request;
     this.el.pause();
     $('#trackName').textContent = 'Decoding ' + item.name + '...';
     item.file.arrayBuffer().then((ab) => this.ctx.decodeAudioData(ab)).then((buf) => {
-      if (this.list[this.idx] !== item || this.mode !== 'file') return;
+      if (token !== this.request) return;
       this.fails = 0; this.bp.load(buf); this.pl = this.bp; this.bp.play(); updateTransport();
     }).catch(() => {
-      if (this.list[this.idx] !== item || this.mode !== 'file') return;
+      if (token !== this.request) return;
       // v21: a file that cannot be played is skipped, so one bad file never stops a long queue
       if (this.list.length > 1 && ++this.fails < this.list.length) { toast('Skipped ' + item.name + ' (cannot be decoded)'); this.nextTrack(1, true, true); }
       else { toast('This file could not be decoded. Try MP3, WAV, OGG, M4A or FLAC.'); updateTransport(); }
@@ -757,7 +805,7 @@ const AU = {
     if (S.plShuffle && n > 1) {
       if (d < 0) { this.hist.pop(); const prev = this.hist.pop(); i = prev ? this.list.indexOf(prev) : -1; if (i < 0) i = this.idx - 1; }
       else { // a shuffled pass plays every track once before any comes back
-        if (this.bag) this.bag = this.bag.filter((t) => this.list.includes(t) && t !== this.cur);
+        if (this.bag) { const live = new Set(this.list); this.bag = this.bag.filter((t) => live.has(t) && t !== this.cur); }
         if (!this.bag || !this.bag.length) { if (auto && S.plRepeat === 'off' && this.bag) { this.endQueue(); return; } this.bag = this.list.filter((t) => t !== this.cur); }
         i = this.list.indexOf(this.bag[Math.floor(Math.random() * this.bag.length)]);
       }
@@ -765,36 +813,20 @@ const AU = {
     this.playIndex(i, true);
   },
   endQueue() { this.stopAll(); this.mode = 'none'; this.idx = 0; this.bag = null; updateTransport(); }, // the picture keeps running
-  removeAt(i) {
-    const item = this.list[i]; if (!item) return;
-    const wasCur = this.mode === 'file' && i === this.idx;
-    this.list.splice(i, 1); this.rev++; this.hist = this.hist.filter((t) => t !== item); if (this.bag) this.bag = this.bag.filter((t) => t !== item);
-    SAVED_MUSIC.forget(item);
-    if (i < this.idx) this.idx--;
-    if (wasCur) {
-      if (this.list.length) this.playIndex(this.idx >= this.list.length ? 0 : this.idx, true);
-      else { this.stopAll(); this.mode = 'none'; this.idx = -1; }
-    }
-    if (item.url && this.cur !== item) { URL.revokeObjectURL(item.url); item.url = null; }
-    updateTransport();
-  },
+  removeAt(i) { MUSIC.remove(this.list[i]); },
   clearList() {
-    if (this.mode === 'file') { this.stopAll(); this.mode = 'none'; }
-    this.list.forEach((t) => { if (t.url) URL.revokeObjectURL(t.url); t.url = null; });
-    this.list = []; this.idx = -1; this.rev++; this.hist = []; this.bag = null; this.cur = null;
+    if (this.mode === 'file') this.stopAll();
+    this.releaseFile(this.cur);
+    this.cur = null; this.hist = []; this.bag = null;
+    MUSIC.byId.clear(); MUSIC.all = [];
+    for (const p of MUSIC.playlists) p.ids = [];
+    MUSIC.sync('all');
     SAVED_MUSIC.forgetAll();
-    updateTransport();
   },
-  // move one song to another place in the list (the playing song keeps playing); the new order is kept for next time
-  moveTrack(from, to) {
-    const n = this.list.length; if (from < 0 || from >= n) return;
-    to = clamp(to, 0, n - 1); if (to === from) return;
-    const cur = this.idx >= 0 ? this.list[this.idx] : null, [item] = this.list.splice(from, 1);
-    this.list.splice(to, 0, item); if (cur) this.idx = this.list.indexOf(cur);
-    this.rev++; SAVED_MUSIC.order(); updateTransport();
-  },
+  moveTrack(from, to) { MUSIC.move(MUSIC.key, from, to); },
   async startCapture(kind) {
     if (!this.init()) return false;
+    const token = this.request;
     const md = navigator.mediaDevices;
     const constraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
     try {
@@ -815,6 +847,7 @@ const AU = {
         stream.getVideoTracks().forEach((t) => t.stop());
         if (!stream.getAudioTracks().length) { stream.getTracks().forEach((t) => t.stop()); toast('No audio was shared. Pick "Entire screen" and switch on "Also share system audio" (on a Mac, pick a tab and "Share tab audio").'); return false; }
       }
+      if (this.request !== token) { stream.getTracks().forEach((t) => t.stop()); return false; }
       this.stopAll(); this.resetAnalysis();
       this.stream = stream;
       this.streamSrc = this.ctx.createMediaStreamSource(stream);

@@ -1,5 +1,5 @@
   {
-    key: 'klnn', cont: ['S', 'R', 'e', 'sa'], name: 'KLNN', src: R_KLNN, cost: 2.4, phoneCost: 2.7, kalZoom: 0.72, evolves: true,
+    key: 'klnn', cont: ['S', 'R', 'e', 'sa'], name: 'KLNN', src: R_KLNN, cost: 2.4, phoneCost: 3.6, kalZoom: 0.72, evolves: true,
     fb: { zoom: 0.0015, rot: 0, decay: 0.2, warp: 0.04, echo: 0.04, droste: 0, win: 0, key: 0.2 }, syms: [0, 0, 0, 0, 3, 4, 5, 6, 6, 8, 12, 12, 16],
     auto: { kal: [6, 8, 0, 12, 4, 5, 16, 3], kalCycle: true, kalZoom: 0.72, transitions: ['vortex', 'kaleido'], bars: 32, tier: 2, kind: '3d',
       notes: 'v28: a camera director (cruise, arrival at a crossing, rise over the lattice, plunge or climb down a shaft) and districts that rebuild the lattice from the vanishing point on sections' },

@@ -1,0 +1,10 @@
+{
+  "key": "croak",
+  "name": "CR0AK",
+  "description": "A choir of poison dart frogs trades solos on springy reeds. A tiny gold frog takes the bass.",
+  "author": "Stoned Ape / Psychonautica",
+  "license": "MIT",
+  "builtin": true,
+  "show": "{ z: [.56, 1, 1.38], c: .32, w: .58, k: { p: .21, s: [2], o: [], z: .86, dwell: [7,11], ok: (V) => V.c.mode < 2 }, hold: (V) => V.c.leap < 1.2, noFar: (V) => V.c.mode >= 3 }",
+  "auto": "{ tier: 3, kind: 'flat', kal: [0, 2], bars: 32, tr: ['dissolve','kaleido'], fx: { trails: .12, warp: .08, bloom: .32, chroma: .08, flashes: .35, colorSpeed: .45 } }"
+}

@@ -276,20 +276,39 @@ function scnRestore() { // stored packs join again at start; nothing is compiled
 }
 
 /* ---- the Scenes editor (Controls > Scenes > Edit) ---- */
+// Browse without changing the active scene set or Auto Show order.
+function filterScenes() {
+  const q = $('#realmSearch').value.trim().toLowerCase(), mine = $('#mineScenes');
+  const added = mine.getAttribute('aria-pressed') === 'true';
+  let count = 0, shown = 0;
+  for (const b of document.querySelectorAll('.realm-chip')) {
+    const pack = !!REALMS[+b.dataset.ri].pack;
+    if (pack) count++;
+    b.parentNode.hidden = (added && !pack) || !b.dataset.search.includes(q);
+    if (!b.parentNode.hidden) shown++;
+  }
+  mine.textContent = 'added · ' + count;
+  $('#realmEmpty').hidden = !!shown;
+  $('#realmEmpty').textContent = added && !count ? 'choose add pack to open a .scene.js file' : 'no matching scenes';
+}
 function scnRefresh() { // the scene list changed: dim the cards of scenes that are off, hide scenes that are gone, redraw the open editor
   SCN.rev++;
   document.querySelectorAll('.realm-chip').forEach((b) => {
     const R = REALMS[Number(b.dataset.ri)]; if (!R) return;
-    if (R.gone) { b.remove(); return; }
+    if (R.gone) { b.parentNode.remove(); return; }
     if (scnOnKey(R.key)) delete b.dataset.off; else b.dataset.off = '1';
   });
+  filterScenes();
   if (SCN.ui && SCN.ui.open) scnRows();
 }
 function scnMark(ri) { const u = SCN.ui; if (u && u.open && u.list) for (const li of u.list.children) li.classList.toggle('now', Number(li.dataset.ri) === ri); }
 function scnOpen(open) {
   const u = SCN.ui; if (!u) return;
   u.open = !!open; u.edit.setAttribute('aria-expanded', String(u.open)); u.box.hidden = !u.open; u.chips.hidden = u.open;
-  if (u.open) { scnBuild(); scnRows(); }
+  $('.scene-find').hidden = u.open;
+  u.edit.textContent = u.open ? 'done' : 'edit';
+  if (u.open) { $('#realmEmpty').hidden = true; scnBuild(); scnRows(); }
+  else filterScenes();
 }
 function scnCard(o) { // the small card above the list: the question before a scene is added, an error, a link to copy
   const u = SCN.ui; if (!u || !u.cardHost) return;
@@ -303,8 +322,13 @@ function scnCard(o) { // the small card above the list: the question before a sc
   mk(o.run ? 'Cancel' : 'Close').addEventListener('click', () => scnCard(null));
   if (o.run) { const ok = mk(o.ok || 'Add'); ok.dataset.ok = '1'; ok.addEventListener('click', () => { ok.disabled = true; ok.textContent = 'Preparing…'; o.run(); }); }
   c.appendChild(row); u.cardHost.appendChild(c);
+  c.setAttribute('role', 'group');
+  row.firstChild.focus({ preventScroll: true });
+  c.scrollIntoView({ block: 'nearest' });
 }
 async function scnOffer(file) { // "Add scene": show what it is and the warning; nothing of the file runs before the person agrees
+  if ($('#help').open) toggleHelp(false);
+  if ($library.open) $library.close();
   setPanel(true); scnOpen(true);
   let text = ''; try { text = await file.text(); } catch (e) { scnCard({ title: file.name, error: 'The file could not be read.' }); return; }
   const m = scnPeek(text);
@@ -313,8 +337,15 @@ async function scnOffer(file) { // "Add scene": show what it is and the warning;
   scnCard({ title, sub: [m.author && 'by ' + m.author, m.license].filter(Boolean).join(' · '), text: m.description,
     warn: 'A scene pack contains code. Add it only if you trust where it came from.' + (builtIn ? ' It replaces the built-in scene ' + builtIn.name + ' in this browser.' : ''),
     ok: builtIn ? 'Replace' : 'Add',
-    run: () => addSceneText(text, { persist: true, replace: !!builtIn, open: true }).then((r) => { scnCard(null); toast(r.name + ' added'); },
-      (error) => { console.error('[HyperVisualizer] scene pack ' + file.name + ':', error); scnCard({ title, error: String(error && error.message || error) }); }) });
+    run: () => {
+      if (!splashGone) startWhenReady(() => { hideSplash(); if (AU.mode === 'none') AU.startVisual(); });
+      return addSceneText(text, { persist: true, replace: !!builtIn, open: true }).then((r) => {
+        scnCard(null); scnOpen(false); $('#realmSearch').value = '';
+        $('#mineScenes').setAttribute('aria-pressed', 'true'); filterScenes();
+        $('#mineScenes').focus(); toast(r.name + ' added');
+      },
+      (error) => { console.error('[HyperVisualizer] scene pack ' + file.name + ':', error); scnCard({ title, error: String(error && error.message || error) }); });
+    } });
 }
 function scnLinkURL() {
   const p = scnExport(), secs = SCN.linkSecs || (Number(S.sceneDuration) > 0 ? Number(S.sceneDuration) : 0);
@@ -348,7 +379,7 @@ function scnBuild() {
       const url = scnLinkURL(), show = () => scnCard({ title: 'Link to this playlist', copy: url });
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => toast('Link copied'), show); else show();
     }),
-    sp.cloneNode(), mk('scn-b scn-add', '+ Scene', 'Add a scene from a .scene.js file', () => u.pkIn.click()), u.plIn, u.pkIn);
+    sp.cloneNode(), mk('scn-b scn-add', '+ add pack', 'Add a scene from a .scene.js file', () => u.pkIn.click()), u.plIn, u.pkIn);
   u.cardHost = document.createElement('div');
   u.note = document.createElement('p'); u.note.className = 'scn-note'; u.note.hidden = true;
   u.list = document.createElement('ol'); u.list.className = 'scn-list'; u.list.setAttribute('aria-label', 'Scenes');
@@ -390,7 +421,7 @@ function scnBuild() {
       let before = null;
       for (const r of u.list.children) { if (r === li) continue; const b = r.getBoundingClientRect(); if (ev.clientY < b.top + b.height / 2) { before = r; break; } }
       if (li.nextSibling !== before) u.list.insertBefore(li, before);
-      const sc = $('#panel'), lb = sc.getBoundingClientRect(); if (ev.clientY < lb.top + 50) sc.scrollTop -= 14; else if (ev.clientY > lb.bottom - 80) sc.scrollTop += 14; // the panel scrolls, not the list
+      const sc = $('.p-content'), lb = sc.getBoundingClientRect(); if (ev.clientY < lb.top + 50) sc.scrollTop -= 14; else if (ev.clientY > lb.bottom - 80) sc.scrollTop += 14; // the panel scrolls, not the list
     };
     const end = () => {
       window.removeEventListener('pointermove', go); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
@@ -421,7 +452,7 @@ function scnRows() {
       + '<button type="button" class="scn-mv" data-d="-1">▲</button><button type="button" class="scn-mv" data-d="1">▼</button><button type="button" class="scn-grip">≡</button>';
     const [sw, name] = li.querySelectorAll('button'), secs = li.querySelector('.scn-secs'), m = (R.pack && R.pack.meta) || {};
     sw.setAttribute('aria-checked', String(on)); sw.setAttribute('aria-label', R.name + (on ? ': on' : ': off')); sw.title = on ? 'On: plays in the show' : 'Off: skipped';
-    name.textContent = R.name; name.title = (R.description || m.description || R.name) + (m.author ? ' · by ' + m.author : '') + ' · tap to go there now';
+    name.textContent = R.name + (R.pack ? ' · added' : ''); name.title = (R.description || m.description || R.name) + (m.author ? ' · by ' + m.author : '') + ' · tap to go there now';
     secs.value = SCN.secs[R.key] || ''; secs.placeholder = hint; secs.title = 'Seconds for this scene (empty: Time per scene)'; secs.setAttribute('aria-label', 'Seconds for ' + R.name);
     li.querySelectorAll('.scn-mv').forEach((b) => { b.title = b.dataset.d < 0 ? 'Move up' : 'Move down'; b.setAttribute('aria-label', b.title + ': ' + R.name); });
     const grip = li.querySelector('.scn-grip'); grip.title = 'Drag to reorder (or arrow keys)'; grip.setAttribute('aria-label', 'Reorder ' + R.name);
@@ -445,6 +476,13 @@ function scnInit() {
   tools.appendChild(edit);
   const box = document.createElement('div'); box.className = 'scn'; box.id = 'scnBox'; box.hidden = true; chips.parentNode.insertBefore(box, chips);
   SCN.ui = { edit, box, chips, open: false, built: false, list: null, cardHost: null, note: null, modes: [] };
+  $('#realmSearch').oninput = filterScenes;
+  $('#mineScenes').onclick = (e) => {
+    const b = e.currentTarget;
+    b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+    filterScenes();
+  };
+  $('#addPack').onclick = () => { scnBuild(); SCN.ui.pkIn.click(); };
   edit.addEventListener('click', () => scnOpen(!SCN.ui.open));
   // Reset: the Auto Show chooses again from every scene (order, lengths and added scenes are kept)
   $('#resetBtn').addEventListener('click', () => { if (!scnChanged()) return; scnOwn(); SCN.mode = 'shuffle'; SCN.off.clear(); scnApply(); scnRefresh(); });

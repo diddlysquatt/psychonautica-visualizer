@@ -25,5 +25,5 @@ window.HyperVisualizer = {
     return Math.exp((HALF ? b[0] : b[0] / 255 + b[1] / 65025) * 6 - 4) - 0.02;
   }
 };
-if (studioWorker) initStudioWorker(); else initStudioUI();
+if (studioWorker) initStudioWorker(); else { initStudioUI(); resumePhoneShow(); }
 })();

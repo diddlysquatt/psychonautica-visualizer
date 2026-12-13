@@ -4,6 +4,10 @@ A flight through a hyperbolic honeycomb. The edges of the cells are LED tubes, t
 
 The flight is a ride (v24, 8 Dec 2026): the camera follows a rail through the centre ring of every face it crosses, meets each face head on and dead straight, and does all of its turning in the open middle of a cell, facing into the turn and banking with it. A section takes about twice as long as before. The rail is rebuilt from the honeycomb's exact symmetries every frame, so it can no longer drift into the tubes (before, rounding drifted it off the honeycomb within a minute or two and the camera flew through bars).
 
+On desktop, a new section of music chooses a straight run, a bank around a column of lights, a spiralling climb, a dive through a lower ring or a glide alongside a wall. The choice takes account of the balance of the bands, the density and the energy of the section. A turn starts at the next free cell, so the ring already in view stays on course. Tetrahedral cells have no opposite face and take the shallowest turns available on a straight run. After twelve bars without a new cue the original flight director takes over again. Phones keep the original ride.
+
+At Native quality and above, the four districts have matching fixtures on the instrument rims and rails. Look for chevrons, double strips, round lenses and diamonds. The mids send a ripple out through the meters. High notes send a chase around the outer sockets, while kicks run along the tubes. The recessed fixtures fade out as they shrink into the distance.
+
 ## How it moves with the music
 - Kick: the flight surges forward, and a ripple of light restarts from the kick and runs outward along the tubes.
 - Snare: flashes the lines of the membranes, the jewel rims, the engraved scales of the ring instruments and every other diode on the bars.

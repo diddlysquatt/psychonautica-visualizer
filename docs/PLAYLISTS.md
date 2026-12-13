@@ -5,6 +5,8 @@ file, and send someone a link that opens the visualizer on exactly your set.
 
 ## In the app
 
+This page covers the scene order. Music playlists live in the **library** (M) and contain only songs.
+
 Controls > Scenes > **Edit**. The editor is closed by default and adds nothing permanent to the screen.
 
 - One row per scene: a box to switch it on or off, its name (tap it to go there now), and × on scenes you
@@ -14,7 +16,7 @@ Controls > Scenes > **Edit**. The editor is closed by default and adds nothing p
   has a seconds field and a reorder control (drag the grip or use the arrow keys; on a phone, the ▲ ▼
   buttons).
 - **All on**, **Save** / **Load** (a playlist file), **Link** (copies a link for the current set),
-  **+ Scene** (add a scene pack).
+  **+ add pack** (add a scene pack).
 
 With nothing changed, the show behaves exactly as it always did: every scene, in the Auto Show's order,
 for the length chosen under "Time per scene". Scenes only advance by themselves while the Auto Show is on.

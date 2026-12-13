@@ -4,7 +4,7 @@
    it ran: frames per second, the longest pause between two frames, the picture size the phone governor used and how long the
    scene took to load. The results stay in the browser (localStorage) as it goes, so a scene that kills the page is caught: open
    the same address again and the test notes "stopped the page" for that scene and carries on with the next one (the phone
-   crash guard in 07-webgl-core.js also leaves it out of the normal show from then on). At the end one plain table fills the
+   crash guard in 07-webgl-core.js also gives a suspect scene a cooling-off period). At the end one plain table fills the
    screen, big enough for a screenshot, with a button that copies it as text. Nothing here runs without ?phonetest=1. */
 const PT_KEY = 'hyperVisualizer.phonetest.v1';
 const PT = { secs: clamp(Math.round(Number(qs.get('ptsecs')) || 5), 2, 20), st: null, el: null, token: 0, frames: null, lost: false };

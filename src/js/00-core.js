@@ -7,7 +7,7 @@
 const $ = (s) => document.querySelector(s);
 // v21: the support link (a small coffee cup) and the source link (a small GitHub mark), in the controls footer and on the
 // enter screen. While a constant is empty its icon is not rendered at all. Only https addresses are accepted.
-const SUPPORT_URL = '', REPO_URL = '';
+const SUPPORT_URL = '', REPO_URL = 'https://github.com/diddlysquatt/psychonautica-visualizer';
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (cur, tgt, dt, tau) => cur + (tgt - cur) * (1 - Math.exp(-dt / Math.max(tau, 1e-4)));
@@ -111,7 +111,16 @@ const hadHeavySettings = !['auto','low','medium','high','max'].includes(S.qualit
 if (hadHeavySettings) { S.quality = 'auto'; S.detail = 1; }
 let saveT = 0;
 let renderSettingsChosen = false;
-function saveSettings() { clearTimeout(saveT); saveT = setTimeout(() => { try { const saved={...S};if(hadHeavySettings&&!renderSettingsChosen)Object.assign(saved,previousRenderSettings);localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) { /* storage blocked */ } }, 250); }
+function flushSettings() {
+  clearTimeout(saveT); saveT = 0;
+  try {
+    const saved = { ...S };
+    if (hadHeavySettings && !renderSettingsChosen) Object.assign(saved, previousRenderSettings);
+    localStorage.setItem(STORE_KEY, JSON.stringify(saved));
+  } catch (e) { /* storage blocked */ }
+}
+function saveSettings() { clearTimeout(saveT); saveT = setTimeout(flushSettings, 250); }
+window.addEventListener('pagehide', () => { if (saveT) flushSettings(); });
 /* ENGINE v10: E = the effective settings the engine renders with. For the AUTO_KEYS below it is the Auto Show's own
    choice for the realm on screen while Auto Show is on and the person has not taken that setting over (S.autoManual);
    otherwise the person's setting in S. Every other key reads S directly. autoUpdate() refreshes E once per frame.

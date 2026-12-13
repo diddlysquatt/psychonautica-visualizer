@@ -129,10 +129,10 @@ function packRefresh() {
   let live = 0;
   document.querySelectorAll('.realm-chip').forEach((b) => {
     const R = REALMS[Number(b.dataset.ri)]; if (!R) return;
-    if (R.pack && R.pack.retired) { b.remove(); return; }
+    if (R.pack && R.pack.retired) { b.parentNode.remove(); return; }
     live++; if (R.pack) b.dataset.pack = '1';
   });
-  const search = $('#realmSearch'); if (search) search.placeholder = 'Find a scene (' + live + ')';
+  const search = $('#realmSearch'); if (search) search.placeholder = 'find a scene (' + live + ')';
   scnRefresh(); // ENGINE v24: packs are listed, added and removed in the Scenes editor
 }
 // dropped .realm.js files are packs; anything else continues to the audio drop handler

@@ -1,63 +1,202 @@
 /* ============================ audio engine ============================ */
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-/* ============================ saved music ============================
-   The songs the person adds (Files, a folder, drag and drop, "my music" on the enter screen) are kept in this browser,
-   so the next visit opens with the same list in the same order. AU.list (09-music-cues.js) stays the one music list;
-   this mirrors it. IndexedDB 'hypervisualizer-music': store 'songs' holds one row per song { id, name, fname, type,
-   size, at, blob } and is never rewritten; store 'meta' holds { k: 'order', ids } (the saved songs in list order).
-   Every access is guarded: when storage is blocked or full the songs still play for this visit, and the Music panel
-   says plainly that they could not be kept.
-   For the Recording Studio: SAVED_MUSIC.list() -> Promise of [{ id, name, size }] (the music list, in his order) and
-   SAVED_MUSIC.file(id) -> Promise of a File. */
+/* The library owns the tracks. AU.list is a view of those same objects, in playback
+   order. Browsing another collection never changes the queue until someone hits play. */
+const MUSIC = {
+  all: [], byId: new Map(), playlists: [], key: 'all',
+  album(path) { return path.split(/[\\/]/).at(-2) || 'Singles'; },
+  playlist(key) { return this.playlists.find((p) => p.key === key); },
+  label(key) { return key.startsWith('a:') ? key.slice(2) : this.playlist(key)?.name || 'all songs'; },
+  tracks(key) {
+    if (key === 'all') return this.all;
+    if (key.startsWith('a:')) return this.all.filter((t) => t.album === key.slice(2));
+    return (this.playlist(key)?.ids || []).map((id) => this.byId.get(id)).filter(Boolean);
+  },
+  // Changing order keeps the current song playing. Removing it advances within
+  // the same set. An empty or deleted set releases the queue back to all songs.
+  sync(key = this.key, start = null) {
+    const current = AU.list[AU.idx], old = AU.idx, playing = AU.mode === 'file';
+    let tracks = this.tracks(key);
+    if (!tracks.length) { key = 'all'; tracks = this.all; }
+    if (this.key !== key || start) { AU.bag = null; AU.hist = []; }
+    else if (AU.bag || AU.hist.length) {
+      const active = new Set(tracks);
+      AU.hist = AU.hist.filter((t) => active.has(t));
+      if (AU.bag) {
+        const previous = new Set(AU.list);
+        AU.bag = AU.bag.filter((t) => active.has(t)).concat(tracks.filter((t) => !previous.has(t)));
+      }
+    }
+    this.key = key;
+    AU.list = tracks;
+    AU.rev++;
+    AU.idx = tracks.indexOf(start || current);
+    if (start && AU.idx >= 0) { AU.playIndex(AU.idx, true); return; }
+    if (AU.idx < 0 && tracks.length) {
+      AU.idx = old >= 0 && old < tracks.length ? old : 0;
+      if (playing) { AU.playIndex(AU.idx, true); return; }
+    }
+    if (!tracks.length && playing) AU.stopAll();
+    updateTransport();
+  },
+  changed() {
+    this.sync();
+    SAVED_MUSIC.order();
+  },
+  move(key, from, to) {
+    const tracks = this.tracks(key);
+    if (!tracks[from] || !tracks[to] || from === to) return;
+    const p = this.playlist(key);
+    if (p) p.ids.splice(to, 0, p.ids.splice(from, 1)[0]);
+    else {
+      // In an album only permute the slots belonging to that album.
+      const slots = new Set(tracks);
+      const order = tracks.slice();
+      order.splice(to, 0, order.splice(from, 1)[0]);
+      let j = 0;
+      this.all = this.all.map((t) => slots.has(t) ? order[j++] : t);
+    }
+    this.changed();
+  },
+  remove(item) {
+    if (!item) return;
+    this.byId.delete(item.id);
+    this.all = this.all.filter((t) => t !== item);
+    for (const p of this.playlists) p.ids = p.ids.filter((id) => id !== item.id);
+    this.sync();
+    AU.releaseFile(item);
+    if (AU.cur === item) AU.cur = null;
+    SAVED_MUSIC.forget(item);
+  }
+};
+
+/* Only on import, only when no folder is known. Read at most 64 KiB,
+   skip large artwork and late metadata. Never decode audio for a tag. */
+async function musicAlbumTag(file) {
+  if (!/\.(mp3|aac|m4a|mp4|ogg|oga|opus|flac)$/i.test(file.name)) return '';
+  try {
+    const b = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
+    const v = new DataView(b.buffer), u32 = (i) => v.getUint32(i);
+    const text = (start, end, encoding = 'utf-8') => new TextDecoder(encoding).decode(b.subarray(start, end)).split('\0')[0].trim().slice(0, 240);
+    const sync = (i) => (b[i] << 21) | (b[i + 1] << 14) | (b[i + 2] << 7) | b[i + 3];
+    if (text(0, 3) === 'ID3' && (b[3] === 3 || b[3] === 4)) {
+      const end = Math.min(b.length, 10 + sync(6)), size = b[3] === 4 ? sync : u32;
+      let i = 10;
+      if (b[5] & 64) i += size(i) + (b[3] === 3 ? 4 : 0);
+      while (i + 10 <= end && b[i]) {
+        const n = size(i + 4), next = i + 10 + n;
+        if (n <= 0 || next > end) break;
+        if (u32(i) === 0x54414c42) { // TALB
+          const enc = ['windows-1252', b[i + 11] === 254 ? 'utf-16be' : 'utf-16le', 'utf-16be', 'utf-8'][b[i + 10]];
+          return text(i + 11, next, enc);
+        }
+        i = next;
+      }
+    } else if (text(4, 8) === 'ftyp') {
+      for (let i = 4; i + 20 < b.length; i++) {
+        if (b[i] !== 169 || u32(i) !== 0xa9616c62 || u32(i + 8) !== 0x64617461) continue; // ©alb / data
+        const end = i + 4 + u32(i + 4);
+        if (end <= b.length && end > i + 20 && end <= i - 4 + u32(i - 4)) return text(i + 20, end);
+      }
+    } else if (['OggS', 'fLaC'].includes(text(0, 4))) {
+      for (let i = 4; i + 6 < b.length; i++) {
+        if ((b[i] | 32) !== 97 || b[i + 5] !== 61 || text(i, i + 6).toUpperCase() !== 'ALBUM=') continue;
+        const n = v.getUint32(i - 4, true);
+        if (n > 6 && i + n <= b.length) return text(i + 6, i + n);
+      }
+    }
+  } catch (_) { /* malformed or unavailable metadata */ }
+  return '';
+}
+
+/* v2 keeps every v1 song in place. The small catalog is updated in the
+   same transaction as each blob. Loading a library only reads metadata. */
 const MUSIC_DB = 'hypervisualizer-music';
 const SAVED_MUSIC = {
-  state: 'loading', // 'loading' | 'ok' | 'unavailable'
-  busy: 0, // songs being written right now
-  full: false, // the browser refused a song for lack of space during this visit
-  persisted: null, // the browser's answer to "keep this storage" (true, false, or null when it cannot be asked)
-  ready: null, // resolves once the saved songs are in AU.list (or storage is known to be unavailable)
-  _db: null, _q: Promise.resolve(), _told: false,
+  state: 'loading', busy: 0, full: false, persisted: null, ready: null,
+  _db: null, _q: Promise.resolve(), _told: false, metaError: false,
   open() {
     if (this._db) return this._db;
     this._db = new Promise((resolve, reject) => {
-      let rq; try { rq = indexedDB.open(MUSIC_DB, 1); } catch (e) { reject(e); return; }
-      rq.onupgradeneeded = () => { const db = rq.result; ['songs', 'meta'].forEach((n, i) => { if (!db.objectStoreNames.contains(n)) db.createObjectStore(n, { keyPath: i ? 'k' : 'id' }); }); };
-      rq.onerror = () => reject(rq.error || new Error('open failed')); rq.onblocked = () => reject(new Error('blocked'));
-      rq.onsuccess = () => { const db = rq.result; db.onversionchange = () => { db.close(); this._db = null; }; db.onclose = () => { this._db = null; }; resolve(db); };
+      const rq = indexedDB.open(MUSIC_DB, 2);
+      let blocked = false;
+      rq.onupgradeneeded = () => {
+        const db = rq.result;
+        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'k' });
+        const catalog = db.createObjectStore('catalog', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('songs')) { db.createObjectStore('songs', { keyPath: 'id' }); return; }
+        const cursor = rq.transaction.objectStore('songs').openCursor();
+        cursor.onsuccess = () => {
+          const c = cursor.result;
+          if (!c) return;
+          const { id, name, size, at, blob } = c.value;
+          if (blob) catalog.put({ id, name, size: size || blob.size, at, album: MUSIC.album(id), modified: blob.lastModified });
+          c.continue();
+        };
+      };
+      rq.onerror = () => reject(rq.error || new Error('open failed'));
+      rq.onblocked = () => { blocked = true; reject(new Error('blocked')); };
+      rq.onsuccess = () => {
+        const db = rq.result;
+        if (blocked) { db.close(); return; }
+        db.onversionchange = () => { db.close(); this._db = null; };
+        db.onclose = () => { this._db = null; };
+        resolve(db);
+      };
     });
     this._db.catch(() => { this._db = null; });
     return this._db;
   },
-  run(stores, mode, fn) { // one transaction; resolves with fn's request result when it has committed
+  run(stores, mode, fn) {
     return this.open().then((db) => new Promise((resolve, reject) => {
-      let tx, r;
-      try { tx = db.transaction(stores, mode); r = fn(tx); } catch (e) { reject(e); return; }
+      const tx = db.transaction(stores, mode);
+      let r;
       tx.oncomplete = () => resolve(r && r.result);
-      tx.onerror = tx.onabort = () => reject(tx.error || (r && r.error) || new Error('transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('transaction failed'));
+      try { r = fn(tx); } catch (e) { tx.abort(); reject(e); }
     }));
   },
-  later(fn) { const p = this._q.then(() => this.ready).then(fn); this._q = p.catch(() => {}); return p; }, // writes run one at a time, after the restore
-  restore() {
-    if (typeof indexedDB === 'undefined' || !indexedDB) { this.state = 'unavailable'; return Promise.resolve(); }
-    let rows = [], order = null;
-    return this.run(['songs', 'meta'], 'readonly', (tx) => {
-      const a = tx.objectStore('songs').getAll(), b = tx.objectStore('meta').get('order');
-      a.onsuccess = () => { rows = a.result || []; }; b.onsuccess = () => { order = b.result; };
-      return null;
-    }).then(() => {
-      this.state = 'ok';
-      const byId = new Map(rows.map((r) => [r.id, r])), ids = (order && Array.isArray(order.ids) ? order.ids : []).filter((id) => byId.has(id));
-      rows.slice().sort((x, y) => (x.at || 0) - (y.at || 0)).forEach((r) => { if (!ids.includes(r.id)) ids.push(r.id); }); // a song whose order write was lost still comes back, at the end
-      const have = new Set(AU.list.map((t) => t.id)), items = [];
+  later(fn) {
+    const p = this._q.then(() => this.restored).then(fn);
+    this._q = p.catch(() => {});
+    return p;
+  },
+  async restore() {
+    try {
+      let rows, order, playing;
+      await this.run(['catalog', 'meta'], 'readonly', (tx) => {
+        rows = tx.objectStore('catalog').getAll();
+        order = tx.objectStore('meta').get('order');
+        playing = tx.objectStore('meta').get('playing');
+      });
+      const saved = order.result || {}, last = playing.result || {};
+      const imported = MUSIC.all, current = AU.list[AU.idx];
+      const byId = new Map(rows.result.sort((a, b) => a.at - b.at).map((r) => [r.id, r]));
+      const ids = new Set([...(saved.ids || []), ...byId.keys()]);
+      const all = [];
       for (const id of ids) {
-        const r = byId.get(id); if (!r || !r.blob || have.has(id)) continue;
-        const file = r.blob instanceof File ? r.blob : new File([r.blob], r.fname || r.name || 'song', { type: r.type || r.blob.type || '' });
-        items.push({ id, name: r.name || file.name.replace(/\.[^.]+$/, ''), url: null, file, saved: true });
+        const r = byId.get(id);
+        if (!r) continue;
+        // A drop can beat the restore. Retain the live object in that case.
+        const t = MUSIC.byId.get(id) || { ...r, url: null };
+        t.saved = true;
+        MUSIC.byId.set(id, t);
+        all.push(t);
       }
-      if (items.length) { AU.list.unshift(...items); if (AU.idx >= 0) AU.idx += items.length; AU.rev++; }
-    }).catch((e) => { this.state = 'unavailable'; console.warn('[HyperVisualizer] saved music unavailable:', e && (e.name || e.message)); })
-      .then(() => { if (typeof updateTransport === 'function') updateTransport(); });
+      MUSIC.all = all.concat(imported.filter((t) => !byId.has(t.id)));
+      MUSIC.playlists = (saved.playlists || []).map((p) => ({ ...p, ids: p.ids.filter((id) => MUSIC.byId.has(id)) }));
+      this.state = 'ok';
+      MUSIC.key = imported.length ? 'all' : last.key || 'all';
+      AU.list = MUSIC.tracks(MUSIC.key);
+      if (!AU.list.length) { MUSIC.key = 'all'; AU.list = MUSIC.all; }
+      AU.idx = AU.list.indexOf(current || MUSIC.byId.get(last.id));
+      AU.rev++;
+    } catch (e) {
+      this.state = 'unavailable';
+      console.warn('[HyperVisualizer] saved music unavailable:', e.name || e.message);
+    }
+    updateTransport();
   },
   askPersist() {
     const st = navigator.storage;
@@ -65,57 +204,98 @@ const SAVED_MUSIC = {
     this.persisted = false;
     Promise.resolve().then(() => (st.persisted ? st.persisted() : false)).then((p) => p || st.persist()).then((p) => { this.persisted = !!p; renderMusicStore(); }).catch(() => {});
   },
-  keep(items) { // new songs in AU.list: write each in its own transaction, so a full disk keeps the ones that fitted
-    items = items.filter((t) => t && t.file && !t.saved); if (!items.length) return Promise.resolve();
-    this.busy += items.length; renderMusicStore();
+  updateAlbum(t) {
+    return this.later(() => {
+      if (!t.saved || MUSIC.byId.get(t.id) !== t) return;
+      const { id, name, size, at, album, modified } = t;
+      return this.run(['catalog'], 'readwrite', (tx) => tx.objectStore('catalog').put({ id, name, size, at, album, modified }));
+    }).catch((e) => this.failed(e));
+  },
+  keep(items) {
+    if (!items.length) return;
+    this.busy += items.length;
+    renderMusicStore();
     return this.later(async () => {
       let kept = 0, lost = 0;
       for (const t of items) {
-        if (this.state !== 'ok' || this.full || !AU.list.includes(t)) { lost += AU.list.includes(t) ? 1 : 0; this.busy--; continue; }
         try {
+          if (!MUSIC.byId.has(t.id) || t.saved) continue;
           const f = t.file;
-          await this.run(['songs'], 'readwrite', (tx) => tx.objectStore('songs').put({ id: t.id, name: t.name, fname: f.name, type: f.type, size: f.size, at: Date.now(), blob: f }));
-          if (AU.list.includes(t)) { t.saved = true; kept++; } else await this.run(['songs'], 'readwrite', (tx) => tx.objectStore('songs').delete(t.id)); // removed while it was being written
+          if (t.album === 'Singles') {
+            const tag = await musicAlbumTag(f);
+            if (tag && t.album === 'Singles') { t.album = tag; AU.rev++; }
+          }
+          if (MUSIC.byId.get(t.id) !== t) continue;
+          if (this.state !== 'ok' || this.full) { lost++; continue; }
+          const row = { id: t.id, name: t.name, size: f.size, at: t.at, album: t.album, modified: t.modified };
+          await this.run(['songs', 'catalog'], 'readwrite', (tx) => {
+            tx.objectStore('songs').put({ ...row, fname: f.name, type: f.type, blob: f });
+            tx.objectStore('catalog').put(row);
+          });
+          t.saved = true;
+          kept++;
+          if (t !== AU.cur) t.file = null;
         } catch (e) {
           lost++;
-          if (e && (e.name === 'QuotaExceededError' || /quota|space|full/i.test(String(e.message)))) this.full = true;
-          else console.warn('[HyperVisualizer] could not keep ' + t.name + ':', e && (e.name || e.message));
-        }
-        this.busy--;
+          if (e.name === 'QuotaExceededError' || /quota|space|full/i.test(e.message)) this.full = true;
+          else console.warn('[HyperVisualizer] could not keep ' + t.name, e.name);
+        } finally { this.busy--; }
       }
       if (kept) { await this.writeOrder(); this.askPersist(); }
       if (lost && !this._told) {
         this._told = true;
-        toast(this.state !== 'ok' ? 'This browser is not letting the page keep songs, so they play for this visit only.'
-          : this.full ? 'Browser storage is full, so ' + (lost > 1 ? lost + ' songs' : 'a song') + ' could not be kept for next time. ' + (lost > 1 ? 'They still play' : 'It still plays') + ' now.'
-          : (lost > 1 ? lost + ' songs' : 'A song') + ' could not be kept for next time. ' + (lost > 1 ? 'They still play' : 'It still plays') + ' now.', 6000);
+        toast(this.state !== 'ok' ? 'Storage blocked. Songs play for this visit only.'
+          : (this.full ? 'Storage full. ' : '') + lost + (lost === 1 ? ' song plays' : ' songs play') + ' for this visit only.', 6000);
       }
-      renderMusicStore();
-    }).catch(() => { this.busy = 0; renderMusicStore(); });
+      renderQueue();
+    });
+  },
+  failed(e) {
+    this.metaError = true;
+    console.warn('[HyperVisualizer] music changes could not be saved', e.name);
+    renderMusicStore();
+  },
+  playing(tx) {
+    tx.objectStore('meta').put({ k: 'playing', key: MUSIC.key, id: AU.list[AU.idx]?.id });
+  },
+  remember() {
+    return this.later(() => this.state === 'ok' && this.run(['meta'], 'readwrite', (tx) => this.playing(tx)))
+      .catch((e) => this.failed(e));
   },
   writeOrder() {
     if (this.state !== 'ok') return Promise.resolve();
-    const ids = AU.list.filter((t) => t.saved).map((t) => t.id);
-    return this.run(['meta'], 'readwrite', (tx) => tx.objectStore('meta').put({ k: 'order', ids })).catch((e) => console.warn('[HyperVisualizer] could not save the music order:', e && (e.name || e.message)));
+    const ids = MUSIC.all.filter((t) => t.saved).map((t) => t.id);
+    return this.run(['meta'], 'readwrite', (tx) => {
+      tx.objectStore('meta').put({ k: 'order', ids, playlists: MUSIC.playlists });
+      this.playing(tx);
+    }).catch((e) => this.failed(e));
   },
   order() { return this.later(() => this.writeOrder()); },
   forget(item) {
-    if (!item || !item.saved) return Promise.resolve();
-    item.saved = false; renderMusicStore();
-    return this.later(() => this.run(['songs'], 'readwrite', (tx) => tx.objectStore('songs').delete(item.id)).then(() => this.writeOrder()))
-      .catch((e) => console.warn('[HyperVisualizer] could not forget ' + item.name + ':', e && (e.name || e.message)));
+    this.full = this._told = false;
+    return this.later(async () => {
+      if (item.saved) await this.run(['songs', 'catalog'], 'readwrite', (tx) => {
+        for (const store of ['songs', 'catalog']) tx.objectStore(store).delete(item.id);
+      });
+      await this.writeOrder();
+    }).catch((e) => this.failed(e));
   },
   forgetAll() {
-    this.full = false; this._told = false;
-    return this.later(() => this.state === 'ok' && this.run(['songs', 'meta'], 'readwrite', (tx) => { tx.objectStore('songs').clear(); tx.objectStore('meta').clear(); return null; }))
-      .catch((e) => console.warn('[HyperVisualizer] could not clear the saved music:', e && (e.name || e.message))).then(renderMusicStore);
+    this.full = this._told = false;
+    return this.later(async () => {
+      if (this.state !== 'ok') return;
+      await this.run(['songs', 'catalog', 'meta'], 'readwrite', (tx) => {
+        for (const store of ['songs', 'catalog', 'meta']) tx.objectStore(store).clear();
+      });
+      await this.writeOrder();
+    }).catch((e) => this.failed(e));
   },
-  bytes() { return AU.list.reduce((n, t) => n + (t.saved && t.file ? t.file.size : 0), 0); },
-  // the Recording Studio's view: the music list in his order (saved songs, and any that play for this visit only)
-  list() { return Promise.resolve(this.ready).then(() => AU.list.map((t) => ({ id: t.id, name: t.name, size: t.file ? t.file.size : 0 }))); },
+  bytes() { return MUSIC.all.reduce((n, t) => n + (t.saved ? t.size : 0), 0); },
+  // Studio sees the entire library, including songs available only for this visit.
+  list() { return Promise.resolve(this.ready).then(() => MUSIC.all.map(({ id, name, size }) => ({ id, name, size }))); },
   file(id) {
     return Promise.resolve(this.ready).then(() => {
-      const t = AU.list.find((x) => x.id === id);
+      const t = MUSIC.byId.get(id);
       if (t && t.file) return t.file;
       return this.run(['songs'], 'readonly', (tx) => tx.objectStore('songs').get(id)).then((r) => {
         if (!r || !r.blob) throw new Error('No saved song with id ' + id);
@@ -128,17 +308,18 @@ window.SAVED_MUSIC = SAVED_MUSIC;
 function fmtBytes(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e8 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' kB'; }
 // The line under the music list: how many songs are kept and how much space they take, or plainly why they are not.
 function renderMusicStore() {
-  const el = document.getElementById('plStore'); if (!el) return;
-  const n = AU.list.length, kept = AU.list.filter((t) => t.saved).length, loose = n - kept - SAVED_MUSIC.busy, S_ = SAVED_MUSIC;
+  const el = document.getElementById('plStore'); if (!el || !$('#library').open) return;
+  const n = MUSIC.all.length, kept = MUSIC.all.filter((t) => t.saved).length, loose = n - kept - SAVED_MUSIC.busy, S_ = SAVED_MUSIC;
   let text = '', warn = false;
   if (S_.state === 'loading') text = 'Loading your saved music...';
-  else if (S_.state === 'unavailable') { text = n ? 'This browser is not letting the page keep songs, so these play for this visit only.' : ''; warn = !!n; }
+  else if (S_.state === 'unavailable') { text = 'Storage blocked. Songs and playlists last for this visit only.'; warn = true; }
   else if (!n) text = 'Songs you add stay here for next time.';
   else {
     text = (S_.busy ? 'Saving ' + S_.busy + (S_.busy > 1 ? ' songs' : ' song') + ' for next time... ' : '')
-      + (kept ? 'Kept in this browser: ' + kept + (kept > 1 ? ' songs, ' : ' song, ') + fmtBytes(S_.bytes()) + '.' : '');
-    if (loose > 0) { text += ' ' + (S_.full ? 'Storage is full: ' : '') + loose + (loose > 1 ? ' songs play' : ' song plays') + ' for this visit only.'; warn = true; }
+      + (kept ? kept + ' saved here · ' + fmtBytes(S_.bytes()) : '');
+    if (loose > 0) { text += ' ' + (S_.full ? 'Storage is full. ' : '') + loose + (loose > 1 ? ' songs play' : ' song plays') + ' for this visit only.'; warn = true; }
   }
+  if (S_.metaError) { text += ' Library changes could not be saved.'; warn = true; }
   el.textContent = text.trim(); el.hidden = !el.textContent; el.classList.toggle('warn', warn);
   el.title = S_.state === 'ok' && kept ? (S_.persisted ? 'The browser has agreed to keep them.' : 'The browser keeps them unless you clear its site data or the disk runs very low.') : '';
 }

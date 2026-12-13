@@ -28,8 +28,10 @@ says how the scene is built. The built-in scenes are large (40 to 165 kB of code
 |---|---|---|
 | ABYSS | `abyss` | a living neon reef in the deep sea |
 | BOXX 7 | `boxx` | an endless dive through boxes, each opening onto a different world |
+| CAR0M | `carom` | a brass marble machine trading volleys of porcelain, a ruby riding the lift |
 | Elf | `cathedral` | machine elves and recursive vaults |
 | SUC1NT | `chroma` | a garden of succulent rosettes and cacti, with moths |
+| CR0AK | `croak` | a choir of poison dart frogs on springy reeds; a tiny gold frog takes the bass |
 | CYMA | `cyma` | a temple of singing sand, crossed by travelling sound waves |
 | ECH0 | `ech0` | a neon waveform emblem fed back into itself: a tunnel of its own echoes |
 | ESCHR | `eschr` | a living temple city of terraces, screws and pistons |

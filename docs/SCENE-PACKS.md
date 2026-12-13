@@ -15,7 +15,8 @@ contributed by pull request: every one is read by a reviewer.
 
 ## Add a pack to your visualizer
 
-Controls > Scenes > Edit > "+ Scene", choose the `.scene.js` file (or drop the file on the page). The app
+Press **G** → **scenes** → **add pack** and choose the `.scene.js` file, or drop it on the page.
+Choose **added** to see just your packs. Use **edit** to change the show order or remove a pack. The app
 shows the name, author, licence and description, and the warning above, before it runs anything. Then it
 compiles the scene first in line; if the shader fails or a field is missing you get a readable error and
 nothing is added. An added scene is stored in that browser (IndexedDB) and is there again next time; the
@@ -27,8 +28,10 @@ built-in in this browser (removing the pack brings the built-in back).
 ```
 python tools/pack.py aurora                      # writes dist/scenes/aurora.scene.js
 python tools/pack.py aurora my.scene.js --author "your name" --license "MIT"
-node tools/check-scene.mjs dist/scenes/aurora.scene.js
+node tools/check-scene.mjs dist/scenes/aurora.scene.js --out check-out/aurora-pack
 ```
+
+The exporter requires Python 3.8+. It looks for the single template string named `R_AURORA` in `scene.glsl`. Run the check only on trusted files. The checker executes the pack without an in-app confirmation.
 
 Author and licence default to the values in `scenes/aurora/scene.json`.
 
@@ -52,7 +55,7 @@ function auroraInit(seed){ return { t: seed[0] * 10 }; }
   cost: 1, cont: [], syms: [0, 6, 8],
   fb: { zoom: 0, rot: 0, decay: .2, warp: 0, echo: .04, droste: 0, win: 0, key: .08 },
   init(seed) { return auroraInit(seed); },
-  frame(V, F, dt) { const c = V.c; c.t += dt * (.3 + F.bass); V.p1 = [c.t, F.kick, 0, 0]; }
+  frame(V, F, dt) { const c = V.c; c.t += dt * S.speed * (.3 + F.bass); V.p1 = [c.t, F.kick, 0, 0]; }
 }`,
   show: { z: [.35, .6, 1], c: .35, w: .55, k: { p: .4, s: [6, 8], o: [12], z: .9 } },
   auto: { tier: 3, kind: 'flat', kal: [0, 6, 8], bars: 32, tr: ['melt', 'leak'], fx: {} }
@@ -75,8 +78,7 @@ function auroraInit(seed){ return { t: seed[0] * 10 }; }
 
 Rules:
 
-- The six metadata fields (`format` to `description`) come first, in this order, each a plain quoted string
-  (no template literal, no concatenation). The app reads them WITHOUT running the file.
+- Put numeric `format: 1` first. Write `key`, `name` and the optional credits and description as plain quoted strings before `glsl` so the confirmation can read them without running the file.
 - `glsl`, `helpers` and `entry` are strings of source code, written as `String.raw` template literals so
   that backslashes stay as typed. Inside one, write a backtick as `${'`'}` and the two characters `${` as
   `${'$'}{`. (`tools/pack.py` does this for you. A plain JSON string literal is equally valid.)
@@ -111,8 +113,7 @@ Rules:
   missing or has the wrong type; `format` is not 1; the key is malformed; `helpers` or `entry` do not parse;
   `entry` has no `init` / `frame`; the shader does not compile or link (the message quotes the compiler's
   first errors, with line numbers counted in `glsl`); `init` or the first `frame` throws.
-- `options.replace: true` allows the key of a built-in scene. `options.persist: true` stores the pack in
-  this browser. `options.verify: false` skips the compile check.
+- `options.replace: true` allows the key of a built-in scene. To store a pack for the next visit, use `addSceneText(text, { persist: true })`. Direct registration needs the original pack source in `options.text` as well as `options.persist: true`. `options.verify: false` skips the compile check.
 - Also: `HyperVisualizer.addSceneText(text, options)` (takes the text of a pack file),
   `HyperVisualizer.removeScene(key)`, `HyperVisualizer.scenes` (the list with `key, name, on, added, author,
   license, description, index`), `HyperVisualizer.scenesRestored` (a Promise: stored packs are registered).

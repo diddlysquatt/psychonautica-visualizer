@@ -593,7 +593,13 @@ void realm(){
   // in the great halls (and zoomed out) the view reaches much further through thinner haze
   float tmax=(16.+min(det,8.))*sig*(1.+3.*vast),t=.005*sig,d=1.,vol=0.;
   bool surface=false;
+#ifdef PHONE
+  // Stop at a subpixel hit. Distant openings below the footprint are solid.
+  gLodWidth*=.76;
+  float steps=min((35.+32.*det)*(1.+.35*vast),96.);
+#else
   float steps=min(90.*det*(1.+.4*vast),1536.);
+#endif
   float K=0.;
   // Receding bays retain their enamel colour in the shadows. Glass carries the light down the shafts.
   vec3 stoneH=gStoneC/max(max(gStoneC.r,gStoneC.g),max(gStoneC.b,1e-3));
@@ -614,7 +620,11 @@ void realm(){
 #if HD>=1
   float shA[ELLAMP];for(int li0=ELF0;li0<ELLAMP;li0++)shA[li0]=1.;float shRes=1.,rflHit=0.,rTH=0.,rLvH=0.,rD2H=0.,rDH=0.,rBrH=0.;vec3 rDirH=vec3(0.),rPosH=vec3(0.),rnH=vec3(0.,1.,0.);
 #endif
+#ifdef PHONE
+  for(int i=ELF0;i<97;i++){
+#else
   for(int i=ELF0;i<1536;i++){
+#endif
     if(float(i)>steps)break;
 #ifdef PHONE
     gT=t;d=de(ro+rd*t,false,true);
@@ -629,7 +639,11 @@ void realm(){
     float st=d*.85;
 #endif
     vol+=gSh*min(st,.2*sig)/sig;
+#ifdef PHONE
+    if(d<gFt*t*max(.46,.72/sqrt(det))){surface=true;break;}
+#else
     if(d<gFt*t*max(.16,.35/sqrt(det))){surface=true;break;}
+#endif
     if(t>tmax)break;
     t+=st;
   }

@@ -80,6 +80,7 @@ const vec4 TWL31=vec4(3167382.,3495236.,6395345.,2962629.),TWH31=vec4(0.,0.,0.,0
 vec3 gQ;          // flat-city coordinates of the last point the distance function saw
 vec2 gLc,gId;     // its position inside its cell (slip removed) and the cell
 vec3 gB;          // half size x, top, half size z of the tier it was nearest to
+float gSurface;   // Distance to geometry, excluding the empty boundary of a lot
 float gCell;      // 1 when that point was in a building cell, 0 street
 float gPer;       // 1 when it was nearest to a person
 float gDs;        // how far its tower has dissolved (0 whole)
@@ -260,8 +261,8 @@ vec2 tcWord(float w){
 // character i (0..) of four packed in one float
 float tcUnpack(float f,float i){return float((int(f)>>(6*int(i)))&63);}
 float tcBand(float i){
-  vec4 a=step(abs(vec4(0.,1.,2.,3.)-i),vec4(.5)),b=step(abs(vec4(4.,5.,6.,7.)-i),vec4(.5));
-  return dot(uB1,a)+dot(uB2,b);
+  vec4 band=mix(uB1,uB2,step(4.,i));
+  return dot(band,step(abs(vec4(0.,1.,2.,3.)-mod(i,4.)),vec4(.5)));
 }
 // colour schemes: three roles each. Five schemes; 3 = a hot triad that drifts, 4 = the engine's live palette.
 vec3 tcScheme(float s,float role,float h){
@@ -302,8 +303,8 @@ const vec2 TCPER=vec2(24.,16.);
 #define TC_EDGES 0
 #endif
 #ifdef PHONE
-#define TC_PN 110
-#define TC_PI 110.
+#define TC_PN 60
+#define TC_PI 60.
 #define TC_PE .0017
 #endif
 // (6 Dec, owner: "make it feel massive, enormous") the colossi: on the camera's avenue one every 23 blocks (368 m), on
@@ -320,15 +321,15 @@ float tcHeight(vec2 id){
   float hgt=(16.+150.*h*h*h+30.*h2+130.*near*h2*h2+200.*step(.93,h)*h2)*1.2;
   float co=tcColo(id);
   hgt=mix(hgt,560.+120.*h2,co);                       // (the colossi: 560 to 680 m, as far as the fold allows)
-  hgt*=1.+.22*tcBand(mod(id.y,8.))*near;              // avenue towers breathe with their own frequency band
-  hgt*=1.+.1*uP3.x*fract(h*13.);                     // kick: the towers jump
+  hgt*=1.+.31*tcBand(mod(id.y,8.))*near;              // avenue towers breathe with their own frequency band
+  hgt*=1.+.18*uP3.x*fract(h*13.);                     // kick: the towers jump
   hgt*=1.-.5*uP3.w*step(.5,fract(h*7.3));             // collapse: half of them drop and spring back
   return min(min(hgt,mix(.78,.85,co)*min(1./max(uP1.z,1e-4),1./max(uP1.y,1e-4))),698.);
 }
 float tcStreet(vec2 id){return max(max(step(mod(id.x,4.),.5),step(abs(id.x+1.),.5)),step(mod(id.y,5.),.5));}   // the camera's avenue is two cells wide
 float tcBox(vec3 p,vec3 b){vec3 w=abs(p)-b;return length(max(w,0.))+min(max(w.x,max(w.y,w.z)),0.);}
 float tcCap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;float k=clamp(dot(pa,ba)/dot(ba,ba),0.,1.);return length(pa-ba*k)-r;}
-float tcDE(vec3 P){
+float tcDE(vec3 P,vec3 rd,vec2 inv){
   vec3 q;
   float sc=tcBend(P,q);
   // flare: the towers open outward with height (the bass breathes it)
@@ -347,10 +348,18 @@ float tcDE(vec3 P){
   float bx=1e3,h=0.,du=0.;
   vec2 hb3=vec2(0.),o3=vec2(0.);
   gCell=1.-st;
-  if(st>.5){
-    gB=vec3(12.,1.,8.);gLc=lc;gTkL=vec3(1.,0.,0.);gTkR=0.;gDs=0.;gTk=0.;gSg=0.;
+  // A lot seen entirely above its crown (including antenna and
+  // dissolving floors) needs just its boundary.
+  if(st<.5){
+    h=tcHeight(id);
+    float dsel=step(h21(id*3.71+uP5.x),.36);
+    du=clamp(uP2.z*1.6-.6*h21(id*5.3+uP5.x),0.,1.)*dsel;
+  }
+  float yF=h*(1.-du);
+  float clearance=q.y-mix(1.16*h+12.,yF+26.+64.*du,sign(du));
+  if(st>.5 || clearance>14.){
+    gB=vec3(12.,h+1.,8.);gLc=lc;gTkL=vec3(1.,0.,0.);gTkR=0.;gDs=0.;gTk=0.;gSg=0.;
   }else{
-  h=tcHeight(id);
   float th=h21(id+1.3),ins=1.4+2.*th*th;
   vec2 hb=TCPER*.5-ins;
   // three tiers (base, setback, crown); on a snare each slips sideways on its own
@@ -359,33 +368,41 @@ float tcDE(vec3 P){
   vec2 hb2=hb*mix(1.,.8,tall);hb3=hb*mix(1.,.6,tall);
   float ss=uM1[0][0];
   vec2 o1=(vec2(h21(id+ss),h21(id*1.3+ss))-.5)*sl,o2=(vec2(h21(id+ss+3.),h21(id*1.7+ss))-.5)*sl;o3=(vec2(h21(id+ss+5.),h21(id*2.1+ss))-.5)*sl;
-  float d1=tcBox(vec3(lc.x-o1.x,q.y-y1*.5,lc.y-o1.y),vec3(hb.x,y1*.5,hb.y));
-  float d2=tcBox(vec3(lc.x-o2.x,q.y-y2*.5,lc.y-o2.y),vec3(hb2.x,y2*.5,hb2.y));
-  float d3=tcBox(vec3(lc.x-o3.x,q.y-h*.5,lc.y-o3.y),vec3(hb3.x,h*.5,hb3.y));
+  // Three grounded boxes. Inside any tier is already a hit. Compare
+  // squared exterior distances, sharing one square root across all three.
+  vec2 a1=max(abs(lc-o1)-hb,0.),a2=max(abs(lc-o2)-hb2,0.),a3=max(abs(lc-o3)-hb3,0.);
+  vec3 dy=max(q.y-min(vec3(y1,y2,h),vec3(yF)),0.);
+  vec3 ds=vec3(dot(a1,a1),dot(a2,a2),dot(a3,a3))+dy*dy;
+  bool m=ds.y<=ds.x;
+  vec3 bb=mix(vec3(hb.x,y1,hb.y),vec3(hb2.x,y2,hb2.y),bvec3(m));
+  vec2 oo=mix(o1,o2,bvec2(m));float dm=min(ds.x,ds.y);
+  m=ds.z<=dm;bb=mix(bb,vec3(hb3.x,h,hb3.y),bvec3(m));oo=mix(oo,o3,bvec2(m));dm=sqrt(min(dm,ds.z));
   // an antenna on the tallest
   float hs=step(85.,h)*h*.16;   // (4 Dec: antennas on more of the tall towers, 85 m and up; was 110)
-  float d4=tcBox(vec3(lc.x-o3.x,q.y-h-hs*.5,lc.y-o3.y),vec3(.45,hs*.5+.01,.45))+1e3*step(hs,.5);
+  float d4=1e3;
+  if(hs>.5 && q.y>h-14.)d4=tcBox(vec3(lc.x-o3.x,q.y-h-hs*.5,lc.y-o3.y),vec3(.45,hs*.5+.01,.45));
   // (4 Dec, owner: "details on the building tops (antennas, water tanks, signs)"): a water tank on a stub of legs on a
   // quarter of the roofs, a sign standing on the roof's edge on a fifth
-  float rTk=h21(id*2.71+.9),tsg=h21(id*1.13+4.4)<.5?-1.:1.;
-  vec2 tkC=lc-o3-vec2(hb3.x*.45*tsg,-hb3.y*.4*tsg);
+  float d6=1e3,d7=1e3,sgH=0.;vec2 sgO=vec2(0.),tkC=vec2(0.);
+  gTkR=0.;
+  if(hs<.5 && abs(q.y-h)<24.){
+  float rTk=h21(id*2.71+.9),tsg=2.*step(.5,h21(id*1.13+4.4))-1.;
+  tkC=lc-o3-vec2(hb3.x*.45*tsg,-hb3.y*.4*tsg);
   float tkR=min(2.6,min(hb3.x,hb3.y)*.32);
   // (5 Dec: on two roofs in five, and a third of them tall round stacks)
   float tkHh=mix(2.1,5.2,step(.62,h21(id*4.1+.2)));gTkR=tkR;
-  float d6=max(length(tkC)-tkR,abs(q.y-h-.8-tkHh)-tkHh)+1e3*step(.42,rTk)+1e3*step(.5,hs);
+  d6=max(length(tkC)-tkR,abs(q.y-h-.8-tkHh)-tkHh)+1e3*step(.42,rTk)+1e3*step(.5,hs);
   d6=min(d6,max(length(tkC)-tkR*.7,abs(q.y-h-.4)-.4)+1e3*step(.42,rTk)+1e3*step(.5,hs));   // its plinth
-  vec2 sgO=o3+vec2(0.,hb3.y*.62*tsg);
-  float sgH=mix(4.,7.,h21(id+2.2));
-  float d7=tcBox(vec3(lc.x-sgO.x,q.y-h-1.-sgH*.5,lc.y-sgO.y),vec3(hb3.x*.62,sgH*.5,.22))+1e3*step(.2,h21(id*1.77+.3))+1e3*step(.5,hs);
+  sgO=o3+vec2(0.,hb3.y*.62*tsg);
+  sgH=mix(4.,7.,h21(id+2.2));
+  d7=tcBox(vec3(lc.x-sgO.x,q.y-h-1.-sgH*.5,lc.y-sgO.y),vec3(hb3.x*.62,sgH*.5,.22))+1e3*step(.2,h21(id*1.77+.3))+1e3*step(.5,hs);
+  }
   // towers that show and dissolve upward: from the top down they come apart floor by floor, each floor drifting up,
   // shrinking and scattering (inside its own lot), then they build back. A third of the towers, each on its own delay.
-  float dsel=step(h21(id*3.71+uP5.x),.36)*(1.-st);
-  du=clamp(uP2.z*1.6-.6*h21(id*5.3+uP5.x),0.,1.)*dsel;
   float d5=1e3;vec3 b5=vec3(0.);vec2 o5=vec2(0.);
   gDs=du;
   if(du>0.){
-    float yF=h*(1.-du);
-    d1=max(d1,q.y-yF);d2=max(d2,q.y-yF);d3=max(d3,q.y-yF);d4=1e3;d6=1e3;d7=1e3;
+    d4=1e3;d6=1e3;d7=1e3;
     float mxH=min(700.,.92*min(1./max(uP1.z,1e-4),1./max(uP1.y,1e-4)));
     float P=min(3.6+9.*du,max((mxH-yF)/7.,3.));
     float ys=q.y-yF,k=clamp(floor(ys/P),0.,6.),ly=ys-(k+.5)*P;
@@ -398,10 +415,6 @@ float tcDE(vec3 P){
   }
   // Select the tier that carries the lit cells. These are discrete UV
   // frames, so select instead of interpolating them at each step.
-  bool m=d2<=d1;
-  vec3 bb=mix(vec3(hb.x,y1,hb.y),vec3(hb2.x,y2,hb2.y),bvec3(m));
-  vec2 oo=mix(o1,o2,bvec2(m));float dm=min(d1,d2);
-  m=d3<=dm;bb=mix(bb,vec3(hb3.x,h,hb3.y),bvec3(m));oo=mix(oo,o3,bvec2(m));dm=min(dm,d3);
   m=d4<=dm;bb=mix(bb,vec3(.45,h+hs,.45),bvec3(m));dm=min(dm,d4);
   m=d5<=dm;bb=mix(bb,b5,bvec3(m));oo=mix(oo,o5,bvec2(m));dm=min(dm,d5);
   m=d7<=dm;bb=mix(bb,vec3(hb3.x*.62,h+1.+sgH,.22),bvec3(m));oo=mix(oo,sgO,bvec2(m));dm=min(dm,d7);gSg=float(m);
@@ -411,10 +424,19 @@ float tcDE(vec3 P){
   }
   // lower bounds of the distance to any building: this cell's walls (neighbours stand at least 1.4 m inside
   // theirs, less a slip), the open length of an avenue or cross street, the height above the tallest tower
-  float bound=min(TCPER.x*.5-abs(lc.x),TCPER.y*.5-abs(lc.y))+1.4-.6*sl;
+  // Before the roll, z travels straight. Only the boundary ahead
+  // can hide a new building. A step short of the pivot stays on this side.
+  vec2 wall=TCPER*.5-abs(lc);
+  if(P.z<uP1.w && P.y<1./max(uP1.z,1e-4)){
+    wall.y=max(wall.y,min(uP1.w-P.z,8.-sign(rd.z)*lc.y));
+    // On the open skyline run the ray moves out from the avenue.
+    // Traverse the empty roof lots up to the next grid crossing.
+    if(inv.x>0.)wall=max(wall,min((TCPER*.5-sign(rd.xz)*lc)*inv,vec2(uP1.w-P.z)));
+  }
+  float bound=min(wall.x,wall.y)+1.4-.5*sl;
   float av=max(step(mod(id.x,4.),.5),step(abs(id.x+1.),.5))*(TCPER.x*.5+1.4-abs(lc.x)),cs=step(mod(id.y,5.),.5)*(TCPER.y*.5+1.4-abs(lc.y));
   // The two halves of the main avenue share a single clear width.
-  // Keep the existing rail and walker bounds through the median.
+  // Keep the existing rail bounds through the median.
   av=max(av,TCPER.x+1.4-.6*sl-abs(q.x));
   float maxH=min(700.,.92*min(1./max(uP1.z,1e-4),1./max(uP1.y,1e-4)))+6.;
   float dd=max(max(min(bx,bound),max(av,cs)),q.y-maxH);
@@ -466,31 +488,12 @@ float tcDE(vec3 P){
    if(dT<dd){gTr=1.;bool rl=dB<dC;gTrL=rl?vec3(q.x,q.y-yT,tz):vec3(lx,q.y-yT,tz);gTrK=rl?-1.-trk:kc+trk*7.;
      if(dX<min(dB,dC)){gTrK=dW<min(dS,dP)?-1000.:dS<dP?-2000.-sgs:-3000.;gTrL=vec3(dS<dP?sx:q.x,q.y-yT,tz);}}   // (the rail: its x along the city, a negative tag; the wires, the signals and the platforms their own tags)
    dd=min(dd,dT);}}
-  // the people: stick figures 3.6 m tall (tiny beside the towers, big enough to read as figures), here and there on
-  // the streets walking or dancing on the spot, and now and then one on a rooftop. One figure per slot; the slot's
-  // bound keeps the march honest, and above head height the figure is only a floor to step down to.
+  // Keep the rooftop walkers in 3D so they can break the skyline.
+  // Street walkers are resolved once, against the light on the road.
   gPer=0.;
   float pd=1e3,pOn=0.,pw=0.,pph=0.,pA=1.;vec3 pp=vec3(0.);
-  float roofP=(1.-st)*step(h21(id*1.91+.7),.1)*step(du,0.);   // (pass 1 Dec: a few, one roof in ten; was three)
-  if(st>.5){
-    pd=q.y-3.9;
-    if(q.y<4.3){
-      float cx=floor(q.x/6.);
-      float wsp=floor(h11(cx*1.73+.3)*6.99)-3.;   // walkers' speed (m/s) along the street; 0 = dancers
-      float zz=q.z-wsp*uP5.z,sy=floor(zz/8.);
-      vec2 sid=vec2(cx,mod(sy,800.));
-      vec2 sl2=vec2(q.x-(cx+.5)*6.,zz-(sy+.5)*8.);
-      pd=min(3.-abs(sl2.x),4.-abs(sl2.y))+2.;
-      // pass 28 Nov: half as many, and each lives a few seconds: it fades in, walks, fades out (and is gone before it
-      // comes near the lens)
-      pOn=step(h21(sid*.913+vec2(3.1,uSeed.w*7.)),.0225);
-      float lf=fract(uP5.z*.11+h21(sid*1.71+.4));
-      // (pass 1 Dec, owner: off the street "except for maybe far down"): only beyond about 200 m
-      pA=smoothstep(0.,.14,lf)*(1.-smoothstep(.56,.7,lf))*smoothstep(170.,260.,length(P));
-      pOn*=step(.02,pA);
-      pp=vec3(sl2.x,q.y,sl2.y);pw=wsp;pph=zz*1.6+h21(sid)*6.28;
-    }
-  }else if(roofP>.5&&q.y>h-1.){
+  float roofP=(1.-st)*step(h21(id*1.91+.7),.1)*step(du,0.);
+  if(roofP>.5&&q.y>h-1.&&q.y<h+15.){
     pd=q.y-h-3.9;
     if(q.y<h+4.3){
       // pass 28 Nov: the rooftop figure paces back and forth along the roof edge, turning at the ends
@@ -520,7 +523,11 @@ float tcDE(vec3 P){
   // the seam of the roll (mid-air plane behind the pivot) is crossed in modest steps
   float rR=1./max(uP1.z,1e-4);
   dd=min(dd,abs(P.y-rR)+.15*rR);
-  return dd*sc*.8;
+  // A cell boundary is a limit on a step, never a roof. At long
+  // range the pixel tolerance can exceed the gap between buildings.
+  gSurface=min(bx,q.y);
+  if(gTr+gPer>.5)gSurface=dd;
+  return dd*sc*.96;
 }
 // box-filtered coverage of the bands [0,w) repeating every P under a filter of width a: exact at any distance
 float tcStripeI(float x,float P,float w){float k=floor(x/P);return k*w+clamp(x-k*P,0.,w);}
@@ -745,6 +752,38 @@ vec3 tcLift(vec3 wall,vec2 p,vec2 fp,float top,float seed,vec3 tint,vec3 acc){
 }
 #endif
 
+// Intersect the last few metres of a street ray with a walker in
+// its own block. This keeps the gait in world space without testing
+// every joint on every step through the city. One crossing per 64 m.
+vec3 tcWalkers(vec3 col,vec3 q,vec3 v,float t,float px,vec3 light){
+  float slot=floor((q.z+6.)/64.);
+  float seed=h11(mod(slot,100.)+uSeed.w*13.);
+  float along=(q.z-slot*64.-6.)/max(v.z,.25);
+  float d=t-along;
+  float fade=smoothstep(38.,65.,d)*(1.-smoothstep(114.,157.,d));
+  float phase=seed*TAU+uP5.z*(TAU*.1);
+  float centre=(4.+11.*fract(seed*9.7))*(2.*step(.5,seed)-1.)+1.8*sin(phase);
+  vec2 p=q.xy-v.xy*along-vec2(centre,0.);
+  if(fade>0. && abs(p.x)<1.55 && abs(p.y-1.7)<2.1){
+    // A small pool of reflected terminal light behind the silhouette.
+    float stepT=sin(phase*6.),stride=.24+.21*abs(stepT);
+    float lean=p.x-.038*(p.y-1.7)*cos(phase);
+    float x=abs(lean),y=p.y;
+    float head=length(vec2(lean,y-3.15))-.28;
+    float body=max(x-.118,abs(y-2.23)-.72);
+    float leg=max(abs(x-(1.6-y)*stride)-.108,abs(y-.86)-.8);
+    float arm=max(abs(x-.13-(2.56-y)*(.51-.14*stepT))-.11,abs(y-2.13)-.47);
+    float edge=min(min(head,body),min(leg,arm));
+    float aa=max(.04,px*.69);
+    float ink=1.-smoothstep(-aa,aa,edge);
+    vec2 halo=p*vec2(.64,.47)-vec2(0.,.8);
+    float spill=max(0.,1.-dot(halo,halo));
+    col+=light*spill*fade*.48;
+    col*=1.-ink*fade;
+  }
+  return col;
+}
+
 void realm(){
   vec2 sp=scr();
   float z=uZoom,px=1./uRes.y;
@@ -759,38 +798,44 @@ void realm(){
 #ifdef PHONE
   // (11 Dec, phone) a lighter march: fewer steps, and a hit threshold of about a pixel at phone size (the phone's pixels are
   // two to four times the desktop's). A ray that runs out still shows its tower's banded colour, as on the desktop.
-  float t=.05,tmax=3200.,dl=1.,eh=.003;
-  float maxI=TC_PI;
+  float t=max(.05,min(ro.y-4.,9.)),tmax=3200.,dl=1.,eh=.003;
+  float maxI=mix(TC_PI-22.*smoothstep(85.,235.,ro.y),32.,fr*fr);
 #else
-  float t=.05,tmax=3200.,dl=1.,eh=.002;
-  float maxI=110.+20.*log2(max(uDetail,1.));
+  float t=max(.05,min(ro.y-4.,9.)),tmax=3200.,dl=1.,eh=.002;
+  float extra=20.*log2(max(uDetail,1.));
+  // In flight, more rays see open air. Spend fewer samples following
+  // subpixel details into the distance. Keep the long reach at street level.
+  float sky=smoothstep(85.,235.,ro.y);
 #if HD>=1
-  maxI+=50.;
+  float maxI=mix(mix(106.,65.,sky)+extra,28.+.14*extra,fr*fr);
+#else
+  // At base resolution the far floors blend into a single pixel
+  // sooner. Finish those rays with the filtered floor bands.
+  float maxI=mix(mix(60.,32.,sky)+extra,24.+.25*extra,fr*fr);
 #endif
 #endif
   // On the straight approach the bend and flare correction in tcDE
-  // already bounds the step. Use 92% of that clearance in the open
-  // street, easing back to 80% before the roll or any significant twist.
-  // The hit tolerance, number of steps and tests for thin objects stay put.
-  float openStreet=.15*(1.-smoothstep(.0,.06,abs(uP2.x)/max(uP1.y,.0001)+uP1.y*60.));
+  // already bounds the step. Ease back before the roll or a twist.
+  float openStreet=.035*(1.-smoothstep(.0,.06,abs(uP2.x)/max(uP1.y,.0001)+uP1.y*60.));
+  vec2 inv=vec2(0.);
+  if(uP1.y<.0001 && uP2.y<.000001 && abs(ro.x)<3.)
+    inv=1./(abs(rd.xz)+vec2(.07,.001));
 #ifdef PHONE
   for(int i=0;i<=TC_PN;i++){
-    float d=tcDE(ro+rd*t);
-    if(i==TC_PN)break;
+    float d=tcDE(ro+rd*t,rd,inv);
     eh=(TC_PE*t+.003)*(1.+3.*float(i)/maxI);
 #else
   for(int i=0;i<=220;i++){
-    float d=tcDE(ro+rd*t);
-    if(float(i)>=min(220.,maxI))break;
+    float d=tcDE(ro+rd*t,rd,inv);
     eh=(.0011*t+.002)*(1.+3.*float(i)/maxI);
 #endif
-    dl=d/eh;
-    if(dl<1.)break;
-    t+=d*(1.+openStreet*clamp((uP1.w-ro.z-rd.z*t)/60.,0.,1.));
+    dl=max(d,.49*gSurface*smoothstep(85.,165.,ro.y))/eh;
+    if(dl<1. || float(i)>=maxI)break;
+    t+=max(.6*eh,d*(1.+openStreet*clamp((uP1.w-ro.z-rd.z*t)/60.,0.,1.)));
     if(t>tmax)break;
   }
   float hit=step(t,tmax);      // a ray that ran out of steps shows what it reached (far city), never a hole
-  float conv=1.-smoothstep(1.,2.5,dl);   // ... but only as that tower's average colour: its surface data is not a surface
+  float conv=1.-smoothstep(1.,2.9,dl);   // ... but only as that tower's average colour: its surface data is not a surface
   vec3 q=gQ;vec2 lc=gLc,id=gId;vec3 bb=gB;
   // ---- what surface
   float isTr=hit*gTr*(1.-gPer);
@@ -1077,7 +1122,7 @@ void realm(){
   float treble=min(uDose,1.)*(.65*uHigh+.35*uB2.w);
   // The hat strikes alternate banks of lettering. Sustained highs pick out
   // the ticker bands and the heads of blue streams between those strikes.
-  tcol*=1.+hat*(1.73*chase-.55*isF)
+  tcol*=1.+hat*(1.88*chase-.63*isF)
           +treble*(.52*band+.34*isR*rHead+.18*chase);
   // A slight value change at each corner keeps neighbouring planes distinct.
   tcol*=1.+.08*isZ-.11*isX;
@@ -1110,12 +1155,32 @@ void realm(){
     float xq=ac+mix(mOff+raM,-mOff,hR);
     float sd=h11(floor(avn>.5?q.x/TCPER.x:q.z/TCPER.y)*3.7+hR*1.3+avn*.7);
     float flow=al-uP4.y*(.5+.6*sd)*(2.*hR-1.);
+#ifndef PHONE
+    // A few address rows lose horizontal sync with the same snare
+    // as the tower tiers. Keep the paint and both kerbs stationary.
+    float row=flow/(9.*bD);
+    float bank=fract(floor(row)*.381966+sd*17.+uM1[0][0]*.13);
+    float slip=(step(.5,bank)-.5)*step(.28,abs(bank-.5))*uP3.z;
+    float cut=1.-smoothstep(.35,1.6,fg.y);
+    xq+=slip*W*cut;
+#if HD>=1
+    // Resolve one scan line within the word moving against its row.
+    float line=tcStripe(flow-bD*4.,9.*bD,bD,fg.y);
+    xq-=2.6*slip*W*line*cut*tcDetail();
+#endif
+#endif
     coarse=smoothstep(.73,1.05,max(fg.x*7./W,fg.y/bD));
     if(coarse<.999)road=tcRoadW(xq,raM,W,flow/bD,bD,fg,sd);
     signUV=vec2(xq,flow);signFP=fg;span=vec2(raM,138.24);signSeed=sd;
   }
   // A whole tower keeps one address grid through its changes of script.
   signUV.y+=isF*uP2.w*(step(.52,tsd)-.5)*2.;
+#if HD>=1 && !defined(PHONE)
+  // Distant banks of floors misregister in opposite directions on a
+  // snare. The fault stays on the facade, anchored in storeys.
+  float fault=fract(floor(q.y/(4.*FH))*.618+tsd*7.);
+  signUV.x+=isF*tcDetail()*uP3.z*(step(.5,fault)-.5)*min(faceW*.68,7.);
+#endif
   vec3 marks=vec3(0.);
   if(coarse>.001)marks=tcSigns(signUV,signFP,span,signSeed);
   if(isG>.5){
@@ -1127,7 +1192,7 @@ void realm(){
   // ---- light: bright neon letters over black
   // (a dissolving tower burns brighter, and flashes on the kick)
   float dsv=gDs*onB;
-  float br=(mix(.8,1.,isG)*(2.1+2.5*iw)+3.45*uKick+.5*uP3.w+.91*uBass+.56*uB1.x+.91*uB1.z+.91*uB1.w+2.*uP3.y+.74*uHit+.6*uHigh+.36*uB2.z+.44*uHat)*(.75+.25*cosI)*(1.+dsv*(.9+1.2*uKick))*(1.+.35*uM1[0][2]);   // (the fold-over lights the city up)
+  float br=(mix(.8,1.,isG)*(2.1+2.5*iw)+3.45*uKick+.5*uP3.w+.91*uBass+.56*uB1.x+1.08*uB1.z+1.08*uB1.w+2.25*uP3.y+.82*uHit+.6*uHigh+.36*uB2.z+.56*uHat)*(.75+.25*cosI)*(1.+dsv*(.9+1.2*uKick))*(1.+.35*uM1[0][2]);   // (the fold-over lights the city up)
   // Restore the blue phosphor on emitting dots only. Rain already
   // lights the road but attenuates the wall lettering.
   float phosphor=mix(step(schA,.5),step(schB,.5),schT);
@@ -1147,10 +1212,10 @@ void realm(){
   signage=mix(signage,vec3(.055,.21,1.),isR);
   signage=mix(signage,acc,.54*min(uHat,1.)*glint);
   signage*=1.-.28*clamp((signage.r-signage.b)*1.4,0.,1.);
-  float strength=(.81+uHat*(2.1*glint-.45)+.42*uHigh+.64*uP3.y+.42*uHit);
+  float strength=(.81+uHat*(2.6*glint-.5)+.42*uHigh+.82*uP3.y+.53*uHit);
   // Bass picks out the glass behind each row. The snare changes the
   // letters and flashes only a few of their house-colour accents.
-  float panel=.009+(.5+.5*marks.z)*(.035*uSub+.026*uBass+.064*uKick+.079*uHit);
+  float panel=.009+(.5+.5*marks.z)*(.035*uSub+.026*uBass+.064*uKick+.121*uHit+.038*uHat*glint);
   vec3 farInk=signage*(br*marks.x*strength+min(br,3.8)*panel);
   txt=mix(txt,farInk,coarse*isF*(1.-sdot));
   // The tower bodies carry a little of their colour, more near the
@@ -1160,7 +1225,7 @@ void realm(){
 #ifndef PHONE
   bodyV*=1.+.1*isZ-.12*isX+.36*uKick*isW;
 #endif
-  vec3 col=mix(tint,home,.55)*(.048+.02*slab+.095*smoothstep(160.,15.,t))*bodyV*(1.+1.05*uBass+.72*uB1.w)*hit+txt;   // (and it breathes with the bass and the mids)
+  vec3 col=mix(tint,home,.55)*(.065+.024*slab+.108*smoothstep(160.,15.,t))*bodyV*(1.+1.05*uBass+.72*uB1.w)*hit+txt;   // (and it breathes with the bass and the mids)
 #if HD>=1 && !defined(PHONE)
   // Seat the eighth-floor light strip in a recessed lip. Its lamps share
   // the slab pitch and chase. Fade the recess as it approaches one pixel.
@@ -1205,7 +1270,7 @@ void realm(){
     float kd=min(ke.x,ke.y),kf=max(max(fq.x,fq.y),1e-3);
     float kerb=clamp((.3-kd)/kf+.5,0.,1.)*clamp((kd-.05)/kf+.5,0.,1.)*tcStreet(nid);
 
-    vec3 asph=mix(home,tint,.2)*(.009+.006*uBass+.005*uKick);
+    vec3 asph=mix(home,tint,.2)*(.013+.007*uBass+.005*uKick);
     // Near words use the original district colours. The kick travels
     // through the writing and hats pick out individual characters.
     float roleR=mod(floor(ra/3.2)+rot+step(sgR,0.),3.),roleW=mod(step(.62,fract(rdS*3.7))+step(.88,fract(rdS*3.7))+rot,3.);
@@ -1249,14 +1314,24 @@ void realm(){
     float xing=1.-side2-avn*step(mod(id.y,5.),.5);   // (no walk or line across an intersection)
     float walk=max(xing,0.)*clamp(.5-swE/kf2,0.,1.),cl=max(xing,0.)*avn*clamp((mix(.3,1.3,mainAv)-abs(wl))/kf2+.5,0.,1.);   // (the main avenue: a black median 2.6 m wide)
     float kerb2=max(xing,0.)*clamp((.22-abs(swE+.12))/kf2+.5,0.,1.);
-    col=mix(col,tint*.035,max(walk,cl));   // (6 Dec: plain dim walks, no paving joints)
+    col=mix(col,tint*.042,max(walk,cl));   // (6 Dec: plain dim walks, no paving joints)
     col+=tint*.3*kerb2*(1.+2.*uBass+1.5*uHat);
+#if HD>=1 && !defined(PHONE)
+    // Staggered cursors just inside the two dark shoulders. The
+    // moving gaps pick up the hat clock and follow the kick line.
+    float ticks=tcStripe(g2d,2.,.64,fg.y)*(1.-smoothstep(.35,1.4,fg.y));
+    float chaseK=fract(floor(g2d*.5)*.125-sgR*uP5.y*.35);
+    float shoulder=max(xing,0.)*tcStripe(swE+1.12,8.,.26,fg.x)*step(-1.2,swE)*walk;
+    col+=mix(acc,lcW,.55)*shoulder*ticks*tcDetail()*(.36+chaseK*chaseK*(.68+uHat)+1.4*kL);
+#endif
     // (8 Dec) the lane lines: a dashed line between every two lanes and a solid line in the accent colour each side of the
     // median, at least about a pixel and a half wide however far, so the lanes run straight to the vanishing point
     float onR=max(xing,0.)*step(0.,swE)*step(0.,ra)*(1.-side2);
     float wq=max(.14,1.4*fg.x),laneL=tcStripe(ra-2.8+.5*wq,3.2,wq,fg.x)*sqrt(.14/wq)*mix(tcStripe(g2d+3.,8.,3.5,fg.y),.44,smoothstep(1.,4.,fg.y))*step(2.,ra);
     float wm=max(.12,1.4*fg.x),medL=clamp((.5*wm-abs(ra-.2))/fg.x+.5,0.,1.)*sqrt(.12/wm);
     col+=onR*(mix(vec3(1.,.94,.84),tint,.25)*laneL*(.55+.35*uBass+.5*uHat)+mix(acc,vec3(1.),.2)*medL*(.6+.5*uBass+.92*uKick));
+    if(mainAv>.5 && v.z>.25 && t<215.)
+      col=tcWalkers(col,q,v,t,pf,mix(home,lcW,.6));
   }
   // the train: a dark hull, its numbers lit in the accent colour, a band of lit windows above them, lamps at each end
   vec2 trF=max(fwidth(gTrL.xz),vec2(1e-3));   // (4 Dec) footprints across the rail's top, the platforms (taken outside the branches)
@@ -1349,12 +1424,16 @@ void realm(){
   // twist into the middle: lit, never black, never one flat haze (the 5-6 Dec haze and rings are gone)
   float fbx=q.y/(4.*FH)+h21(id),fba=max(aw.y/(4.*FH),1e-3);   // (8 Dec: the floor bands box filtered, so far down the twist they are streaks, not dither)
   float fbI=(floor(fbx+.5*fba)*.65+max(fract(fbx+.5*fba)-.35,0.)-floor(fbx-.5*fba)*.65-max(fract(fbx-.5*fba)-.35,0.))/fba;
-  col=mix(mix(tavg,home,.2)*(.18+.25*step(.4,h21(id+3.1)))*(.35+.65*fbI)*(1.+.3*uKick),col,conv);
+  col=mix(mix(tavg,home,.2)*(.18+.25*step(.4,h21(id+3.1)))*(.46+.54*fbI)*(1.+.43*uKick+.6*uP3.z+.24*uHat),col,conv);
   // distance fades toward a dim light of the district's colour (never a white haze, never a black hole)
   vec3 fogc=mix(tavg,home,.6)*.12;   // (8 Dec: the air is blue)
   // (over the top of the fold the air clears: the city curved overhead is the view)
   float fog=(1.-exp(-t*mix(.001,.0007,fr)*(1.+.4*uTension)))*.6*(1.-.6*uM1[0][2]);
   fog*=1.-.55*smoothstep(.2,.8,abs(fw.x));   // (6 Dec, owner: looking left or right the view reaches much further)
+  // A longer view from the skyline. Keep the near neon saturated,
+  // with progressively darker, cooler faces across successive blocks.
+  float depth=smoothstep(85.,235.,ro.y)*smoothstep(70.,560.,t);
+  col*=1.-depth*vec3(.54,.48,.36);
   col=mix(col,fogc,fog*hit);
   if(hit<.5)col=fogc+txt*.08;
   // (4 Dec) NIGHT RAIN, a mood that comes with some sections: the city a little darker, the road wet (its letters
@@ -1362,9 +1441,9 @@ void realm(){
   // and the hats light the rain
   float rn=uM1[1][1];
   vec3 rcol=mix(vec3(.55,.7,1.),tavg*2.,.3);
-  col*=1.-.28*rn*(1.-isG);
+  col*=1.-.18*rn*(1.-isG);
   col*=1.+.22*rn*isG*(1.+uHigh);   // the wet road: its letters a little brighter, the black between them still black
-  {float pxs=max(fwidth(sp.x),1e-5),rC=uM1[1][2],rs=0.;
+  if(rn>.001){float pxs=px,rC=uM1[1][2],rs=0.;
    vec2 p=vec2(sp.x+sp.y*.16,sp.y);
    vec3 RS=vec3(13.,24.,41.),RV=vec3(2.4,1.7,1.15),RL=vec3(.34,.22,.13),RB=vec3(1.,.7,.45);
    for(int k=0;k<3;k++){

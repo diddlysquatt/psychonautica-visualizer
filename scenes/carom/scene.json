@@ -1,0 +1,10 @@
+{
+  "key": "carom",
+  "name": "CAR0M",
+  "description": "Engraved brass scrolls trade volleys of porcelain while a ruby rides the return chain. On impact the floor opens.",
+  "author": "Stoned Ape / Psychonautica",
+  "license": "MIT",
+  "builtin": true,
+  "show": "{ z: [.62, 1, 1.76], c: .23, w: .4, k: { p: .26, s: [6, 8], o: [2], z: .88 } }",
+  "auto": "{ tier: 3, kind: '3d', kal: [0, 6, 8], bars: 32, tr: ['dissolve', 'portal'], fx: {trails:.08, warp:.03, bloom:.23, chroma:.05, flashes:.52, colorSpeed:.4} }"
+}

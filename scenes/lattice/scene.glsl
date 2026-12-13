@@ -49,7 +49,6 @@ void gComp(vec4 N,vec4 e){ // gG <- R gG, R = I - 2 N transpose(e) (a plane or t
 vec3 hFold(vec3 w,float pxs,float pmax,out float bail){
   float x0d=max(1.-dot(w,w),1e-7);bail=0.;
   vec3 x=gApply(w);
-#ifdef PHONE
   // LED0 is zero. Ceil preserves the old float break test at fractional detail.
   int foldLim=int(ceil(48.+6.*clamp(uDetail,.5,16.)));
   for(int i=0;i<144;i++){
@@ -58,13 +57,6 @@ vec3 hFold(vec3 w,float pxs,float pmax,out float bail){
     // The other three mirrors test the flipped point below. If only X flips,
     // it already satisfies all four tests, so there is no need for another pass.
     if(x.x>0.){x.x=-x.x;gG[0].x=-gG[0].x;gG[1].x=-gG[1].x;gG[2].x=-gG[2].x;gG[3].x=-gG[3].x;}
-#else
-  for(int i=LED0;i<144;i++){
-    if(float(i)>=48.+6.*clamp(uDetail,.5,16.))break;
-    float done=1.,d;
-    // the two axis mirrors are exact sign flips (hA = x, hC = z): compose them without a matrix product
-    if(x.x>0.){x.x=-x.x;done=0.;gG[0].x=-gG[0].x;gG[1].x=-gG[1].x;gG[2].x=-gG[2].x;gG[3].x=-gG[3].x;}
-#endif
     d=dot(x,hB);if(d>0.){x-=2.*d*hB;done=0.;gComp(vec4(hB,0.),vec4(hB,0.));}
     if(x.z>0.){x.z=-x.z;done=0.;gG[0].z=-gG[0].z;gG[1].z=-gG[1].z;gG[2].z=-gG[2].z;gG[3].z=-gG[3].z;}
     vec3 v=x-hS;float l2=dot(v,v);
@@ -76,14 +68,9 @@ vec3 hFold(vec3 w,float pxs,float pmax,out float bail){
 }
 vec2 foldS(vec2 z,float pxs,float pmax,out float par,out float bail){
   float z0d=max(1.-dot(z,z),1e-7);par=0.;bail=0.;
-#ifdef PHONE
   int patternLim=int(ceil(32.+5.*clamp(uDetail,.5,16.)));
   for(int i=0;i<112;i++){
     if(i>=patternLim)break;
-#else
-  for(int i=LED0;i<112;i++){
-    if(float(i)>=32.+5.*clamp(uDetail,.5,16.))break;
-#endif
     float done=1.;
     if(z.y<0.){z.y=-z.y;par+=1.;done=0.;}
     float dn=dot(z,sN);
@@ -318,11 +305,12 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
   // flight goes through: par2 < 1000, no inversion) is larger, always a spectrum, and its jewel is open: a portal.
   float cen=step(par2,999.5);
   {float iA=smoothstep(.07,.035,p2l)*lod2;
-#ifdef PHONE
+#if HD<1 || defined(PHONE)
    // The innermost beat pip reaches hr-.006-p2l and the longest tick hr+.47+p2l. Allow rounding room.
    if(iA>.001&&rc2>=hr-.007-p2l&&rc2<=hr+.471+p2l){
 #else
-   if(iA>.001){
+   // The new socket recess extends .4 + .03 + .078 + .056 beyond hr.
+   if(iA>.001&&rc2>=hr-.007-p2l&&rc2<=hr+.565+p2l){
 #endif
     float r0=hr+.05+.04*cen,r1=r0+.25+.06*cen,Nb=8.,sa=wedge*Nb,bi=min(floor(sa),7.),bf=fract(sa)-.5;
     // v25 the region's ring ornament: 0 thin bars of seven pips, 1 wide arcs of four (concentric segmented rings), 2 round LED dots, 3 tapered spikes
@@ -366,6 +354,40 @@ vec4 facePat(vec3 xf,float pxf,float dh,float rip,out float heart,out vec2 hl,ou
     // the beat row inside: four pips a wedge light one by one through the bar (beat 1 .. 4), the clock of the music
     float sb=wedge*4.,kb=min(floor(sb),3.),rB=r0-.04,db=length(vec2((fract(sb)-.5)*max(rc2,.05)*PI/sP/4.,rc2-rB));
     float bp=smoothstep(.016+p2l,.011,db)*(.12+1.1*step(kb,floor(uBar*4.))*(1.-.5*fract(uBar*4.)*step(kb,floor(uBar*4.)-.5)));
+#if HD>=1 && !defined(PHONE)
+    // The mid pair sends a wave out through the gauge. Each band catches
+    // the crest in its own colour. The high pair runs round the sockets.
+    float midAge=floor(uM2[1].z/1024.)/128.,highAge=floor(uM2[2].x/1024.)/128.;
+    float crest=max(0.,1.-abs(midAge-.06*dh-.46*rr)*4.5);
+    float chase=max(0.,1.-abs(highAge-.05*dh-.067*bi)*4.);
+    float gain=min(1.,gFine*1.65)*gMK;
+    ic*=1.+gain*uDose*(crest*(.38+.84*uMid)+chase*(.26+.72*uHigh));
+    // A second track outside the engraved ticks. One fixture per pair of
+    // bands, cut into the plate instead of lighting up the glass behind it.
+    // Chevron, double strip, round socket or kite, in the district's order.
+    float fit=gain*iA*(1.-smoothstep(.009,.024,p2l));
+    float x=abs(fract(sb)-.5)*arcU*2.,y=rc2-rO-.078;
+    float foot=max(.012,min(.057,arcU*.78)),ax=x/foot;
+    float chevron=max(x-foot,abs(y+.038*(ax-.5))-.012);
+    float strip=max(x-foot,abs(abs(y)-.018)-.010);
+    float socket=length(vec2(x,y))-min(foot,.033);
+    float kite=abs(y)+.042*ax-.042;
+    float sd=dot(styles,vec4(chevron,strip,socket,kite));
+    float cover=1.-smoothstep(-p2l,p2l,sd);
+    float rim=1.-smoothstep(.0,.006+p2l,abs(sd));
+    float well=fit*(1.-smoothstep(.035,.056+p2l,abs(y)));
+    float head=max(0.,1.-abs(highAge-.05*dh-.134*kb-.04)*4.);
+    vec3 lensCol=mix(cB,hc,.25+.55*head);
+    // Resolve a recessed annulus between the central diode and the lens.
+    float split=(styles.z+styles.w)*(1.-smoothstep(.003,.006+p2l,abs(sd+.017)))
+              *(1.-smoothstep(.003,.011,p2l));
+    vec3 lamp=lensCol*cover*(1.-.94*split)*(.24+.68*lv+uDose*head*(1.3+uHigh)+.78*hat)
+             +lnc*rim*(.38+.6*snare+.45*wave);
+    ic=mix(ic,lamp,well);
+    c*=1.-.95*well;bw*=1.-.9*well;
+    gPlate=max(gPlate,well);
+    a=max(a,well*(.54+.36*cover));
+#endif
     c+=(ic+(lnc*scl*(.16+.25*spr+.5*uB2.y+2.6*snare+hat*maj+1.8*uMid*(1.-maj))+mix(hc,vec3(1),.25)*bp*(1.+uHit))*iK)*iA;a=max(a,max(plate*.45,max(max(bar*.8*iK,barC*.7),scl*.5*iK))*iA);
    }}
   // (v13: the recursive micro-lattice inside every tile heart, seen only at detail settings above about 1.5, is retired:
@@ -457,14 +479,9 @@ void realm(){
   float ripD=uP2.x,faB=.07*uP2.z;
   float bl=rE*1.8*clamp(sqrt(det),.7,4.); // LOD: cells melt into the foam once edges drop below this (v24: at the old tube radius, rE*1.5)
   float orbL=0.;bl*=1.+7.*orbL+24.*skyO;   // v13: seen from outside the orb, tubes stay as fine pixel lines
-#ifdef PHONE
   int marchLim=int(ceil(maxS));
   for(int i=0;i<944;i++){
     if(i>=marchLim||T<.03||t>tEnd)break;
-#else
-  for(int i=LED0;i<944;i++){
-    if(float(i)>=maxS||T<.03||t>tEnd)break;
-#endif
     vec3 x=ro+rd*t;
     float bail;
     float xd=max(1.-(t*(t+k1)+k2),1e-7);
@@ -485,29 +502,17 @@ void realm(){
 #else
     float eps=pix*t*1.2;
 #endif
-#ifdef PHONE
     if(dfc>eps*5.)skipF=0.;
     float st=skipF<.5?min(dc,max(dfc,eps*.5)):dc;
     bool faceCrossing=skipF<.5&&dfc<eps;
     float stride=max(st*.85,eps*.3);
     float segment=faceCrossing?eps*2.:(dc<eps?0.:stride);
-#else
-    if(skipF>.5&&dfc>eps*5.)skipF=0.;
-    float st=dc;if(skipF<.5)st=min(st,max(dfc,eps*.5));
-    bool faceCrossing=skipF<.5&&dfc<eps;
-    float segment=mix(max(st*.85,eps*.3),eps*2.,float(faceCrossing));
-    if(!faceCrossing&&dc<eps)segment=0.;
-#endif
     segment=max(0.,min(segment,tEnd-t));
     // Integrate halo density along the travelled ray, in local tube-radius units.
     // Extra tracing steps improve geometry rather than inflating foreground bloom.
     float ew=min(segment/max(sc*rE*1.5,eps),8.),vw=min(segment/max(sc*rV*1.5,eps),8.);
     glow+=ge*ew;glowT+=ge*ew*t;gV+=gv*vw;
-#ifdef PHONE
     if(faceCrossing){
-#else
-    if(skipF<.5&&dfc<eps){
-#endif
       // membrane crossing: remember it (the pattern is shaded after the march), tint what lies behind
       float dh=2.*atanh(min(t,.99999));   // (exact depth and ripple of the three kept membranes: after the march)
       vec4 fa=vec4(xf,pxf),fb=vec4(0.,T,0.,t);
@@ -520,11 +525,7 @@ void realm(){
       skipF=1.;t+=eps*2.;continue;
     }
     if(dc<eps){hitK=1.;hitT=t;hitX=xf;hitPx=pxf;hitTr=T;hitV=step(gDv-rV,gDe-rE);T=0.;break;}
-#ifdef PHONE
     t+=stride;
-#else
-    t+=max(st*.85,eps*.3);
-#endif
   }
   // v13: seen from outside, a ray that crosses the cut orb without meeting a tube ends on its far shell, which glows with
   // the foam of the sphere at infinity (as the far background does from inside), so the orb is a lit glass ball
@@ -727,6 +728,18 @@ void realm(){
        c*=1.-.74*seam*bevel;
        c=mix(c,bc*(.65+.6*sp+.7*onT),socket*bevel*(.35+.6*f2));
        ed*=1.+bevel*(.34-.85*seam);
+#ifndef PHONE
+       // Repeat the district's sockets in the two flanks of a resolved
+       // rail. The node signal runs down one row, the kick runs back.
+       float inset=min(1.,gFine*1.65)*(1.-smoothstep(.11,.32,tp2))*(1.-smoothstep(.08,.28,gpx));
+       float slotX=abs(g-.45),slotY=xr2-.51;
+       vec4 shape=vec4(abs(slotY+.52*(slotX-.14))-.07,abs(abs(slotY)-.088)-.047,
+                       length(vec2(slotX*.6,slotY))-.145,abs(slotY)+slotX*.49-.16);
+       float cut=dot(shape,step(abs(vec4(0.,1.,2.,3.)-tS),vec4(.5)));
+       float pad=(1.-smoothstep(.15,.23+tp2,abs(slotY)))*(1.-smoothstep(.26,.35+gpx,slotX))*inset;
+       float lamp=1.-smoothstep(-tp2*.6,.025+tp2*.6,cut);
+       c=mix(c,mix(bc,pulseCol,clamp(.25+nPu,0.,1.))*lamp*(.52+.66*sp+1.8*nPu+2.*comet+.82*hat),.88*pad);
+#endif
 #endif
        c+=eb*(ed*1.68+bd*(.19+.28*wE))*(.64+.86*sp+.8*onT+1.8*snare+2.4*nPu+.6*rgF(dh))+mix(eb,vec3(1),.25)*ed*sk*2.8*hat;}
     }

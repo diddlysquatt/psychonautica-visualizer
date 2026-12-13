@@ -78,10 +78,24 @@ function makeProgram(name, src) {
   const p = gl.createProgram();
   gl.attachShader(p, vsObj); gl.attachShader(p, fs); gl.linkProgram(p);
   const P = { name, p, fs, src, ok: null, L: Object.create(null) };
+  // Without KHR, even LINK_STATUS can synchronously drain the command
+  // buffer. Wait for submission to reach the GPU before asking the driver.
+  // A fence only covers submitted work, not deferred first-draw compilation.
+  if (MOBILE && !PAR) {
+    P.linkFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+  }
   programs.push(P);
   return P;
 }
-function programDone(P) { return !PAR || gl.getProgramParameter(P.p, PAR.COMPLETION_STATUS_KHR); }
+function programDone(P) {
+  if (PAR) return gl.getProgramParameter(P.p, PAR.COMPLETION_STATUS_KHR);
+  if (P.linkFence) {
+    if (gl.clientWaitSync(P.linkFence, 0, 0) === gl.TIMEOUT_EXPIRED) return false;
+    gl.deleteSync(P.linkFence); P.linkFence = null;
+  }
+  return true;
+}
 function finalizeProgram(P) {
   if (P.ok !== null) return P.ok;
   P.ok = !!gl.getProgramParameter(P.p, gl.LINK_STATUS);
@@ -213,7 +227,7 @@ function nextRealmToPrepare() {
   const open = (i) => i >= 0 && i < REALMS.length && !REALMS[i].ready && !REALMS[i].failed && !REALMS[i].P;
   if (selected) return selected.find(open) ?? -1;
   if (RP.want && open(RP.want.ri)) return RP.want.ri;
-  if (open(RP.first)) return RP.first;
+  if ((!MOBILE || !glReady) && open(RP.first)) return RP.first;
   for (const vi of SCN.verify) if (open(vi)) return vi; // ENGINE v24: a scene pack waiting for its compile check
   if (MOBILE && PREPARE.mode !== 'full') return mobileNextToPrepare(open);
   // the order autopilot will visit them; scenes that take minutes to compile (PREP_LAST) wait until every other one is ready,
@@ -230,7 +244,12 @@ function nextRealmToPrepare() {
    playlist will show next are prepared; anything else compiles when it is picked (RP.want), and at most MOBILE_KEEP
    realm programs stay linked (the least recently shown one is released). A realm that fails is skipped (R.failed). */
 function mobileNextToPrepare(open) {
-  if (D.cur && guardShowing()) return -1; // PHONE CRASH GUARD: nothing else compiles while the scene on screen is on trial
+  if (glReady && D.cur) {
+    // A test advances in table order via RP.want. Its shuffle bag is unrelated
+    // to the test. Compiling a random entry mid-sample made cheap scenes look
+    // slow. When browsing manually, also give rapid picks a longer quiet period.
+    if (PHONETEST.running || guardShowing() || (!E.autopilot && D.timeIn < 5)) return -1;
+  }
   if (!D.cur) { // nothing on screen yet: if the first realm failed, try the cheapest remaining one
     if (REALMS.some((R) => (R.ready || R.P) && !R.failed)) return -1; // one is ready or still in flight
     let best = -1; REALMS.forEach((R, i) => { if (open(i) && (best < 0 || (R.cost || 2) < (REALMS[best].cost || 2))) best = i; });
@@ -257,58 +276,101 @@ function mobileEvictRealm() {
   gl.deleteProgram(R.P.p); gl.deleteShader(R.P.fs); if (k >= 0) programs.splice(k, 1);
   R.P = null; R.ready = false; markRealmStates();
 }
-/* PHONE CRASH GUARD (11 Dec 2026). The owner's S25 Ultra lost the whole page on KUB1K. When a phone's GPU driver or memory gives
-   out, the tab is killed or reloaded and nothing in the page runs again, so the guard writes down beforehand what is at risk:
-   just before a scene's shader goes to the driver ('compile', until its warm-up draw is done) and while a scene is new on
-   screen ('show', until 2.5 s and 20 frames have been drawn), its key is kept in localStorage. A page that loads and finds a
-   key still marked was killed during it: that scene is left out on this phone from then on (R.failed, so the Auto Show and the
-   playlist never pick it; its button in the scene list says so and a tap tries it again). A normal leave (the tab hidden or
-   closed) clears the marks first, so only a real crash counts. While a scene is on trial nothing else starts compiling, so a
-   crash has exactly one suspect. A context loss while the page is visible (handled in 15-frame-loop.js) is remembered the same
-   way. The same store keeps the phone governor's per-scene budgets and what this phone was found to afford (13-quality.js).
-   Desktop never reads or writes any of it. */
-const PHONE_KEY = 'hyperVisualizer.phone.v1';
+/* The phone journal records one suspect. Prefer a real draw (including during
+   a background link) over a warm-up. On a crossfade choose the costlier draw,
+   breaking ties in favour of the arriving scene. No writes on steady frames. */
+const PHONE_KEY = 'hyperVisualizer.phone.v1', PHONE_BUILD = '2026-12-13.2';
 const phoneStore = { run: [], bad: Object.create(null), b: Object.create(null), rate: 0 };
-const GUARD = { live: new Map(), showKey: '', showT: 0, showN: 0, crashed: [], told: false };
+const GUARD = { live: new Map(), showKey: '', showT: 0, showN: 0, crashed: [], told: false, checkAt: 0 };
 function phoneStoreSave() {
   if (!MOBILE) return;
-  try { localStorage.setItem(PHONE_KEY, JSON.stringify({ v: 1, run: phoneStore.run, bad: phoneStore.bad, b: phoneStore.b, rate: phoneStore.rate })); } catch (e) { /* storage blocked: no guard */ }
+  try { localStorage.setItem(PHONE_KEY, JSON.stringify({ v: 2, build: PHONE_BUILD, run: phoneStore.run, bad: phoneStore.bad, b: phoneStore.b, rate: phoneStore.rate })); } catch (e) { /* storage blocked */ }
 }
-function guardWrite() { phoneStore.run = document.hidden ? [] : [...GUARD.live].map(([k, ph]) => ({ k, ph })); phoneStoreSave(); }
+function guardDraw() {
+  if (!glReady || !splashGone || !D.cur) return null;
+  const other = D.nxt || D.peek;
+  return other && phoneCostOf(other.R) >= phoneCostOf(D.cur.R) ? other.R : D.cur.R;
+}
+function guardSuspect() {
+  const R = guardDraw();
+  if (R) return { k: R.key, ph: 'show' };
+  for (const [k, ph] of GUARD.live) if (ph === 'compile') return { k, ph };
+  return null;
+}
+function guardWrite() {
+  const x = !document.hidden && GUARD.live.size ? guardSuspect() : null;
+  phoneStore.run = x ? [x] : []; phoneStoreSave();
+}
 function guardMark(R, ph) { if (!MOBILE || !R || GUARD.live.get(R.key) === ph) return; GUARD.live.set(R.key, ph); guardWrite(); }
-function guardClear(R) { if (!MOBILE || !R || !GUARD.live.has(R.key)) return; GUARD.live.delete(R.key); guardWrite(); }
-function guardShowing() { for (const ph of GUARD.live.values()) if (ph === 'show') return true; return false; }
-function guardBad(key, why) { if (!MOBILE) return; const o = phoneStore.bad[key] || { n: 0 }; o.n = (o.n || 0) + 1; o.why = why; o.t = Date.now(); phoneStore.bad[key] = o; phoneStoreSave(); }
-function guardApply() { if (!MOBILE) return; for (const [k, ph] of [...GUARD.live]) if (ph === 'compile') GUARD.live.delete(k); REALMS.forEach((R) => { const x = phoneStore.bad[R.key]; R.phoneSkip = x ? x.why || 'crash' : null; if (x) R.failed = true; }); }
-function guardRetry(R) { // the person asked for a skipped scene: it gets one more try
-  if (!R || !R.phoneSkip) return; delete phoneStore.bad[R.key]; R.phoneSkip = null; R.failed = false; phoneStoreSave(); markRealmStates();
+function guardClear(R) { if (MOBILE && R && GUARD.live.delete(R.key)) guardWrite(); }
+function guardShowing() { return GUARD.live.get(GUARD.showKey) === 'show'; }
+function guardBad(key, why) {
+  const old = phoneStore.bad[key];
+  phoneStore.bad[key] = { n: old ? old.n + 1 : 1, why, t: Date.now() };
+  phoneStoreSave();
 }
-// per frame (step): the scene coming in is on trial until it has drawn for 2.5 s; the first time the show is up, say what was skipped
-function guardTick(dt) {
+function guardCooling(x) {
+  // One automatic probationary visit after 24 hours. A second failure
+  // lengthens the cooling-off period. Success clears the failure history.
+  const age = Date.now() - x.t;
+  return age >= 0 && age < (x.n > 1 ? 3 : 1) * 86400000;
+}
+function guardApply() {
   if (!MOBILE) return;
+  GUARD.live.clear(); GUARD.showKey = '';
+  for (const R of REALMS) {
+    const x = phoneStore.bad[R.key];
+    R.phoneSkip = x && guardCooling(x) ? x.why : null;
+    if (R.phoneSkip) R.failed = true;
+  }
+}
+function guardRetry(R) {
+  if (!R || !R.phoneSkip) return;
+  delete phoneStore.bad[R.key]; R.phoneSkip = null; R.failed = false; phoneStoreSave(); markRealmStates();
+}
+function guardTick(dt) {
+  if (!MOBILE || OFF.on) return;
   const V = D.nxt || D.cur, key = V ? V.R.key : '';
+  if (TIME >= GUARD.checkAt) {
+    GUARD.checkAt = TIME + 60;
+    for (const R of REALMS) if (R.phoneSkip && !guardCooling(phoneStore.bad[R.key])) {
+      R.phoneSkip = null; R.failed = false; markRealmStates();
+    }
+  }
   if (key !== GUARD.showKey) {
-    if (GUARD.showKey && GUARD.live.get(GUARD.showKey) === 'show') { GUARD.live.delete(GUARD.showKey); guardWrite(); } // left before the end of its trial: not a crash
-    GUARD.showKey = key; GUARD.showT = 0; GUARD.showN = 0; if (V) guardMark(V.R, 'show');
-  } else if (key && GUARD.live.get(key) === 'show' && (GUARD.showT += dt) > 2.5 && ++GUARD.showN > 20) guardClear(V.R);
+    if (guardShowing()) GUARD.live.delete(GUARD.showKey);
+    GUARD.showKey = key; GUARD.showT = 0; GUARD.showN = 0;
+    if (V) guardMark(V.R, 'show'); else guardWrite();
+  } else if (key && guardShowing()) {
+    GUARD.showT += dt; GUARD.showN++;
+    if (!D.nxt && GUARD.showT > 2.5 && GUARD.showN > 20) {
+      delete phoneStore.bad[key]; guardClear(V.R);
+    } else if (!document.hidden && phoneStore.run[0]?.k !== guardDraw()?.key) guardWrite();
+  }
   if (!GUARD.told && GUARD.crashed.length && splashGone) {
     GUARD.told = true;
-    const names = GUARD.crashed.map((k) => (REALMS.find((R) => R.key === k) || { name: k }).name).join(', ');
-    const many = GUARD.crashed.length > 1;
-    toast(names + ' stopped the page on this phone last time, so ' + (many ? 'they are' : 'it is') + ' skipped here. Tap ' + (many ? 'one' : 'it') + ' in the scene list to try again.', 7000);
+    const R = REALMS.find(r => r.key === GUARD.crashed[0]);
+    if (R && R.phoneSkip) toast('Graphics stopped during ' + R.name + '. Skipping it for now. Tap it in the scene list to retry.', 7000);
   }
 }
 if (MOBILE) {
-  let m = null; try { m = JSON.parse(localStorage.getItem(PHONE_KEY) || 'null'); } catch (e) { m = null; }
+  let m = null; try { m = JSON.parse(localStorage.getItem(PHONE_KEY) || 'null'); } catch (e) { /* unavailable */ }
   if (m && typeof m === 'object') {
-    if (m.bad && typeof m.bad === 'object') for (const k of Object.keys(m.bad)) if (SCN_KEY_RE.test(k) && m.bad[k] && typeof m.bad[k] === 'object') phoneStore.bad[k] = m.bad[k];
+    // Keep learned budgets across releases. Never import old blame or unfinished work.
     if (m.b && typeof m.b === 'object') for (const k of Object.keys(m.b)) { const v = Number(m.b[k]); if (SCN_KEY_RE.test(k) && v > 0 && v <= 4) phoneStore.b[k] = v; }
     phoneStore.rate = Number.isFinite(Number(m.rate)) ? clamp(Number(m.rate), 0, 60) : 0;
-    // a key still marked: the page died while that scene was compiling or new on screen
-    if (Array.isArray(m.run)) for (const x of m.run) if (x && typeof x.k === 'string' && SCN_KEY_RE.test(x.k) && !GUARD.crashed.includes(x.k)) { GUARD.crashed.push(x.k); guardBad(x.k, x.ph === 'compile' ? 'compile' : 'show'); }
+    if (m.build === PHONE_BUILD && m.v === 2) {
+      for (const [k, x] of Object.entries(m.bad || {})) {
+        if (SCN_KEY_RE.test(k) && x && Number.isFinite(x.t) && Date.now()-x.t < 7*86400000)
+          phoneStore.bad[k] = { n: x.n > 1 ? 2 : 1, t: x.t, why: x.why || 'crash' };
+      }
+      const run = Array.isArray(m.run) ? m.run.filter(x => x && typeof x.k === 'string' && SCN_KEY_RE.test(x.k)) : [];
+      const x = run.find(x => x.ph === 'show') || run[0];
+      if (x) { GUARD.crashed.push(x.k); guardBad(x.k, x.ph === 'compile' ? 'compile' : 'show'); }
+    }
   }
-  phoneStore.run = []; phoneStoreSave(); guardApply();
-  document.addEventListener('visibilitychange', guardWrite); // hidden: the marks are cleared on disk (a normal leave); visible again: back
+  phoneStoreSave(); guardApply();
+  document.addEventListener('visibilitychange', guardWrite);
   window.addEventListener('pagehide', () => { phoneStore.run = []; phoneStoreSave(); });
   window.addEventListener('pageshow', guardWrite);
 }
@@ -335,7 +397,11 @@ function stepRealmPrepInner() {
         PREPARE.timings.push({ key: R.key, ms: Math.round(performance.now() - R.upT0), linkMs: Math.round(R.upLinkMs), at: Math.round(performance.now()), hd: R.hd || 0, retier: true });
         markRealmStates();
       } else {
-        if (status === gl.WAIT_FAILED) R.failed = true; else R.ready = true; guardClear(R);
+        if (status === gl.WAIT_FAILED) {
+          R.failed = true;
+          if (MOBILE && R.P) { dropProgram(R.P); R.P = null; }
+        } else R.ready = true;
+        guardClear(R);
         PREPARE.timings.push({ key: R.key, ms: Math.round(performance.now() - R.prepT0), linkMs: Math.round(R.linkMs), at: Math.round(performance.now()), hd: R.hd || 0 });
         realmStateChanged(ri);
       }
@@ -365,7 +431,9 @@ function stepRealmPrepInner() {
       } catch (error) {
         if (item.up) { console.warn('[HyperVisualizer] realm "' + R.key + '" HD ' + R.nextHd + ' warm-up failed; it keeps HD ' + (R.hd || 0) + ':', error); if (R.Pnext) dropProgram(R.Pnext); R.Pnext = null; R.hdFail = R.nextHd; }
         else { console.error('[HyperVisualizer] realm "' + R.key + '" failed to start:', error);
-          R.startError = String(error && error.message || error); R.failed = true; guardClear(R); realmStateChanged(ri); } // ENGINE v24: startError
+          R.startError = String(error && error.message || error); R.failed = true;
+          if (MOBILE && R.P) { dropProgram(R.P); R.P = null; }
+          guardClear(R); realmStateChanged(ri); } // ENGINE v24: startError
       } finally { rand = savedRand; if (item.up) R.P = old; gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     }
   }
@@ -384,7 +452,7 @@ function stepRealmPrepInner() {
       if (!finalizeProgram(R.P)) {
         // ENGINE v26: a realm that fails at HD 1 or above is tried once more at HD 0 before it is given up
         if ((R.hd || 0) > 0) { dropProgram(R.P); R.P = null; R.hdFail = R.hd; R.hdCap = 0; R.hd = 0; }
-        else { R.failed = true; guardClear(R); realmStateChanged(ri); }
+        else { R.failed = true; guardClear(R); realmStateChanged(ri); if (MOBILE && R.P) { dropProgram(R.P); R.P = null; } }
       }
       // the settle pause scales with the link time; before the app opens nothing is waiting on frames, so none
       else RP.settle.push({ ri, at: performance.now() + (glReady ? Math.min(3000, 300 + 0.25 * R.linkMs) : 0) });
@@ -393,13 +461,17 @@ function stepRealmPrepInner() {
   // ENGINE v26: a realm whose tier is HD 0 again (the Max controller capped it, or the person left Max) and that kept its warmed
   // HD 0 program swaps back at once, no compile
   for (const R of REALMS) if (R.P0 && R.ready && !R.Pnext && (R.hd || 0) > 0 && realmTier(R) === 0) { dropProgram(R.P); R.P = R.P0; R.P0 = null; R.hd = 0; progressed = true; }
-  if (RP.link < 0) {
+  // On a phone the warm draw and fence also own the slot. Never submit
+  // another program on the tick that retired the last one.
+  if (RP.link < 0 && (!MOBILE || (!progressed && !realmPrepBusy()))) {
     // ENGINE v26: the scene on screen (and the next one) at the wrong tier come first, then realms not prepared yet, then
     // every other ready realm at the wrong tier
     let up = nextRetier(true), ri = -1;
     if (up < 0) { ri = nextRealmToPrepare(); if (ri < 0) up = nextRetier(false); }
     if (ri >= 0) {
-      mobileEvictRealm(); const R = REALMS[ri];
+      mobileEvictRealm();
+      if (MOBILE && PREPARE.mode !== 'full' && REALMS.filter(r => r.P).length >= MOBILE_KEEP) return progressed;
+      const R = REALMS[ri];
       // ENGINE v26: every realm is prepared at HD 0 first when the tier is higher (except for tools: mode 'full'), so the whole
       // playlist is there within the usual time and a scene picked by hand shows within seconds; its HD 1 program follows in the
       // background, and the HD 0 one is kept as the instant way back (R.P0)
