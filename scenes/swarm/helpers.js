@@ -86,6 +86,7 @@ function swarmDancePick(c) {
 }
 function swarmFrame(V, F, dt) {
   const c = V.c, sp = S.speed, dose = S.dose;
+  const phone = typeof MOBILE !== 'undefined' && MOBILE;
   dt = Math.min(Math.max(dt, 0), 0.1);
   if (c.lt === null) c.lt = V.trav;
   if (!c.r2) c.r2 = swarmRng((V.seed[0] * 0.731 + V.seed[1] * 0.419 + 0.137) % 1);   // v21: a private generator for everything new, so the visit's own sequence is undisturbed
@@ -179,7 +180,7 @@ function swarmFrame(V, F, dt) {
   }
   else if ((F.onBar || F.onSceneBar) && (c.bars === 2 || c.bars === 6)) { c.sw += (c.r() < 0.5 ? -1 : 1) * 0.35; c.zT = 0.85 + 0.3 * c.r(); }
   else if (hit) swarmWave(c, c.palT, c.offT + 0.06, 6.5);   // v25: a snare walks the colours a quarter stop (.16 flipped the whole figure's hue on every snare: "way too flashy")
-  // pass 9 Dec THE RING FIGURE (drawn analytically in the shader: twenty dotted rings round the sculpture). Which figure it holds (0 a tunnel,
+  // pass 9 Dec THE RING FIGURE (drawn analytically in the shader: sixteen dotted rings round the sculpture). Which figure it holds (0 a tunnel,
   // 1 a sphere, 2 a rose window, 3 an atom, 4 a double helix, 5 a galaxy, 6 a fan of nested arcs) and the glide to the next (2.5 to 3.5 s, the rings
   // flying over one after another) on a section or a drop, or after 30 to 40 s (the first after 16 to 20 s); MURMURATION TURNS (a dark-and-bright band sweeping through the
   // flocks) on the middle of a phrase, on punches and with every glide; the snare flips the spin of every other ring
@@ -196,7 +197,7 @@ function swarmFrame(V, F, dt) {
     if ((live && c.tnP >= 1 && ((barG && c.gBars % 8 === 4) || (imp > 0 && imp < 0.45))) || W.SWARM_TURN) { W.SWARM_TURN = null; c.tnP = 0; c.tnD = (c.tnD + 1 + Math.floor(c.r3() * 6)) % 8; }
     if (c.tnP < 1) c.tnP = Math.min(1, c.tnP + dt * sp / 2.2);
     if (hit) c.rsD = -c.rsD;
-    c.rsP = (c.rsP + dt * sp * 3.6 * c.rsD + 64) % 64; }
+    c.rsP = (c.rsP + dt * sp * (phone ? 3.6 : 1.35) * c.rsD + 64) % 64; }
   // Alternate three and five flights. Their intermediate positions are loose
   // flocks. A second envelope throws the outer ranks out on a strong arrival.
   if (c.flight == null) { c.flight = c.flightTo = +(V.seed[1] > .5); c.throw = c.throwTo = 0; }
@@ -257,7 +258,8 @@ function swarmFrame(V, F, dt) {
   c.visS = ease(c.visS, Math.max(c.vis > 0 ? 1 : 0, 0.15 * c.calm), dt, 1.6);   // v20: a breakdown pulls back less far (it went dark)
   // mids drive the flow of dots through the figure; builds spin them up
   const da = dt * (0.14 + 0.85 * c.mid * dose) * (1 + 2.5 * c.bu) * (1 - 0.5 * c.calm) * sp * c.fdir;
-  c.al = (c.al + da) % (2 * Math.PI);
+  // Phone bead rows use the angle within one turn. Desktop orbits need the longer phase.
+  c.al = (c.al + da) % ((phone ? 2 : 200) * Math.PI);
   // helix screw offset: kept small (float precision of the lattice walk), reset whenever the helix is not on screen
   if (c.figA === 5 || (c.mt < 1 && c.figB === 5)) { c.h += da * 1.7 / (2 * Math.PI); if (Math.abs(c.h) > 24) c.h -= Math.sign(c.h) * 24; } else c.h = 0;
   const fA = c.figA, fB = c.mt < 1 ? c.figB : c.figA, dA = c.mdA, dB = c.mt < 1 ? c.mdB : c.mdA;
@@ -342,11 +344,20 @@ function swarmFrame(V, F, dt) {
   let rt = v3.norm(v3.cross(fw, [0, 1, 0])), up = v3.cross(rt, fw);
   const rl = 0.07 * Math.sin(V.mt * 0.061) + (c.rollS || 0), cr = Math.cos(rl), sr = Math.sin(rl);   // v14: a different dutch tilt every phrase
   [rt, up] = [v3.add(v3.sc(rt, cr), v3.sc(up, sr)), v3.add(v3.sc(up, cr), v3.sc(rt, -sr))];
-  // uM1 = camera right, up (the shader rebuilds forward) and (mid ripple, dust, dance phase: one swing per two beats)
-  // z packs the dance phase (fract) with the smoothed vocal range (the face's lips), 64 steps in the even integers
+  // uM1 = right, up, packed effects. x carries ripple (4096ths) and cloud
+  // phase. Leave the dust level in y at full precision for the sky.
   const voT = B ? Math.max(B[3], 0.8 * B[4], 0.6 * B[5]) : F.mid;
   c.voc = ease(c.voc || 0, voT, dt, voT > (c.voc || 0) ? 0.08 : 0.25);
-  V.m1 = new Float32Array([...rt, ...up, ripX, c.dust, Math.min(c.hc, 0.999) + 2 * (Math.round(clamp(c.sbu, 0, 1) * 63) + 64 * (c.sbS || 0) + 1024 * (c.hs || 0))]);   // v26: z = hat sparkle clock + 2 * (snare burst 63rds + 64 * burst directions + 1024 * sparkle direction)
+  let ripple = ripX;
+  if (!phone) {
+    // Only the desktop cloud reads the snare wake.
+    c.wake = ease(c.wake || 0, c.sbu, motion, c.sbu > (c.wake || 0) ? .18 : 1.15);
+    const drift = .047 * c.bass * dose + .046 * c.mid * dose + .037 * c.lv2 * dose
+      + .155 * c.wake + .021 * (c.ka || 0) + .027 * (F.hatS ?? F.hat ?? 0) * dose;
+    c.drift = ((c.drift || 0) + motion * (.055 * drift / (.055 + drift * .55))) % 1;
+    ripple = Math.round(4096 * ripX) + c.drift;
+  }
+  V.m1 = new Float32Array([...rt, ...up, ripple, c.dust, Math.min(c.hc, 0.999) + 2 * (Math.round(clamp(c.sbu, 0, 1) * 63) + 64 * (c.sbS || 0) + 1024 * (c.hs || 0))]);   // v26: z = hat sparkle clock + 2 * (snare burst 63rds + 64 * burst directions + 1024 * sparkle direction)
   // spin about the figure's own axis first, then lean that axis toward the camera (so a galaxy is seen face-on)
   const lean = SWARM_ROLL[fA] * (1 - mm) + SWARM_ROLL[fB] * mm + wTum * c.tum;
   // the dancer turns to face the camera (swaying a little either side)

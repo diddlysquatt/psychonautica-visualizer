@@ -52,6 +52,53 @@
       </div>
       <p id="realmEmpty" role="status" hidden></p>
       <div class="realms" id="realmChips"></div></div></details>
+    <details class="p-group" id="vj"><summary>Live / VJ</summary>
+      <div class="g-body">
+        <div class="vj-head"><h3>output</h3><button id="vjPerform">performance mode</button></div>
+        <p class="vj-tip">P or Esc to leave · on touch, hold the top left corner for 1 s.</p>
+        <button id="vjWindow" hidden>open output window</button>
+        <p id="vjWindowStatus" role="status" hidden></p>
+        <label class="vj-field">aspect<select id="vjAspect">
+          <option value="">fit screen</option><option>16:9</option><option>9:16</option>
+          <option>4:3</option><option value="custom">custom</option>
+        </select></label>
+        <div id="vjRatio" class="vj-row" hidden>
+          <label class="vj-field">width<input type="number" min="1" max="65535" value="1920" id="vjW"></label>
+          <label class="vj-field">height<input type="number" min="1" max="65535" value="1080" id="vjH"></label>
+        </div>
+        <div class="vj-row">
+          <button id="vjHold" aria-pressed="false">hold scene</button>
+          <button id="vjBlack" aria-pressed="false">blackout</button>
+        </div>
+        <div class="vj-row"><label class="vj-field">tempo
+          <select id="vjTempo"><option value="audio">audio</option><option value="tap">tap</option></select>
+        </label><button id="vjTap">tap tempo</button></div>
+        <div class="vj-head"><output aria-live="off" id="vjBeat">following audio</output><output aria-live="off" id="vjFps"></output></div>
+        <section aria-label="Mixer input">
+          <div class="vj-head"><h3>mixer input</h3><button id="vjMix">start input</button></div>
+          <p id="vjInputStatus" role="status">Allow microphone access to select an input.</p>
+          <div id="vjSource" hidden>
+            <label class="vj-field">device<select id="vjInput"></select></label>
+            <label class="vj-field">trim<input type="range" id="vjTrim" min="-24" max="24" step="1" value="0"><output id="vjDb">0 dB</output></label>
+            <label class="vj-field">peak<meter id="vjPeak" min="-60" max="0" value="-60" low="-12" high="-3" optimum="-18"></meter></label>
+          </div>
+        </section>
+        <section id="vjMidi" hidden aria-label="MIDI">
+          <div class="vj-head"><h3>MIDI learn</h3><button id="vjConnect">connect MIDI</button></div>
+          <label class="vj-field" id="vjPorts" hidden>input<select id="vjPort"></select></label>
+          <p id="vjMessage" role="status">Connect a controller, then choose a target below.</p>
+          <div class="vj-learn" id="vjPads" aria-label="Pad controls"></div>
+          <div class="vj-row"><label class="vj-field">scene<select id="vjNumber"></select></label>
+            <button id="vjScene" aria-pressed="false">learn scene</button></div>
+          <div class="vj-label">knobs · control change</div>
+          <div class="vj-learn" id="vjKnobs" aria-label="Knob controls"></div>
+          <div class="vj-row vj-files">
+            <button id="vjImport">import</button><button id="vjExport">export</button><button id="vjClear">clear all</button>
+            <input type="file" id="vjFile" accept=".json,application/json" hidden>
+          </div>
+        </section>
+      </div>
+    </details>
   </div>
   <div class="p-foot"><button id="reseedBtn" title="New variation of this scene (R)">New variation</button><button id="panelHelpBtn" title="Shortcuts and gestures (?)">Shortcuts</button><button id="dropBtn" class="mobile-only" type="button" title="Trigger a drop now (B on a keyboard)">Drop</button><button id="zoomHomeBtn" class="mobile-only" type="button" title="Back to the scene's own framing (0 on a keyboard)">Reset zoom</button><button id="resetBtn" title="Reset every control (Auto Show chooses everything again)">Reset</button><div class="p-credit"><span class="by" data-by></span><span class="links" data-links></span></div></div>
 </aside>
@@ -238,6 +285,16 @@
     <section class="gestures"><h3>on the picture</h3>
       <p>scroll or pinch to zoom. double-click for the next scene.</p>
       <p>swipe to change scenes, tap to change folds or hold for controls. tap an edge at the top or bottom to show the interface or open controls.</p>
+    </section>
+    <section class="make-scene"><h3>Live / VJ</h3>
+      <div><kbd>P</kbd>performance mode · P or Esc to leave</div>
+      <div><kbd>J</kbd>fade to black / restore</div>
+      <div><kbd>U</kbd>hold / release automatic scene changes</div>
+      <details id="vjHelp"><summary>set up a live show</summary>
+        <p>open controls → Live / VJ. set the wall aspect, then use F and P for clean fullscreen. on touch, hold the top left corner for one second to leave. on desktop, open the output window and drag it to the projector. double-click or press F there for fullscreen. J works in either window.</p>
+        <p>start input, allow microphone access and select your mixer. adjust trim below clipping. in Chrome or Edge, connect MIDI, click a target, then press a pad or turn a knob. choose audio, tap (T) or MIDI clock for tempo.</p>
+        <p>capture the output in OBS for Spout, Syphon or NDI via external tools. for 4K clips, choose Studio → 4K → make video. Mac is untested. <a id="vjGuide" target="_blank" rel="noopener noreferrer">live guide on GitHub</a></p>
+      </details>
     </section>
     <section class="make-scene"><h3>make your own scene</h3>
       <p>start with <a id="makeGuide" target="_blank" rel="noopener noreferrer">the scene guide</a> on <a id="makeRepo" target="_blank" rel="noopener noreferrer">GitHub</a>. use controls → scenes → add pack to load a trusted .scene.js file.</p>

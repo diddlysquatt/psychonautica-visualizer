@@ -36,8 +36,17 @@ function tessOrtho(M){
 const tessPals=[[0xffb21e,0xff6a1f,0x2f6bff,0x22d3e6],[0xff2d64,0xff6fb4,0x1fe08c,0xb8ec3a],[0x8a4dff,0xd64dff,0x2ef0c8,0x2ab8ff],
   [0x10d8c0,0x22a8ff,0xff3d8a,0xff8a3d],[0xff5a1f,0xffb52e,0x5aa8ff,0x8a6bff],[0xe6d82e,0x9ee63a,0xa64dff,0xff4dc8],
   [0xe8283f,0xff7a2e,0x2ee0a0,0x2ac8ff],[0xff5fae,0xffa25a,0x3fd0ff,0x5af0b4],[0x1fe07a,0x2ee0d0,0xb04dff,0xff3d9a],
-  [0x3d5cff,0x7a4dff,0xffc22e,0xff7a2e]];
-const tessRoleH=[[335,150,280],[45,200,268],[42,20,100],[50,275,105],[155,320,185],[200,25,165],[48,270,215],[275,50,140],[45,20,215],[155,335,190]];
+  [0x3d5cff,0x7a4dff,0xffc22e,0xff7a2e],
+  // Counterparts for later sections. Pair existing cuts of gold, spinel, sapphire, jade,
+  // tanzanite and fire opal. Keep the two layers distinct when they exchange places.
+  [0xffb21e,0xff5a1f,0x22d3e6,0x7a4dff],[0xff2d64,0xffa25a,0x2ab8ff,0x2ef0c8],
+  [0x7a4dff,0x22d3e6,0xffb52e,0xff6a1f],[0x10d8c0,0x3fd0ff,0xe8283f,0xff7a2e],
+  [0xff5a1f,0xff5fae,0x1fe08c,0x22d3e6],[0xe6d82e,0xff7a2e,0x3d5cff,0x2ab8ff],
+  [0xe8283f,0xff6fb4,0x5aa8ff,0x7a4dff],[0x3fd0ff,0x2ee0a0,0xff5fae,0xb04dff],
+  [0x1fe07a,0xb8ec3a,0x3d5cff,0xd64dff],[0x2f6bff,0x22d3e6,0xff3d8a,0xffb21e]];
+const tessRoleH=[[335,150,280],[45,200,268],[42,20,100],[50,275,105],[155,320,185],[200,25,165],[48,270,215],[275,50,140],[45,20,215],[155,335,190],
+  [153,267,329],[48,275,140],[186,127,324],[265,55,100],[225,47,285],
+  [330,155,273],[55,155,185],[28,69,235],[25,185,335],[153,268,55]];
 // TESS4 colour k of the cross-fade from palette a to b (m 0..1), hue-turned by hr, packed as a 24-bit int (gamma 2 on the wire)
 function tessCol(a,b,m,k,hr){
   const un=(h)=>[((h>>16)&255)/255,((h>>8)&255)/255,(h&255)/255].map(x=>x*x);

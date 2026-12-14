@@ -86,7 +86,19 @@
     tessSpring(c,'kS',c.kB,lerp(36,18,clamp(S.motionSmooth??.75,0,1)),dt);
     // two kick shockwaves in flight (light only); age 0..1 over about 0.9 s
     if(!c.sk){c.sk=[1,1];c.skn=0;}if(F.onKick)c.sk[c.skn++%2]=0;c.sk[0]=Math.min(1,c.sk[0]+dt/.9);c.sk[1]=Math.min(1,c.sk[1]+dt/.9);
-    const pickPal=()=>{c.pal=c.pm<1?c.palB:c.pal;let n;do{n=tessPalW[Math.floor(rand()*tessPalW.length)];}while(n===c.pal);c.palB=n;c.pm=0;};
+    // Each new section selects a different arrangement. Use the existing section seed so the
+    // draws for shapes, palettes, kicks and changes of formation stay in exactly the same order.
+    // The slow turn is an offset, independent of the normal music impulses and of the camera.
+    const desktop=typeof MOBILE==='undefined'||!MOBILE;
+    if(desktop){
+      if(F.onSection){
+        const step=1+Math.floor(clamp(F.sectionSeed??V.seed[2],0,.9999)*3);
+        c.arr=((c.arr||0)+step-1)%4+1;
+      }
+      const target=[0,1,-.67,.53,-1][c.arr||0];
+      tessSpring(c,'pose',target,2.1-.65*(F.smooth??.75),dt*S.speed);
+    }
+    const pickPal=()=>{c.pal=c.pm<1?c.palB:c.pal;let n;do{n=tessPalW[Math.floor(rand()*tessPalW.length)];}while(n===c.pal%10);c.palB=n+((c.arr||0)%2===1?10:0);c.pm=0;};
     const pickForm=()=>{let f;do{f=[1,1,1,0,3,3,2][Math.floor(rand()*7)];}while(f===c.form);c.form=f;c.fP=c.phr|0;};
     const newMode=()=>{let m;do{m=Math.floor(rand()*tessModes.length);}while(m===c.mode);c.mode=m;for(let i=0;i<6;i++)if(rand()<.35)c.sg[i]=-c.sg[i];};
     // drop: explode (half the time into a cloud of vertex sparks), swap formation, polytopes, palette and rotation planes
@@ -185,6 +197,8 @@
     const q6=(x)=>Math.round(clamp(x,0,1)*63),sb=[clamp(c.bP||0,0,1),c.sx[1],c.sx[2],c.sx[3],c.sx[4],c.sx[5],c.sb[6],c.sb[7]];
     V.m1=new Float32Array([G[4],G[5],G[6],G[7],G[8],G[9],G[10],G[11],q6(sb[2])+64*q6(sb[3])+4096*q6(sb[4])+262144*q6(sb[1])]);
     const q8=(x)=>Math.round(clamp(x*.5+.5,0,1)*255),h8=(x)=>Math.round(x*255)%256;
-    V.m2=new Float32Array([q8(c.src[0])+256*q8(c.src[1])+65536*q8(c.src[2]),h8(c.rh[0])+256*h8(c.rh[1])+65536*h8(c.rh[2]),Math.round(c.flow/6*4095)%4096+4096*Math.round(clamp(c.dw[3],0,1)*127),c.zI,q6(sb[5])+64*q6(sb[6])+4096*q6(sb[7])+262144*q6(sb[0]),c.twin+2*(Math.round(c.sk[0]*2047)+2048*Math.round(c.sk[1]*2047)),c.layout+2*c.ringN+32*Math.round(clamp(c.dWe||c.dW,1.2,3)*1000)+131072*Math.round((c.mph%1)*127),pc(3),Math.round(clamp(pulse,0,1)*1023)+1024*Math.round(clamp(c.kS||0,0,1)*1023)]);
+    // The old pulse's ten low bits were unused. Leave the handset payload as it was.
+    const turn=desktop ? 512+Math.round(511*clamp(c.pose,-1,1)) : Math.round(clamp(pulse,0,1)*1023);
+    V.m2=new Float32Array([q8(c.src[0])+256*q8(c.src[1])+65536*q8(c.src[2]),h8(c.rh[0])+256*h8(c.rh[1])+65536*h8(c.rh[2]),Math.round(c.flow/6*4095)%4096+4096*Math.round(clamp(c.dw[3],0,1)*127),c.zI,q6(sb[5])+64*q6(sb[6])+4096*q6(sb[7])+262144*q6(sb[0]),c.twin+2*(Math.round(c.sk[0]*2047)+2048*Math.round(c.sk[1]*2047)),c.layout+2*c.ringN+32*Math.round(clamp(c.dWe||c.dW,1.2,3)*1000)+131072*Math.round((c.mph%1)*127),pc(3),turn+1024*Math.round(clamp(c.kS||0,0,1)*1023)]);
   }
   },

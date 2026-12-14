@@ -196,10 +196,14 @@ if (qs.get('cues') === '1') { if (document.body) cueOvToggle(true); else window.
 window.addEventListener('keydown', (e) => {
   if (studioDialogOpen || studioWorker || $('#musicEdit').open || e.isComposing) return;
   const tag = (e.target && e.target.tagName) || '';
-  if (/INPUT|SELECT|TEXTAREA/.test(tag) && e.key !== 'Escape') return;
+  // Blackout and the two live toggles must still work just after picking
+  // an input or aspect. Preserve ordinary form typing everywhere else.
+  const liveToggle = /^[pju]$/i.test(e.key) && e.target.closest?.('#vj');
+  if (/INPUT|SELECT|TEXTAREA/.test(tag) && e.key !== 'Escape' && !liveToggle) return;
   if ((tag === 'BUTTON' || tag === 'SUMMARY') && (e.key === ' ' || e.key === 'Enter')) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   activity();
+  if (VJ.key(e)) { e.preventDefault(); return; }
   const k = e.key;
   if ($('#help').open && k === 'Escape') return; // native dialog cancellation
   if ($library.open && k === 'Escape') return;
@@ -217,7 +221,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 's' || k === 'S') { setAutoShow(!S.autoShow); refreshControls(); }
   else if (k === 'l' || k === 'L') { const V = D.nxt || D.cur; if (V) toggleFavourite(V.R.key); }
   else if (k === 'a' || k === 'A') { setAutoShow(!S.autoShow); refreshControls(); toast('Auto Show '+(S.autoShow?'on':'off')); }
-  else if (k === 'b' || k === 'B') { if (D.cur) triggerDrop(true); }
+  else if (k === 'b' || k === 'B') { if (D.cur) triggerDrop(true,VJ.hold); }
   else if (k === 'r' || k === 'R') reseed();
   else if (k === 'k' || k === 'K') cycleKaleido();
   else if (k === 'c' || k === 'C') { if (S.palette !== 'auto') S.palette = String((Number(S.palette) + 1) % PALETTES.length); else nextPalette(1.2); refreshControls(); saveSettings(); toast('Palette: ' + PALETTES[S.palette === 'auto' ? D.palTo : Number(S.palette)].name); }
@@ -235,7 +239,7 @@ window.addEventListener('keydown', (e) => {
 });
 ['pointerdown', 'keydown', 'wheel'].forEach((ev) => window.addEventListener(ev, activity, { passive: true }));
 // MOBILE: touch ways in to what only a key did (the buttons exist on phones and tablets only; the help says "Gestures")
-$('#dropBtn').addEventListener('click', () => { activity(); if (D.cur) triggerDrop(true); });
+$('#dropBtn').addEventListener('click', () => { activity(); if (D.cur) triggerDrop(true,VJ.hold); });
 $('#zoomHomeBtn').addEventListener('click', () => { activity(); AUTOZ.userT = TIME; PTR.zoomT = realmHome(D.nxt || D.cur); toast('Scene framing reset'); });
 if (MOBILE) $('#panelHelpBtn').textContent = 'help';
 document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button'); if (b && e.detail > 0) b.blur(); });

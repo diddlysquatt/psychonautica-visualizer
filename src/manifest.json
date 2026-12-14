@@ -23,6 +23,7 @@
     "js/15-frame-loop.js",
     "js/16-ui.js",
     "js/17-input.js",
+    "js/17-live-vj.js",
     "js/18-boot.js",
     "js/19-offline-render.js",
     "js/20-scene-packs.js",

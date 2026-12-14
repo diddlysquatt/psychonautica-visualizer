@@ -125,7 +125,11 @@ float gBr,gStkL,gStkR,gFarK;vec3 gTg;   // 9 Dec: the pages' breath (bass), how 
 // came out rounded to a multiple of 64, so on every Windows browser the floor ray stopped at the camera and the whole library was one flat colour.
 #define SCX(a,b,c) ((a)*(1.-(c))+(b)*(c))
 vec3 kV,kD,kI,kR,kP,kS,kG,gD0,gP0,gR0,gS0,gV0;   // gD0..: the great book's own palette, fetched once a pixel   // this page's palette: vellum, desk, text ink, rubric, panel, second pigment, gold
-float scM(mat3 m,int i){vec3 c=m[0]*SB(i<3)+m[1]*SB(i>=3)*SB(i<6)+m[2]*SB(i>=6);int k=i-3*(i/3);return dot(c,vec3(SB(k==0),SB(k==1),SB(k==2)));}
+// Four lengths per component, at most 24 lines. The third column is the camera.
+float scLengths(int i){
+  vec3 a=vec3(equal(ivec3(i),ivec3(0,1,2))),b=vec3(equal(ivec3(i),ivec3(3,4,5)));
+  return dot(a,uM1[0])+dot(b,uM1[1]);
+}
 // script families: 0 cursive, 1 square, 2 wheels, 3 wedges, 4 hanging: nib angle, slant, nib width, hairline
 void scFam(int f){
   gFam=f;
@@ -141,11 +145,12 @@ void scFam(int f){
 // a parabola, no angles), drawn up to s; thick and thin come from the path's direction against the nib; tp > 0: a pressed wedge (a nail: heavy head,
 // thin tail). Returns (edge distance, across -1..1, half width); tip = the pen's point. (25 Nov round two: the arc and the two segment models were
 // replaced by this one parabola: the D3D compiler paid most of the scene's load time for the old pair inside the glyph loop.)
-vec3 scStroke(vec2 p,vec2 a,vec2 e,float k,float s,float tp,float wm,out vec2 tip){
+vec3 scStroke(vec2 p,vec2 a,vec2 e,float k,float s,float tp,float wm,out vec2 tip,out float facing){
   vec2 c=e-a;float L=max(length(c),1e-4);vec2 dir=c/L,nn=vec2(-dir.y,dir.x),w=p-a;
+  facing=dot(dir,vec2(.68,.73));
   float t0=dot(w,dir)/L,t=clamp(t0,0.,s),B=4.*k*L,bt=B*t*(1.-t);
   float pe=dot(w,nn)-bt;
-  vec2 tg=dir+nn*(4.*k)*(1.-2.*t);float tl=length(tg);tg/=tl;
+  vec2 tg=dir+nn*(4.*k)*(1.-2.*t);float tl=max(length(tg),1e-4);tg/=tl;
   float n=.5*gWT*wm*gPress,hr=.5*gWH*gPress;
   float hw=mix(n*abs(tg.x*gNib.y-tg.y*gNib.x)+hr,(hr+.35*n)*mix(1.9,.32,smoothstep(0.,.5,t)),step(1e-6,tp));
   float d=mix(length(w-c*t-nn*bt),abs(pe)/tl,SB(t0>=0.)*SB(t0<=s))-hw;
@@ -159,7 +164,7 @@ vec3 scStroke(vec2 p,vec2 a,vec2 e,float k,float s,float tp,float wm,out vec2 ti
 uint scR20(uint id){return scH(gAl+id*0x9e3779b9u)%20u;}
 void scU4(inout vec4 b,vec3 r,float k,float m){b=mix(b,vec4(r,k),SB(r.x<b.x)*m);}
 // joins between stems by kind: start height, end height, bow
-// jn: bit 1 joined on the left, bit 2 on the right (words). Returns (edge distance, across, half width, stroke); tip = (pen, active)
+// jn: bit 1 joined on the left, bit 2 on the right (words). Returns (edge distance, across, half width, light direction); tip = (pen, active)
 vec4 scGlyph(vec2 p,uint id,float gw,float prog,int jn,out vec3 tip){
   uint h=scHH(gAl,id),hd=scH(h+101u),r20=scR20(id),ex=(h>>12)&7u;
   vec4 b=vec4(1e3,0.,.1,0.);tip=vec3(0.);
@@ -174,6 +179,10 @@ vec4 scGlyph(vec2 p,uint id,float gw,float prog,int jn,out vec3 tip){
   ex=uint(mix(float(ex),float(ex&3u),ini*fT));
   int n=int(f2*float(nt+2)+fT*float(2*ns-1+int(ex<5u)));
   float rr=.34+.06*scU(h^7u);
+#ifndef PHONE
+  // Leave light between piled square strokes and the heads of pressed wedges.
+  gWT*=1.-.27*f1-.12*f3;
+#endif
   float fn=float(n),sp=gw/float(ns);
   float xl=sp*(float(ns)-.5),x0=sp*.5,kq=min(.5,(sp*.5-.03)/.55);
   float x0e=SB(ex==0u),x1e=SB(ex==1u),x2e=SB(ex==2u),x3e=SB(ex==3u),x4e=SB(ex>=4u);
@@ -181,7 +190,10 @@ vec4 scGlyph(vec2 p,uint id,float gw,float prog,int jn,out vec3 tip){
   vec2 eX=vec2(xl,0.)*x0e+vec2(xl,.44)*x1e+vec2(xl+sp*.42,.9)*x2e+vec2(x0,0.)*x3e+vec2(x0-sp*.42,.1)*x4e;
   float jl=float(jn&1),jr=float((jn>>1)&1);
   vec2 aJ=vec2(mix(gw*mix(.1,.16,f0),0.,jl),mix(1.08,0.,f0)),eJ=vec2(mix(gw*mix(.9,.84,f0),gw,jr),aJ.y);
-  for(int i=SC0;i<7;i++){
+  // Only the two joined hands have a final baseline. Skip empty stroke slots.
+  for(int slot=SC0;slot<7;slot++){
+    if(slot>=n+int(fS))break;
+    int i=max(slot,6*int(slot==n));
     float fi=float(i),s=clamp(prog*fn-fi,0.,1.),on=SB(i<n),isJ=SB(i==6),even=SB((i&1)==0);
     int kk=i/2;uint hk=(hd>>(4*kk))&15u;float fk=float(kk);
     // wheels: the ring as two bowed halves, then radial ticks
@@ -204,8 +216,13 @@ vec4 scGlyph(vec2 p,uint id,float gw,float prog,int jn,out vec3 tip){
     float k=(k0*fS+.5*rg*f2)*(1.-isJ),tpr=(.5*f2*(1.-rg)+f3)*(1.-isJ),wm=mix(mix(1.,mix(1.6,1.,ev0),f1),0.,isJ),dx=.035*f4*isJ;
     on=mix(on,fS,isJ);s=mix(s,clamp(prog*mix(2.,1.5,f0),0.,1.),isJ);
     float live=on*step(1e-6,s);
-    vec3 r=scStroke(p,a,e,k,s,tpr,wm,tp);
+    float facing;
+    vec3 r=scStroke(p,a,e,k,s,tpr,wm,tp,facing);
     r.x-=dx;
+#ifndef PHONE
+    // Keep the light-facing direction of the winning stroke in the spare channel.
+    fi=facing;
+#endif
     scU4(b,r,fi,live);
     tip=mix(tip,vec3(tp,1.),live*SB(s<1.)*(1.-isJ));
   }
@@ -227,6 +244,14 @@ vec3 scShade(vec3 ink,float ac,float gold,float wet){
 float scAA(float d,float hw,float pu){float h2=max(hw,.5*pu);return clamp((h2-d-hw)/pu+.5,0.,1.)*(hw/h2);}
 float scAC(float d,float hw,float pu){return clamp((hw-d)/pu+.5,0.,1.);}
 float scSq(float x){return x*x;}
+#ifndef PHONE
+// Cross-section of burnished wire. One steep dark flank and a narrow window
+// reflection, with a return of light from the opposite side of the channel.
+float scWire(float x){
+  x=clamp(x,-1.,1.);
+  return max(.71-x*(.44+.36*x),.14)+max(0.,.78-abs(x+.32)*3.432);
+}
+#endif
 float scBox(float x,float a,float b,float pu){return clamp((min(x+.5*pu,b)-max(x-.5*pu,a))/pu,0.,1.);}
 // ---------------- text lines
 uint scCode(uint ps,int l,int j){return scH(ps+uint(l*97+j+11)*0x9e3779b9u);}
@@ -243,7 +268,7 @@ int scCell(float xr,uint ps,int l,int C,out float f,out float wc){
 }
 uint scPs(float pass){return scHH(gPg,uint(pass+4096.));}
 int scLen(int l,int C,float pass){
-  int a=min(C,(int(scM(uM1,l/4))>>(5*(l-4*(l/4))))&31),b=C-int(scU(scHH(scPs(pass),uint(l)+77u))*float(C)*.45);
+  int a=min(C,(int(scLengths(l/4))>>(5*(l-4*(l/4))))&31),b=C-int(scU(scHH(scPs(pass),uint(l)+77u))*float(C)*.45);
   return int(mix(float(b),float(a),SB(gCen)));
 }
 // a line-filler from cell x0 of the line (xr in cells), drawn up to fp: a wave, a lozenge chain, dots or a zigzag. Glyph units.
@@ -357,6 +382,9 @@ vec4 scVine(float u,float v,float bw,float grow){
   o=scOver(o,vec4(brCol*a5,a5));
 #endif
   o.rgb*=.86+.44*gHighS+.22*gHatE+.36*gSnareE+.18*gBassS;   // smooth starlight & snare sheen on gilded vines
+#ifndef PHONE
+  o.rgb*=.54+.49*scWire(v/bw);
+#endif
   return o*step(u,grow);
 }
 // the border: 3D embossed Celtic jewel interlace with raised 24k-gold edge trim, crisp underpass AO shadows, and faceted gemstone corner bosses
@@ -386,6 +414,10 @@ vec4 scBorder(vec2 q,vec2 B,float bw){
   sc=mix(sc,K,scAC(db,rw*1.42,gPx));
   sc=mix(sc,cu*(.62-.2*zt),scAC(db,rw,gPx));
   sc=mix(sc,K,scAC(dt,rw*1.45,gPx));
+#ifndef PHONE
+  ct*=scWire(acT*mix(-1.,1.,side));
+  cb*=.38+.83*clamp(1.-r/bw+.27*(dy-dx)/bw,0.,1.);
+#endif
   sc=mix(sc,mix(ct,Gd*1.08,smoothstep(.6,.86,abs(acT))*.7)*(.8+.26*zt),scAC(dt,rw,gPx));
   sc=mix(mix(base,mix(c1,c2,.5)*.78,.68),sc,smoothstep(1.2,3.5,rw/max(gPx,1e-5)));
   vec3 col=mix(sc,base,SB(gBor==2));   // the vine border: its vine is drawn by the page's one vine call
@@ -411,6 +443,10 @@ vec4 scCarpet(vec2 q,vec4 R){
   vec3 col=P*.26+K*.7;
   float dt=mix(db,da,aT),dbb=mix(da,db,aT);vec3 ct=mix(cb*pb,ca*pa,aT),cbt=mix(ca*pa,cb*pb,aT);
   float acT=clamp((mix(fract(uv.x),fract(uv.y),aT)-.5)*S/max(rw,1e-4),-1.,1.);
+#if HD>=1 && !defined(PHONE)
+  ct*=mix(1.,scWire(acT),smoothstep(.6,1.65,uDetail));
+  cbt*=.52+.53*smoothstep(rw,1.64*rw,dt);
+#endif
   vec3 w=col;
   w=mix(w,K,scAC(dbb,rw*1.42,gPx));
   w=mix(w,cbt*.62,scAC(dbb,rw,gPx));
@@ -452,6 +488,11 @@ vec4 scSerp(float u,float v,float P,float uh,float bw,vec3 c1,vec3 c2,float sid)
   vec3 c1L=c1*(1.+.3*mdS),c2L=c2*(1.+.3*bsS);
   vec3 uCol=mix(c2L,c1L,one)*(.5+.4*sqrt(max(1.-acB*acB,0.)))*(.68-.18*zt);
   vec3 tCol=mix(c1L,c2L,one)*(.6+.55*sqrt(max(1.-acT*acT,0.)))*(.86+.28*zt);
+#ifndef PHONE
+  // One uninterrupted highlight along the plait. Keep the red enamel clean.
+  tCol*=.97+.18*acT;
+  uCol*=.84;
+#endif
   col=mix(col,uCol,scAC(db,rw,gPx));col=mix(col,K,scAC(dt,rw*1.5,gPx));col=mix(col,tCol,scAC(dt,rw,gPx));
   col=mix(mix(c1L,c2L,.5)*.92,col,smoothstep(.8,2.5,rw/max(gPx,1e-5)));
   float dB=mix(1e3,abs(dv)-hw,SB(sh>=0.)*SB(sh<=Lb)),hy=dv;
@@ -463,6 +504,15 @@ vec4 scSerp(float u,float v,float P,float uh,float bw,vec3 c1,vec3 c2,float sid)
   float isH=SB(dH<dB),isCr=SB(dCr<min(dB,dH));
   float h3=sqrt(max(1.-clamp(scSq((sh+.055)/.074)+scSq(hy/(bw*.52)),0.,1.),0.));
   vec3 hc=c1L*(.68+.58*h3)+E_GLD*(.22+.32*hiS+.25*bsS)*h3;
+#ifndef PHONE
+  hc*=.16+.65*h3+.5*max(0.,h3*.6+hy/bw);
+  hc=mix(hc,E_GLD*(1.+hiS),scAC(abs(hy-.006*h3),.0016,gPx)*h3*h3);
+#if HD>=1
+  float cheek=sh+.028-hy*hy*26.;
+  float ridges=scAC(abs(fract(cheek*70.)-.5),.12,gPx*70.);
+  hc*=1.-.62*ridges*smoothstep(-.05,-.017,cheek)*smoothstep(.63,1.6,uDetail);
+#endif
+#endif
   // refined jewel-like ruby/gold eye-gleam & star-catchlight on snares & highs
   hc=mix(hc,K,eye);hc=mix(hc,mix(E_VER*1.38,vec3(1.,.96,.78),.45*snF+.35*hiS),scAC(eyeD,bw*.074,gPx));
 #if HD>=1
@@ -504,7 +554,7 @@ vec3 scStage(float s){
 // ---------------- the sigils of the Work: sun, moon, mercury, copper, iron, the orb, salt, sulphur, fire, water, air, earth, lead, the stone and two
 // of the scribes' own. Each is drawn by a pen, part after part (circle, point, horns, cross below, cross above, triangle, bar, arrow, crescent), every
 // part from its own start: prog 0..1 is how far the pen has got. Units: a sigil fills the circle of radius 1. Returns (coverage, the wet pen front).
-vec2 scSigil(vec2 p,float code,float prog,float pu){
+vec4 scSigil(vec2 p,float code,float prog,float pu){
   float fl=scEP(code,vec4(3.,512.,13.,9.),vec4(257.,17.,129.,40.))+scEP(code-8.,vec4(32.,64.,160.,192.),vec4(528.,35.,640.,11.));
   uint f=uint(fl+.5);
   float bC=float(f&1u),bD=float((f>>1)&1u),bH=float((f>>2)&1u),bXB=float((f>>3)&1u),bXA=float((f>>4)&1u),bTU=float((f>>5)&1u),bTD=float((f>>6)&1u),bB=float((f>>7)&1u),bA=float((f>>8)&1u),bM=float((f>>9)&1u);
@@ -543,114 +593,128 @@ vec2 scSigil(vec2 p,float code,float prog,float pu){
   float fr=1.-smoothstep(0.,.12,prog*N-floor(prog*N));   // the base tier: the whole part being drawn glows
 #endif
   float cv=scAC(d,w,pu)*(1.-smoothstep(.25,.6,pu));
-  return vec2(cv,cv*fr*SB(prog<1.));
+  vec2 relief=vec2(1.,0.);
+#ifndef PHONE
+  float vis=1.-smoothstep(.045,.17,pu);
+  float bevel=clamp(d/w,0.,1.);
+  relief.x=mix(1.,(.32+.78*(1.-bevel*bevel))*(.85+.29*p.y-.18*p.x)
+               +.48*max(0.,1.-abs(bevel-.36)*4.),vis);
+  relief.y=vis*scAC(d,.124,pu)*.78;
+#endif
+  return vec4(cv,cv*fr*SB(prog<1.),relief);
 }
-// ---------------- Ornate Gilded-Enamel Mythic Relics & Razor-Crisp Celestial Stained-Glass Astral Moths.
-// Walkers (ear < 0.5): 4 sculpted gilded-enamel alchemical relics: 0 Jeweled Sacred Scarab, 1 Crowned Winged Wyrm, 2 Golden Astrolabe Owl,
-// 3 Radiant Alchemical Phoenix. Flyers (crFly > 0.5): razor-crisp stained-glass Astral Moths with dark-gold venation & pinpoint stardust trails.
+#if SC_RICH
+// A pixel belongs to a single creature. Keep each silhouette and its own
+// inlays together so only one set of distances is live at a time.
 vec4 scCreature(vec2 p,float seed,float ph,float pu){
   uint h=scH(uint(seed*65535.)+17u);
   float v1=scU(h^0x1234u),v2=scU(h^0x9e37u),v3=scU(h^0x51edu);
-  float ear=crFly,hi=max(gHighS,gHatE*.85),snF=gSnareE,kkF=gKickE;
-  // ---- 1. RAZOR-CRISP CELESTIAL STAINED-GLASS ASTRAL MOTH (crFly > 0.5, ZERO blurry pink smudge halos!)
-  float flap=.60+.36*cos(PI*ph*1.4);
-  vec2 mW=vec2(p.x,abs(p.y)/max(flap,.24));
-  vec2 fwU=rot(-.30)*(mW-vec2(.14,.44))/vec2(.46,.28);
-  vec2 hwU=rot(.34)*(mW-vec2(-.26,.31))/vec2(.32,.20);
-  float dFW=(length(fwU)-1.)*.28,dHW=(length(hwU)-1.)*.20;
-  float mWing=min(dFW,dHW);
-  float mBody=(length(vec2(p.x/.34,p.y/(.092*(1.-.36*clamp(-p.x/.34,0.,1.)))))-1.)*.092;
-  float mHead=length(p-vec2(.34,0.))-.082;
-  float mAnt=length(vec2(p.x-.6,abs(p.y)-.2))-.03;   // the feelers' tips
-  // stained-glass mosaic wing cells: crisp radial 24k-gold veins + transverse lead-bars over luminous turquoise/magenta/amethyst jewel glass
-  vec2 wd=mW-vec2(-.16,.04);float wRad=length(mW-vec2(-.08,.08)),wAng=wd.y/max(length(wd),1e-3)*1.6;
-  float mVein=max(scAC(abs(fract(wAng*5.2)-.5),.070,pu*15.),scAC(abs(fract(wRad*3.4)-.5),.060,pu*10.))*smoothstep(0.,-.03,mWing);
-  vec3 mCol=mix(mix(vec3(.05,.62,.74),vec3(.44,.12,.68),SB(v2>.5)),mix(vec3(.92,.18,.58),E_GLD*1.18,SB(v3>.5)),smoothstep(-.4,.7,fwU.x+fwU.y*.35));
-  mCol*=.88+.46*smoothstep(.95,.15,length(fwU))+.42*hi;
-  // crisp luminous 24k-gold stained-glass leadlines & glowing peacock ocelli eyespots
-  mCol=mix(mCol,mix(E_INK,E_GLD*1.32,.82+.18*hi),mVein*.95);
-  float mEyeD=length(fwU-vec2(.24,.06));
-  mCol=mix(mCol,E_GLD*(1.25+.45*hi),scAC(mEyeD,.34,pu*4.5)*SB(dFW<0.));
-  mCol=mix(mCol,mix(vec3(.14,.92,.96),E_VER*1.35,SB(v3>.5)),scAC(mEyeD,.17,pu*4.5)*SB(dFW<0.));
-  mCol=mix(mCol,E_GLD*(1.25+.55*hi+.45*snF),scAC(abs(mWing+.016),.024,pu));
-  mCol=mix(mCol,E_INK,scAC(abs(mWing-.010),.012,pu));
-  // sleek segmented 24k-gold & obsidian body
-  vec3 mBodC=mix(E_GLD*1.2,E_INK*2.,.38*step(.5,fract(p.x*11.)));
-  mCol=mix(mCol,mBodC,scAC(min(mBody,mHead),0.,pu));
-  mCol=mix(mCol,E_GLD*1.25,scAC(mAnt,0.,pu));
-  mCol*=1.+.35*kkF+.45*snF+.35*hi;
-  float mAlpha=max(scAC(mWing,0.,pu)*.94,scAC(min(min(mBody,mHead),mAnt),.010,pu));
-  // 3 razor-crisp pinpoint 4-point golden stardust sparks trailing behind the tail (ZERO blurry smudge!)
-  float sparkA=scAC(length(p-vec2(-.6,.07*sin(ph*6.)))-.02,0.,pu)*(.55+.65*hi+.55*kkF)*(1.-mAlpha);
-  vec4 mothRes=vec4(mCol*mAlpha+mix(E_GLD,vec3(1.,.98,.86),.55)*1.45*sparkA,clamp(mAlpha+sparkA,0.,1.));
-  // ---- 2. ORNATE GILDED-ENAMEL MYTHIC RELICS (ear < 0.5: Scarab, Crowned Wyrm, Astrolabe Owl, Alchemical Phoenix)
-  float kd=floor(v1*4.),scarab=SB(kd==0.),wyrm=SB(kd==1.),owl=SB(kd==2.),phx=SB(kd==3.);
+  float hi=max(gHighS,gHatE*.85),snF=gSnareE,kkF=gKickE;
+  vec4 moth=vec4(0.);
+  if(crFly>.5){
+    float flap=.60+.36*cos(PI*ph*1.4);
+    vec2 mW=vec2(p.x,abs(p.y)/max(flap,.24));
+    vec2 fwU=rot(-.30)*(mW-vec2(.14,.44))/vec2(.46,.28);
+    vec2 hwU=rot(.34)*(mW-vec2(-.26,.31))/vec2(.32,.20);
+    float dFW=(length(fwU)-1.)*.28,dHW=(length(hwU)-1.)*.20;
+    float mWing=min(dFW,dHW);
+    float mBody=(length(vec2(p.x/.34,p.y/(.092*(1.-.36*clamp(-p.x/.34,0.,1.)))))-1.)*.092;
+    float mHead=length(p-vec2(.34,0.))-.082;
+    float mAnt=length(vec2(p.x-.6,abs(p.y)-.2))-.03;   // the feelers' tips
+    // stained-glass mosaic wing cells: crisp radial 24k-gold veins + transverse lead-bars over luminous turquoise/magenta/amethyst jewel glass
+    vec2 wd=mW-vec2(-.16,.04);float wRad=length(mW-vec2(-.08,.08)),wAng=wd.y/max(length(wd),1e-3)*1.6;
+    float mVein=max(scAC(abs(fract(wAng*5.2)-.5),.070,pu*15.),scAC(abs(fract(wRad*3.4)-.5),.060,pu*10.))*smoothstep(0.,-.03,mWing);
+    vec3 mCol=mix(mix(vec3(.05,.62,.74),vec3(.44,.12,.68),SB(v2>.5)),mix(vec3(.92,.18,.58),E_GLD*1.18,SB(v3>.5)),smoothstep(-.4,.7,fwU.x+fwU.y*.35));
+    mCol*=.88+.46*smoothstep(.95,.15,length(fwU))+.42*hi;
+    // crisp luminous 24k-gold stained-glass leadlines & glowing peacock ocelli eyespots
+    mCol=mix(mCol,mix(E_INK,E_GLD*1.32,.82+.18*hi),mVein*.95);
+    float mEyeD=length(fwU-vec2(.24,.06));
+    mCol=mix(mCol,E_GLD*(1.25+.45*hi),scAC(mEyeD,.34,pu*4.5)*SB(dFW<0.));
+    mCol=mix(mCol,mix(vec3(.14,.92,.96),E_VER*1.35,SB(v3>.5)),scAC(mEyeD,.17,pu*4.5)*SB(dFW<0.));
+    mCol=mix(mCol,E_GLD*(1.25+.55*hi+.45*snF),scAC(abs(mWing+.016),.024,pu));
+    mCol=mix(mCol,E_INK,scAC(abs(mWing-.010),.012,pu));
+    // sleek segmented 24k-gold & obsidian body
+    vec3 mBodC=mix(E_GLD*1.2,E_INK*2.,.38*step(.5,fract(p.x*11.)));
+    mCol=mix(mCol,mBodC,scAC(min(mBody,mHead),0.,pu));
+    mCol=mix(mCol,E_GLD*1.25,scAC(mAnt,0.,pu));
+    mCol*=1.+.35*kkF+.45*snF+.35*hi;
+    float mAlpha=max(scAC(mWing,0.,pu)*.94,scAC(min(min(mBody,mHead),mAnt),.010,pu));
+    // 3 razor-crisp pinpoint 4-point golden stardust sparks trailing behind the tail (ZERO blurry smudge!)
+    float sparkA=scAC(length(p-vec2(-.6,.07*sin(ph*6.)))-.02,0.,pu)*(.55+.65*hi+.55*kkF)*(1.-mAlpha);
+    moth=vec4(mCol*mAlpha+mix(E_GLD,vec3(1.,.98,.86),.55)*1.45*sparkA,clamp(mAlpha+sparkA,0.,1.));
+  }
+  float kd=floor(v1*4.)+4.*crFly;
   float lift=sin(PI*ph),hop=.34*exp(-uP3.w*6.)*SB(uP3.w<1.);   // they hop on the kick
   vec2 q=p-vec2(0.,.032*abs(lift)+hop);
   // harmonized jewel-enamel & burnished-gold palette per creature
   vec3 jBody=mix(mix(vec3(.04,.46,.42),vec3(.12,.22,.62),SB(v2>.25)),mix(vec3(.42,.08,.36),vec3(.58,.10,.18),SB(v2>.75)),SB(v2>.5));
   vec3 jAccent=mix(mix(vec3(.10,.86,.86),E_VER*1.25,SB(v3>.33)),E_GLD*1.15,SB(v3>.66));
   vec3 gMetal=E_GLD*(1.05+.32*hi+.48*snF);
-  // -- (0) Jeweled Sacred Scarab
-  vec2 scB=q-vec2(-.02,.04);
-  float scShell=(length(scB/vec2(.42,.30))-1.)*.30;
-  float scHead=length(q-vec2(.38,.04))-.14;
-  float scOrb=length(q-vec2(.64,.04))-.13;
-  float scHorn=min(scPlateBar(vec2(q.x-.46,abs(q.y-.04)),vec2(0.,.07),vec2(.16,.14))-.024,9.);
-  float scLegs=scPlateBar(vec2(abs(q.x+.03),q.y),vec2(.19,-.18),vec2(.32+.1*lift,-.52))-.026;
-  float dScarab=min(min(scShell,scHead),min(min(scOrb,scHorn),scLegs));
-  // -- (1) Crowned Winged Wyrm / Miniature Dragon-Serpent
-  float wyY=.14*sin(q.x*5.2-ph*2.2)-.05;
-  float wyRad=.11*(1.-.55*clamp((-.05-q.x)/.55,0.,1.));
-  float wyBod=max(abs(q.y-wyY)-wyRad,max(-.62-q.x,q.x-.34));
-  float wyHead=(length((q-vec2(.42,.12))/vec2(.18,.12))-1.)*.12;
-  float wyCrn=max(abs(q.x-.43)-.09+.5*(q.y-.22),abs(q.y-.3)-.08)+.01*cos((q.x-.43)*70.);   // a three-pointed crown
-  vec2 wyWq=rot(-.35)*(q-vec2(-.02,.28));
-  float wyWing=(length(wyWq/vec2(.34,.15))-1.)*.15;
-  float dWyrm=min(min(wyBod,wyHead),min(wyCrn,wyWing));
-  // -- (2) Golden Astrolabe Owl
-  float owBod=(length((q-vec2(0.,-.04))/vec2(.28,.36))-1.)*.28;
-  float owWing=(length((vec2(abs(q.x)-.24,q.y+.04))/vec2(.11,.30))-1.)*.11;
-  float owHead=length(q-vec2(0.,.42))-.22;
-  float owTuft=scPlateBar(vec2(abs(q.x),q.y),vec2(.14,.55),vec2(.28,.74))-.030;
-  float owFeet=scPlateBar(vec2(abs(q.x),q.y),vec2(.10,-.38),vec2(.14,-.62+.06*abs(lift)))-.028;
-  float dOwl=min(min(owBod,owWing),min(min(owHead,owTuft),owFeet));
-  // -- (3) Radiant Alchemical Phoenix
-  float phBod=(length((q-vec2(0.,.02))/vec2(.32,.22))-1.)*.22;
-  float phNeck=scPlateBar(q,vec2(.22,.14),vec2(.36,.44))-.055;
-  float phHead=length(q-vec2(.38,.48))-.115;
-  float phBeak=scPlateBar(q,vec2(.48,.48),vec2(.64,.43))-.026;
-  float phCrn=scPlateBar(vec2(abs(q.x-.38),q.y),vec2(.0,.58),vec2(.05,.75))-.018;
-  vec2 phWq=rot(.28)*(q-vec2(-.05,.32));
-  float phWing=(length(phWq/vec2(.38,.17))-1.)*.17;
-  float phTail=(length((q-vec2(-.52,-.02))/vec2(.26,.07+.12*clamp(-q.x-.28,0.,1.)))-1.)*.07;   // a flaring flame tail
-  float phLegs=scPlateBar(vec2(abs(q.x-.01),q.y),vec2(.07,-.18),vec2(.13+.1*lift,-.58))-.024;
-  float dPhx=min(min(min(phBod,phNeck),min(phHead,phBeak)),min(min(phCrn,phWing),min(phTail,phLegs)));
-  float dRelic=dScarab*scarab+dWyrm*wyrm+dOwl*owl+dPhx*phx;
   // 3D metallic jewel-enamel shading for all 4 mythic relics
   float r3=sqrt(max(1.-clamp(dot(q,q)*2.2,0.,1.),0.));
   vec3 col=jBody*(.68+.65*r3);
-  // Scarab inlays: golden central wing-seam, chevron ribs, molten sun orb & glowing ruby eyes
-  col=mix(col,gMetal,max(scAC(abs(scB.y),.018,pu),scAC(min(scOrb,scHorn),0.,pu))*scarab);
-  col=mix(col,E_VER*(1.4+.5*snF),scAC(length(vec2(q.x-.44,abs(q.y-.04)-.055)),.028,pu)*scarab);
-  // Wyrm inlays: iridescent scales, gilded wings & crown, fiery ruby eye
-  col=mix(col,gMetal,max(scAC(wyCrn,0.,pu),scAC(abs(fract(q.x*14.)-.5)/14.,.012,pu)*SB(wyBod<0.))*wyrm);
-  col=mix(col,mix(jAccent,gMetal,.45),scAC(wyWing,0.,pu)*wyrm);
-  col=mix(col,E_VER*1.45,scAC(length(q-vec2(.46,.14)),.034,pu)*wyrm);
-  // Owl inlays: scalloped gold feathers, astrolabe chest medallion, glowing cyan-gold eyes
-  col=mix(col,gMetal,max(scAC(abs(length(q-vec2(0.,-.04))-.16),.018,pu),scAC(owTuft,0.,pu))*owl);
-  col=mix(col,mix(vec3(.12,.94,.98),E_GLD,.35)*1.3,scAC(length(vec2(abs(q.x)-.08,q.y-.44)),.045,pu)*owl);
-  // Phoenix inlays: molten gold wings, crown, beak & flame plumes
-  col=mix(col,mix(E_VER*1.2,gMetal,.55+.35*hi),scAC(min(phWing,phTail),0.,pu)*phx);
-  col=mix(col,gMetal,scAC(min(phCrn,phBeak),0.,pu)*phx);
-  col=mix(col,E_VER*1.45,scAC(length(q-vec2(.41,.50)),.032,pu)*phx);
+  float dRelic=1.;
+  if(kd==0.){
+    // -- (0) Jeweled Sacred Scarab
+    vec2 scB=q-vec2(-.02,.04);
+    float scShell=(length(scB/vec2(.42,.30))-1.)*.30;
+    float scHead=length(q-vec2(.38,.04))-.14;
+    float scOrb=length(q-vec2(.64,.04))-.13;
+    float scHorn=min(scPlateBar(vec2(q.x-.46,abs(q.y-.04)),vec2(0.,.07),vec2(.16,.14))-.024,9.);
+    float scLegs=scPlateBar(vec2(abs(q.x+.03),q.y),vec2(.19,-.18),vec2(.32+.1*lift,-.52))-.026;
+    dRelic=min(min(scShell,scHead),min(min(scOrb,scHorn),scLegs));
+    col=mix(col,gMetal,max(scAC(abs(scB.y),.018,pu),scAC(min(scOrb,scHorn),0.,pu)));
+    col=mix(col,E_VER*(1.4+.5*snF),scAC(length(vec2(q.x-.44,abs(q.y-.04)-.055)),.028,pu));
+  }
+  if(kd==1.){
+    // -- (1) Crowned Winged Wyrm / Miniature Dragon-Serpent
+    float wyY=.14*sin(q.x*5.2-ph*2.2)-.05;
+    float wyRad=.11*(1.-.55*clamp((-.05-q.x)/.55,0.,1.));
+    float wyBod=max(abs(q.y-wyY)-wyRad,max(-.62-q.x,q.x-.34));
+    float wyHead=(length((q-vec2(.42,.12))/vec2(.18,.12))-1.)*.12;
+    float wyCrn=max(abs(q.x-.43)-.09+.5*(q.y-.22),abs(q.y-.3)-.08)+.01*cos((q.x-.43)*70.);   // a three-pointed crown
+    vec2 wyWq=rot(-.35)*(q-vec2(-.02,.28));
+    float wyWing=(length(wyWq/vec2(.34,.15))-1.)*.15;
+    dRelic=min(min(wyBod,wyHead),min(wyCrn,wyWing));
+    col=mix(col,gMetal,max(scAC(wyCrn,0.,pu),scAC(abs(fract(q.x*14.)-.5)/14.,.012,pu)*SB(wyBod<0.)));
+    col=mix(col,mix(jAccent,gMetal,.45),scAC(wyWing,0.,pu));
+    col=mix(col,E_VER*1.45,scAC(length(q-vec2(.46,.14)),.034,pu));
+  }
+  if(kd==2.){
+    // -- (2) Golden Astrolabe Owl
+    float owBod=(length((q-vec2(0.,-.04))/vec2(.28,.36))-1.)*.28;
+    float owWing=(length((vec2(abs(q.x)-.24,q.y+.04))/vec2(.11,.30))-1.)*.11;
+    float owHead=length(q-vec2(0.,.42))-.22;
+    float owTuft=scPlateBar(vec2(abs(q.x),q.y),vec2(.14,.55),vec2(.28,.74))-.030;
+    float owFeet=scPlateBar(vec2(abs(q.x),q.y),vec2(.10,-.38),vec2(.14,-.62+.06*abs(lift)))-.028;
+    dRelic=min(min(owBod,owWing),min(min(owHead,owTuft),owFeet));
+    col=mix(col,gMetal,max(scAC(abs(length(q-vec2(0.,-.04))-.16),.018,pu),scAC(owTuft,0.,pu)));
+    col=mix(col,mix(vec3(.12,.94,.98),E_GLD,.35)*1.3,scAC(length(vec2(abs(q.x)-.08,q.y-.44)),.045,pu));
+  }
+  if(kd==3.){
+    // -- (3) Radiant Alchemical Phoenix
+    float phBod=(length((q-vec2(0.,.02))/vec2(.32,.22))-1.)*.22;
+    float phNeck=scPlateBar(q,vec2(.22,.14),vec2(.36,.44))-.055;
+    float phHead=length(q-vec2(.38,.48))-.115;
+    float phBeak=scPlateBar(q,vec2(.48,.48),vec2(.64,.43))-.026;
+    float phCrn=scPlateBar(vec2(abs(q.x-.38),q.y),vec2(.0,.58),vec2(.05,.75))-.018;
+    vec2 phWq=rot(.28)*(q-vec2(-.05,.32));
+    float phWing=(length(phWq/vec2(.38,.17))-1.)*.17;
+    float phTail=(length((q-vec2(-.52,-.02))/vec2(.26,.07+.12*clamp(-q.x-.28,0.,1.)))-1.)*.07;   // a flaring flame tail
+    float phLegs=scPlateBar(vec2(abs(q.x-.01),q.y),vec2(.07,-.18),vec2(.13+.1*lift,-.58))-.024;
+    dRelic=min(min(min(phBod,phNeck),min(phHead,phBeak)),min(min(phCrn,phWing),min(phTail,phLegs)));
+    col=mix(col,mix(E_VER*1.2,gMetal,.55+.35*hi),scAC(min(phWing,phTail),0.,pu));
+    col=mix(col,gMetal,scAC(min(phCrn,phBeak),0.,pu));
+    col=mix(col,E_VER*1.45,scAC(length(q-vec2(.41,.50)),.032,pu));
+  }
   // Scarab & Owl/Phoenix golden rim + crisp obsidian outline
   col=mix(col,gMetal*.95,scAC(abs(dRelic+.014),.014,pu));
   col=mix(col,E_INK,scAC(abs(dRelic),.014,pu));
   col*=1.+.28*kkF+.45*snF+.35*hi;
   float a=scAC(dRelic,.014,pu);
-  return mix(vec4(col*a,a),mothRes,ear);
+  return moth+vec4(col*a,a)*(1.-crFly);
 }
+#endif
 // v26c: the GLYPH CARDS on the shelves and the GLOSS in the small hand, restored at the Native tier
 float gGrA,gGrSc;vec2 gGrQ,gGrId;uint gGrH;
 float gCardOn,gCardA,cFl,cGw,cPr,cPu,cLt,cOa,cWet,cPen,cLamp,cSuit,cHat,cSn,cPx;vec2 cG,cQ;uint cId;
@@ -780,6 +844,13 @@ vec3 scPage(vec2 q,vec2 pid){
    float R0=max(min(hs.x,hs.y),1e-4),sr=R0*.58,an=aI/TAU*12.+gHw/8.,ai=floor(an+.5),ring=SB(rr>.70)*SB(rr<.90);
    vec2 rq=rot(-(ai-gHw/8.)*TAU/12.)*(q-c);
    ic=mix(ic,kG*(1.05+.4*hiI),scAC(abs(fract(an)-.5)*TAU/12.*rr,.011,gPx/R0)*SB(rr>.63)*SB(rr<.69));
+#ifndef PHONE
+   // A stepped setting around the initial, with a recessed enamel well.
+   vec2 ij=(q-c)/max(hs,vec2(.001));
+   float lip=scAC(abs(sd+.015),.009,gPx);
+   ic*=mix(.49+.52*smoothstep(.026,.08,-sd),scWire((sd+.015)*109.),lip);
+   ic*=clamp(.95+.37*(ij.y-ij.x),.32,1.37);
+#endif
    o=vec4(ic*ia,ia);
    sgP=mix((q-c)/sr,(rq-vec2(R0*.80,0.)).yx*vec2(-1.,1.)/(R0*.095),ring);sgPu=gPx/mix(sr,R0*.095,ring);
    sgCode=mix(float(scH(gIs+gPg)%16u),mod(ai+float(gIs),16.),ring);sgProg=clamp(gIp*1.3-ring*mod(ai,12.)*.025-.3*(1.-ring),0.,1.);
@@ -851,6 +922,11 @@ vec3 scPage(vec2 q,vec2 pid){
    // blend delicately into the diaper-patterned vellum ground so damask texture shines right through
    float bAlpha=mix(.26,.46,cur);
    col=mix(col,bcol,bx*sty*bAlpha);   // crisp-edged bands (the snare no longer recolours them: that read as the page bobbing)
+#ifndef PHONE
+   // Rolled writing ledges, concentric on a rota. Shade under the top rule.
+   float ledge=clamp((by-b0)/(b1-b0),0.,1.);
+   col*=1.+bx*(.095-.47*ledge+.24*cur*md)*smoothstep(1.,4.,SC_XH/gPx);
+#endif
    // flowing iridescent illumination wave gliding along the active script line word-by-word on mids & kicks
    col+=mix(Gd*.2,kS*.18,.3)*bx*cur*(.25+.5*hl+.3*md);   // the line being written is lit
    // crisp molten-gold filigree rules with silky-attack kick light-front, snare prism gleam & highs starlight sheen
@@ -906,9 +982,32 @@ vec3 scPage(vec2 q,vec2 pid){
    c*=1.+(.7*kf+.15*gBassS)*jGold;   // every gilded letter lights on the kick
    // the mids run the ink: a band of wet, iridescent ink travels across all the written lines, faster and brighter with the mids
    float mw=exp(-scSq((fract(gW.x*.2+gW.y*.06-uP3.z*.3)-.5)*5.));c=mix(c,mix(kS*1.35,kG*1.25,.45+.4*sin(gW.y*3.+uP3.z)),mw*gMidS);
+#ifndef PHONE
+   // Light the stroke AFTER the wet colour has run through it, or the sheen
+   // will paint the bevel flat. The flank away from the lamp casts more shade.
+   float facing=clamp(b.w,-1.,1.),roundness=clamp(-b.x/max(b.z,.001),0.,1.);
+   float mass=smoothstep(.46,1.55,b.z/jPu)*jLt;
+   float crest=clamp(b.y*facing+.18*gLt,-1.,1.);
+   c*=mix(1.,(.21+.79*roundness)*(.71+.44*crest)
+        +(.42+.5*jWet+.34*gHighS)*max(0.,1.-abs(crest-.31)*5.),mass);
+#endif
+#if HD>=1 && !defined(PHONE)
+   // Split the broad nib for a chased hairline. Broken up by the broad
+   // hand, continuous in the wheels and square hand, pooled at each point.
+   float split=abs(b.y-.13*(1.-2.*float(jId&1u)));
+   float tooth=clamp(1.-abs(fract(jG.y*4.+jG.x*1.5)-.5)*3.,0.,1.);
+   float notch=mix(.104,.055+.13*tooth,SB(fm==0)+SB(fm==4));
+   float cut=scAC(split,notch,jPu/max(.04,b.z));
+   float fil=smoothstep(1.55,4.,b.z/jPu)*smoothstep(.55,1.65,uDetail)*jLt;
+   c=mix(c,mix(kD*.38,kR*.17,jWet),cut*fil*.92);
+#endif
    vec4 r=vec4(c*cv*jOldA,cv*jOldA);
    // 9 Dec: the letters stand a little off the vellum: a crisp dark rim lies round every stroke, wider where the stroke is fresh
-   {float shA=scAC(b.x,.1+.06*jWet,jPu)*(1.-cv)*jLt*jOldA*.8*live;r=scOver(vec4(0.,0.,0.,shA),r);}
+   {float reach=.1+.06*jWet;
+#ifndef PHONE
+    reach*=1.-.8*crest*mass;
+#endif
+    float shA=scAC(b.x,reach,jPu)*(1.-cv)*jLt*jOldA*.8*live;r=scOver(vec4(0.,0.,0.,shA),r);}
    // the seal: for a moment a span of a finished line resolves into two words in the same pen, then sinks back
 #if HD>=2
    float sv=uM2[2][0];int si=int(floor(max(sv,1.)))-1;float t=fract(sv)*3.;
@@ -1197,6 +1296,21 @@ vec3 scPlateOld(vec2 p,float px){
   float corner=scAC(abs(min(frame.x-.047,frame.y-.047)),.011,px)*step(max(frame.x,frame.y),.184);
   float cGem=scAC(length(abs(p)-vec2(.905,.995)),.042,px);
   col=mix(col,gold*(1.08+.42*hiO+.48*snO),max(max(scAC(abs(min(frame.x,frame.y)),.014,px),scAC(abs(min(frame.x-.028,frame.y-.028)),.006,px)*.7),corner));
+#ifndef PHONE
+  // The older plates have a circular construction line. Bevel that ring
+  // and recess the illustration just below its tooled frame.
+  float well=min(frame.x,frame.y);
+  float chase=smoothstep(.7,1.7,uDetail);
+  col*=.38+.62*smoothstep(.035,.136,well)+.42*scAC(well,.028,px);
+  // The shared enamel masks give both banks of the cut. Keep the hairline
+  // clear when the plate is too small for separate bands of light and shade.
+  float edge=min(shape.x,shape.y);
+  float crest=.99-.43*dot(ring,ring)+dot(ring,vec2(-.286,.307));
+  float bank=clamp(1.-abs(edge)*29.,0.,1.);
+  float etching=scAC(abs(radius-.8985),.0115,px);
+  col*=mix(1.,(1.-.55*etching)*mix(1.,max(.18,crest),max(mask.x,mask.y))
+               *(1.-.65*bank),chase);
+#endif
   return mix(col,mix(ruby*1.2,vec3(1.,.97,.86),scAC(length(abs(p)-vec2(.905,.995)),.016,px))*(1.+.45*snO+.35*hiO),cGem);
 }
 
@@ -1275,6 +1389,9 @@ vec3 scPlateColor(vec2 p,float px,float k,float seed){
   vec3 col=mix(skyBot,vec3(.014,.018,.088),smoothstep(-.58,.95,y));
   vec3 aur=.5+.5*cos(TAU*(x*.55-y*.35+.16*flow+vec3(0.,.33,.67)));
   col+=mix(vec3(.12,.06,.34),aur*.36,.58*mid)*neb*smoothstep(-.68,.65,y)*(.4+.44*mid+.16*bass);
+#ifndef PHONE
+  col*=.82; // Keep the vault dark under the stars and gilt rings.
+#endif
   vec2 haloC=vec2(0.,scEP(k,vec4(.28,-.08,.30,.10),vec4(.06,.36,-.22,.08)));
   float hrD=length(p-haloC);
   vec3 auraCol=mix(vec3(.3,.72,.9),work*1.1,.35);
@@ -1414,6 +1531,19 @@ vec3 scPlateColor(vec2 p,float px,float k,float seed){
     stem=max(abs(x-xs)-sw*(1.-.35*tS),max(s0-y,y-s1));stemC=mix(vec3(.24,.13,.08),E_GLD*.88,.4);body=9.;
     fruit=length(rv-dir*(r0+rLen+.072))-.088+9.*(1.-step(abs(ri*stp),sh));
     extraC=mix(E_GLD*1.15,mix(work*1.15,E_LAP*1.6,.4*mod(abs(ri),2.)),.6);extra=fruit;}
+#ifndef PHONE
+  // Chased metal standing out from a recessed painted sky. Follow the
+  // silhouettes, including the petals, fruit and crescent.
+  float relief=1.-smoothstep(.014,.07,px);
+  float edgeDist=min(min(min(body,stem),min(head,ray)),extra);
+  col*=1.-.66*(1.-smoothstep(0.,.057,edgeDist))*relief;
+  rayC*=mix(1.,.2+.63*rayCore+.46*max(0.,v/max(rayW,.003)),relief);
+  vec2 face=clamp(bq/max(br,vec2(.08)),-1.,1.);
+  float key=clamp(.58+.48*b3+.43*(face.y-face.x),.19,1.42);
+  bodyC*=key*(.38+.68*smoothstep(0.,.036,-body));
+  extraC*=.26+.81*smoothstep(0.,.038,-extra);
+  headC*=.28+.87*smoothstep(0.,.048,-head);
+#endif
   // ---- paint back to front: rays, the kind's parts, stem, body, head; a gilt-ink outline round every shape
   col=mix(col,rayC,smoothstep(px,-px,ray));
   col=mix(col,extraC,smoothstep(px,-px,extra)*SB(K3+K6+K7<.5));
@@ -1445,6 +1575,13 @@ vec3 scPlateColor(vec2 p,float px,float k,float seed){
   vec3 frm=mix(vec3(.020,.018,.065),kD*.55,.45)*(1.+.38*smoothstep(.55,0.,abs(x)-.45));
   frm=mix(frm,cell,scBox(arch,.032,.124,px));
   frm=mix(frm,E_GLD*(.95+.4*hi+.5*kick),max(scBox(arch,-.004,.032,px),scBox(arch,.124,.152,px)));
+#ifndef PHONE
+  float bevel=(arch-.078)/.046;
+  float cut=max(abs(bevel),abs(fSeg)*2.);
+  float facet=mix(1.13,.56-.31*sign(bevel)+.22*sign(fSeg),smoothstep(.46,.61,cut));
+  frm*=mix(1.,facet,scBox(arch,.032,.124,px));
+  col*=1.-.76*(1.-smoothstep(0.,.12,-arch));
+#endif
   col=mix(frm,col,inA);
   vec2 frame=vec2(.982,1.075)-abs(p);
   float bLine=max(scAC(abs(min(frame.x,frame.y)),.014,px),scAC(abs(min(frame.x-.03,frame.y-.03)),.006,px)*.7);
@@ -1547,6 +1684,10 @@ vec3 scLeather(vec2 w,int pal,float th0){
    float kl=(.45+.55*SB(abs(mod(cid,3.)-mod(floor(gRk),3.))<.5))*exp(-uP3.w*3.5);   // the kick ignites the ring, a chase of every third cell hottest
    en=mix(en,mix(Gd*.92,E_VER*.85,.30),kl*.85);
    float box=max(abs(lx),abs(ly))-.5;
+#ifndef PHONE
+   en*=.32+.74*smoothstep(.035,.185,-box)+.36*(ly-lx);
+   c*=1.-.58*scAC(box,.086,pu)*ins;
+#endif
    vec3 cc=mix(c,en,scAC(box,0.,pu));
    cc=mix(cc,Gd*(.72+.68*kl+.52*gl+.55*snF),scBox(box,-.05,-.03,pu));   // a fine gold fillet
    c=mix(c,cc,ins);
@@ -1635,6 +1776,9 @@ vec3 scShelf(float rr,float th,float uB,float dv){
   float alcOcc=smoothstep(top,top+1.2,f);
   col=mix(col,(Lt*.14+vec3(.005,.004,.016))*(1.-.48*alcOcc),scBox(f,top,9.,pu));
   col=mix(col,mix(E_INK,G*(.72+.55*pres+.50*snHit),scBox(spR,-.06,0.,pu)),scAC(spR,0.,pu)*(1.-smoothstep(.12,.22,pu)));
+#ifndef PHONE
+  col*=.4+.71*scWire(2.35*sx);
+#endif
   float fb=smoothstep(.2,.38,pu);
   col=mix(col,mix(pP*.32,G*.58*gk,scBox(f,2.2,2.5,pu)),fb*SB(f<4.4));
 #if SC_RICH
@@ -1654,6 +1798,9 @@ vec3 scShelf(float rr,float th,float uB,float dv){
   col=mix(col,mix(G*(.50+.34*pres+1.5*sn+.75*snHit),E_INK,scBox(min(f,6.-f),-1.,.06,pu)),md);
 #else
   col=mix(col,G*(.50+.34*pres+1.5*sn+.75*snHit),md);
+#endif
+#ifndef PHONE
+  col*=mix(1.,scWire((f-6.*step(3.,f))/.34),md);
 #endif
   col+=mix(G,vec3(.55,.22,1.),.38)*kkRing*(.42+.38*bass);   // the kick's gold ring climbing the tiers
   col=mix(col,mix(E_VER,E_LAP*1.4,.5+.5*sin(th*9.))*1.3,scAC(abs(rr-6.-uP4.w*26.),.14,gPx)*exp(-uP4.w*2.2)*SB(uP4.w<1.5)*.85);   // the snare's enamel ring after it
@@ -1676,6 +1823,10 @@ vec3 scShelf(float rr,float th,float uB,float dv){
    jc*=1.+.5*hhS*inL*step(.7,fract(jy*3.-uMT*.8));   // light rises through the liquid on the hats
    jc=mix(jc,G*1.3,scAC(abs(jy-lev),.05,pu)*SB(body<0.));   // the meniscus
    jc=mix(jc,G*(.8+.4*hhS),scAC(abs(jar),.04,pu));   // the gilt rim and stopper
+#ifndef PHONE
+   jc*=.31+.84*sqrt(max(0.,1.-jx*jx*1.56));
+   jc=mix(jc,mix(E_LAP,E_IVO,.45),scAC(abs(jx+.44),.043,pu)*smoothstep(.4,.9,jy)*SB(jy<1.92));
+#endif
    col=mix(col,jc,ja);sgOn*=1.-ja;}
 #endif
   if(grim>.5){
@@ -1786,6 +1937,16 @@ vec3 scLib(vec2 w,float gb){
       vec3 leath=mix(L*.75,scPanel(pl)*.34,.42)*cyl*(1.-.45*shdB);
       float snSp=gSnareE,hiSp=gHighS,bsSp=gBassS;
       vec3 goldRib=E_GLD*(.78+.48*cyl+.38*bsSp+.42*hiSp+.52*snSp);
+#ifndef PHONE
+      goldRib*=scWire(s.x/.035)*(1.06-.64*smoothstep(.065,.16,abs(st-.5)));
+      leath*=.45+.64*cyl;
+      // Domed studs at each sewing station and a recessed groove either
+      // side, wide enough to survive the camera's low sweep along the hinge.
+      vec2 nail=vec2((abs(s.x)/.035-.64)*2.36,(st-.5)*6.3);
+      float pin=abs(nail.x)+abs(nail.y);
+      goldRib=mix(goldRib,E_INK,scAC(pin,.63,px*29.));
+      goldRib=mix(goldRib,gS0*(1.2+.7*sign(nail.y-nail.x)+.45*hiSp),scAC(pin,.39,px*29.));
+#endif
       col=mix(leath,goldRib,band);
       // subtle glowing golden/ruby runic rivet centered in each leather spine panel
       float rivD=length(vec2(s.x/.014,(fract(u+.5)-.5)*3.4));
@@ -1824,27 +1985,51 @@ vec3 scLib(vec2 w,float gb){
 float scGL(vec2 p,float h){
   vec4 b=step(.5,fract(h*vec4(3.13,5.71,7.37,11.93)));
   float x0=mix(-.2,.2,fract(h*13.7)),yb=mix(-.12,.12,b.z),sd=mix(-1.,1.,b.w);
-  float d=scPlateBar(p,vec2(x0,-.36),vec2(x0+.1*sd*b.y,.36));
+  // Project onto all three strokes together. The stem has two possible
+  // lengths, the bar and slash have fixed lengths. Compare squared distances
+  // before taking a single root. This small hand appears at six call sites.
+  vec3 dx=vec3(.1*sd*b.y,.5,.48*sd),dy=vec3(.72,.1*sd,.64);
+  vec3 x=p.x+vec3(-x0,.25,.24*sd),y=p.y+vec3(.36,2.*yb,.34);
+  vec3 il=vec3(mix(1./.5184,1./.5284,b.y),1./.26,1./.64);
+  vec3 u=clamp((x*dx+y*dy)*il,0.,1.);
+  x-=u*dx;y-=u*dy;
+  vec3 ds=x*x+y*y;
+  ds.yz+=81.*(1.-b.yz)*vec2(b.x,1.-b.x);
+  float d=sqrt(min(ds.x,min(ds.y,ds.z)));
   d=min(d,max(abs(length(p-vec2(-.4*x0,yb))-.19),(p.x+.4*x0)*sd-.06)+9.*(1.-b.x));
-  d=min(d,scPlateBar(p,vec2(-.25,-yb*2.),vec2(.25,-yb*2.+.1*sd))+9.*(1.-b.y)*b.x);
-  d=min(d,scPlateBar(p,vec2(-.24*sd,-.34),vec2(.24*sd,.3))+9.*(1.-b.z)*(1.-b.x));
   d=min(d,length(p-vec2(x0+.2,.44))-.04+9.*SB(fract(h*17.3)>.35));
   return d;
 }
 // the drifting leaves of layer li on their plane: polar rings that turn slowly (alternate layers the other way), one leaf in a few cells,
 // each tilted and fluttering (its width breathes as if it turned in the air). Returns the coverage; i = leaf coords (xy), hash, flutter
-float scLeafAt(vec2 at,float li,float pu,out vec4 i){
+float scLeafAt(vec2 at,float li,float pu,vec3 ray,out float dt,out vec4 i){
+  dt=0.;
   float r=length(at),dir=mix(1.,-1.,mod(li,2.)),th=scAngle(at.y,at.x)-mod(.03*uTime+.006*uMT,TAU*50.)*(1.+.4*li)*dir;
   float kr=floor((r-3.)/4.2),rc=3.+(kr+.5)*4.2,n=max(floor(TAU*rc/4.4),3.),cu=th/TAU*n,cid=mod(floor(cu),n);
   float h=h21(vec2(cid,kr+17.*li)+3.7),h2=fract(h*61.3),h3=fract(h*23.9);
+  float coverage=0.;
+  i=vec4(0.);
+  if(h<mix(0.,.66,smoothstep(5.5,8.,r))*(1.-.75*gFarK)&&kr>=0.&&kr<7.){
   vec2 lq=vec2((fract(cu)-.5)*TAU*rc/n,r-rc)-(vec2(h2,h3)-.5)*vec2(1.3,1.1);
   float fl=cos(.65*sin(.5*uTime+h*40.)),a=(h3-.5)*1.8+.25*sin(.21*uTime+h*30.);
-  vec2 q=rot(a)*lq;q.x/=max(abs(fl),.25);
+  vec2 q=rot(a)*lq;
+#ifndef PHONE
+  // Intersect each leaf's tilted tangent plane. The shadow ray uses precisely
+  // the same tilt as the view ray. Ease back to flat at grazing incidence.
+  vec2 radial=at/max(r,.001);
+  vec2 vel=rot(a)*vec2(dot(ray.xy,vec2(-radial.y,radial.x)),dot(ray.xy,radial));
+  float pitch=.32*sin(.5*uTime+h*40.)*smoothstep(.29,.63,abs(ray.z));
+  dt=clamp(q.x*pitch/(mix(-1.,1.,step(0.,ray.z))*max(abs(ray.z)-sign(ray.z)*pitch*vel.x,.14)),-.77,.77);
+  q+=vel*dt;
+  fl=1.-.48*pitch*pitch;
+#endif
+  q.x/=max(abs(fl),.25);
   vec2 hs=vec2(.95,1.28)*(.8+.4*fract(h*7.1));
-  float occ=SB(h<mix(0.,.66,smoothstep(5.5,8.,r))*(1.-.75*gFarK))*SB(kr>=0.)*SB(kr<7.);
   float sd=max(abs(q.x)-hs.x,abs(q.y)-hs.y);
   i=vec4(q/hs,h,fl);
-  return clamp(.5-sd/pu,0.,1.)*occ;
+  coverage=clamp(.5-sd/pu,0.,1.);
+  }
+  return coverage;
 }
 // a line of gold letters flowing round the book in the air: rows on circles, present in some rows only (new rows each section), the words
 // sliding along the row with the motion clock. Returns the letter's distance in letter units (9 = none); c = word start, row hash
@@ -1923,8 +2108,10 @@ vec4 scQuill(vec3 ro,vec3 rd,int pal,out float tq){
   vec3 n=normalize(gFw-gQA*dot(gFw,gQA)),b=cross(gQA,n);
   float dn=dot(rd,n);dn=mix(dn,-1e-5,SB(abs(dn)<1e-5));
   tq=dot(gQT-ro,n)/dn;
-  vec3 P=ro+rd*tq-gQT,qD=scDesk(pal),qR=scRubric(pal),qP=scPanel(pal),qS=scSecondPigment(pal),qG=SC_GOLD;
+  vec3 P=ro+rd*tq-gQT,qD=gD0,qR=gR0,qP=gP0,qS=gS0,qG=SC_GOLD;
   float u=dot(P,gQA)/gQL,v=dot(P,b)/gQL,pu=max(tq,.01)/(uRes.y*SC_F*gQL);
+  vec4 result=vec4(0.);
+  if(u>0.&&u<1.&&abs(v)<.25){
   float style=float((uint(uM2[0][0])>>3)&3u);
   v-=(.028+.012*style)*u*u*sin(2.1*u+.46*style);
   float av=abs(v),vn=clamp((u-.24)/.76,0.,1.);
@@ -1957,8 +2144,13 @@ vec4 scQuill(vec3 ro,vec3 rd,int pal,out float tq){
   float collar=scAC(abs(u-.235),.019,pu)*aSo,tool=scAC(abs(u-.214),.004,pu)*aSo;
   col=mix(col,mix(qR,vec3(.61,.28,.19),.50),collar);
   col=mix(col,vec3(.95,.85,.63),tool);
+#ifndef PHONE
+  col*=mix(.62+.42*(1.-across)+.28*quillSide,scWire(v/hs),aSo);
+#endif
   float a=max(aO,aSo)*SB(tq>.01);
-  return vec4(col*a,a);
+  result=vec4(col*a,a);
+  }
+  return result;
 }
 #endif
 // one ray: the great book's block (its top, its gilt sides), the turning leaf, or the library floor; the page code runs once for whatever is hit
@@ -2008,7 +2200,11 @@ vec3 scView(vec2 p){
    float v1=SB(t1>0.)*SB(A+rd.z*t1>=0.)*SB(length(o+d*t1)>=SC_R1),v2=SB(t2>0.)*SB(A+rd.z*t2>=0.)*SB(length(o+d*t2)>=SC_R1);
    float tc=min(SCX(1e9,t1,v1),SCX(1e9,t2,v2)),tf0=SCX(1e9,tFl,SB(length(o+d*tFl)<SC_R1)*SB(tFl>0.));
    onC=SB(tc<tf0);tFl=min(tc,tf0);}
-  vec3 nl;vec4 lh=scTurnHit(ro,rd,nl),fh=scFragHit(ro,rd);
+  vec3 nl=vec3(0.);vec4 lh=vec4(1e9,0.,0.,0.),fh=lh;
+  if(gTurn>0.)lh=scTurnHit(ro,rd,nl);
+#if SC_RICH
+  if(gFrH>.002)fh=scFragHit(ro,rd);
+#endif
   float tS=SCX(tFl,tTop,onB),onL=SB(lh.x<tS+.002)*SB(lh.x<fh.x),onF=SB(fh.x<min(tS,lh.x)),side=onB*(1.-topF)*(1.-onL)*(1.-onF)*(1.-onCv);
   onCv*=(1.-onL)*(1.-onF);
   float t=mix(mix(tS,lh.x,onL),fh.x,onF);
@@ -2039,6 +2235,14 @@ vec3 scView(vec2 p){
    float hb=SB(abs(ns.y)>.5)*(1.-smoothstep(.24,.27,abs(P.x)))*SB(zz>.5);
    sc=mix(sc,mix(E_VER*.9,E_GLD,SB(fract(P.x*9.+.25)>.5))*(.5+.6*sqrt(max(1.-scSq((zz-.75)/.25),0.))),hb);
    sc*=.5+.7*max(dot(ns,Ld),0.);
+#ifndef PHONE
+   // Group the individual gilt edges in folded signatures, shadow under
+   // the top leaf and a brass highlight along each fold.
+   float sZ=clamp(zz,0.,1.);
+   float deck=fract(sZ*6.+.06*sin(al*2.));
+   sc*=mix(1.,.25+.63*smoothstep(.04,.46,deck)+.35*scAC(abs(deck-.31),.075,gPx*6.67),
+           1.-smoothstep(.034,.091,gPx))*(.42+.56*smoothstep(.04,.38,sZ));
+#endif
    col=mix(col,sc,side);lOn*=1.-side;}
   // 8 Dec: THE COVERS: dark tooled leather round the page block, two gold fillets and a roll of gold dots along the margin, a gold boss with a
   // jewel at each corner, a gold rule along the board's edge; the boards' edges fall into shadow away from the light
@@ -2058,6 +2262,10 @@ vec3 scView(vec2 p){
    boss+=vec3(1.,.9,.7)*pow(max(dot(reflect(rd,bn),Ld),0.),12.)*.8;
    cc=mix(cc,boss,scAC(bd,.18,px));
    vec3 sd=mix(lea*.8,E_GLD*.9,scAC(abs(P.z+.15),.02,px));
+#ifndef PHONE
+   cc*=.27+.79*smoothstep(.0,.16,dO)*(1.-smoothstep(.29,.44,dO));
+   cc*=1.-.58*scAC(abs(dO-.304),.012,px);
+#endif
    cc=mix(sd,cc,topC)*mix(1.,.5+.7*max(dot(cvN,Ld),0.),1.-topC);
    col=cc;lOn=0.;sgOn=0.;crOn=0.;plOn=0.;}
   // shadows: the turning leaf's (on the book and the floor), the block's on the floor, and its contact darkening
@@ -2077,8 +2285,8 @@ vec3 scView(vec2 p){
     shd*=1.-.45*SB(tw>0.)*(1.-smoothstep(hw-.08,hw+.12+.02*tw,abs(rw-R)))*SB(dot(Q,e2)<cg*rw)*(1.-onF);}
    // v28: the shadows of the drifting leaves and of the flowing letters (soft: the light is a broad window)
 #if HD>=1
-   {float sl=0.;vec4 di;
-    for(int i=SC0;i<SC_NDL;i++){float li=float(i),H=SC_TH*SC_GS+2.4+2.3*li;sl=max(sl,scLeafAt(P.xy+Ld.xy*(H-P.z)/Ld.z,li,.06+.03*(H-P.z),di));}
+   {float sl=0.,dt;vec4 di;
+    for(int i=SC0;i<SC_NDL;i++){float li=float(i),H=SC_TH*SC_GS+2.4+2.3*li;sl=max(sl,scLeafAt(P.xy+Ld.xy*(H-P.z)/Ld.z,li,.06+.03*(H-P.z),Ld,dt,di));}
     shd*=1.-.5*sl*(1.-onF);
     vec2 sq=P.xy+Ld.xy*(SC_TH*SC_GS+1.5-P.z)/Ld.z;float r=length(sq),j=floor((r-7.9)/1.3),hj=h21(vec2(j,mod(uSection,64.))+1.3);
     float sw=SB(j>=0.)*SB(j<4.)*SB(hj<.7)*(1.-smoothstep(.12,.3,abs(r-7.9-(j+.5)*1.3)));
@@ -2092,6 +2300,15 @@ vec3 scView(vec2 p){
 #endif
    {float lib=.4*fl*SB(!gBig);gGoldK=mix(gGoldK,.88,lib);gInkK=mix(gInkK,.90,lib);}
    float px0=gPx;gPx=lPx;
+#ifndef PHONE
+   // The paper rolls up from the spine into the window light, then turns
+   // away at the cut. Repeat the same curve on each small library book.
+   float bookX=abs(lQ.x+.535*mix(-1.,1.,mod(lId.x,2.)));
+   float back=smoothstep(.036,.215,bookX);
+   float roll=1.-smoothstep(.72,1.052,bookX);
+   float rake=.53+.36*roll+.17*lQ.y+.15*gBassS*back;
+   lMul*=mix(1.,(.41+.59*back)*rake+.18*exp(-scSq((bookX-.236)*8.)),1.-gCardOn);
+#endif
    vec3 lc=vec3(0.);
    if(lOn>0.)lc=scLeaf(lQ,lId,lH,lCen,lFm)*lMul;
    gPx=px0;
@@ -2109,6 +2326,11 @@ vec3 scView(vec2 p){
    // 9 Dec: the turning leaf: darker into the hinge, a gilt edge all round its free sides
    if(onL>.5){float U=lh.y/SC_GS,e=min(1.-U,.68-abs(lh.z)/SC_GS);
     col*=.7+.4*smoothstep(0.,.55,U);
+#ifndef PHONE
+    float tilt=abs(sin(PI*gTurn));
+    col*=1.-tilt*(.49-.56*exp(-scSq((U-.7+.26*gTurn)*6.)));
+    col*=1.-.6*scAC(abs(e-.011),.003,gPx/SC_GS);
+#endif
     col=mix(col,E_GLD*(1.2+.5*gHatE),scAC(e,.007,gPx/SC_GS));}
    // 9 Dec: THE RIFFLE. On the hats the leaves lift their corners at the fore-edges (the four corners in turn): the corner curls up, its
    // pale underside folds back towards the gutter with a gilt edge, and the leaf beneath lies in its shade
@@ -2133,6 +2355,10 @@ vec3 scView(vec2 p){
     // gold selvedge threads; at the foot a gold knot and a fringed tassel
     float rib=.5+.5*sin((s.y*1.7+dx*.6)*1050.),fold=exp(-scSq((s.y+.64)*70.))+exp(-scSq((s.y-.70)*60.));
     vec3 rc=mix(mix(E_VER*.85,E_LAP*1.25,fi),kS,.2)*(.55+.55*cos(dx/w*1.5))*(.85+.3*mix(.5,rib,smoothstep(.003,.0012,lPx)))*(1.-.55*fold);
+#ifndef PHONE
+    float sew=clamp(dx/w,-1.,1.);
+    rc*=.48+.48*scWire(sew)+.4*scAC(abs(sew-.43),.1,lPx/w);
+#endif
     rc=mix(rc,E_GLD*1.1,scAC(abs(abs(dx)-w*.8),w*.07,lPx));
     vec2 tq=vec2(dx,s.y+.672);float knot=length(tq)-.014,fr=max(abs(dx)-.01-.6*max(-tq.y,0.),max(tq.y,-tq.y-.042));
     float fringe=fr+.004*SB(fract(dx/.004)>.5);
@@ -2158,6 +2384,11 @@ vec3 scView(vec2 p){
      vec3 mcol=mix(en,E_GLD*(.9+.8*kf+.3*hiM),scBox(d,-.135,0.,mpx));
      mcol=mix(mcol,E_INK,scBox(d,-.175,-.135,mpx));
      mcol=mix(mcol,E_GLD*(1.18+.48*hiM),scAC(abs(d+.068),.016,mpx));
+#ifndef PHONE
+     float sun=dot(q,vec2(-.68,.73))/R;
+     mcol*=mix(.62+.51*cab+.48*sun,scWire((d+.067)*14.6),scBox(d,-.135,0.,mpx));
+     col*=1.-.6*scAC(d,.038,mpx);
+#endif
      col=mix(col,mcol,scAC(d,0.,mpx));lOn=0.;
      sgP=rot(PI*gSn)*lq/(R*.72);sgPu=mpx/(R*.72);sgCode=mod(kk+float(uSection)*5.,16.);sgProg=clamp(min(uSecAge,uP4.x)*.8-id*.08,0.,1.);   // a half turn on every snare
      sgInk=mix(E_GLD*1.2,vec3(1.6,1.4,1.),snM);sgOn=SB(d<-.175);crOn=0.;plOn=0.;t=tp;}}
@@ -2180,12 +2411,22 @@ vec3 scView(vec2 p){
      float hd=SB(fract(arc/1.35)<.18)*SB(abs(ly+.54)<.16);
      vec3 rInk=mix(mix(E_GLD*1.36,vec3(.14,.96,1.)*1.22,step(.54,mh)),E_VER*1.40,hd)*(1.+.5*md+.4*hiR+.4*snR);
      float rCov=scAC(mk,.064,pu*8.5)*inCol*SB(mh>.18)*(1.-far);
+#ifndef PHONE
+     // The scroll turns down into the shadow of each roller.
+     pc*=.27+.72*smoothstep(.29,.97,near);
+     pc*=.88+.24*ly-.37*ly*ly;
+     pc*=1.-.6*scAC(mk,.139,pu*8.5)*inCol*(1.-far);
+#endif
      pc=mix(pc,rInk,rCov);
      pc*=1.+(.25+.9*exp(-uP3.w*4.))*SB(mod(floor(arc/1.35)-floor(gRk),8.)<1.)*inCol;   // the kick lights a column, a chase a step a kick
      // ornate 3D burnished gold & faceted ruby finial end-rollers
      float rCyl=sqrt(max(1.-near*near/.18,0.));
      vec3 rc=mix(vec3(.07,.03,.05),E_GLD*1.20,.35+.65*rCyl);
      rc=mix(rc,E_VER*1.25,SB(abs(ly)>.82));
+#ifndef PHONE
+     rc*=.18+.59*rCyl+.54*max(0.,1.-abs(near-.15)*16.);
+     rc*=1.-.78*scAC(abs(abs(ly)-.8),.056,pu/.44);
+#endif
      float alphaS=mix(.88,1.,cyl);
      col=mix(col,mix(pc,rc,cyl),alphaS);lOn*=1.-alphaS;sgOn*=1.-alphaS;crOn*=1.-alphaS;plOn*=1.-alphaS;t=tp;}}
 #endif
@@ -2209,10 +2450,16 @@ vec3 scView(vec2 p){
     if(hitC>.5){crP=bq;crPu=gPx/.3;crSeed=fract(cc*.377+ln*.71);crPh=gRk+.25*uMT;crOn=1.;crMul=1.;lOn=1.;}}
 #endif
    // the two jobs, once a pixel: the sigil (floor seal, shelf medallion or plate) and the creature (procession, moth swarm or plate)
-   {float jm=mix(1.,lMul,lOn),on=sgOn*(1.-side);vec2 sg=scSigil(sgP,sgCode,sgProg,sgPu);
-    col=mix(col,min(sgInk*jm*(1.+1.4*sg.y)*(1.+2.*exp(-uP4.w*5.)*SB(uP4.w<1.)),vec3(2.)),sg.x*on);   // every sigil ignites on the snare
+   {float jm=mix(1.,lMul,lOn),on=sgOn*(1.-side);
+    if(on>0.){
+      vec4 sg=scSigil(sgP,sgCode,sgProg,sgPu);
+      col*=1.-sg.w*on;
+      col=mix(col,min(sgInk*jm*(1.+1.4*sg.y)*(1.+2.*exp(-uP4.w*5.)*SB(uP4.w<1.)),vec3(2.))*sg.z,sg.x*on);
+    }
 #if SC_RICH
-    vec4 cr=scCreature(crP,crSeed,crPh,crPu)*crOn*(1.-side);col=col*(1.-cr.a)+cr.rgb*jm*crMul;
+    if(crOn>0.){
+      vec4 cr=scCreature(crP,crSeed,crPh,crPu)*crOn*(1.-side);col=col*(1.-cr.a)+cr.rgb*jm*crMul;
+    }
 #endif
    }
    col*=shd*mix(1.,.82+.34*max(dot(nrm,Ld),0.),onC*(1.-onB)*(1.-onL)*(1.-onF));
@@ -2228,17 +2475,29 @@ vec3 scView(vec2 p){
      float wv=.5+.5*sin(uTime*.7-length(ro.xy+rd.xy*tp)*.6),lw=.07+.015*gMidS;
      float a=scAC(d,lw+.07,pu)*smoothstep(.6,2.,tp),ai=scAC(d,lw,pu);
      vec3 ink=mix(E_GLD*(1.+.35*gHighS+.25*wv),mix(E_VER*1.25,E_ORP,.25),dc.x);
+#ifndef PHONE
+     ink*=.34+.83*(1.-smoothstep(.022,lw,d));
+#endif
      col=mix(col,E_INK,a*.85);col=mix(col,ink,ai*smoothstep(.6,2.,tp));if(a>.5)t=tp;}}
 #endif
    {float best=0.,bt=1e9;vec4 bi=vec4(0.);
     for(int i=SC0;i<SC_NDL;i++){float li=float(i),H=SC_TH*SC_GS+2.4+2.3*li,tp=(H-ro.z)/rd.z;vec4 di;
-     float a=scLeafAt(ro.xy+rd.xy*tp,li,tp/(uRes.y*SC_F),di)*SB(tp>.4)*SB(tp<t)*smoothstep(.8,2.6,tp);
-     if(a>0.&&tp<bt){best=a;bt=tp;bi=di;}}
+     if(tp>.05&&tp<t+.78){
+      float dt;
+      float a=scLeafAt(ro.xy+rd.xy*tp,li,tp/(uRes.y*SC_F),rd,dt,di);
+      tp+=dt;
+      a*=SB(tp<t)*smoothstep(.8,2.6,tp);
+      if(a>0.&&tp<bt){best=a;bt=tp;bi=di;}}}
     if(best>0.){vec2 q=bi.xy;float h=bi.z,pu=bt/(uRes.y*SC_F)/.5;
      float k=floor(fract(h*5.3)*4.);
      vec3 vel=mix(mix(E_IVO*vec3(.95,.88,.74),E_IVO*vec3(.86,.7,.48),SB(k==1.)),mix(gP0*.8+vec3(.03,.015,.06),E_IVO*vec3(.92,.76,.7),SB(k==3.)),SB(k>=2.));
      float dkL=SB(k==2.);   // one leaf in four is dyed (gold letters); the rest are parchment (ink letters)
      vel*=(.72+.38*cos(q.x*1.25)*(.8+.2*abs(bi.w))+.12*q.y)*(1.-.4*smoothstep(.55,1.,max(abs(q.x),abs(q.y))));   // it bows in the air; aged edges
+#ifndef PHONE
+     // A curling fore-edge, scored just inside the cut and dark below it.
+     float fold=clamp((q.x-.48+.12*q.y)*2.,0.,1.);
+     vel*=.81+.17*q.y-.43*fold+.51*max(0.,1.-abs(fold-.32)*4.2);
+#endif
      vec3 c=vel;
      vec2 ab=abs(q);float edge=max(ab.x,ab.y);
      c=mix(c,E_GLD*(1.+.3*gHighS),scAC(abs(edge-.86),.026,pu));   // a gold border of two rules
@@ -2263,6 +2522,12 @@ vec3 scView(vec2 p){
      c=mix(c,E_GLD*1.25,scAC(d,.09,gp)*inI);
      // the margin: a small vine of gold and red down the outer edge
      float vx=q.x-.74,vy=q.y*9.;c=mix(c,mix(E_GLD,E_VER,SB(fract(vy*.5)>.5))*.95,scAC(abs(vx-.04*sin(vy*1.6)),.012,pu)*SB(abs(q.y)<.7));
+#ifndef PHONE
+     float bevel=smoothstep(.949,.993,edge);
+     c=mix(c,E_GLD*(.24+.65*SB(q.y>q.x)),bevel);
+     c*=1.-.62*scAC(abs(edge-.902),.014,pu);
+     c*=mix(1.,.32+.74*smoothstep(0.,.12,-isd),scAC(isd,0.,pu*4.5));
+#endif
      col=mix(col,c,best);t=mix(t,bt,SB(best>.5));gLeafA=best;}}}
   // 8 Dec: THE ARMILLARY. Great gilt hoops of an armillary sphere stand round the book at several depths, each tilted at its own angle and slowly
   // precessing, so their near arcs pass in front of the book and their far arcs behind it; each opens at the bottom (a gilt finial at each end)
@@ -2319,6 +2584,27 @@ vec3 scView(vec2 p){
     // the kick's ring of light (it leaves the book with the floor's ring and reaches each hoop in turn)
     float ka=uP3.w,rf=5.6+30.*ka;rc+=E_GLD*1.3*exp(-scSq((bR-rf)*.5))*exp(-ka*1.6)*SB(ka<1.4)*(1.-chan*.6);
     // nearer is brighter and warmer, further dimmer and cooler
+#ifndef PHONE
+    // The central enamel sits below two oppositely bevelled gold rails.
+    // The radial normal turns the reflection along each hoop as it orbits.
+    float rake=dot(Qp/rr,Ld);
+    float rail=scWire((av-.765)*4.35*sign(v)*clamp(rake*4.,-1.,1.));
+    float trough=.17+.77*(1.-min(v*v*2.7,1.))+.16*v+.17*gMidS;
+    float curve=mix(rail,trough,chan);
+    float wallLight=.24+.44*scWire(v)+.38*dif;
+    rc*=mix(curve,wallLight,bC)*(.76+.26*rake+.23*gHighS);
+    // On the edge too: cut the central channel into the side of the band.
+    rc*=1.-.86*scAC(abs(av-.47),.052,pv)*bC;
+#if HD>=1
+    float fine=smoothstep(.64,1.7,uDetail)*(1.-smoothstep(.014,.043,pu));
+    // Opposed graver marks in the two rails, and rosettes at the ticks.
+    float inc=abs(fract(u*5.+av*1.45)-.5);
+    float knurl=scAC(inc,.115,pu*5.)*scBox(av,.61,.84,pv);
+    rc*=1.-.71*knurl*fine;
+    float rosette=abs(fu)/.13+abs(v+.15)/.27;
+    rc=mix(rc,E_GLD*(.82+.55*gHatE),scAC(abs(rosette-.73),.13,pu*8.)*chan*(1.-isG)*fine);
+#endif
+#endif
     float dep=smoothstep(gDist*.5,gDist*1.7,bT);
     rc*=mix(1.15,.5,dep);rc=mix(rc,rc*vec3(.72,.86,1.25),.7*dep);
     float aR=bA*smoothstep(1.6,4.,bT);   // 9 Dec: a hoop fades before it can reach the lens (was 1 to 3.2)
@@ -2335,6 +2621,10 @@ vec3 scView(vec2 p){
     vec3 mcol=mix(E_GLD*1.25,mix(mix(E_LAP*2.,E_VER*1.6,SB(k>.93)),E_MAL*1.8,SB(k>.96)),SB(k>.9));
     mcol*=(1.+2.2*gHatE*SB(fract(h*13.1)>.5)+1.5*kf+.6*gHighS)*mix(1.1,.5,smoothstep(gDist*.5,gDist*1.6,tm));
     mcol=mix(mcol,vec3(1.6,1.45,1.15),scAC(dR,rad*.4,mpu)*.7);   // a bright core
+#ifndef PHONE
+    vec3 off=ro+rd*tm-M;
+    mcol*=.24+.59*sqrt(max(0.,1.-scSq(dR/rad)))+.5*max(0.,dot(off,Ld)/rad);
+#endif
     col=mix(col,mcol,cov);t=SCX(t,tm,SB(cov>.5));gLeafA=max(gLeafA,cov);}}
   // 9 Dec: THE NEAR LAYER. Large tablets of enamel and gold, and flakes of gold leaf, hang in the air close to the eye: on a plane a little over
   // half way from the book up to the camera (a second, nearer one at Native), anchored to the world, so as the camera drifts they sweep past
@@ -2352,16 +2642,36 @@ vec3 scView(vec2 p){
     // each one faces the eye (a card held up in the air), tilted a little, and swings round its upright on the snare
     vec3 M=vec3(cw*D,Hn+D*.012*sin(.5*uTime+h*30.));float dn=dot(rd,gFw),tb=dot(M-ro,gFw)/mix(dn,1e-4,SB(abs(dn)<1e-4));
     vec3 Q=ro+rd*tb-M;vec2 lq=rot((h3-.5)*.9+.1*sin(.3*uTime+h*20.))*vec2(dot(Q,gRt),dot(Q,gUp))/D;
-    float fs=floor(gSn)+smoothstep(.12,.88,fract(gSn)),cf=cos(PI*fs+.6*sin(.7*uTime+h*9.)*flake),   // the swing is quick: edge-on only for a moment
+    float fs=floor(gSn)+smoothstep(.12,.88,fract(gSn)),turn=PI*fs+.6*sin(.7*uTime+h*9.)*flake;
+#ifndef PHONE
+    // The frame has a real edge during the flip. Project the front and
+    // back of a shallow slab, retaining the centre and snare timing.
+    turn+=(1.-flake)*(.27+.09*sin(uTime*.36+h*21.))*mix(-1.,1.,step(.5,h2));
+#endif
+    float cf=cos(turn),
          bk=SB(cf<0.),ac=max(abs(cf),.06);
     vec2 hs=mix(vec2(.05,.066),vec2(.022,.017),flake)*(.8+.4*fract(h*5.3));
     float pu=tb/(uRes.y*SC_F)/D;
-    vec2 fq=vec2(lq.x/ac,lq.y),hz=vec2(hs.x*ac,hs.y);   // seen turning: narrower, its face pressed to fit
+#ifndef PHONE
+    float lip=.010*sin(turn)*(1.-flake)*sign(cf);
+    lq.x-=lip;
+#endif
+    vec2 fq=vec2(lq.x/ac,lq.y),hz=vec2(hs.x*ac,hs.y);
     vec2 bq=abs(lq)-hz+.008;float sdT=length(max(bq,0.))+min(max(bq.x,bq.y),0.)-.008,sdF=max(dot(abs(lq),vec2(.8*ac,.6))-hs.x*ac,abs(lq.x+.35*ac*lq.y)-hs.x*.85*ac);
     float sd=mix(sdT,sdF,flake);
     // keep to the outer band of the frame: where its centre falls on the screen (p units, half height .5)
     vec3 mc=M-ro;vec2 sp=vec2(dot(mc,gRt),dot(mc,gUp))/max(dot(mc,gFw),.01)*SC_F;
     occ*=SB(tb>.3)*SB(tb<t)*smoothstep(.9,1.05,length(sp/vec2(.66,.4)));
+#ifndef PHONE
+    float wall=clamp(-sign(lip)*lq.x-hz.x,0.,2.*abs(lip));
+    float wsd=max(abs(lq.x+lip)-hz.x-abs(lip),abs(lq.y)-hz.y+.003);
+    float sideT=scAC(wsd,0.,pu)*(1.-flake)*occ;
+    if(sideT>0.){
+      float ribs=scAC(abs(wall-abs(lip)),.0015,pu);
+      col=mix(col,mix(E_GLD*.26,E_GLD*(.88+.45*gHatE),ribs),sideT);
+      gLeafA=max(gLeafA,sideT);
+    }
+#endif
     float aO=scAC(sd,.007,pu)*occ,a=scAC(sd,0.,pu)*occ;
     if(aO>0.){float kk=floor(fract(h*31.)*3.),sh=.6+.4*abs(cf);
      vec3 en=mix(mix(E_LAP*1.5,E_VER*1.1,SB(kk==1.)),E_MAL*1.35,SB(kk==2.))*(1.+.9*gSnareE);
@@ -2373,16 +2683,58 @@ vec3 scView(vec2 p){
      // vermilion or lapis rule. Both: a gold frame, an ink line, a thin gold inner rule with a dot in each corner
      float gcO=max(scAC(gd,.1,pu/(hs.y*1.05)),scAC(rg,.07,pu/(hs.y*1.05)));
      vec3 tc=mix(en*sh*(.8+.35*smoothstep(.05,-.05,fq.y)),E_INK*1.6+en*.06,bk);
+#ifndef PHONE
+     vec2 local=fq/hs;
+     float window=1.-smoothstep(.02,.23,abs(dot(local,vec2(.93,.38))+.32-.24*gLt));
+     tc*=clamp(.83+.45*local.y-.31*local.x-.32*dot(local,local),.18,1.28)
+        +window*(.42+.67*gHighS);
+#endif
      tc=mix(tc,E_INK*.8,gcO*(1.-bk)*.85);
      tc=mix(tc,gl*(1.15+.7*gMidS),max(gc,gr));
+#ifndef PHONE
+     // The ring is a raised setting. Interrupted rays spring from it, tucked
+     // beneath the inner gold rule, leaving a quiet field around the letter.
+     float radius=length(g),gp=pu/(hs.y*1.05);
+     tc*=1.-.82*scAC(abs(radius-.431),.017,gp);
+#if HD>=1
+     float fine=smoothstep(.64,1.75,uDetail)*(1.-smoothstep(.017,.05,gp));
+     float polar=scAngle(fq.y,fq.x)/TAU;
+     float an=polar*mix(12.,16.,step(.5,h2));
+     float ray=abs(fract(an)-.5)*radius;
+     float tip=.51+.088*mod(floor(an),2.);
+     float spoke=scAC(ray,.042,gp*2.5)*scBox(radius,.452,tip,gp);
+     float pearl=scAC(length(vec2(ray*.45,radius-tip)),.023,gp);
+     tc=mix(tc,E_INK,scAC(ray,.074,gp*2.5)*scBox(radius,.445,tip,gp)*fine);
+     tc=mix(tc,gl*(.87+.55*gHighS),max(spoke,pearl)*fine*(1.-bk*.42));
+     // A small diamond, cut once either side of the emblem.
+     vec2 kite=abs(g)-vec2(.023,.666);
+     float loz=abs(kite.x)+abs(kite.y)*.72;
+     tc=mix(tc,E_INK,scAC(loz,.095,gp)*fine);
+     tc=mix(tc,gl*(.81+.52*sign(kite.y)),scAC(loz,.066,gp)*fine);
+     tc*=1.-.9*scAC(abs(gd-.024),.006,gp)*fine*gc;
+#endif
+     float gd0=min(gd/.045,rg/.03);
+     float depth=1.-smoothstep(.2,1.1,gd0);
+     tc*=mix(1.,.08+.53*depth+.19*g.y,max(gc,gr));
+     tc*=1.-.78*scAC(abs(e-.014),.003,pu);
+#endif
      vec2 ce=hz-abs(lq);float ir=min(ce.x,ce.y);
      tc=mix(tc,mix(gl*.95,en*1.3,bk),scBox(ir,.017,.021,pu));
      tc=mix(tc,gl*1.2,scAC(length(ce-.019),.0045,pu)*SB(min(ce.x,ce.y)>.01));
      tc=mix(tc,E_INK,scBox(e,.007,.012,pu));
      tc=mix(tc,gl*(1.05+1.3*kf+.9*gHatE),scBox(e,0.,.007,pu));   // the gold frame (the kick lights it, the hats shimmer it)
+#if HD>=1 && !defined(PHONE)
+     float gpos=fract(polar-gHw*.125+h);
+#else
      float gpos=fract(scAngle(fq.y,fq.x)/TAU-gHw*.125+h);
+#endif
      tc+=vec3(1.,.9,.7)*1.4*gHatE*exp(-scSq((gpos-.5)*14.))*scBox(e,0.,.007,pu);   // a glint runs round the frame on the hats
      vec3 lf=E_GLD*(.85+.5*smoothstep(-.6,.6,sin((fq.x*2.+fq.y)/hs.x*2.5+h*20.)))*(1.+.8*kf);   // gold leaf: crinkled facets
+#ifndef PHONE
+     float across=mix(-sign(lq.x),sign(lq.y),step(ce.y,ce.x));
+     tc*=mix(1.,scWire((e/.0035-1.)*across)*(.65+.3*across),scBox(e,0.,.007,pu));
+     lf*=.38+.63*smoothstep(-.27,.31,dot(local,vec2(.58,.81)));
+#endif
      tc=mix(tc,mix(lf,E_GLD*1.6,scBox(e,0.,.004,pu)),flake);
      col=mix(col,E_INK,(aO-a)*.9);col=mix(col,tc,a);t=SCX(t,tb,SB(a>.5));gLeafA=max(gLeafA,aO);}}}
 #if SC_QUILL
@@ -2400,7 +2752,7 @@ vec3 scView(vec2 p){
   // directions, so they turn with the camera like a sky)
   {float vw=smoothstep(13.,25.,length(P.xy))*(1.-gLeafA);
    if(vw>0.){float az=scAngle(rd.y,rd.x)+.004*uTime,ev=rd.z;vec2 sp=vec2(az,ev*1.6);float apu=1./(uRes.y*SC_F);
-    vec3 vc=vec3(.008,.009,.03)+vec3(.035,.012,.06)*smoothstep(.45,.9,vnoise(sp*3.+3.))+vec3(.0,.02,.04)*smoothstep(.5,.95,vnoise(sp*5.-7.));
+    vec3 vc=vec3(.008,.009,.03)+vec3(.035,.012,.06)*smoothstep(.45,.9,scNoise(sp*3.+3.))+vec3(.0,.02,.04)*smoothstep(.5,.95,scNoise(sp*5.-7.));
     vec2 sg=sp*55.,si=floor(sg);float sh=h21(si+1.7),tw=.6+.4*sin(uTime*(1.+3.*sh)+sh*40.);
     vc+=mix(vec3(.9,.8,.6),vec3(.6,.75,1.),fract(sh*7.))*scAC(length(fract(sg)-.5-.3*(vec2(sh,fract(sh*13.))-.5)),.07,apu*55.)*SB(sh>.86)*tw*1.4;
     vec2 gg=sp*7.,gi=floor(gg);float gh=h21(gi+9.3);
@@ -2453,13 +2805,13 @@ void realm(){
   gBr=1.+1.25*gBassS;
   {float stk=floor(uP3.y*.5)/100.;gStkL=.003+.02*stk;gStkR=.003+.02*(1.-stk);}
   gFarK=1.-smoothstep(.17,.42,z);
-  gCC=vec2(0.);gOrg=vec2(0.);gTurn=abs(uP5.y);gTurnR=SB(uP5.y>0.);gRot=scM(uM1,8);
+  gCC=vec2(0.);gOrg=vec2(0.);gTurn=abs(uP5.y);gTurnR=SB(uP5.y>0.);gRot=uM1[2].z;
   // impacts: a strong arrival grows the initial over the page; a real drop throws the old opening up in fragments (tension lifts them first)
   {float ia=uP4.x,cls=uP4.y*exp(.35*min(ia,6.)),ex=SB(cls>1.5)*SB(ia<3.),te=clamp(ia/2.6,0.,1.),tE=1.-(1.-te)*(1.-te),tn=smoothstep(.3,1.,gTen);
    gGrow=SB(cls>.7)*SB(cls<1.5)*smoothstep(0.,.8,ia)*smoothstep(7.,4.,ia);gFrX=ex;gFlight=ia*SB(ex>.5);
    gFrH=mix(.05*tn,.04+1.1*tE,ex)*max(ex,SB(tn>0.));gFrS=mix(1.+.02*tn,1.+1.9*tE,ex);gFrA=mix(.1*tn,6.*tE,ex);gFrZ=mix(.96,1.-te*te,ex);}
   // the camera orbits a point on the great book: distance from the zoom, elevation and azimuth from the scene
-  {float az=scM(uM1,6),el=scM(uM1,7);gDist=SC_D0/min(z,.6)*pow(.6/min(z,.6),-.58)*min(.6/z,1.);
+  {float az=uM1[2].x,el=uM1[2].y;gDist=SC_D0/min(z,.6)*pow(.6/min(z,.6),-.58)*min(.6/z,1.);
    // Fit the spread to a narrow screen at reading distance. Pinching in still follows the nib.
    float overview=(1.-smoothstep(.84,1.60,z))*clamp(1.-uRes.x/uRes.y,0.,1.);
    float fit=1.+overview*max(0.,1.60*uRes.y/uRes.x-1.);
@@ -2497,14 +2849,35 @@ void realm(){
    float blu=smoothstep(.36,.58,sat)*step(col.r,col.b)*step(col.g,col.b),grn=smoothstep(.32,.54,sat)*step(col.r,col.g)*step(col.b,col.g);
    // gold to the bass and the kick, vermilion to the snare, lapis to the hats, malachite to the highs (each a share, never the whole frame)
    float bs=gBassS,md=gMidS,kk=exp(-uP3.w*6.)*SB(uP3.w<1.),snr=exp(-uP4.w*5.)*SB(uP4.w<1.),hat=gHatE,hi=gHighS;
+#ifdef PHONE
    col*=1.+(.12*bs+.45*kk)*gold+(.6*snr)*red+(.7*hat)*blu+(.45*hi)*grn;
+#else
+   // Dark lapis and wine keep the original dye. The extra light catches
+   // the enamel marks and metal, with a low-light reflection on dim brass.
+   float enamel=clamp((mx-.18)*3.,0.,1.);
+   float brass=(1.-smoothstep(.02,.27,uSwell))*max(0.,2.3-2.9*mx);
+   // In silence keep the gallery visible outside the illuminated leaves.
+   float gallery=.32*(1.-smoothstep(.02,.24,uSwell+md+hi))*(1.-lOn)/(mx+.048);
+   // Let the gilt rules fall back into shadow as the mids bring the wet
+   // writing forward. Preserve the colour of the metal through the change.
+   col*=1.+(.41*bs+.48*kk+.24*gKickE+.39*hat+.38*gSnareE+brass-.63*md)*gold
+        +(.6*snr+(.61*gSnareE+.38*md)*enamel)*red
+        +.70*hat*blu+(.75*hi+.46*md)*grn+gallery;
+#endif
    float cool=1.-step(max(col.g,col.b),col.r),ang=1.*md*smoothstep(.32,.58,sat)*cool*(1.-gold),ca=cos(ang),sa=sin(ang);
    vec3 k=vec3(.57735);col=col*ca+cross(k,col)*sa+k*dot(k,col)*(1.-ca);col=max(col,0.);}
   // a drop raises every band at once and the engine adds its own flash: hold the page back a little so the flash does not wash it pale
   {float dr=clamp(uDrop,0.,1.);col=max(col,0.)*(1.-.28*dr*dr);}
-  // smooth hue-preserving rational highlight rolloff above 0.84 so molten gold & glowing sigils gleam without flat clipping
-  {float mxC=max(col.r,max(col.g,col.b)),over=max(mxC-.84,0.);
+  // Compress the brightest ridges without lifting the paper or the night sky.
+  {float mxC=max(col.r,max(col.g,col.b));
+#ifdef PHONE
+   float over=max(mxC-.84,0.);
    float sMx=mix(mxC,.84+.16*over/(.16+over),SB(mxC>.84));
+#else
+   // Keep a longer shoulder for the highest ridges on the gilding.
+   float over=max(mxC-.68,0.);
+   float sMx=min(mxC,.68)+.32*over/(.32+over);
+#endif
    col*=sMx/max(mxC,1e-4);}
   fragColor=vec4(col,0.);
 }

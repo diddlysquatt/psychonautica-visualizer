@@ -1878,7 +1878,7 @@ const ivec2 bxGO[28]=ivec2[28](ivec2(12816,192),ivec2(51264,528),ivec2(12816,192
 // game * 64 + piece + the piece's progress. Pieces below the current one have landed, the current one slides, turns and drops on the
 // sixteenths and lands on the beat. The stack climbs to a row or two under the top before a long piece clears the four bottom rows: they
 // blink on the sixteenths, flash white-hot, burst into their trim colours, and the rows above tumble down and bounce. The finale's long piece
-// waits for a drop or a new section, then the same in eighths, bigger: the score spins up, the cabinet's lights chase, the wall around it
+// falls on the same clock as the other long pieces, then the same in eighths, bigger: the score spins up, the cabinet's lights chase, the wall around it
 // flashes, and what is left falls out through the floor. The cabinet stands in the real wall (dimmed, still playing); far out, cabinets stand
 // in the wall side by side and above each other, each playing another game (mirrored or not) on the same clock.
 struct BxG{vec3 col,lb,lt,ll,bc;vec4 po,h;vec2 q;float am,K,band,fl,bl,fin,wl,wf;};
@@ -2024,21 +2024,27 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
   vec2 lp=vec2(mix(cl.x,10.-cl.x,mir),cl.y);
   float hit=0.,fall=0.,tum=0.;int pid=-1,o=0;vec2 loc=vec2(0.);
   // the falling piece: in from the top, a slide and a turn or two on the sixteenths, then the drop, landing on the beat
-  if(n<N&&!(n==N-1&&f<.002)&&lp.y<13.){
-    float ff=f;if(ck>=0)ff=clamp(f*2.-1.,0.,1.);
-    if(ff>0.){
+  if(n<N&&lp.y<13.){
+    float ff=f;if(ck>=0)ff=f*2.-1.;
+    if(ff>=0.){
       int inf=bxGI[o0+n],t=inf&7,rT=(inf>>3)&3,xT=(inf>>5)&15,yv=(inf>>9)&31;
-      float yT=float(yv-4*nAb);
-      vec4 hp=bxH(vec2(float(g)*5.+float(n),7.),47.);
-      int d=int(floor(hp.x*4.))-1;if(t==0)d=2*int(hp.x<.5)-1;if(t==1)d=0;
-      int r0=(rT-d+8)-4*((rT-d+8)/4);
-      float fq=(floor(ff*4.)+smoothstep(0.,.35,fract(ff*4.)))/4.,a=clamp(fq/.5,0.,1.),tu=float(d)*clamp(fq/.4,0.,1.);
-      int rd=r0+int(floor(tu+.5))+8;rd-=4*(rd/4);float res=tu-floor(tu+.5);
-      vec2 s0=bxGSize(t*4+r0),sz=bxGSize(t*4+rd);
-      float x0=floor(5.-s0.x*.5+floor(hp.y*3.)-1.),xm=x0+floor((float(xT)-x0)*a+.5),b=clamp((fq-.5)/.5,0.,1.);
-      float ym=mix(13.4-1.*a,yT,b*b);
-      vec2 rel=rot(res*PI*.5)*(lp-vec2(xm,ym)-sz*.5)+sz*.5;ivec2 ic=ivec2(floor(rel));
-      if(rel.x>=0.&&rel.y>=0.&&rel.x<sz.x&&rel.y<sz.y&&bxGHas(t*4+rd,ic)){hit=1.;fall=1.;pid=n;o=t*4+rd;loc=rel;}
+      // The four-cell machine is already upright in its open column. Skip the turns and cell lookups.
+      if(t==0){
+        vec2 bar=lp-vec2(float(xT),9.*(1.-ff));
+        if(bar.x>=0.&&bar.x<1.&&bar.y>=0.&&bar.y<4.){hit=1.;fall=1.;pid=n;o=rT;loc=bar;}
+      }else{
+        float yT=float(yv-4*nAb);
+        vec4 hp=bxH(vec2(float(g)*5.+float(n),7.),47.);
+        int d=int(floor(hp.x*4.))-1;if(t==1)d=0;
+        int r0=(rT-d+8)-4*((rT-d+8)/4);
+        float fq=(floor(ff*4.)+smoothstep(0.,.35,fract(ff*4.)))/4.,a=clamp(fq/.5,0.,1.),tu=float(d)*clamp(fq/.4,0.,1.);
+        int rd=r0+int(floor(tu+.5))+8;rd-=4*(rd/4);float res=tu-floor(tu+.5);
+        vec2 s0=bxGSize(t*4+r0),sz=bxGSize(t*4+rd);
+        float x0=floor(5.-s0.x*.5+floor(hp.y*3.)-1.),xm=x0+floor((float(xT)-x0)*a+.5),b=clamp((fq-.5)/.5,0.,1.);
+        float ym=mix(13.4-1.*a,yT,b*b);
+        vec2 rel=rot(res*PI*.5)*(lp-vec2(xm,ym)-sz*.5)+sz*.5;ivec2 ic=ivec2(floor(rel));
+        if(rel.x>=0.&&rel.y>=0.&&rel.x<sz.x&&rel.y<sz.y&&bxGHas(t*4+rd,ic)){hit=1.;fall=1.;pid=n;o=t*4+rd;loc=rel;}
+      }
     }
   }
   // the landed stack: after a clear the rows above tumble down four rows and bounce; in the finale what is left falls out through the floor
@@ -2101,8 +2107,9 @@ BxG bxGame(vec2 p,float px,float st,float tb,float kick){
     tr*=1.+mill*(edgeLight-.55)*.76;
     tr=mix(tr,pcol*.67+vec3(.32,.35,.38),mill*edgeLight*bxA(abs(dR+.028)-.006,pc));
 #endif
-    col=mix(col,tr*1.15,bxA(abs(dR+.04)-.024,pc));
-    if(t==0&&R.w>R.z){rq=vec2(rq.y,-rq.x);rs=rs.yx;}
+    float rim=.024;
+    if(t==0){rq=vec2(rq.y,-rq.x);rs=rs.yx;rim+=.015*fall;tr=mix(tr,2.*pcol+.06,fall);}
+    col=mix(col,tr*1.15,bxA(abs(dR+.04)-rim,pc));
     rq.x*=1.-2.*mir;
     float K=bxGKind(rs.x,rs.y,fract(hp.z*7.+float(ri)*.37));
     G.po=vec4(.2*(hp.z-.5)+.05*sin(tb*.5+hp.x*6.),-.08,0.,clamp(.35*land+.15*fall+.12*kick,0.,.4));

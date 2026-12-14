@@ -29,10 +29,12 @@ function step(dt) {
   TIME += dt; RTIME += dt * clamp(Number(S.speed) || 0, 0, 2.5);
   AU.analyze(dt);
   syncVisualFeatures();
+  if (VJ.live && !OFF.on && !PHONETEST.running) VJ.step(dt);
   bandsUpdate(dt);
   smoothFeatures(dt); // v10: F.kickS ... and the motion low-pass inputs
   pointerUpdate(dt);
   autoUpdate(dt); // v10: Auto Show publishes the effective settings E before the director reads them
+  if (VJ.hold && !OFF.on) E.autopilot = false;
   autoZoomUpdate(); // v13b: default framing per realm, Auto Show zoom glides
   directorUpdate(dt);
   guardTick(dt); // PHONE CRASH GUARD (phones only)

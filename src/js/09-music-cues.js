@@ -675,6 +675,7 @@ const AU = {
     if (this.bp) this.bp.stop();
     if (this.stream) { this.stream.getTracks().forEach((t) => t.stop()); this.stream = null; }
     if (this.streamSrc) { try { this.streamSrc.disconnect(); } catch (e) { /* already */ } this.streamSrc = null; }
+    if (this.mixerGain) { this.mixerGain.disconnect(); this.mixerGain = null; }
     if (this.synthSaved) { [this.anaF, this.anaS] = this.synthSaved; this.synthSaved = null; } // silent mode off
     this.mode = 'none';
   },
@@ -824,7 +825,7 @@ const AU = {
     SAVED_MUSIC.forgetAll();
   },
   moveTrack(from, to) { MUSIC.move(MUSIC.key, from, to); },
-  async startCapture(kind) {
+  async startCapture(kind, mixer) {
     if (!this.init()) return false;
     const token = this.request;
     const md = navigator.mediaDevices;
@@ -837,6 +838,7 @@ const AU = {
         if (policy && policy.allowsFeature && !policy.allowsFeature('microphone')) throw Object.assign(new Error('embed'), { name: 'EmbedError' });
         if (window.isSecureContext === false) throw Object.assign(new Error('insecure'), { name: 'InsecureError' });
         if (!md || !md.getUserMedia) throw new Error('unsupported');
+        if (mixer?.deviceId) constraints.deviceId = {exact:mixer.deviceId};
         stream = await md.getUserMedia({ audio: constraints, video: false });
       } else {
         if (!md || !md.getDisplayMedia) throw new Error('unsupported');
@@ -851,14 +853,20 @@ const AU = {
       this.stopAll(); this.resetAnalysis();
       this.stream = stream;
       this.streamSrc = this.ctx.createMediaStreamSource(stream);
-      this.streamSrc.connect(this.input);
-      this.streamSrc.connect(this.captureMix);
+      let source = this.streamSrc;
+      if (mixer) {
+        this.mixerGain = this.ctx.createGain();
+        this.mixerGain.gain.value = 10**(mixer.trim/20);
+        source = source.connect(this.mixerGain);
+      }
+      source.connect(this.input);
+      source.connect(this.captureMix);
       this.mode = kind;
       const tr = stream.getAudioTracks()[0];
       this.captureLabel = tr && tr.label ? tr.label : '';
-      tr.addEventListener('ended', () => { if (this.mode === kind) { this.stopAll(); updateTransport(); toast(kind === 'mic' ? 'Microphone stopped.' : 'Audio sharing stopped.'); } });
+      tr.addEventListener('ended', () => { if (this.stream === stream) { this.stopAll(); updateTransport(); toast(kind === 'mic' ? 'Microphone stopped.' : 'Audio sharing stopped.'); } });
       updateTransport();
-      toast(kind === 'mic' ? 'Listening through the microphone.' : 'Listening to your computer audio. Click Hide on the small sharing bar to tuck it away.');
+      toast(mixer ? 'Listening to mixer input.' : kind === 'mic' ? 'Listening through the microphone.' : 'Listening to your computer audio. Click Hide on the small sharing bar to tuck it away.');
       return true;
     } catch (err) {
       const name = err && err.name;
@@ -873,6 +881,7 @@ const AU = {
     }
   },
   tap() {
+    if (VJ.tempo !== 'audio' && !OFF.on) { VJ.tap(); return; }
     const now = nowS();
     this.taps = this.taps.filter((t) => now - t < 3); this.taps.push(now);
     if (this.taps.length >= 3) {

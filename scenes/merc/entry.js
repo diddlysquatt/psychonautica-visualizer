@@ -64,7 +64,7 @@
     if(drop){if(!c.gm){boomNext(c,true,true);if(!c.ev&&c.r()<.6)c.evQ=[3,1,2][Math.floor(c.r()*3)];}c.df=1;}
     // (9 Dec) THE GAME comes round as a part of the show: first after 4 to 11 bars of the wall, then every 40 to 64 bars, for two or three games
     if(dt>0&&dtr>=0)c.bps=ez(c.bps||2,Math.min(6,dtr/dt),.5);   // beats a second, for fitting a game in the time left
-    if(c.gm)boomGame(c,V,F,dtr,drop);
+    if(c.gm)boomGame(c,V,F,dtr,dt);
     if(c.ev&&(V.trav-c.evS)/c.evD>=1){c.ev=0;}
     // (v27) THE TRICK: on a drop, a strong arrival or a new section every machine does a trick (spin, card flip, jump with a twist),
     // running out from the centre as a wave; about 0.9 s, eased at both ends, so it starts and ends on the machine's rest pose
@@ -74,7 +74,7 @@
     if(!c.ev&&!c.gm&&c.evQ&&c.wipe>=2){boomStartEv(c,c.evQ,V.trav);c.evQ=0;}
     if(F.onBar){c.bars++;
       const gi=!c.gm&&c.bars>=c.gNext&&c.wipe>=2?boomGPick(c,V,-1):-1;
-      if(gi>=0){c.ev=0;c.gm={gid:gi,n:0,f:0,games:2+(c.r()<.4?1:0),wait:0,wb:0,fast:0};
+      if(gi>=0){c.ev=0;c.gm={gid:gi,n:0,f:0,games:2+(c.r()<.4?1:0),fall:0};
         c.A=c.B;c.B={fam:4,vs:c.gm.gid*64/1024};c.wipe=0;c.wspd=.75;c.wty=Math.floor(c.r()*3);}
       if(!c.ev&&!c.gm&&c.bars%8===5&&c.r()<.65)boomStartEv(c,boomEvPool[Math.floor(c.r()*boomEvPool.length)],V.trav);
       if(c.bars%8===0&&!c.gm)boomNext(c,c.bars%16===0,false);}

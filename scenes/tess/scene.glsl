@@ -31,6 +31,9 @@ float tsN2,tsS2,tsT2;vec2 tsO2;vec4 tsA2;
 vec4 tsXin,tsXo2;vec3 tsXc0,tsXc1,tsYc0,tsYc1;vec2 tsXrk;float tsGi,tsFlw,tsPw,tsTwi,tsSpn;
 // (28 Nov, Claude) the hero is drawn on top: tsCov is how much of this pixel its lines (and a pixel round them) cover
 float tsCov,tsCvOn;
+#ifndef PHONE
+float tsPose;  // slow section offset, -1 .. 1, zero for the original arrangement
+#endif
 float tsSgn;   // (10 Dec) the signed distance across a hero bar, for its close-up finish
 #ifdef PHONE
 float tsFOn;   // (phone) 1 when the current draw fills faces (so its edges keep the face parity)
@@ -136,6 +139,19 @@ void tsGem(vec2 c,float vz,float vw,float hw,float pu){
   float face=floor((.5+.5*dot(dq,vec2(.6,.8))/max(d,1e-6))*3.99)/3.;
   float tb=clamp((R*.5-dh)/px+.5,0.,1.),crown=clamp((px*.6-abs(dh-R*.5))/px+.5,0.,1.)*step(px*4.,R);
   vec3 col=gc*(.3+.8*face)*(1.-.6*crown)+tb*(gc*.5+.16)*(1.+1.5*tsSpk)+(gc+.4)*pu*1.4;
+#if HD>=1 && !defined(PHONE)
+  // Six kite cuts share the girdle's coordinates. The bevels meet the corners
+  // of the turning hexagon and the table has a second, recessed hexagonal rim.
+  float facet=min(qa.y,abs(.866025*qa.x-.5*qa.y))-.58*(R-dh);
+  float cut=clamp(1.14-abs(facet)/px,0.,1.);
+  float rim=clamp(1.2-abs(max(qa.x,qa.x*.5+.866025*qa.y)-.32*R)/px,0.,1.);
+  float polish=smoothstep(4.,9.,R/px)*smoothstep(.55,1.55,uDetail);
+  vec3 bevel=mix(tsK2,tsK0,smoothstep(-.22,.22,vw));
+  vec3 jewel=col*(.54+.46*smoothstep(-px,px,facet))*(1.-.88*cut*(1.-tb));
+  jewel=mix(jewel,bevel*(.38+face+.7*pu),tb*.6);
+  jewel=mix(jewel,gc*(1.4+face),rim);
+  col=mix(col,jewel,polish);
+#endif
   tsLayer(col*ins*(.5+.65*vz)*min(tsI,2.),al,vz+.03);
   // hats: a crisp four-point star from the gem
   float sk=clamp((px*.65-min(qa.x,qa.y))/px+.5,0.,1.)*tsSq(max(0.,1.-d/reach))*step(R*.9,d);
@@ -167,6 +183,18 @@ void tsBar(vec4 A,vec4 B,vec2 ex,float h,float lb,float d,float fam){
      float cl=clamp((px*1.1-abs(ed-hw*2.6))/px+.5,0.,1.);
      vec3 cd=c*(.42+.7*cy*(.8-.25*us))*(1.-.6*grv)*(1.-.5*band)+mix(acc,vec3(1.),.45)*(.5*hl+.75*cl);
      c=mix(c,cd,dk);}}
+#if HD>=1 && !defined(PHONE)
+  // A recessed chain of lozenges in the bar, with opposite lips lit and
+  // shadowed. Link count stays fixed on an edge while it foreshortens.
+  float span=lb*tsS/12.,along=abs(fract(12.*h)-.5);
+  float relief=smoothstep(.55,1.55,uDetail)*smoothstep(10.,22.,span/px)*smoothstep(2.,4.8,hw/px);
+  float lip=(along*1.75+u-.56)*hw;
+  float groove=clamp(1.55-abs(lip)/px,0.,1.);
+  float glint=clamp(1.12-abs(lip+px*1.35)/px,0.,1.);
+  vec3 enamel=mix(c,acc*(.8+.55*tsMidX),.72*clamp(-lip/px,0.,1.));
+  enamel=mix(enamel,acc*1.8,glint)* (1.-.9*groove);
+  c=mix(c,enamel,relief);
+#endif
   c=c*(.3+.8*z)*min(tsI,2.)*.6+mix(acc,vec3(1.),.55)*pu*2.4*(1.-smoothstep(.2,1.,u));
   tsLayer(c*ins,al,z);}
 }
@@ -389,23 +417,61 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
   int ty=int(type+.5),ty2=int(tsN2+.5);
   // exact reach of a unit-radius polytope after both perspective divides: max over w of sqrt(1-w^2)*dW/(dW-w)
   float f4=tsDW/sqrt(max(tsDW*tsDW-1.,.1)),bound=f4*4./(4.-min(f4,3.))*(1.+tsEx+tsBst*tsBK+tsAmp)*S*(ty==10?1.25:1.04)+lw*8.+tsPx*(tsStr>.5?45.:3.)+length(tsO2)*1.8;   // (8 Dec) a waltzing pair: the bound reaches both partners
+#ifndef PHONE
+  // The two perspective divides combine to xy / (1 - w/dW - z/4).
+  // Use the phone's conservative unit-sphere bound on desktop wires too.
+  // Leave room for the bow, both partners, the fill (1.6 radii) and every
+  // spark. Keep the original bounds for bars and the unfolding net.
+  if(tsStr<.5&&ty!=10){
+    float reach=1.01*inversesqrt(max(.9375-1./(tsDW*tsDW),.01));
+    float radius=reach*(tsEx+tsBst*tsBK+sqrt(1.+4.1*tsSq(abs(tsAB)+tsAM+tsAH)));
+    float pad=tsPx*(2.6+8.8*(1.+.9*tsBassX+.3*tsKick));
+    if(vr)pad=max(pad,lw*tsVRm*(2.9+4.8*tsSpk)+tsPx*2.6);
+    bound=min(bound,max(S*1.6,S*radius+pad)+length(tsO2));
+  }
+#endif
   if(length(tsP-C)>bound||I<.004)return;
   tsS=S;tsQ=(tsP-C+tsO2*.8)/S;tsQ.x*=tsMir;
   tsR=(tsFlip<.5?tsG:tsFlip<1.5?transpose(tsG):mat4(1.))*tsRot(off);
-  float spx=S/tsPx;int ne=ty==10?96:tsNE(ty),z0=min(int(uTime),0);float dtT=ty==2?1.0472:ty==7?.314159:ty==8?.392699:1.5708;tsCd=cos(dtT);tsSd=sin(dtT);
+  float spx=S/tsPx;int z0=min(int(uTime),0);
+#ifdef PHONE
+  int ne=ty==10?96:tsNE(ty);
+#else
+  // One set of masks for the four solids with closed faces. Share it across
+  // edge counts, pane lengths and joint weights instead of branching per field.
+  vec4 solid=vec4(equal(ivec4(ty),ivec4(0,1,2,4)));
+  vec4 other=vec4(equal(ivec4(ty),ivec4(3,5,7,11)));
+  float net=float(ty==10);
+  int ne=128-int(dot(solid,vec4(96,104,32,118))+dot(other,vec4(56,8,8,56))+32.*net);
+#endif
+  float dtT=ty==2?1.0472:ty==7?.314159:ty==8?.392699:1.5708;tsCd=cos(dtT);tsSd=sin(dtT);
   tsLW=max(lw,tsPx*.75);tsI=(ty==10?mix(.34,1.,smoothstep(0.,.25,tsUnf)):1.)*I*sqrt(min(1.,lw/tsLW))*mix(min(1.,sqrt(40./float(ne))),1.,smoothstep(25.,90.,spx));tsT=T;tsVR=lw*tsVRm;tsHz=0.;tsHzK*=smoothstep(15.,70.,spx);
+#ifdef PHONE
   tsVrK=vr&&ty!=5&&ty!=6&&ty!=12&&ty!=7&&ty!=8&&tsVR>tsPx*2.5?(ty==1?1./6.:ty==2?.125:ty==7||ty==8?.5:ty==10?mix(.25,.34,tsUnf):.25):0.;
   float sp2=S*tsS2/tsPx;int tyE=ty==10?0:ty,em=ty==10?31:255,ne2=tsN2<-.5||sp2<26.?0:tsNE(ty2),neT=ne+ne2;
+#else
+  // Only the tesseract, 16-cell and 5-cell are ever used as a partner.
+  float sp2=S*tsS2/tsPx;
+  int tyE=ty==10?0:ty,em=ty==10?31:255;
+  int ne2=int(step(-.5,tsN2)*step(26.,sp2)*(10.+22.*float(ty2==0)+14.*float(ty2==1)));
+  int neT=ne+ne2;
+#endif
   // (8 Dec) the second shape's frame, set up once outside the edge loop
   mat4 R2=(tsFlip<.5?transpose(tsG):tsG)*tsRot(tsA2);vec2 Q2=(tsP-C-tsO2)/(S*tsS2);Q2.x*=tsMir;float d2=ty2==2?1.0472:1.5708,cd2=cos(d2),sd2=sin(d2);
   float big=smoothstep(22.,90.,spx);tsHotK=.25+.75*big;vec3 acc0=tsAcc;
   // (9 Dec) the hero's composite starts empty; faces are filled for the polytopes whose edges come in closed runs
   tsTpC=vec3(0.);tsBkC=vec3(0.);tsFcC=vec3(0.);tsSpC=vec3(0.);tsTpA=0.;tsBkA=0.;tsTpZ=-9.;tsFcA=0.;tsFPar=0.;tsFMin=1e9;tsFW=0.;tsBHw=tsPx;
   bool bars=tsStr>.5;tsBD=ne>40?.72:1.;   // dense polytopes (24-cell, duoprisms) take slimmer bars
+#ifdef PHONE
   int fN=bars||tsRk>.85?(ty<2?4:ty==2?6:ty==4?5:0):0;
   if(bars){tsVrK=vr&&ty!=5&&ty!=6&&ty!=12&&ty!=7&&ty!=8?1.:0.;tsHzK=0.;}
-#ifdef PHONE
   tsFOn=fN>0?1.:0.;
+#else
+  int fN=int(float(bars||tsRk>.85)*dot(solid,vec4(4,4,6,5)));
+  float joints=float(vr)*float(ty<=4||(ty>=9&&ty<=11));
+  float weight=dot(solid,vec4(.25,1./6.,.125,.25))+.25*(other.x+other.w+float(ty==9))+net*mix(.25,.34,tsUnf);
+  tsVrK=joints*mix(weight*float(tsVR>tsPx*2.5),1.,tsStr);
+  tsHzK*=1.-tsStr;
 #endif
   tsFk=(1.-smoothstep(.02,.15,tsEx))*(1.-smoothstep(0.,.05,tsShr))*(1.+.7*tsKick);
 #ifdef PHONE
@@ -569,6 +635,9 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
     }
   }
 #else
+  // The closed runs have fixed lengths. Advance one endpoint at a time instead
+  // of doing a variable integer division for every edge, even on open shapes.
+  int faceEnd=fN-1;
   for(int e=z0;e<128;e++){
     if(e>=neT)break;
     if(e==ne){
@@ -579,13 +648,34 @@ void tsDraw(float type,vec4 off,vec2 C,float S,float lw,float I,float T,bool vr,
     int tyN=e<ne?tyE:ty2;
     vec4 a,b;float fam;tsEdgeOf(tyN,(e<ne?e:e-ne)&em,a,b,fam);if(ty==10)tsNet(e,a,b,fam);
     tsEdge(a,b,fam);
-    if(fN>0&&e<ne&&(e+1)%max(fN,1)==0){
+    if(e==faceEnd&&e<ne){
+      faceEnd+=fN;
       // a face closed: inside it (odd parity) a pane of glass in its layer's colour with a crisp lead line inset from its edges
       // (9 Dec, round 2) a dancer's faces are flat panes of its colour, brighter with the mids
-      if(tsFPar>.5&&!bars)tsAcc+=tsRc*(.03+.3*tsMidX+.04*tsKick)*tsFk*min(tsI,1.2);
+      if(tsFPar>.5&&!bars){
+        float pane=.03+.3*tsMidX+.04*tsKick;
+#if HD>=1
+        // Cut a fine recessed border into the dancers' flat panes, keeping
+        // their linework legible even when the mids light the whole face.
+        float lip=tsFMin/tsPx-4.5;
+        float rim=clamp(1.3-abs(lip),0.,1.);
+        float shade=smoothstep(.55,1.55,uDetail)*smoothstep(28.,68.,spx);
+        pane*=1.+shade*(.98*rim-.56*smoothstep(0.,2.,lip));
+#endif
+        tsAcc+=tsRc*pane*tsFk*min(tsI,1.2);
+      }
       if(tsFPar>.5&&bars){vec3 fc=mix(tsK2,tsK0,smoothstep(-.22,.22,tsFW/float(fN)));
         float ln=clamp((tsPx*.6-abs(tsFMin-tsBHw*2.2-tsPx*3.))/tsPx+.5,0.,1.);
-        tsFcC+=fc*(.014+.3*ln)*tsFk*min(tsI,2.)*.6;tsFcA=min(tsFcA+.34,1.);}
+        vec3 pane=fc*(.014+.3*ln);
+#if HD>=1
+        // The same distance used by the lead line describes a second cut
+        // inside the glass. Tint the bevel with its own layer's colour.
+        float lip=(tsFMin-3.25*tsBHw)/tsPx-6.;
+        float rim=clamp(1.1-abs(lip),0.,1.);
+        float edge=clamp(1.-abs(lip+2.5)*.45,0.,1.);
+        pane+=fc*(.21*rim+.055*edge)*smoothstep(.55,1.55,uDetail)*smoothstep(65.,155.,spx);
+#endif
+        tsFcC+=pane*tsFk*min(tsI,2.)*.6;tsFcA=min(tsFcA+.34,1.);}
       tsFPar=0.;tsFMin=1e9;tsFW=0.;}
   }
 #endif
@@ -717,6 +807,22 @@ vec3 tsBg(vec2 p,float form,float R0,float sx,float hud){
     // light gathering at its lead seams and the middle staying deep
     vec3 gc=tsGrad(.15+.5*mod(par,2.)+bnd*.09);gc=mix(gc*gc*1.25,gc,.35+.3*th);
     float seam=exp(-max(edge-px*5.,0.)*max(kp*9.,1./(px*7.+.006))),tlk=tl*1.7/(1.+1.7*tl);
+#if HD>=1 && !defined(PHONE)
+    // A cut along the existing pentagrid panes catches light in the gaps
+    // between figures. Use the same nearest seam for both sides of the bevel.
+    // Keep the lead dark, the glass clear and the accent off the hero.
+    float paneD=edge*kp,aa=px*kp;
+    float face=abs(paneD-.038);
+    // Cap the width in pixels too, so at Native the rims stay finer than the bars.
+    float cut=clamp((min(.038,4.6*aa)-face)/min(.014+aa,2.55*aa),0.,1.);
+    float lip=clamp(1.15-face/aa,0.,1.);
+    vec3 glint=mix(tsJ0,tsJ1,smoothstep(-.54,.54,ps.x+.55*ps.y));
+    glint=mix(glint,tsJ2,smoothstep(.1,.6,abs(ps.y-.32*ps.x)));
+    float lum=dot(glint,vec3(.2126,.7152,.0722));
+    float tint=(.196+.126*lip+.112*clamp(1.-40.*face,0.,1.))/(.045+lum);
+    vec3 lens=glint*(tint*cut*smoothstep(.45,1.5,uDetail)*(1.-smoothstep(.018,.06,aa)));
+    col=max(col,lens*(.35+.65*tsClr)*(.61+.39*smoothstep(.005,.009,aa)));
+#endif
     col+=(pgc+gc*ins*tlk*(.03+.025*th+.6*seam))*keep*(.55+.45*hud)*(.25+.75*tsClr);
   }
   col+=tsLatC*.45*tsClr;
@@ -779,6 +885,10 @@ void tsPrep(float form){
     // (deeper than the colossal lattice), so the grid never shrinks to mush.
     float cs=tsGc,ci=floor(p.x/cs),dir=mod(ci,2.)<.5?1.:-1.;
     float yo=p.y+dir*uP5.w*.5*cs+(tsLay>.5?mod(ci,2.)*.5*cs:0.);
+#ifndef PHONE
+    // Move the alternate columns through half a cell to stagger the rows.
+    yo+=dir*cs*.24*tsPose;
+#endif
     float cj=floor(yo/cs+.5);
     vec2 l=vec2(p.x-(ci+.5)*cs,yo-cj*cs);
     float x=clamp((abs(ci+.5)-.5)/3.,0.,1.),sv=spec(.04+x*.82);
@@ -852,6 +962,11 @@ void tsPrep(float form){
     float u=log(max(length(pc),1e-3)/rs)/lgG+tsFlw,k=floor(u+.5),par=mod(k,2.);
     vec3 gw=vec3(equal(vec3(mod(k,3.)),vec3(0.,1.,2.)));
     float orb=(floor(b)+smoothstep(0.,.55,fract(b))+2.*tsKc)*.25*(par*2.-1.)+.5*k*tsDw.y;   // (9 Dec, round 2) + half a place per kick
+#ifndef PHONE
+    // Re-space the interlocking rings by up to one place. Moving the cell and its
+    // centre together keeps the dancers and their dotted paths in the same slot.
+    orb+=tsPose*(.55*(par*2.-1.)+.48*(gw.x-gw.z));
+#endif
     float x=atan(pc.y,pc.x+1e-7)/TAU*N-orb,s=floor(x+.5),sid=mod(s,N),dp=mod(s,2.);
     float hp=fract(b-tsDw.x*sid/N*2.-.5*gw.y-.25*gw.z);
     float hop=tsSq(sin(3.14159*min(hp*1.8,1.)))*dot(gw,vec3(.5+.7*clamp(tsLo.y+.6*tsKick,0.,1.),.35+.7*tsBand.y,.3+.8*tsHatE));
@@ -871,6 +986,13 @@ void tsPrep(float form){
     // the other way
     float wph=TAU*(b*.125*(dp*2.-1.)+sid*.13);tsXo2.xy=tsPw*.92*Sd*vec2(cos(wph),sin(wph));
     tsXin.y=mix(abs(ty-4.)<.5?.62:.47,1.,tsPw);tsXS.x=Sd*(1.-.4*tsPw);
+#ifndef PHONE
+    // Adjacent partners turn through opposite planes. Let one core recede into
+    // its shell while its neighbour holds, then trade places. Waltzes stay open.
+    float hand=tsPose*(dp*2.-1.);
+    tsXan0+=vec4(hand,tsPose,-hand,-tsPose)*vec4(.96,.7,1.25,.32);
+    tsXin.y*=1.-.28*max(hand,0.)*(1.-tsPw);
+#endif
     {float sf=smoothstep(0.,.5,tsSnT+.15),kk=k+tsTwi;vec3 pg=tsGrad(.13*k+.25*dp);
      tsXc0=mix(mix(tsJk(kk-1.),tsJk(kk),sf),pg,.32);tsXc1=mix(mix(tsJk(kk),tsJk(kk+1.),sf),pg,.32);}tsXrk.x=1.;   // (9 Dec, round 2) snare: each dancer takes the next group's colour
     // rings fade in from the hero (a ring flowing in dives into it) and out where the giants stand
@@ -913,6 +1035,10 @@ bool tsJob(int j,float form,out float ty,out vec4 an,out vec2 C,out float S,out 
     float m3=mod(id,3.),g=S*6.;ty=m3<.5&&fy<.5?tsTA:m3<1.5?tsTB:tsTC;
     vec2 cl=floor((tsP-tsH)/g+.5)*fy;C=tsH+cl*g;
     tsFlip=mod(cl.x+cl.y+id,2.);an=id*vec4(.7,.4,1.1,.3)+cl.xyxy*vec4(.7,.5,.3,.9);
+#ifndef PHONE
+    // In NEST and FLY each growing shell keeps its own offset throughout its life.
+    an+=tsPose*vec4(m3-1.,.65,1.-m3,.85);
+#endif
     lw=.0008+.006*S*exp(-S*S*11.);T=id*.17;sp=.8;tsStr=step(.06,S)*step(S,.3)*(1.-fy);   // (5 Dec) the middle shells carry the weight; the big outer ones thin to hairlines
     I=(1.1+.4*tsKick)*(1.-fy*.0+(1.-fy)*(.75*sbd-.3))*smoothstep(mix(.025,.03,fy),mix(.08,.07,fy),S)*smoothstep(mix(.68,.7,fy),mix(.36,.3,fy),S)
       *(1.+fy*(.6*sbd-.45))
@@ -930,6 +1056,9 @@ bool tsJob(int j,float form,out float ty,out vec4 an,out vec2 C,out float S,out 
     // the inner shell is the mids' instrument: it swells and brightens with the mid bands
     float md=.5*(tsBand.x+tsBand.y);
     ty=tsTB;tsFlip=1.;an=vec4(.5,1.,0.,2.);S=S0*(.13+.22*md);   // (9 Dec) a small core inside the hero's inner cell, not a second tangle through it
+#ifndef PHONE
+    an+=tsPose*vec4(1.4,-.65,.9,.55);
+#endif
     tsBK=1.;lw=.0012;I=(.25+.8*md+.3*tsFl)*(1.-uP3.w);T=.5;tsRc=tsK3;tsRk=.7;tsHzK=.06*(.6+.6*md);}
   return true;
 }
@@ -989,6 +1118,9 @@ void realm(){
   {float ga=(floor(uP5.w)+smoothstep(0.,.3,fract(uP5.w)))*.5236+uSeed.y*TAU;tsGR=mat2(cos(ga),sin(ga),-sin(ga),cos(ga));}
   float lr=mod(uM2[2].x,32.);tsLay=mod(lr,2.);tsRingN=floor(lr*.5);tsPulse=mod(uM2[2].z,1024.)/1023.;tsBst=.2*floor(uM2[2].z/1024.)/1023.;
   float form=tsForm,exFade=1./(1.+tsEx*1.5);
+#ifndef PHONE
+  tsPose=(mod(uM2[2].z,1024.)-512.)/511.;
+#endif
   tsH=form>.5?uP2.zw:vec2(0.);tsUnf=uP3.w;
   {float th=tsUnf*1.5708,sm=tsUnf*tsUnf*(3.-2.*tsUnf);tsUA=vec4(sin(th),cos(th),-cos(2.*th),sin(2.*th));tsUsh=vec4(0,0,-.5,.5)*sm;tsUsc=1./(1.+.75*sm);}if(form<.5||form>2.5)tsTw=0.;
   tsZs=mix(1.,.6,tsTw)*(1.-.3*min(length(tsH),.5));

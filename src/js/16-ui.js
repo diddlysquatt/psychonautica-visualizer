@@ -40,7 +40,7 @@ function buildRealmChips() {
 }
 
 let toastT = 0;
-function toast(msg, ms) { const t = $('#library')?.open ? $('#libToast') : $('#toast'); document.querySelectorAll('#toast.show,#libToast.show').forEach((el) => el.classList.remove('show')); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms || 3800); }
+function toast(msg, ms) { if (document.body.classList.contains('vj-performing')) return; const t = $('#library')?.open ? $('#libToast') : $('#toast'); document.querySelectorAll('#toast.show,#libToast.show').forEach((el) => el.classList.remove('show')); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms || 3800); }
 
 // v12: the controls drawer. One line per control, grouped into collapsible sections (open/closed state is remembered
 // per viewer); each row's title attribute is its one-line hint. Rows whose key is in AUTO_KEYS carry a small badge while
@@ -711,6 +711,8 @@ $('#folderInput').addEventListener('change', (e) => { if (e.target.files && e.ta
 /* panel, help, view */
 const $panel = $('#panel');
 function setPanel(open) {
+  if (open && VJ.performing) return;
+  if (!open) VJ.cancelLearn();
   const wasOpen = $panel.classList.contains('open');
   if (open && document.body.classList.contains('minimal')) setMinimal(false);
   $panel.classList.toggle('open', open);
@@ -730,6 +732,7 @@ function toggleHelp(force) {
 }
 $('#help').onclose = () => { if (!$('#help').open) $('#help').hidden = true; };
 $('#helpClose').onclick = () => toggleHelp(false);
+$('#vjGuide').href = REPO_URL + '/blob/HEAD/docs/VJ.md';
 $('#makeGuide').href = REPO_URL + '/blob/HEAD/docs/MAKE-A-SCENE.md';
 $('#makeRepo').href = REPO_URL;
 for (const dialog of [$('#help'), $library]) {
