@@ -355,6 +355,7 @@ function renderSplashMusic() {
 // "enter" (and Space on the enter screen): his music if there is any, else the bundled song if one is ever added, else
 // the picture in silent mode with an invitation to add music. The click itself unlocks sound (AU.init inside it).
 function enterShow() {
+  stoneRing?.press();
   if (MOBILE) LOST.intent = 'enter';
   AU.init();
   Promise.resolve(SAVED_MUSIC.ready).then(() => startWhenReady(() => {
@@ -843,16 +844,9 @@ $('#resetBtn').addEventListener('click', () => { const vol = S.volume, favs = S.
 function reseed() { if (D.cur) goRealm(D.nxt ? D.nxt.ri : D.cur.ri, 1.2, viewVisitStyle('mutate'), true); }
 
 /* splash */
-// A single still. This private seed never advances the show or the music RNG.
-// Draw a chipped edge twice, once as the shaded thickness and once as the lit bevel.
-function drawStones() {
-  const canvas = $('#stones'), side = MOBILE ? 560 : 800;
-  canvas.width = canvas.height = side;
-  const g = canvas.getContext('2d', { willReadFrequently: true });
-  if (!g) return;
+// Keep the original cut, surface grain and bevels independent of the animation.
+function drawStones(g) {
   const random = mulberry(517), tau = 2 * Math.PI;
-  g.scale(side / 500, side / 500);
-  g.translate(250, 250);
   const tile = document.createElement('canvas');
   tile.width = tile.height = 128;
   const ctx = tile.getContext('2d'), grain = ctx.createImageData(128, 128);
@@ -934,15 +928,304 @@ function drawStones() {
     ring(82, '#bda47888', 1, -.1, .1);
   }
 }
-drawStones();
+// One visible canvas. Bake the masonry and the coloured glass separately into a
+// private atlas. All dimensions below are in the stone cutter's 500-unit space,
+// with 20 extra units of clearance for light. No work in the WebGL pipeline.
+function makeStoneRing() {
+  if (studioWorker) return null;
+  const canvas = $('#stones'), button = canvas.closest('button');
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const side = MOBILE ? 540 : 810, scale = side / 540;
+  canvas.width = side; canvas.height = side*3;
+  const ink = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ink) return null;
+  const tau = 2 * Math.PI, sin = Math.sin, cos = Math.cos, random = mulberry(812);
+  const colors = ['#5cfbea','#4cc8ff','#9962ff','#f357cf','#ffba59','#caff71'];
+  const tones = [0,1,2,3,3,2,1,0,5,4,3,2];
+  const tone = i => tones[i % tones.length];
+  const center = y => ink.setTransform(scale, 0, 0, scale, side/2, side/2+y);
+  const line = (path, color, w) => { ink.lineWidth = w; ink.strokeStyle = color; ink.stroke(path); };
+  const fill = (path, color) => { ink.fillStyle = color; ink.fill(path); };
+  const light = (x, y, r, color, strength) => {
+    const m = ink.createRadialGradient(x,y,0,x,y,r);
+    m.addColorStop(0, color + strength); m.addColorStop(1, color + '00');
+    ink.fillStyle = m; ink.fillRect(x-r,y-r,r*2,r*2);
+  };
+  center(0);
+  drawStones(ink);
+  // A faint undercurrent between the small outer blocks and the longer keys.
+  // The radial joints are staggered by half a block in the two courses.
+  for (let i = 0; i < 36; i++) {
+    ink.save(); ink.rotate(i*tau/36);
+    const color = colors[tone(Math.round(i*2/3))];
+    light(188,0,22,color,'26');
+    ink.fillStyle = color + '88'; ink.fillRect(186,-.65,23,1.3);
+    ink.restore();
+  }
+  for (let i = 0; i < 24; i++) {
+    ink.save(); ink.rotate((i+.5)*tau/24);
+    const color = colors[tone(i)], vein = new Path2D();
+    // Split along the grain, leaving most of each weathered face in shadow.
+    vein.moveTo(101,0);
+    for (let j = 1; j <= 16; j++) {
+      const x = 101+j*5, y = (random()-.5)*2.2;
+      vein.lineTo(x,y);
+      if ((j+i)%6 === 0) {
+        const d = random() > .5 ? 1 : -1;
+        vein.lineTo(x+2,d*3); vein.lineTo(x+1,d*5); vein.lineTo(x+6,d*(6+random()*5)); vein.moveTo(x,y);
+      }
+    }
+    line(vein,color+'17',5); line(vein,color+'88',.86);
+    ink.restore();
+  }
+
+  // Two interlacing loops per facet. Dark cuts between the lit edges keep
+  // the glass legible at phone size, including when the band is moving.
+  center(side);
+  ink.lineJoin = ink.lineCap = 'round';
+  const leaf = new Path2D('M-31 2 Q-12 0 0 -17 Q12 0 31 2 Q10 2 0 12 Q-10 2 -31 2Z');
+  const eye = new Path2D('M-18 1 Q-7 -2 0 -11 Q7 -2 18 1 Q7 3 0 9 Q-7 3 -18 1Z');
+  const gem = new Path2D('M-8 0 Q-2 -2 0 -7 Q2 -2 8 0 Q2 2 0 6 Q-2 2 -8 0Z');
+  const braid = new Path2D('M-30 1 C-18 -12 -10 -2 0 -17 C10 -2 18 -12 30 1');
+  const bow = new Path2D('M-30 0 Q-16 15 0 6 Q16 15 30 0');
+  const lace = new Path2D('M-30 2 C-18 -16 -10 -5 0 -23 C10 -5 18 -16 30 2 M-29 2 Q0 25 29 2');
+  const curl = new Path2D('M-27 -1 C-18 -17 -7 -12 -11 -7 C-14 -5 -17 -9 -14 -10 M27 -1 C18 -17 7 -12 11 -7 C14 -5 17 -9 14 -10');
+  const facet = i => { center(side); ink.rotate(i*tau/24); ink.translate(0,-230); };
+  for (let i = 0; i < 24; i++) {
+    facet(i);
+    const c = colors[tone(i)];
+    ink.save(); ink.scale(1.55,1);
+    light(0,0,39,c,'46');
+    light(0,10,31,c,'39');
+    ink.restore();
+    line(leaf,c+'22',9); line(braid,c+'33',5);
+  }
+  for (let i = 0; i < 24; i++) {
+    facet(i);
+    const c = colors[tone(i)], accent = colors[[3,0,1,4,3,0][tone(i)]];
+    // Alternate high and low points along the outer lace.
+    const high = i%2===0;
+    line(lace,high ? '#f9cd82bb' : c+'bb',.8);
+    if (high) {
+      line(curl,'#191021',2.3); line(curl,'#fbd99e',.85);
+      ink.fillStyle='#ffeeaf';
+      ink.fillRect(-.55,-26,1.1,7); ink.fillRect(-2,-23.75,4,1.3);
+    } else ink.scale(1,.81);
+    const enamel = ink.createLinearGradient(0,-17,0,12);
+    enamel.addColorStop(0,c); enamel.addColorStop(.42,c+'68'); enamel.addColorStop(.85,'#0a071d'); enamel.addColorStop(1,accent);
+    fill(leaf,enamel);
+    line(bow,'#09071b',4.5); line(bow,accent,2); line(bow,'#fff2b7aa',.65);
+    line(leaf,c,1.5); line(braid,'#0a071b',3.7); line(braid,c,1.9); line(braid,'#fffcec',.64);
+    fill(eye,'#0b081e'); line(eye,accent,1.35);
+    if (high) {
+      fill(gem,c); line(gem,c+'55',3);
+    } else {
+      line(gem,'#ffda81',1.15);
+      ink.fillStyle=c; ink.fillRect(-1.55,-3.8,3.1,7.6);
+    }
+    ink.fillStyle='#fff9dc'; ink.fillRect(-1.1,-2.8,2.2,5.6);
+    ink.beginPath(); ink.arc(0,-19,1.2,0,tau); ink.fill();
+    for (const d of [-1,1]) {
+      ink.fillStyle = c; ink.fillRect(13*d-1,-10,2,2);
+      ink.fillStyle = '#ffe2a0'; ink.fillRect(20*d-.7,-9,1.4,1.4);
+    }
+  }
+  // Three layers in one local image. The browser can turn the glass and fade
+  // the opening without rasterising the rock or filtering each joint per frame.
+  const halo = c => {
+    const m = ink.createRadialGradient(0,0,0,0,0,1);
+    m.addColorStop(0,'#fffde7'); m.addColorStop(.09,c+'ee');
+    m.addColorStop(.24,c+'92'); m.addColorStop(.56,c+'30'); m.addColorStop(1,c+'00');
+    return m;
+  };
+  const lights = colors.concat('#ffe1a0').map(halo);
+  const glow = (i,x,y,w,h,alpha) => {
+    ink.save();
+    ink.translate(x,y); ink.scale(w,h);
+    ink.globalAlpha=alpha; ink.fillStyle=lights[i]; ink.fillRect(-1,-1,2,2);
+    ink.restore();
+  };
+  ink.globalCompositeOperation='lighter';
+  for (let i=0; i<24; i++) {
+    const a=(i+.5)*tau/24, c=tone(i);
+    center(0); ink.rotate(a);
+    glow(c,143,0,72,9,.37);
+    glow(c,101,0,15,9,.4);
+    if (!(i%3)) {
+      center(0); ink.rotate(i*tau/24);
+      glow(6,155,0,22,5,.58);
+      glow(6,155,0,5,2,.85);
+    }
+    center(side*2); ink.rotate(a);
+    glow(c,154,0,83,12,1);
+    glow(c,190,0,78,22,.77);
+    glow(6,139,0,69,4.4,1);
+    glow(6,145,0,76,2.8,.8);
+    ink.fillStyle='#fff6dcd9'; ink.fillRect(97,-.65,88,1.3);
+    glow(c,85,0,19,7,.88);
+  }
+  center(side*2);
+  glow(0,0,0,264,264,1); glow(6,0,0,236,85,.86); glow(6,0,0,259,8,.94);
+  glow(0,0,0,240,240,.46);
+  // Eclipse the centre so the lettering stays legible at the height of the glow.
+  ink.globalCompositeOperation='source-over';
+  const eclipse = ink.createRadialGradient(0,0,0,0,0,72);
+  eclipse.addColorStop(0,'#08071c'); eclipse.addColorStop(.56,'#091529');
+  eclipse.addColorStop(.81,'#122341'); eclipse.addColorStop(.89,'#1b7778d0');
+  eclipse.addColorStop(.95,'#bfffee88'); eclipse.addColorStop(1,'#bfffee00');
+  ink.fillStyle=eclipse; ink.fillRect(-74,-74,148,148);
+  ink.lineWidth=1.5; ink.strokeStyle='#defff6';
+  ink.beginPath(); ink.arc(0,0,66,0,tau); ink.stroke();
+  ink.strokeStyle='#fff0b8';
+  for (let i=0; i<8; i++) {
+    const a=i*tau/8;
+    ink.strokeStyle='#fff0b8'; ink.lineWidth=1.5;
+    ink.beginPath(); ink.arc(0,0,71,a+.08,a+tau/8-.08); ink.stroke();
+    ink.strokeStyle='#ffdc8dd9'; ink.lineWidth=.9;
+    ink.beginPath(); ink.arc(0,0,174,a+.08,a+.73); ink.stroke();
+    ink.strokeStyle=colors[tone(i*3)]; ink.lineWidth=1.3;
+    ink.beginPath(); ink.arc(0,0,163,a-.18,a+.39); ink.stroke();
+  }
+  // A high-resolution PNG can exceed the browser's CSS variable size limit.
+  // toBlob snapshots the pixels before the resize below. Keep only a local URL.
+  let imageURL;
+  canvas.toBlob(blob => {
+    if (!blob || done) return;
+    imageURL=URL.createObjectURL(blob);
+    button.style.setProperty('--stone-image','url("'+imageURL+'")');
+  });
+
+  // Reuse the same canvas for just the moving lights, at a lower resolution.
+  const size=MOBILE ? 324 : 486, k=size/540, mid=size/2;
+  canvas.width=canvas.height=size;
+  const g=ink;
+  const dust = Array.from({length:40}, () => {
+    const a=random()*tau, r=95+random()*153;
+    return [cos(a)*r,sin(a)*r,random(),1.1+random()*1.7];
+  });
+  // Pre-turn each streak to its own joint. At runtime these are small 1:1
+  // copies rather than repeated rotated gradient fills.
+  const radius=Math.ceil(35*k), cell=radius*2;
+  const sparks=document.createElement('canvas');
+  sparks.width=8*cell; sparks.height=7*cell;
+  const pen=sparks.getContext('2d', { willReadFrequently: true });
+  for (let i=0; i<50; i++) {
+    const slot=i%24, angle=(slot+.5)*tau/24, x=(i%8)*cell+radius, y=(i>>3)*cell+radius;
+    pen.setTransform(1,0,0,1,x,y); pen.rotate(angle);
+    if (i<24) pen.scale(35*k,6*k);
+    else if (i<48) pen.scale(18*k,8*k);
+    else pen.scale(16*k,16*k);
+    pen.fillStyle=lights[i<48 ? tone(slot) : i===48 ? 6 : 0]; pen.fillRect(-1,-1,2,2);
+  }
+  function spark(i,x,y,alpha) {
+    if (alpha<=.01) return;
+    g.globalAlpha=alpha;
+    g.drawImage(sparks,(i%8)*cell,(i>>3)*cell,cell,cell,
+      Math.round(mid+x*k)-radius,Math.round(mid+y*k)-radius,cell,cell);
+  }
+  function paint(t, gather) {
+    g.resetTransform(); g.clearRect(0,0,size,size);
+    const breath=.5+.5*sin(1.37*t);
+    // Sparks follow the channels in the stone. The crest of each wave arrives
+    // at the inner lip, then moves further in when the button has focus.
+    for (let i=0; i<24; i++) {
+      const a=(i+.5)*tau/24, dx=cos(a), dy=sin(a);
+      const wave=.5+.5*sin(2.1*t-3*a);
+      const u=(t*.31+i*.375)%1, r=184-87*u;
+      spark(i,r*dx,r*dy,sin(Math.PI*u)*(.65+.35*wave));
+      if (gather>.01) {
+        const q=100-27*gather+sin(a*4+t*2)*3;
+        spark(i+24,q*dx,q*dy,gather*(.6+.4*wave));
+      }
+    }
+    // Counter-rotating highlights skim the outer braid.
+    for (let i=0; i<12; i++) {
+      const a=i*tau/12-t*.09, w=.5+.5*cos(24*(a-.048*t)), r=228+10*w;
+      spark(i%3?48:49,r*cos(a),r*sin(a),.24+.76*w);
+    }
+    const r=91-19*gather;
+    for (let i=0; i<8; i++) {
+      const a=i*tau/8-t*.17;
+      spark(i%2?49:48,r*cos(a),r*sin(a),.38+.61*gather);
+    }
+    g.setTransform(k,0,0,k,mid,mid);
+    for (let i=0; i<8; i++) {
+      const a=i*tau/8, start=a-.17*t;
+      g.strokeStyle=colors[tone(i*3)]; g.globalAlpha=.32+.24*breath+.4*gather;
+      g.lineWidth=1+gather;
+      g.beginPath(); g.arc(0,0,r,start,start+.56); g.stroke();
+      if (gather>.01) {
+        const b=a+.14*t;
+        g.strokeStyle='#ffd986'; g.lineWidth=1; g.globalAlpha=.87*gather;
+        g.beginPath(); g.arc(0,0,r+11,b,b+.65); g.stroke();
+      }
+    }
+    g.fillStyle='#ffebb2';
+    for (const [x,y,start,s] of dust) {
+      const u=(start+t*(.09+s*.035))%1;
+      const px=x+4*sin(u*tau+start*8), py=y+20-42*u;
+      if (px*px+py*py<76*76) continue;
+      g.globalAlpha=.83*sin(u*Math.PI); g.fillRect(px,py,s,s);
+    }
+  }
+
+  let frame = 0, last = 0, time = 0, focus = 0, pressed = false, over = false, done = false;
+  function animate(now) {
+    if (done || pressed) return;
+    frame = requestAnimationFrame(animate);
+    if (now-last < 31) return;
+    const dt = Math.min(.09,(now-last)/1000);
+    last=now; time+=dt;
+    const active = over || button.matches(':focus-visible');
+    focus += ((active ? 1 : 0)-focus)*(1-Math.exp(-dt*5.5));
+    paint(time,focus);
+  }
+  function resume() {
+    cancelAnimationFrame(frame);
+    if (done || pressed || document.hidden) return;
+    if (motion.matches || PHONETEST.on) paint(0,0);
+    else { last=performance.now(); frame=requestAnimationFrame(animate); }
+  }
+  const hover = e => { over = e.type==='pointerenter' && e.pointerType!=='touch'; };
+  button.addEventListener('pointerenter',hover);
+  button.addEventListener('pointerleave',hover);
+  motion.addEventListener('change',resume);
+  document.addEventListener('visibilitychange',resume);
+  paint(0,0);
+  if (!motion.matches && !PHONETEST.on) resume();
+  return {
+    press() {
+      if (done || pressed) return;
+      // No canvas draws competing with shader preparation. Only the cached
+      // light layer expands, with the audio gesture and startup running now.
+      pressed=true;
+      cancelAnimationFrame(frame);
+      button.classList.add('opening');
+    },
+    stop() {
+      done=true;
+      cancelAnimationFrame(frame);
+      button.removeEventListener('pointerenter',hover);
+      button.removeEventListener('pointerleave',hover);
+      motion.removeEventListener('change',resume);
+      document.removeEventListener('visibilitychange',resume);
+      sparks.width=sparks.height=1;
+    },
+    release() {
+      button.style.removeProperty('--stone-image');
+      if (imageURL) URL.revokeObjectURL(imageURL);
+      canvas.width=canvas.height=1;
+    }
+  };
+}
+const stoneRing = makeStoneRing();
 
 
 const $splash = $('#splash');
 let splashGone = false;
-function hideSplash() { if (splashGone) return; splashGone = true; document.body.classList.add('started'); $('#dock').inert = false; $('#tools').inert = false; $realmTag.inert = false; $splash.inert = true; $splash.classList.add('gone'); setTimeout(() => {
+function hideSplash() { if (splashGone) return; splashGone = true; stoneRing?.stop(); document.body.classList.add('started'); $('#dock').inert = false; $('#tools').inert = false; $realmTag.inert = false; $splash.inert = true; $splash.classList.add('gone'); setTimeout(() => {
     $splash.hidden = true;
-    const stones = $('#stones');
-    stones.width = stones.height = 1;
+    stoneRing?.release();
   }, reduceMotion ? 0 : 520); lastActivity = TIME;
   if (MOBILE && !OFF.on) { keepAwake(true); setTimeout(() => { if (!$('#toast').classList.contains('show')) toast('Swipe: scenes · tap: kaleidoscope · tap top or bottom: controls · pinch: zoom'); }, 1200); } }
 /* MOBILE: keep the screen awake while the visualizer runs (Screen Wake Lock API; embeds may refuse it), re-acquired

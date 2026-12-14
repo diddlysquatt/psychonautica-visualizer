@@ -233,22 +233,50 @@ body.auto-show .ctl:has(.auto-tag[data-state="auto"]:not([hidden])) input[type=r
 #dropzone{position:fixed;inset:12px;z-index:20;border:2px dashed rgba(255,255,255,.5);border-radius:22px;display:grid;place-items:center;background:rgba(6,4,11,.55);font:800 clamp(20px,3vw,34px)/1.1 var(--f-display);pointer-events:none}
 #dropzone[hidden]{display:none}
 
-/* A quiet threshold. The canvas is drawn once and never animated. */
+/* Stone threshold. Leave room around the button for the coloured penumbra. */
 #splash{position:fixed;inset:0;z-index:15;display:grid;place-items:safe center;overflow:auto;
   padding:var(--top) var(--gut-r) var(--bot) var(--gut-l);background:radial-gradient(ellipse at 50% 42%,#101517 0,#060809 42%,#030404 76%);transition:opacity .48s}
 #splash::before{content:"";position:fixed;inset:0;pointer-events:none;
   background:repeating-linear-gradient(108deg,#a0adad05 0 1px,transparent 1px 4px),repeating-linear-gradient(28deg,#ced8d803 0 1px,transparent 1px 3px)}
-#splash.gone{opacity:0;pointer-events:none}
+#splash.gone{opacity:0;pointer-events:none;overflow:hidden}
+#splash[hidden]{display:none}
 .sp-card{position:relative;display:grid;justify-items:center;text-align:center;max-width:100%;width:min(660px,100%);gap:5px}
 .sp-enter{position:relative;display:grid;place-items:center;border:0;padding:0;border-radius:50%;background:none;
   width:min(100%,580px,58vh);aspect-ratio:1;min-width:min(300px,100%);color:#eee9dc;font:500 clamp(15px,2vh,21px)/1 var(--f-mono);
   letter-spacing:.38em;text-transform:uppercase;text-indent:.38em}
-#stones{position:absolute;width:100%;height:100%;inset:0}
-.sp-enter span{position:relative}
-.sp-enter:hover span,.sp-enter:focus-visible span{color:#fff5d2;text-shadow:0 0 15px #e4bc7388}
-.sp-enter:focus-visible{outline-offset:-3px}
+.sp-wheel,.sp-wheel::before,.sp-wheel::after,#stones{position:absolute;pointer-events:none;inset:0;width:100%;height:100%}
+.sp-wheel{inset:-4%;width:108%;height:108%}
+.sp-wheel,.sp-wheel::before,.sp-wheel::after{background:var(--stone-image,none) center top / 100% 300% no-repeat}
+.sp-wheel::before,.sp-wheel::after{content:""}
+.sp-wheel::before{background-position:center center}
+.sp-wheel::after{background-position:center bottom;opacity:0}
+#stones{z-index:1}
+.sp-word{position:relative;z-index:2}
+.sp-word::before{content:"";position:absolute;inset:50% auto auto 50%;width:190%;aspect-ratio:1;transform:translate(-50%,-50%);z-index:-1;
+  pointer-events:none;background:radial-gradient(closest-side,#8962ff55,transparent 90%);opacity:.22;transition:opacity .42s}
+.sp-enter:is(:hover,:focus-visible) .sp-word::before{opacity:1}
+.sp-enter:hover .sp-word,.sp-enter:focus-visible .sp-word{color:#fff5d2;text-shadow:0 0 15px #e4bc7388}
+@keyframes stone-turn{to{transform:rotate(1turn)}}
+@keyframes stone-breathe{from{opacity:.81}to{opacity:1}}
+@keyframes stone-open{
+  0%{opacity:0;transform:scale(.78)}
+  48%{opacity:1;transform:scale(1)}
+  100%{opacity:.7;transform:scale(1)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .sp-wheel::before{animation:stone-turn 131s linear infinite,stone-breathe 2.3s ease-in-out alternate infinite}
+  .opening .sp-wheel::after{animation:stone-open 1.42s ease-in-out forwards}
+  .opening #stones{opacity:0;transition:opacity .5s ease-in}
+  #splash.gone .sp-wheel{transform:scale(1.22);transition:transform .5s cubic-bezier(.32,0,.6,1)}
+  #splash.gone .sp-wheel::before{animation-play-state:paused}
+  #splash.gone .opening .sp-wheel::after{animation:none;opacity:.94;transition:opacity .15s}
+  #splash.gone .sp-word{opacity:0;transition:opacity .22s}
+}
+@media(prefers-reduced-motion:reduce){.sp-word::before{transition:none}}
+.sp-enter:focus-visible{outline:none}
+.sp-enter:focus-visible::after{content:"";position:absolute;inset:31.6%;border-radius:50%;border:2px solid #ffedb5;box-shadow:0 0 9px #f6a94788;pointer-events:none}
 .sp-music,.sp-warn,.sp-status,.sp-link{font:400 13px/1.55 var(--f-mono);letter-spacing:.055em;color:#b4bebb}
-.sp-music{margin:2px 0 8px;overflow-wrap:anywhere;max-width:100%}
+.sp-music{margin:10px 0 8px;overflow-wrap:anywhere;max-width:100%}
 .sp-alt{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
 .sp-link{color:#e2e9e5;min-width:44px;min-height:44px;background:none;border:none;padding:6px 10px}
 .sp-alt .sp-link{border-bottom:1px solid #93a59e44}
